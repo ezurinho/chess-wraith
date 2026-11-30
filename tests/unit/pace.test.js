@@ -47,6 +47,18 @@ const PGN = [
   '7. f3 {[%clk 0:01:50]} 7... b5 {[%clk 0:02:00]}'
 ].join(' ');
 
+test('a PGN that prints the number against the move keeps its clocks', () => {
+  const api = harness();
+  // `1.e4` instead of `1. e4`: the move number no longer stands alone, and the
+  // turn used to stay unset, so every clock in the game was dropped.
+  const tight = PGN.replace(/(\d)\. (?!\.)/g, '$1.');
+  assert.notEqual(tight, PGN, 'the fixture has to differ');
+  const spaced = api.parseClockTimes(PGN).sort((a, b) => a - b);
+  const packed = api.parseClockTimes(tight).sort((a, b) => a - b);
+  assert.ok(spaced.length > 0);
+  assert.deepEqual(packed, spaced);
+});
+
 test('clock deltas are measured per side and every move below the opening is counted', () => {
   const api = harness();
   const times = api.parseClockTimes(PGN).sort((a, b) => a - b);
@@ -72,6 +84,50 @@ test('a premove and a three minute stall are dropped instead of skewing the medi
   // White 4. Nxd4: 170s (stall, dropped). White 5. Nc3: 0s (premove, dropped).
   // Black 4... Nf6: 0s (premove). Black 5... a6: 290s (stall). Nothing survives.
   assert.deepEqual(JSON.parse(JSON.stringify(times)), []);
+});
+
+// A long think is a stall in bullet and an ordinary move in rapid: the cap that
+// drops it has to follow the class, or rapid's median comes out too fast.
+const PGN_SLOW_THINK = [
+  '1. e4 {[%clk 0:10:00]} 1... c5 {[%clk 0:10:00]} 2. Nf3 {[%clk 0:09:00]} 2... d6 {[%clk 0:09:00]}',
+  '3. d4 {[%clk 0:08:00]} 3... cxd4 {[%clk 0:08:00]} 4. Nxd4 {[%clk 0:05:20]}'
+].join(' ');
+
+// `[%clk 3:00]` is minutes:seconds. The hour was required, so the whole clock
+// was dropped and a PGN written that way produced no pace at all.
+test('a clock written as mm:ss is read like h:mm:ss', () => {
+  const api = harness();
+  const short = '1. e4 {[%clk 5:00]} 1... c5 {[%clk 5:00]} 2. Nf3 {[%clk 4:50]} 2... d6 {[%clk 4:50]}'
+    + ' 3. d4 {[%clk 4:40]} 3... cxd4 {[%clk 4:40]} 4. Nxd4 {[%clk 4:30]}';
+  const long = short.replace(/\[%clk (\d+):(\d\d)\]/g, '[%clk 0:$1:$2]');
+  assert.deepEqual(api.parseClockTimes(short), api.parseClockTimes(long));
+  assert.ok(api.parseClockTimes(short).length > 0);
+});
+
+// With an increment the clock goes back up by it after every move, so the raw
+// difference is think time plus the increment: 3+10 made every sample 10 s slow.
+test('the increment is added back before the think time is measured', () => {
+  const api = harness();
+  const pgn = '[TimeControl "180+10"] 1. e4 {[%clk 0:03:00]} 1... c5 {[%clk 0:03:00]}'
+    + ' 2. Nf3 {[%clk 0:02:50]} 2... d6 {[%clk 0:02:50]} 3. d4 {[%clk 0:02:40]}'
+    + ' 3... cxd4 {[%clk 0:02:40]} 4. Nxd4 {[%clk 0:02:30]}';
+  assert.equal(api.incrementFromPgn(pgn), 10);
+  assert.equal(api.incrementFromPgn('[TimeControl "-"] 1. e4'), 0);
+  const without = api.parseClockTimes(pgn);
+  const withInc = api.parseClockTimes(pgn, null, 150, api.incrementFromPgn(pgn));
+  // 3:00 -> 2:50 is ten seconds on the clock; with +10 the think was twenty.
+  assert.deepEqual(without, [10000]);
+  assert.deepEqual(withInc, [20000]);
+});
+
+test('the stall cap follows the time class instead of one flat 150 s', () => {
+  const api = harness();
+  const blitz = api.paceFromGames(
+    [{ rules: 'chess', time_class: 'blitz', pgn: PGN_SLOW_THINK }], 'blitz');
+  const rapid = api.paceFromGames(
+    [{ rules: 'chess', time_class: 'rapid', pgn: PGN_SLOW_THINK }], 'rapid');
+  assert.equal(blitz.samples, 0, '160 s in a blitz game is a stall');
+  assert.equal(rapid.samples, 1, '160 s in a rapid game is a move');
 });
 
 test('a pgn without clocks and a game with fewer than thirty samples yield no pace', () => {
