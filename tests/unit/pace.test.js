@@ -86,6 +86,23 @@ test('a premove and a three minute stall are dropped instead of skewing the medi
   assert.deepEqual(JSON.parse(JSON.stringify(times)), []);
 });
 
+// A long think is a stall in bullet and an ordinary move in rapid: the cap that
+// drops it has to follow the class, or rapid's median comes out too fast.
+const PGN_SLOW_THINK = [
+  '1. e4 {[%clk 0:10:00]} 1... c5 {[%clk 0:10:00]} 2. Nf3 {[%clk 0:09:00]} 2... d6 {[%clk 0:09:00]}',
+  '3. d4 {[%clk 0:08:00]} 3... cxd4 {[%clk 0:08:00]} 4. Nxd4 {[%clk 0:05:20]}'
+].join(' ');
+
+test('the stall cap follows the time class instead of one flat 150 s', () => {
+  const api = harness();
+  const blitz = api.paceFromGames(
+    [{ rules: 'chess', time_class: 'blitz', pgn: PGN_SLOW_THINK }], 'blitz');
+  const rapid = api.paceFromGames(
+    [{ rules: 'chess', time_class: 'rapid', pgn: PGN_SLOW_THINK }], 'rapid');
+  assert.equal(blitz.samples, 0, '160 s in a blitz game is a stall');
+  assert.equal(rapid.samples, 1, '160 s in a rapid game is a move');
+});
+
 test('a pgn without clocks and a game with fewer than thirty samples yield no pace', () => {
   const api = harness();
   assert.deepEqual(JSON.parse(JSON.stringify(api.parseClockTimes('1. e4 e5 2. Nf3 Nc6'))).length, 0);

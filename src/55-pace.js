@@ -58,7 +58,13 @@ function paceAnchorFor(opts) {
   return { ms: null, classScoped: false, source: 'none' };
 }
 
-function parseClockTimes(pgn, side) {
+// The cap that throws away a disconnect has to follow the class: 150 s is a
+// stall in a 1-minute game and an ordinary think in a 10-minute one, so rapid
+// lost its slow moves and the median came out faster than the player.
+const PACE_STALL_CAP_S = { bullet: 20, blitz: 90, rapid: 240 };
+const PACE_STALL_CAP_DEFAULT_S = 150;
+
+function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S) {
   if (typeof pgn !== 'string' || pgn.indexOf('%clk') < 0) return [];
   const times = [];
   const last = { w: null, b: null };
@@ -88,7 +94,7 @@ function parseClockTimes(pgn, side) {
       if (turn !== side) continue;
     }
     const used = previous - seconds;
-    if (used > 0 && used <= 150) times.push(Math.round(used * 1000));
+    if (used > 0 && used <= stallCapS) times.push(Math.round(used * 1000));
   }
   return times;
 }
@@ -117,9 +123,10 @@ function paceFromGames(games, timeClass, user) {
     const game = list[i];
     if (!game || game.rules !== 'chess' || game.time_class !== timeClass || !game.pgn) continue;
     const side = pgnPlayerSide(game.pgn, user);
-    let parsed = parseClockTimes(game.pgn, side);
+    const stallCap = PACE_STALL_CAP_S[timeClass] || PACE_STALL_CAP_DEFAULT_S;
+    let parsed = parseClockTimes(game.pgn, side, stallCap);
     // No headers, or a PGN from before this account had the name: both sides.
-    if (!parsed.length && side) parsed = parseClockTimes(game.pgn, null);
+    if (!parsed.length && side) parsed = parseClockTimes(game.pgn, null, stallCap);
     if (!parsed.length) continue;
     parsed.forEach((ms, idx) => {
       times.push(ms);
