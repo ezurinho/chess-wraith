@@ -9,7 +9,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const AUTHOR = 'co-authored-by: ezurinho <300234059+ezurinho@users.noreply.github.com>';
 const IDENTITIES = new Set([
   'ezurinho <300234059+ezurinho@users.noreply.github.com>',
-  'ezur <300234059+ezurinho@users.noreply.github.com>'
+  'ezur <300234059+ezurinho@users.noreply.github.com>',
+  // GitHub's synthetic pull-request merge commit.
+  'github <noreply@github.com>'
 ]);
 
 test('commit messages carry no external attribution', () => {
