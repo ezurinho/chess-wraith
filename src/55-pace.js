@@ -65,7 +65,11 @@ function parseClockTimes(pgn, side) {
   let turn = null;
   let moveNo = 0;
   for (const token of pgn.replace(/(\[%clk)\s+/g, '$1_').split(/\s+/)) {
-    const num = /^(\d+)\.(\.\.)?$/.exec(token);
+    // `1.e4` is the same move as `1. e4`: some writers, and every hand-copied
+    // PGN, print the number against the move. Anchoring this at `$` meant the
+    // turn was never set for that game, every clock was dropped and the whole
+    // archive came back with no pace at all.
+    const num = /^(\d+)\.(\.\.)?/.exec(token);
     if (num) {
       moveNo = Number(num[1]);
       turn = num[2] ? 'b' : 'w';

@@ -47,6 +47,18 @@ const PGN = [
   '7. f3 {[%clk 0:01:50]} 7... b5 {[%clk 0:02:00]}'
 ].join(' ');
 
+test('a PGN that prints the number against the move keeps its clocks', () => {
+  const api = harness();
+  // `1.e4` instead of `1. e4`: the move number no longer stands alone, and the
+  // turn used to stay unset, so every clock in the game was dropped.
+  const tight = PGN.replace(/(\d)\. (?!\.)/g, '$1.');
+  assert.notEqual(tight, PGN, 'the fixture has to differ');
+  const spaced = api.parseClockTimes(PGN).sort((a, b) => a - b);
+  const packed = api.parseClockTimes(tight).sort((a, b) => a - b);
+  assert.ok(spaced.length > 0);
+  assert.deepEqual(packed, spaced);
+});
+
 test('clock deltas are measured per side and every move below the opening is counted', () => {
   const api = harness();
   const times = api.parseClockTimes(PGN).sort((a, b) => a - b);
