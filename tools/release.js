@@ -23,6 +23,7 @@ const FILES = {
   script: 'chess-wraith.user.js',
   meta: 'chess-wraith.meta.js',
   pkg: 'package.json',
+  manifest: 'update.json',
   readme: 'README.md',
   changelog: 'CHANGELOG.md',
   headerSource: 'src/00-header.js',
@@ -69,6 +70,7 @@ function versions() {
   var headerSource = readFile(FILES.headerSource);
   var configSource = readFile(FILES.configSource);
   var pkg = JSON.parse(readFile(FILES.pkg));
+  var manifest = JSON.parse(readFile(FILES.manifest));
   var readme = readFile(FILES.readme);
 
   // Script @version - find line with @version and extract
@@ -126,13 +128,8 @@ function versions() {
   var packageVersion = String(pkg.version || '');
 
   // README badge
-  var readmeBadge = '';
-  var rb = readme.indexOf('version-');
-  if (rb >= 0) {
-    var re = readme.indexOf('-', rb + 6);
-    if (re >= 0) readmeBadge = readme.substring(rb + 6, re);
-    else readmeBadge = readme.substring(rb + 6);
-  }
+  var badge = readme.match(/version-(\d+\.\d+\.\d+)-/);
+  var readmeBadge = badge ? badge[1] : '';
 
   return {
     script: scriptVersion,
@@ -141,6 +138,7 @@ function versions() {
     sourceHeader: sourceHeaderVersion,
     sourceConfig: sourceConfigVersion,
     package: packageVersion,
+    manifest: String(manifest.version || ''),
     readmeBadge: readmeBadge
   };
 }
@@ -166,8 +164,8 @@ function tags() {
 }
 
 function latestTag() {
-  var tags = tags();
-  return tags[0] || '';
+  var list = tags();
+  return list[0] || '';
 }
 
 function bumpPatch(version) {
@@ -193,7 +191,7 @@ function releaseBullets(tag) {
     var s = subjects[i];
     if (s.indexOf('release') === 0) continue; // starts with "release"
     if (s.indexOf('[skip ci]') >= 0) continue;
-    if (s.indexOf('(ci:') === 0 || s.indexOf('(docs:') === 0 || s.indexOf('(chore:') === 0) continue;
+    if (/^(ci|docs|chore)(\(|:)/.test(s)) continue;
     filtered.push(s);
   }
   var unique = [...new Set(filtered)];
@@ -202,33 +200,25 @@ function releaseBullets(tag) {
 
 function setVersion(next) {
   var header = readFile(FILES.headerSource);
-  // Replace // @version      X.Y.Z
-  var hi = header.indexOf('@version');
-  if (hi >= 0) {
-    var hl = header.indexOf('\n', hi);
-    if (hl < 0) hl = header.length;
-    var before = header.substring(0, hi);
-    var after = header.substring(hl);
-    header = before + '// @version      ' + next + after;
-  }
-  // Replace const VERSION = 'X.Y.Z'
-  var ci = configSource.indexOf("const VERSION = '");
-  if (ci >= 0) {
-    var ce = configSource.indexOf("';", ci);
-    if (ce < 0) ce = configSource.length;
-    configSource = configSource.substring(0, ci) + "const VERSION = '" + next + "';" + configSource.substring(ce + 2);
-  }
-  // Replace version-X.Y.Z- in README
+  var configSource = readFile(FILES.configSource);
+  var pkg = readFile(FILES.pkg);
   var readme = readFile(FILES.readme);
-  readme = readme.replace('version-' + next + '-', 'version-' + next + '-');
+
+  header = header.replace(/^\/\/ @version\s+\S+/m, '// @version      ' + next);
+  configSource = configSource.replace(/const VERSION = '[^']+';/, "const VERSION = '" + next + "';");
+  configSource = configSource.replace(/chess-wraith@v\d+\.\d+\.\d+\/vendor/, 'chess-wraith@v' + next + '/vendor');
+  pkg = pkg.replace(/("version":\s*")[^"]+(")/, '$1' + next + '$2');
+  readme = readme.replace(/version-\d+\.\d+\.\d+-/, 'version-' + next + '-');
+  readme = readme.replace(/releases\/tag\/v\d+\.\d+\.\d+/g, 'releases/tag/v' + next);
 
   writeFile(FILES.headerSource, header);
   writeFile(FILES.configSource, configSource);
+  writeFile(FILES.pkg, pkg);
   writeFile(FILES.readme, readme);
 
   execFileSync(process.execPath, [path.join(ROOT, 'tools/build.js')], {
     cwd: ROOT,
-    stdio: 'ignore'
+    stdio: 'inherit'
   });
 }
 
@@ -265,8 +255,12 @@ function writeNotes(version, bullets) {
   fs.writeFileSync(NOTES_FILE, lines.join('\n'), 'utf8');
 }
 
-function prepare() {
+function prepare(requested) {
   var current = check();
+  var requestedVersion = String(requested || '').replace(/^v/, '');
+  if (requestedVersion && !/^\d+\.\d+\.\d+$/.test(requestedVersion)) {
+    throw new Error('Requested version is not a plain semver: ' + requestedVersion);
+  }
   var currentTag = 'v' + current;
   var tagged = tagExists(currentTag);
 
@@ -279,13 +273,16 @@ function prepare() {
     mode = changed ? 'bump' : 'skip';
   }
 
-  var next = mode === 'bump' ? bumpPatch(current) : current;
+  var next = requestedVersion || (mode === 'bump' ? bumpPatch(current) : current);
+  if (requestedVersion && requestedVersion !== current) mode = 'bump';
   var bullets = releaseBullets(previous);
 
-  if (mode === 'bump') {
-    setVersion(next);
-    addChangelog(next, bullets);
-  }
+  setVersion(next);
+  addChangelog(next, bullets);
+  execFileSync(process.execPath, [path.join(ROOT, 'tools/readme.js'), 'sync'], {
+    cwd: ROOT,
+    stdio: 'inherit'
+  });
 
   writeNotes(next, bullets);
 
@@ -301,7 +298,7 @@ try {
     var version = check();
     console.log('version ' + version + ' is consistent');
   } else if (command === 'prepare') {
-    prepare();
+    prepare(process.argv[3]);
   } else {
     throw new Error('Unknown command: ' + command);
   }
