@@ -56,7 +56,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node tools/release.js notes "${{ inputs.version }}" > .release-notes.md
+          # `prepare` above already wrote .release-notes.md from the changelog;
+          # regenerating it here would truncate the file before gh reads it.
+          test -s .release-notes.md
           gh release create "v${{ inputs.version }}" --verify-tag \
             --title "CHESS WRAITH — ${{ inputs.version }}" \
             --notes-file .release-notes.md \

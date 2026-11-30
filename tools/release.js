@@ -248,7 +248,7 @@ function writeNotes(version, bullets) {
   var lines = [
     '# CHESS WRAITH ' + version,
     '',
-    'Published automatically after the `check` workflow passed on `main`.',
+    'Published by the manual release workflow after the full check suite passed.',
     '',
     '## Changes',
     '',

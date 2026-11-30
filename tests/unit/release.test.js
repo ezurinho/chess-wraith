@@ -23,6 +23,14 @@ test('the bump rewrites both lockfile version fields', () => {
     'the release commit must stage the lockfile');
 });
 
+test('the release workflow publishes the notes prepare wrote', () => {
+  assert.doesNotMatch(workflow, /release\.js notes/,
+    'the workflow must not call a release.js command that does not exist');
+  assert.match(workflow, /test -s \.release-notes\.md/);
+  assert.match(workflow, /gh release create/);
+  assert.match(workflow, /--notes-file \.release-notes\.md/);
+});
+
 test('release check passes on the current tree', () => {
   const run = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'release.js'), 'check'], {
     cwd: ROOT,
