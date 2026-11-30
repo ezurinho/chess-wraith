@@ -23,6 +23,7 @@ const FILES = {
   script: 'chess-wraith.user.js',
   meta: 'chess-wraith.meta.js',
   pkg: 'package.json',
+  lock: 'package-lock.json',
   manifest: 'update.json',
   readme: 'README.md',
   changelog: 'CHANGELOG.md',
@@ -70,6 +71,7 @@ function versions() {
   var headerSource = readFile(FILES.headerSource);
   var configSource = readFile(FILES.configSource);
   var pkg = JSON.parse(readFile(FILES.pkg));
+  var lock = JSON.parse(readFile(FILES.lock));
   var manifest = JSON.parse(readFile(FILES.manifest));
   var readme = readFile(FILES.readme);
 
@@ -127,9 +129,11 @@ function versions() {
   // Package version
   var packageVersion = String(pkg.version || '');
 
-  // README badge
+  // README badge and release link
   var badge = readme.match(/version-(\d+\.\d+\.\d+)-/);
   var readmeBadge = badge ? badge[1] : '';
+  var release = readme.match(/releases\/tag\/v(\d+\.\d+\.\d+)/);
+  var readmeRelease = release ? release[1] : '';
 
   return {
     script: scriptVersion,
@@ -138,8 +142,11 @@ function versions() {
     sourceHeader: sourceHeaderVersion,
     sourceConfig: sourceConfigVersion,
     package: packageVersion,
+    lock: String(lock.version || ''),
+    lockRoot: String((lock.packages && lock.packages[''] && lock.packages[''].version) || ''),
     manifest: String(manifest.version || ''),
-    readmeBadge: readmeBadge
+    readmeBadge: readmeBadge,
+    readmeRelease: readmeRelease
   };
 }
 
@@ -201,7 +208,10 @@ function releaseBullets(tag) {
 function setVersion(next) {
   var header = readFile(FILES.headerSource);
   var configSource = readFile(FILES.configSource);
+  var previous = JSON.parse(readFile(FILES.pkg)).version;
   var pkg = readFile(FILES.pkg);
+  var lock = readFile(FILES.lock)
+    .split('"version": "' + previous + '"').join('"version": "' + next + '"');
   var readme = readFile(FILES.readme);
 
   header = header.replace(/^\/\/ @version\s+\S+/m, '// @version      ' + next);
@@ -214,6 +224,7 @@ function setVersion(next) {
   writeFile(FILES.headerSource, header);
   writeFile(FILES.configSource, configSource);
   writeFile(FILES.pkg, pkg);
+  writeFile(FILES.lock, lock);
   writeFile(FILES.readme, readme);
 
   execFileSync(process.execPath, [path.join(ROOT, 'tools/build.js')], {
