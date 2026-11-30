@@ -1,6 +1,6 @@
 # src/
 
-One IIFE, eleven fragments, concatenated in this order by `tools/build.js`.
+One IIFE, fifteen fragments, concatenated in this order by `tools/build.js`.
 
 | Fragment | Owns | Does not |
 | --- | --- | --- |
@@ -10,8 +10,11 @@ One IIFE, eleven fragments, concatenated in this order by `tools/build.js`.
 | `30-chess.js` | Rules, move generation, FEN, SAN, UCI parsing, `ChessStateTracker`, `inferMidgameState`. | Know about chess.com markup. |
 | `35-chess-glue.js` | Exposes the rules engine as `globalThis.ChessBenchLogic`. | Hold state. |
 | `40-board.js` | Every chess.com selector: grid, orientation, move list, clocks, highlights, modal. | Decide what to play. |
+| `45-overlay.js` | Board arrows for the engine line and the opponent's best answer. | Read the board. |
 | `50-engine.js` | Worker spawn, UCI lifecycle, WDL/MultiPV formatting, watchdog, NNUE retry. | Choose moves. |
+| `55-pace.js` | `%clk` parsing and the per-account pace median. | Touch the DOM. |
 | `60-analysis.js` | `sideScore`, `effectiveElo`, style profiles, `chooseMove`, `computeDelay`. | Touch the DOM. |
+| `62-report.js` | Per-account game report and the twenty-game history. | Decide moves. |
 | `65-afk.js` | Rematch choice, next-game delay, keep-alive audio. | Know the game state. |
 | `70-input.js` | Synthetic pointer input (click and drag) and the landed-move check. | Decide legal moves. |
 | `80-panel.js` | Closed Shadow DOM panel, CSS, views, settings handlers. | Read the board. |
