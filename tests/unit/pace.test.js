@@ -93,6 +93,33 @@ const PGN_SLOW_THINK = [
   '3. d4 {[%clk 0:08:00]} 3... cxd4 {[%clk 0:08:00]} 4. Nxd4 {[%clk 0:05:20]}'
 ].join(' ');
 
+// `[%clk 3:00]` is minutes:seconds. The hour was required, so the whole clock
+// was dropped and a PGN written that way produced no pace at all.
+test('a clock written as mm:ss is read like h:mm:ss', () => {
+  const api = harness();
+  const short = '1. e4 {[%clk 5:00]} 1... c5 {[%clk 5:00]} 2. Nf3 {[%clk 4:50]} 2... d6 {[%clk 4:50]}'
+    + ' 3. d4 {[%clk 4:40]} 3... cxd4 {[%clk 4:40]} 4. Nxd4 {[%clk 4:30]}';
+  const long = short.replace(/\[%clk (\d+):(\d\d)\]/g, '[%clk 0:$1:$2]');
+  assert.deepEqual(api.parseClockTimes(short), api.parseClockTimes(long));
+  assert.ok(api.parseClockTimes(short).length > 0);
+});
+
+// With an increment the clock goes back up by it after every move, so the raw
+// difference is think time plus the increment: 3+10 made every sample 10 s slow.
+test('the increment is added back before the think time is measured', () => {
+  const api = harness();
+  const pgn = '[TimeControl "180+10"] 1. e4 {[%clk 0:03:00]} 1... c5 {[%clk 0:03:00]}'
+    + ' 2. Nf3 {[%clk 0:02:50]} 2... d6 {[%clk 0:02:50]} 3. d4 {[%clk 0:02:40]}'
+    + ' 3... cxd4 {[%clk 0:02:40]} 4. Nxd4 {[%clk 0:02:30]}';
+  assert.equal(api.incrementFromPgn(pgn), 10);
+  assert.equal(api.incrementFromPgn('[TimeControl "-"] 1. e4'), 0);
+  const without = api.parseClockTimes(pgn);
+  const withInc = api.parseClockTimes(pgn, null, 150, api.incrementFromPgn(pgn));
+  // 3:00 -> 2:50 is ten seconds on the clock; with +10 the think was twenty.
+  assert.deepEqual(without, [10000]);
+  assert.deepEqual(withInc, [20000]);
+});
+
 test('the stall cap follows the time class instead of one flat 150 s', () => {
   const api = harness();
   const blitz = api.paceFromGames(

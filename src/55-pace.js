@@ -64,7 +64,17 @@ function paceAnchorFor(opts) {
 const PACE_STALL_CAP_S = { bullet: 20, blitz: 90, rapid: 240 };
 const PACE_STALL_CAP_DEFAULT_S = 150;
 
-function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S) {
+// A game with an increment adds it back on every move, so the raw difference
+// between two clocks is think time plus the increment: in a 3+10 game every
+// single sample came out 10 s slow. `[TimeControl "180+10"]` says how much.
+function incrementFromPgn(pgn) {
+  const m = /\[TimeControl\s+"(\d+)(?:\+(\d+))?"/i.exec(pgn || '');
+  if (!m) return 0;
+  const inc = Number(m[2] || 0);
+  return Number.isFinite(inc) && inc > 0 && inc <= 180 ? inc : 0;
+}
+
+function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, incrementS = 0) {
   if (typeof pgn !== 'string' || pgn.indexOf('%clk') < 0) return [];
   const times = [];
   const last = { w: null, b: null };
@@ -81,9 +91,13 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S) {
       turn = num[2] ? 'b' : 'w';
       continue;
     }
-    const clk = /^\{?\[%clk_(\d+):(\d+):(\d+(?:\.\d+)?)\]\}?$/.exec(token);
+    // `[%clk 0:03:00]` and `[%clk 3:00]`: the second form is minutes and
+    // seconds, and it used to be dropped whole because the hour was required.
+    const clk = /^\{?\[%clk_(\d+)(?::(\d+))?:(\d+(?:\.\d+)?)\]\}?$/.exec(token);
     if (!clk || !turn) continue;
-    const seconds = Number(clk[1]) * 3600 + Number(clk[2]) * 60 + Number(clk[3]);
+    const minutes = clk[2] === undefined ? clk[1] : clk[2];
+    const hours = clk[2] === undefined ? 0 : clk[1];
+    const seconds = Number(hours) * 3600 + Number(minutes) * 60 + Number(clk[3]);
     const previous = last[turn];
     last[turn] = seconds;
     // Book moves and the first two moves are not thinking; a premove spends no
@@ -93,7 +107,7 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S) {
     if (side === 'w' || side === 'b') {
       if (turn !== side) continue;
     }
-    const used = previous - seconds;
+    const used = previous - seconds + incrementS;
     if (used > 0 && used <= stallCapS) times.push(Math.round(used * 1000));
   }
   return times;
@@ -124,9 +138,10 @@ function paceFromGames(games, timeClass, user) {
     if (!game || game.rules !== 'chess' || game.time_class !== timeClass || !game.pgn) continue;
     const side = pgnPlayerSide(game.pgn, user);
     const stallCap = PACE_STALL_CAP_S[timeClass] || PACE_STALL_CAP_DEFAULT_S;
-    let parsed = parseClockTimes(game.pgn, side, stallCap);
+    const increment = incrementFromPgn(game.pgn);
+    let parsed = parseClockTimes(game.pgn, side, stallCap, increment);
     // No headers, or a PGN from before this account had the name: both sides.
-    if (!parsed.length && side) parsed = parseClockTimes(game.pgn, null, stallCap);
+    if (!parsed.length && side) parsed = parseClockTimes(game.pgn, null, stallCap, increment);
     if (!parsed.length) continue;
     parsed.forEach((ms, idx) => {
       times.push(ms);
