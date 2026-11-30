@@ -37,39 +37,37 @@ function currentVersion() {
 
 function latestEntry() {
   const text = readFile(CHANGELOG);
-  // Find the first ## X.Y.Z date entry
-  const body = text.split('## ');
-  if (body.length < 2) throw new Error('CHANGELOG.md has no release headings.');
+  const first = text.search(/^## /m);
+  if (first < 0) throw new Error('CHANGELOG.md has no release headings.');
 
-  const firstEntry = body[1];
-  // Format: "1.89.2 — 2026-11-26" or "1.89.2 - 2026-11-26"
-  const versionMatch = firstEntry.match(/^(\d+\.\d+\.\d+)/);
-  if (!versionMatch) throw new Error('CHANGELOG.md first entry has no version.');
+  // Read exactly one section. The previous parser collected every bullet in
+  // the file, so the README repeated the whole changelog on every release.
+  const tail = text.slice(first);
+  const next = tail.slice(1).search(/^## /m);
+  const section = next < 0 ? tail : tail.slice(0, next + 1);
+  const lines = section.split(/\r?\n/);
+  const heading = lines.shift() || '';
+  const versionMatch = heading.match(/^##\s+(\d+\.\d+\.\d+)\s+[—–-]\s+(\d{4}-\d{2}-\d{2})/);
+  if (!versionMatch) throw new Error('CHANGELOG.md first entry has no version/date.');
 
   const version = versionMatch[1];
-  // Find the date after the version
-  const rest = firstEntry.substring(versionMatch[0].length).trim();
-  const dateMatch = rest.match(/(\d{4}-\d{2}-\d{2})/);
-  if (!dateMatch) throw new Error('CHANGELOG.md first entry has no date.');
-
-  const date = dateMatch[1];
-
-  // Get the bullets from the CHANGELOG
-  const allLines = text.split('\n');
+  const date = versionMatch[2];
   const bullets = [];
-  let inBullets = false;
-  for (let i = 0; i < allLines.length; i++) {
-    const line = allLines[i].trim();
-    if (line.startsWith('- ')) {
-      inBullets = true;
-      bullets.push(line);
-    } else if (inBullets && line === '') {
-      // Empty line after bullets might end the section, but keep collecting
-    } else if (inBullets && !line.startsWith('-') && line !== '') {
-      // Non-bullet line ends the bullet section
-      inBullets = false;
+  let current = null;
+  for (const line of lines) {
+    if (/^- /.test(line)) {
+      if (current) bullets.push(current);
+      current = line;
+    } else if (current && /^\s{2,}\S/.test(line)) {
+      // Wrapped prose belongs to the bullet above it; keep the indentation so
+      // the generated README renders the same paragraph.
+      current += '\n' + line;
+    } else if (current && line.trim() !== '') {
+      bullets.push(current);
+      current = null;
     }
   }
+  if (current) bullets.push(current);
 
   if (!bullets.length) throw new Error('CHANGELOG.md first entry has no bullets.');
 
@@ -81,7 +79,7 @@ function render(entry, eol) {
     START,
     '## Current release',
     '',
-    '**' + '[' + entry.version + ']' + '(https://github.com/ezurinho/chess-wraith/releases/tag/v' + entry.version + ')' + ' · ' + entry.date,
+    '**[' + entry.version + ']' + '(https://github.com/ezurinho/chess-wraith/releases/tag/v' + entry.version + ')' + ' · ' + entry.date + '**',
     '',
     ...entry.bullets,
     '',
@@ -133,12 +131,16 @@ function check() {
   console.log('README.md is in sync for ' + version + '.');
 }
 
-try {
-  var command = process.argv[2] || 'check';
-  if (command === 'sync') sync();
-  else if (command === 'check') check();
-  else throw new Error('Unknown command: ' + command);
-} catch (error) {
-  console.error('readme: ' + error.message);
-  process.exit(1);
+module.exports = { latestEntry, render, currentVersion };
+
+if (require.main === module) {
+  try {
+    var command = process.argv[2] || 'check';
+    if (command === 'sync') sync();
+    else if (command === 'check') check();
+    else throw new Error('Unknown command: ' + command);
+  } catch (error) {
+    console.error('readme: ' + error.message);
+    process.exit(1);
+  }
 }
