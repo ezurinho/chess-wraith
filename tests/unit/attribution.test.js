@@ -9,23 +9,32 @@ const ROOT = path.join(__dirname, '..', '..');
 const AUTHOR = 'co-authored-by: ezurinho <300234059+ezurinho@users.noreply.github.com>';
 const IDENTITIES = new Set([
   'ezurinho <300234059+ezurinho@users.noreply.github.com>',
-  'ezur <300234059+ezurinho@users.noreply.github.com>',
-  // GitHub's synthetic pull-request merge commit.
-  'github <noreply@github.com>'
+  'ezur <300234059+ezurinho@users.noreply.github.com>'
 ]);
+const GITHUB_MERGE = 'github <noreply@github.com>';
 
 test('commit messages carry no external attribution', () => {
   const log = execFileSync('git', ['log', '--all', '--format=%B%x00'], {
     cwd: ROOT,
     encoding: 'utf8'
   });
-  const identities = execFileSync('git', ['log', '--all', '--format=%an <%ae>%n%cn <%ce>'], {
-    cwd: ROOT,
-    encoding: 'utf8'
-  });
-  for (const identity of identities.split('\n')) {
-    if (identity.trim() && !IDENTITIES.has(identity.trim().toLowerCase())) {
-      assert.fail(`unexpected commit identity: ${identity.trim()}`);
+  const records = execFileSync(
+    'git',
+    ['log', '--all', '--format=%H%x01%an <%ae>%x01%cn <%ce>%x01%P%x00'],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  for (const record of records.split('\0')) {
+    if (!record.trim()) continue;
+    const [, author, committer, parents] = record.split('\x01');
+    const isMerge = parents.trim().split(/\s+/).filter(Boolean).length >= 2;
+    for (const [isAuthor, identity] of [[true, author], [false, committer]]) {
+      const text = identity.trim().toLowerCase();
+      // GitHub is a legitimate committer for web commits, and the author of a
+      // synthetic pull-request merge only.
+      if (text === GITHUB_MERGE && (!isAuthor || isMerge)) continue;
+      if (!IDENTITIES.has(text)) {
+        assert.fail(`unexpected commit identity: ${identity.trim()}`);
+      }
     }
   }
 
