@@ -44,6 +44,10 @@ only version anyone installs.
    `innerHTML` with data.
 6. The tracker reports `turnCertain: false` when the turn is a guess. Never let
    auto-play, Step or a synthetic click act on a guess.
+7. Commits are authored and committed only by
+   `ezurinho <300234059+ezurinho@users.noreply.github.com>`. Never add AI
+   attribution: no co-author trailers, no generated-with footer and no external
+   agent or team account.
 
 ## Where things are
 
