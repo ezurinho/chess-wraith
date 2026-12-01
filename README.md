@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.100.2-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.100.3-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,18 +49,19 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.100.2](https://github.com/ezurinho/chess-wraith/releases/tag/v1.100.2) · 2026-12-01**
+**[1.100.3](https://github.com/ezurinho/chess-wraith/releases/tag/v1.100.3) · 2026-12-01**
 
-- A game-over dialog the page closes, or a person dismisses, used to strand the
-  run: the scan only enters the game-over branch while the modal is on screen,
-  and the retry waited for that branch. A failed rematch now arms the next rung
-  itself, and three misses with no dialog reschedule instead of marking the game
-  as tried. The run keeps polling for the dialog and never clicks outside it.
-- The opt-in cap stop moved into its own function, so the rematch path reads as
-  one state machine.
-- Tests: the panic key is asserted to leave its marker for the next load, a
-  missing button asserts the ladder is armed, and a new boot test removes the
-  dialog mid-wait to prove the run keeps asking. 252 total.
+- The post-press wait still had the old ending: if the page closed the game-over
+  dialog before the next game started, it marked the rematch as tried and
+  returned, and a page without the dialog never reaches the game-over branch,
+  so no retry was armed. That branch now schedules a ladder rung like every
+  other failure and keeps polling for the dialog. It still never clicks outside
+  the dialog.
+- The duplicate rematch reset in `onNewGame` is gone, so the helper introduced
+  in 1.100.1 is the only reset path.
+- Tests: a boot test presses the site's Rematch button, removes the dialog before
+  the next game, and asserts a later rung with AUTO still on. It fails against
+  the old branch. 253 total.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.100.3 - 2026-12-01
+
+One more way for the dialog to leave without the game.
+
+- The post-press wait still had the old ending: if the page closed the game-over
+  dialog before the next game started, it marked the rematch as tried and
+  returned, and a page without the dialog never reaches the game-over branch,
+  so no retry was armed. That branch now schedules a ladder rung like every
+  other failure and keeps polling for the dialog. It still never clicks outside
+  the dialog.
+- The duplicate rematch reset in `onNewGame` is gone, so the helper introduced
+  in 1.100.1 is the only reset path.
+- Tests: a boot test presses the site's Rematch button, removes the dialog before
+  the next game, and asserts a later rung with AUTO still on. It fails against
+  the old branch. 253 total.
+
 ## 1.100.2 - 2026-12-01
 
 The night no longer ends when the dialog leaves.
