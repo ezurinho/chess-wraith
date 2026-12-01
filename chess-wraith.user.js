@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.1
+// @version      1.101.2
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.1';
+const VERSION = '1.101.2';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -147,7 +147,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.1/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.2/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -7910,7 +7910,8 @@ async function copyStats() {
     return;
   }
   const copied = await copyText(reportCsv(list), 'chess-wraith stats');
-  state.warn = copied ? `stats copied (${list.length} games)` : 'copy blocked; select the box and copy';
+  const count = `${list.length} ${list.length === 1 ? 'game' : 'games'}`;
+  state.warn = copied ? `stats copied (${count})` : 'copy blocked; select the box and copy';
   refreshPanel();
 }
 
@@ -7983,7 +7984,10 @@ const panel = new WraithPanel(cfg, {
 engine.onReady = (mode) => {
   // A guard message is the reason the panel exists in that moment; the engine
   // coming up must not wipe the reason auto-play is off.
-  if (!state.passiveTab && !/^(paused|another tab)/.test(state.warn)) state.warn = '';
+  // The engine can settle just after the user copies; that must not erase the
+  // confirmation or the copy-blocked message that explains what to do next.
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet)/;
+  if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };
 

@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.1-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.2-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,14 +49,14 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.101.1](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.1) · 2026-12-01**
+**[1.101.2](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.2) · 2026-12-01**
 
-- `reportCsv` now carries `opp_perf` as well, so the rival's performance rating is in
-  the spreadsheet exactly as it is on the card.
-- A corrupt or out-of-range timestamp no longer makes the whole copy reject: the row
-  keeps its game and leaves only the `at` cell empty.
-- The Stats button now has a repository test for its handler wiring, alongside the pure
-  CSV test. 255 tests.
+- The engine handshake can settle just after the button press, and its ready
+  handler wiped the confirmation before it could be read. The copy messages are
+  now preserved, including the blocked-copy instructions.
+- The message says `1 game`, not `1 games`.
+- The Stats button test now drives the real clipboard and the panel click path,
+  so the wipe is covered rather than only the handler wiring. 255 tests.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

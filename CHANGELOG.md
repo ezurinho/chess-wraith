@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.101.2 - 2026-12-01
+
+The copy confirmation stays put.
+
+- The engine handshake can settle just after the button press, and its ready
+  handler wiped the confirmation before it could be read. The copy messages are
+  now preserved, including the blocked-copy instructions.
+- The message says `1 game`, not `1 games`.
+- The Stats button test now drives the real clipboard and the panel click path,
+  so the wipe is covered rather than only the handler wiring. 255 tests.
+
 ## 1.101.1 - 2026-12-01
 
 Every stored game survives the export.
@@ -13,7 +24,13 @@ Every stored game survives the export.
 
 ## 1.101.0 - 2026-12-01
 
-- feat: export the last twenty games as CSV
+The Stats card gained a copy button for the last twenty games.
+
+- One row per game: timestamp, result, moves, both centipawn-loss averages, both
+  performance ratings, account rating, rating delta and sample count.
+- Fields the report could not measure stay empty instead of pretending to be
+  zero, and commas or quotes in a field are escaped for the spreadsheet.
+- The CSV builder is pure and tested separately from the clipboard path.
 
 ## 1.100.3 - 2026-12-01
 
