@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.4 - 2026-12-01
+
+- feat: copy the board position as FEN
+
 ## 1.101.3 - 2026-12-01
 
 The Stats export explains itself.
