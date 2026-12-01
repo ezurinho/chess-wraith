@@ -117,6 +117,11 @@ test('the copy FEN button copies the position and says what happened', async () 
       value: { writeText: async (text) => { copied = text; } },
     });
     const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    // The debug board and the button must not give two answers for one position.
+    const report = api.boardReport();
+    assert.equal(report.valid, true);
+    assert.equal(report.fen, api.state.snapshot.fen);
+    assert.match(report.fen, /^[rnbqkpRNBQKP1-8/]+ [wb] /);
     assert.equal(api.panel.el.copyFen.textContent, 'copy FEN');
     assert.equal(api.panel.el.copyFen.title, 'Copy the position as FEN; a move list adds castling and en passant');
     api.state.snapshot = null;

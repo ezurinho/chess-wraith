@@ -5949,6 +5949,16 @@ function buildSnapshotFen(scan) {
   return `${Chess.gridToPlacement(scan.grid)} ${turn} - - 0 1`;
 }
 
+// Report the same FEN the button copies: the board read alone knows the
+// placement, while the tracker also knows castling, ep and the counters.
+function boardReport() {
+  const scan = scanBoard(mySide(state.snapshot ? state.snapshot.flipped : false));
+  if (!scan || !scan.valid) return { valid: false };
+  const placement = Chess.gridToPlacement(scan.grid);
+  const fen = state.snapshot && state.snapshot.placement === placement ? state.snapshot.fen : buildSnapshotFen(scan);
+  return { valid: true, flipped: scan.flipped, placement, fen };
+}
+
 function mySide(flipped) {
   if (cfg.sideOverride === 'w' || cfg.sideOverride === 'b') return cfg.sideOverride;
   return flipped ? 'b' : 'w';
@@ -6408,15 +6418,7 @@ function registerButler() {
     playMove: (uci, fen) => playMove(uci, fen || (state.snapshot && state.snapshot.fen), null),
     analyze: (force) => state.snapshot && analyze(state.snapshot, force !== false),
     report: () => reportText(),
-    board: () => {
-      const scan = scanBoard(mySide(state.snapshot ? state.snapshot.flipped : false));
-      if (!scan || !scan.valid) return { valid: false };
-      // Report the same FEN the button copies: the board read alone knows the
-      // placement, while the tracker also knows castling, ep and the counters.
-      const placement = Chess.gridToPlacement(scan.grid);
-      const fen = state.snapshot && state.snapshot.placement === placement ? state.snapshot.fen : buildSnapshotFen(scan);
-      return { valid: true, flipped: scan.flipped, placement, fen };
-    },
+    board: boardReport,
     ready: () => engine.ready,
     // Every legal move in the position, UCI. Calibration needs an opponent that
     // is not the engine, and the rules module is deleted from the page globals
