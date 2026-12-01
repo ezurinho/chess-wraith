@@ -7932,7 +7932,9 @@ async function copyFen() {
     return;
   }
   const copied = await copyText(fen, 'chess-wraith FEN');
-  state.warn = copied ? 'FEN copied' : 'copy blocked; select the box and copy';
+  // The panel already says the turn is a guess; the clipboard must not disagree.
+  const assumed = state.snapshot && state.snapshot.turnCertain === false;
+  state.warn = copied ? (assumed ? 'FEN copied (turn assumed)' : 'FEN copied') : 'copy blocked; select the box and copy';
   refreshPanel();
 }
 

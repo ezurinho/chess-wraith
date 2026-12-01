@@ -128,6 +128,11 @@ test('the copy FEN button copies the position and says what happened', async () 
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(copied, fen);
     assert.match(api.state.warn, /FEN copied/);
+    // A guessed side to move is named in the confirmation, not hidden.
+    api.state.snapshot = { fen, turn: 'w', turnCertain: false, flipped: false, ply: 0 };
+    api.panel.el.copyFen.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(api.state.warn, /FEN copied \(turn assumed\)/);
     // An engine handshake must not wipe the confirmation, exactly like copy stats.
     api.engine.onReady('ready');
     assert.match(api.state.warn, /FEN copied/);
