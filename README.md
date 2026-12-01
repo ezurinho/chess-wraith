@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.91.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.92.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,16 +49,15 @@ person could have produced. AUTO starts with the page and stays on.
 <!-- release:start -->
 ## Current release
 
-**[1.91.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.91.0) · 2026-11-30**
+**[1.92.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.92.0) · 2026-11-30**
 
-- `levelPlayTarget` returns 0 at and above the engine floor, on the assumption
-  that a 1320 account is what UCI_Elo 1320 plays. It is not: measured 4-6 cp/move
-  against a 57 cp band, thirty-four plies with zero improvised moves, because the
-  rate that pays a band only existed below the floor.
-- The rate now knows how far the engine's own list falls short: the spread of the
-  returned lines is the slack that can be spent inside the search, and the
-  shortfall against the band sets the chance. Below the floor the formula still
-  sets a floor under it, so the measured 133 and 600 rungs keep their rate.
+- 1.91.0 made improvising possible above the engine floor (one improvised move in
+  fourteen plies, the first ever at a 1320 account) and delivered 11 cp against a
+  57 cp band, because the chance was charged for the list's whole spread. The list
+  costs about half its spread, not all of it: p * 300 + (1 - p) * spread/2 is the
+  bill the band has to cover.
+- Below the floor nothing moves: the fitted formula still sets the rate for the
+  133 and 600 rungs.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

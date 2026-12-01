@@ -226,10 +226,15 @@ function chooseMove(lines, cfg, opts = {}) {
   // 1320 floor `target` is 0 and this is the only signal left, which is what a
   // 1320 account needed - its band is 57 and its list spread is a fraction of it.
   const spread = legal.reduce((max, cand) => Math.max(max, cand.cpLoss), 0);
-  const shortfall = Math.max(0, (target || profile.band || 0) - spread);
+  // Below the floor the formula owns the rate: it is fitted to the rungs that were
+  // measured (133 and 600) and it keeps them where they are. At and above the
+  // floor there is no formula, so the rate is what pays the band after the moves
+  // the list already offers: an improvised move costs ~300, the list costs about
+  // half its own spread, and p * 300 + (1 - p) * spread/2 has to reach the band.
+  const band = target || profile.band || 0;
   const chance = target > 0
-    ? Math.max(improvisationChance(target), shortfall / 300)
-    : Math.min(0.5, shortfall / 300);
+    ? improvisationChance(target)
+    : clamp((band - spread / 2) / 300, 0, 0.85);
   if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.92.0 — 2026-11-30
+
+The rate above the floor was priced against the wrong bill.
+
+- 1.91.0 made improvising possible above the engine floor (one improvised move in
+  fourteen plies, the first ever at a 1320 account) and delivered 11 cp against a
+  57 cp band, because the chance was charged for the list's whole spread. The list
+  costs about half its spread, not all of it: p * 300 + (1 - p) * spread/2 is the
+  bill the band has to cover.
+- Below the floor nothing moves: the fitted formula still sets the rate for the
+  133 and 600 rungs.
+
 ## 1.91.0 — 2026-11-30
 
 The top of the ladder had no rate at all.
