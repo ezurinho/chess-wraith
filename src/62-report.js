@@ -157,17 +157,27 @@ function reportCsv(list) {
     const text = value === null || value === undefined ? '' : String(value);
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
-  const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'rating', 'delta', 'samples']];
+  const isoTimestamp = (value) => {
+    const at = Number(value);
+    if (!Number.isFinite(at) || at <= 0) return '';
+    // A corrupt stored timestamp must not make the whole export throw.
+    try {
+      return new Date(at).toISOString();
+    } catch {
+      return '';
+    }
+  };
+  const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
   for (const item of Array.isArray(list) ? list : []) {
     if (!item || !item.result) continue;
-    const at = Number(item.at) > 0 ? new Date(Number(item.at)).toISOString() : '';
     rows.push([
-      at,
+      isoTimestamp(item.at),
       item.result,
       item.moves ?? '',
       item.myAcpl ?? '',
       item.oppAcpl ?? '',
       item.myPerf ?? '',
+      item.oppPerf ?? '',
       item.rating ?? '',
       item.delta ?? '',
       item.samples ?? ''

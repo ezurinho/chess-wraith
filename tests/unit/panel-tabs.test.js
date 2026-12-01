@@ -74,6 +74,19 @@ test('arrows, Home and End move the tablist and save the active view', () => {
   }
 });
 
+test('the stats export button calls its handler', () => {
+  const { window, api, stop } = boot();
+  try {
+    let calls = 0;
+    api.panel.handlers.copyStats = () => { calls += 1; };
+    api.panel.el.copyStats.dispatchEvent(new window.Event('click', { bubbles: true }));
+    assert.equal(calls, 1);
+    assert.match(api.panel.el.copyStats.textContent, /copy stats/);
+  } finally {
+    stop();
+  }
+});
+
 test('Alt+Shift+T cycles the theme without opening Tune', () => {
   const { window, api, stop } = boot((store) => {
     store.setItem(KEY, JSON.stringify({ panelTab: 'live' }));

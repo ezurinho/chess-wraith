@@ -42,17 +42,21 @@ test('four assessed moves are not an average', () => {
 });
 
 test('the stats CSV keeps one row per game and leaves missing samples empty', () => {
+  // A corrupt timestamp must not make the whole export throw.
+
   const csv = api.reportCsv([
-    { result: 'win', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
-    { result: 'loss', moves: null, myAcpl: null, oppAcpl: 40, myPerf: null, rating: null, delta: null, samples: 0, at: 0 },
+    { result: 'win', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, oppPerf: 1200, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
+    { result: 'loss', moves: null, myAcpl: null, oppAcpl: 40, myPerf: null, oppPerf: null, rating: null, delta: null, samples: 0, at: 0 },
     { result: '' }
   ]);
   const lines = csv.split('\r\n');
-  assert.equal(lines[0], 'at,result,moves,my_acpl,opp_acpl,my_perf,rating,delta,samples');
+  assert.equal(lines[0], 'at,result,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples');
   assert.equal(lines.length, 3);
-  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,32,12,30,1800,133,1667,10');
-  assert.equal(lines[2], ',loss,,,40,,,,0');
+  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,32,12,30,1800,1200,133,1667,10');
+  assert.deepEqual(lines[2].split(','), ['', 'loss', '', '', '40', '', '', '', '', '0']);
   assert.equal(api.reportCsv([]), lines[0]);
+  assert.equal(api.reportCsv([{ result: 'win', at: 1e20 }]).split('\r\n')[1].startsWith(',win,'), true);
+  assert.equal(api.reportCsv([{ result: 'win', at: Infinity }]).split('\r\n')[1].startsWith(',win,'), true);
 });
 
 test('the report averages both sides and measures the gap to the account', () => {
