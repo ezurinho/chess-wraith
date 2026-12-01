@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '65-afk.js'],
-  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resumeSession, REMATCH_PRIORITY, REMATCH_RETRY_MS, Chess, CONFIG }`
+  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resumeSession, REMATCH_PRIORITY, REMATCH_RETRY_MS, REMATCH_COOLDOWN_MS, Chess, CONFIG }`
 );
 
 test('the session cap is a hard stop, not a rollover', () => {
@@ -28,6 +28,33 @@ test('below the cap the session keeps playing', () => {
 
 test('the config ships with always auto on', () => {
   assert.equal(api.CONFIG.alwaysAuto, true);
+});
+
+test('the shipped defaults never stop on their own', () => {
+  assert.equal(api.CONFIG.sessionMaxGames, 0, 'no game cap unless the user arms one');
+  assert.equal(api.CONFIG.sessionMaxMs, 0, 'no time cap either');
+  assert.equal(api.CONFIG.pauseWhenHidden, false, 'a hidden tab keeps playing');
+  assert.equal(api.CONFIG.afkKeepAlive, true, 'and the keep-alive is armed');
+  const limit = api.sessionLimit({
+    startedAt: 0,
+    games: 500,
+    now: 48 * 60 * 60 * 1000,
+    maxGames: api.CONFIG.sessionMaxGames,
+    maxMs: api.CONFIG.sessionMaxMs
+  });
+  assert.equal(limit.stop, false, '500 games and two days later, still playing');
+});
+
+test('a session with no cap still resumes after a reload', () => {
+  const now = 1_700_000_000_000;
+  const r = api.resumeSession({ startedAt: now - 40 * 60 * 1000, games: 6 }, now, 0);
+  assert.equal(r.resumed, true);
+  assert.equal(r.games, 6, 'the score came back');
+});
+
+test('the rematch cooldown gives the site time before asking again', () => {
+  assert.ok(api.REMATCH_COOLDOWN_MS >= api.REMATCH_RETRY_MS, 'never faster than one retry round');
+  assert.ok(api.REMATCH_COOLDOWN_MS <= 60000, 'and never long enough to sit idle for minutes');
 });
 
 test('rematch wins over a new game when both are offered', () => {

@@ -4,7 +4,7 @@
 // @version      1.99.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
-// @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and optional auto-play that waits like a person and stops when something needs you. One account, no passwords, no telemetry.
+// @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
 // @homepageURL  https://github.com/ezurinho/chess-wraith
 // @supportURL   https://github.com/ezurinho/chess-wraith/issues
 // @author       CHESS WRAITH
@@ -26,17 +26,18 @@ panel's gear menu. Nothing is hidden:
 
   CONFIG.autoPlayOnLoad -> true: AUTO starts with the page and has no off switch;
                            the square Stop button pauses this tab.
-  CONFIG.targetElo      -> strength requested from Stockfish (UCI_Elo).
-  CONFIG.style          -> 'adaptive' studies your opponent, 'gm'/'club'/'casual'
-                           are fixed levels, 'engine' is full strength.
+  CONFIG.targetElo      -> strength requested from Stockfish (UCI_Elo); 0 follows
+                           the signed-in account's own rating.
   CONFIG.maxDepth       -> search depth ceiling per position.
   CONFIG.moveTimeMs     -> search time ceiling per position.
   CONFIG.humanSlackCp   -> centipawns of slack used to pick a human-looking
                            move instead of always move #1.
+  CONFIG.sessionMaxGames / sessionMaxMs -> 0 by default: the run continues until
+                           Stop. Set a number to arm a cap.
 
-Auto-play is OFF on first run and stays off across restarts until you turn it on
-in the panel or press Alt+Shift+A. Nothing is sent anywhere: the engine, the
-board reader and the panel all run in this tab.
+AUTO and AFK are ON on first run and stay on across restarts; Stop (the square
+button or Alt+Shift+S) is the only pause. Nothing is sent anywhere: the engine,
+the board reader and the panel all run in this tab.
 */
 
 (function () {
@@ -61,6 +62,9 @@ const UPDATE_RECHECK_MS = 5 * 60 * 1000;
 // A rematch the opponent never accepts leaves the same dialog on screen. Twelve
 // seconds is long enough for chess.com to answer, short enough not to idle.
 const REMATCH_RETRY_MS = 12000;
+// Full AFK: a declined rematch or a dialog with no usable button is a wait, not
+// the end of the night. The scan asks again after this long.
+const REMATCH_COOLDOWN_MS = 30000;
 
 const CONFIG = {
   // Engine
@@ -87,18 +91,18 @@ const CONFIG = {
   verifyMoveMs: 1400,
   retryMoveOnce: true,
 
-  // Safety
-  pauseWhenHidden: true,
-  pauseOnLowClock: true,
+  // Full AFK: a hidden tab still plays unless the user turns it off. The AFK
+  // chip is the switch, not a requirement.
+  pauseWhenHidden: false,
   sideOverride: 'auto', // 'auto' | 'w' | 'b'
   onlyMyTurn: true,
 
-  // A session that never ends is the difference between "playing with help" and
-  // "a bot farming the account". Both caps are hard stops: AUTO does not roll
-  // them over. The stop is persisted per account and only Alt+Shift+A (or the
-  // AUTO chip) starts the next run.
-  sessionMaxGames: 15,
-  sessionMaxMs: 3 * 60 * 60 * 1000,
+  // Full AFK: a session runs until Stop. Both caps stay as opt-in safety valves
+  // — set a number to arm one, leave it at 0 to disable that half. When armed,
+  // the cap is a hard stop: AUTO does not roll it over, and only an explicit
+  // resume starts the next run.
+  sessionMaxGames: 0,
+  sessionMaxMs: 0,
   // Written by the cap and read on the next boot. A reload must not rearm AUTO.
   sessionStopped: false,
   sessionStopReason: '',
@@ -106,7 +110,9 @@ const CONFIG = {
   // Rematch is part of AUTO, not a separate switch: a finished game always asks
   // for the next one. AFK only decides whether the tab keeps playing while hidden.
   autoRematch: true,
-  afkKeepAlive: false,
+  // Full AFK out of the box: the keep-alive starts as soon as the browser lets
+  // the audio context run, and a hidden tab keeps playing.
+  afkKeepAlive: true,
   newGameDelayMs: [1700, 4200],
   newGameLongChance: 0.12,
   newGameLongMs: [5000, 9500],
@@ -677,6 +683,17 @@ function loadSettings(user) {
       settingsNeedsSave = true;
     }
     merged.anchorMigrated = true;
+    // 1.100.0 made the session caps opt-in and AFK the default, but an install
+    // from before that stored the old defaults as if they were choices. Clear
+    // exactly those values once; any number the user set on purpose stays.
+    if (!raw.fullAfkMigrated) {
+      if (raw.sessionMaxGames === 15) merged.sessionMaxGames = 0;
+      if (raw.sessionMaxMs === 3 * 60 * 60 * 1000) merged.sessionMaxMs = 0;
+      merged.pauseWhenHidden = false;
+      merged.afkKeepAlive = true;
+      merged.fullAfkMigrated = true;
+      settingsNeedsSave = true;
+    }
     merged.sideOverride = pickEnum(merged.sideOverride, ['auto', 'w', 'b'], 'auto');
     // 0 means "the account's own rating"; anything else is a manual ceiling.
     merged.targetElo = clampInt(merged.targetElo, 0, 3190, CONFIG.targetElo);
@@ -694,7 +711,9 @@ function loadSettings(user) {
     merged.sessionStopReason = typeof merged.sessionStopReason === 'string'
       ? merged.sessionStopReason.slice(0, 120) : '';
     merged.pauseWhenHidden = Boolean(merged.pauseWhenHidden);
-    merged.pauseOnLowClock = Boolean(merged.pauseOnLowClock);
+    // Caps are opt-in: a stored number arms one, zero (or junk) disables it.
+    merged.sessionMaxGames = clampInt(merged.sessionMaxGames, 0, 200, CONFIG.sessionMaxGames);
+    merged.sessionMaxMs = clampInt(merged.sessionMaxMs, 0, 24 * 60 * 60 * 1000, CONFIG.sessionMaxMs);
     merged.onlyMyTurn = Boolean(merged.onlyMyTurn);
     merged.panelCollapsed = Boolean(merged.panelCollapsed);
     merged.panelTab = pickEnum(merged.panelTab, ['live', 'tune', 'info', 'stats'], CONFIG.panelTab);
@@ -3945,7 +3964,9 @@ function computeDelay(cfg, opts = {}) {
   // bounded uniform delay does not have.
   if (opts.allowRethink && Math.random() < 0.035) ms *= rand(1.45, 1.95);
 
-  if (cfg.pauseOnLowClock && Number.isFinite(opts.clockSeconds)) {
+  // Time trouble always shortens the move; it is never a reason to skip one,
+  // because not moving loses on the flag.
+  if (Number.isFinite(opts.clockSeconds)) {
     if (opts.clockSeconds <= 8) ms = Math.min(ms, 420);
     else if (opts.clockSeconds <= cfg.clockFloorSeconds) ms = Math.min(ms, 900);
   }
@@ -3953,7 +3974,7 @@ function computeDelay(cfg, opts = {}) {
   // baseline is honest - it is what the account does - but with forty seconds on
   // the clock a six second median is how a person flags, and people do not flag
   // by playing their usual rhythm: they start moving in a second.
-  if (cfg.pauseOnLowClock && Number.isFinite(opts.clockSeconds) && opts.clockSeconds > 0) {
+  if (Number.isFinite(opts.clockSeconds) && opts.clockSeconds > 0) {
     ms = Math.min(ms, Math.max(280, (opts.clockSeconds * 1000) / 18));
   }
   return Math.round(clamp(ms, 250, 9000));
@@ -4954,8 +4975,8 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">AFK</span><span class="card-s">unattended session</span></div>
           <div class="set"><span class="set-lbl">AUTO<i>always on; Stop pauses this tab only</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Next game<i>automatic when a game ends</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
-          <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio holds the tab</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
-          <div class="set"><span class="set-lbl">Play while hidden<i>off by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
+          <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio, starts on the first click</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
+          <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
@@ -5741,6 +5762,12 @@ function enforceAuto() {
   cfg.alwaysAuto = true;
   cfg.autoPlayOnLoad = true;
   cfg.autoRematch = true;
+  // A stop recorded for a cap that no longer exists must not outlive it: the
+  // shipped defaults carry no cap, so no stored stop may keep AUTO off.
+  if (!(cfg.sessionMaxGames > 0) && !(cfg.sessionMaxMs > 0)) {
+    cfg.sessionStopped = false;
+    cfg.sessionStopReason = '';
+  }
 }
 const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoRematch !== true;
 enforceAuto();
@@ -6399,9 +6426,14 @@ function clearMoveRetry() {
 function armMoveRetry() {
   const plan = moveRetryPlan(state.moveMisses + 1);
   if (!plan.retry) {
-    state.warn = 'the board is not taking moves; auto-play paused';
-    state.autoPlay = false;
+    // Full AFK: a board that swallowed three gestures is a reason to wait and
+    // look again, not to end the night. Nothing else would re-arm it.
+    state.warn = 'the board is not taking moves; retrying';
+    noteEvent('board not taking moves; retry');
+    state.moveMisses = 0;
+    clearMoveRetry();
     refreshPanel();
+    scheduleScan(4000);
     return;
   }
   state.moveMisses = Math.max(1, state.moveMisses + 1);
@@ -6442,10 +6474,12 @@ function syncKeepAlive() {
 
 function stopRematch(reason) {
   state.rematchTried = true;
+  clearRematchTimer();
   noteEvent(reason);
   state.warn = reason;
-  saveSettings(cfg);
   refreshPanel();
+  // The scan sees `rematchTried` and waits out REMATCH_COOLDOWN_MS before asking
+  // again: a missing button is a pause in the schedule, not the end.
 }
 
 // Press one button and, if the dialog is still there later, the next one. A
@@ -6454,7 +6488,7 @@ function stopRematch(reason) {
 function pressRematch() {
   const button = findRematchButton(state.rematchTriedTexts);
   if (!button) {
-    stopRematch('no rematch button; AFK stopped');
+    stopRematch('no rematch button; retrying shortly');
     return;
   }
   const text = (button.textContent || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -6465,7 +6499,7 @@ function pressRematch() {
   state.warn = '';
   scheduleScan(900);
   if (state.rematchAttempts >= 3) {
-    stopRematch('rematch declined; AFK stopped');
+    stopRematch('rematch declined; retrying shortly');
     return;
   }
   state.rematchTimer = setTimeout(() => {
@@ -6483,7 +6517,21 @@ function pressRematch() {
 // AFK, in the same shape as nitro-wraith: wait like a person, press the button
 // the site offers, and give up out loud instead of pretending to work.
 function queueRematch() {
-  if (!state.autoPlay || state.rematchTried || state.rematchTimer) return;
+  if (!state.autoPlay || !state.gameOverSeen || state.rematchTimer) return;
+  if (state.rematchTried) {
+    // One failed round is not the end: forget it after a cooldown and ask the
+    // site again. The scan calls this on every pass while the game is over.
+    state.rematchTimer = setTimeout(() => {
+      state.rematchTimer = null;
+      if (!state.autoPlay || !state.gameOverSeen) return;
+      state.rematchTried = false;
+      state.rematchAttempts = 0;
+      state.rematchTriedTexts = [];
+      state.rematchMisses = 0;
+      queueRematch();
+    }, REMATCH_COOLDOWN_MS);
+    return;
+  }
   const limit = sessionLimit({
     startedAt: state.sessionStart,
     games: state.gamesPlayed,
@@ -6888,7 +6936,6 @@ function scheduleAutoMove(result) {
   // onlyMyTurn keeps the script on its own side; off, it plays both seats.
   if (cfg.onlyMyTurn && mySide(snap.flipped) !== snap.turn) return;
   if (cfg.pauseWhenHidden && document.hidden) return;
-  if (cfg.pauseOnLowClock && Number.isFinite(state.clockSeconds) && state.clockSeconds <= 5) return;
   if (isPromotionWindowOpen() || hasPremove(state.boardEl)) return;
 
   const ply = plyOf(snap);
@@ -7481,6 +7528,11 @@ function runScan() {
       clearMoveRetry();
       state.moveMisses = 0;
       if (state.autoPlay) queueRematch();
+    } else if (state.autoPlay) {
+      // A dialog that outlives its rematch (declined, no button, a game that
+      // never comes) must not park the session: the cooldown in queueRematch
+      // is what turns it back into a try.
+      queueRematch();
     }
     refreshPanel();
     return;
@@ -7520,9 +7572,11 @@ function runScan() {
         // middle of games, which is the one thing AUTO is not allowed to do.
         const justMoved = Date.now() - (state.lastMyMoveAt || 0) < 2500;
         if (state.foreignHits >= 3 && !justMoved) {
-          state.autoPlay = false;
-          state.warn = 'paused: manual move detected';
-          noteEvent('paused: manual move suspected');
+          // Full AFK: nobody is at the board, so a move we did not click is a
+          // repaint we misread until proven otherwise. Say it, keep the run.
+          state.warn = 'kept playing after a move that was not mine';
+          noteEvent('move that was not mine; kept playing');
+          state.foreignHits = 0;
         } else {
           state.warn = 'checking a move that was not mine';
           scheduleScan(700);
@@ -7899,6 +7953,17 @@ function boot() {
   panel.render(statusView());
   refreshPanel();
   syncKeepAlive();
+  // Autoplay policies keep a new AudioContext suspended until a gesture. AFK is
+  // on by default, so the first click or key press is when keep-alive can start.
+  const unlockKeepAlive = () => {
+    if (cfg.afkKeepAlive && keepAliveStatus() !== 'on') syncKeepAlive();
+    if (keepAliveStatus() === 'on') {
+      window.removeEventListener('pointerdown', unlockKeepAlive, true);
+      window.removeEventListener('keydown', unlockKeepAlive, true);
+    }
+  };
+  window.addEventListener('pointerdown', unlockKeepAlive, true);
+  window.addEventListener('keydown', unlockKeepAlive, true);
   engine.boot();
   // The strength must exist before the first search, not after the first rating
   // fetch: a signed-out tab or a blocked profile request used to leave it null

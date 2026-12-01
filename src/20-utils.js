@@ -517,6 +517,17 @@ function loadSettings(user) {
       settingsNeedsSave = true;
     }
     merged.anchorMigrated = true;
+    // 1.100.0 made the session caps opt-in and AFK the default, but an install
+    // from before that stored the old defaults as if they were choices. Clear
+    // exactly those values once; any number the user set on purpose stays.
+    if (!raw.fullAfkMigrated) {
+      if (raw.sessionMaxGames === 15) merged.sessionMaxGames = 0;
+      if (raw.sessionMaxMs === 3 * 60 * 60 * 1000) merged.sessionMaxMs = 0;
+      merged.pauseWhenHidden = false;
+      merged.afkKeepAlive = true;
+      merged.fullAfkMigrated = true;
+      settingsNeedsSave = true;
+    }
     merged.sideOverride = pickEnum(merged.sideOverride, ['auto', 'w', 'b'], 'auto');
     // 0 means "the account's own rating"; anything else is a manual ceiling.
     merged.targetElo = clampInt(merged.targetElo, 0, 3190, CONFIG.targetElo);
@@ -534,7 +545,9 @@ function loadSettings(user) {
     merged.sessionStopReason = typeof merged.sessionStopReason === 'string'
       ? merged.sessionStopReason.slice(0, 120) : '';
     merged.pauseWhenHidden = Boolean(merged.pauseWhenHidden);
-    merged.pauseOnLowClock = Boolean(merged.pauseOnLowClock);
+    // Caps are opt-in: a stored number arms one, zero (or junk) disables it.
+    merged.sessionMaxGames = clampInt(merged.sessionMaxGames, 0, 200, CONFIG.sessionMaxGames);
+    merged.sessionMaxMs = clampInt(merged.sessionMaxMs, 0, 24 * 60 * 60 * 1000, CONFIG.sessionMaxMs);
     merged.onlyMyTurn = Boolean(merged.onlyMyTurn);
     merged.panelCollapsed = Boolean(merged.panelCollapsed);
     merged.panelTab = pickEnum(merged.panelTab, ['live', 'tune', 'info', 'stats'], CONFIG.panelTab);

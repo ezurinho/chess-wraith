@@ -107,6 +107,23 @@ test('a finished game with AFK on presses the button a person would press', asyn
   }
 });
 
+test('a game over with no button waits instead of ending the night', async () => {
+  const html = MIDGAME +
+    '<div class="board-modal-container-container" style="position:fixed">' +
+    '<div class="board-modal-component"><div class="game-over-modal-shell-container">' +
+    '<div class="game-over-modal-header-component"><div class="game-over-modal-title-component">tester won</div>' +
+    '<div class="game-over-modal-subtitle-component">by checkmate</div></div></div></div></div>';
+  const { api, stop } = boot(html);
+  try {
+    assert.equal(await until(() => api.state.events.some((item) => /no rematch button/.test(item.text)), 15000), true,
+      'the missing button is reported');
+    assert.equal(api.state.autoPlay, true, 'AUTO stays on with nothing to press');
+    assert.equal(api.cfg.sessionStopped, false, 'and nothing is recorded as a stop');
+  } finally {
+    stop();
+  }
+});
+
 test('a reload keeps the session limit instead of resetting it', async () => {
   const startedAt = Date.now() - 40 * 60 * 1000;
   const { api, stop } = boot(PAGE, (store) => {
@@ -127,6 +144,8 @@ test('a hard session stop survives a reload until AUTO is resumed', async () => 
   const startedAt = Date.now() - 40 * 60 * 1000;
   const { window, api, stop } = boot(PAGE, (store) => {
     store.setItem('chess-wraith-settings-v1:tester', JSON.stringify({
+      sessionMaxGames: 15,
+      fullAfkMigrated: true,
       sessionStopped: true,
       sessionStopReason: 'session limit: 15 games'
     }));
@@ -154,6 +173,8 @@ test('a hard session stop survives a reload until AUTO is resumed', async () => 
 test('a passive tab taking the lease back does not rearm a stopped session', async () => {
   const { window, api, stop } = boot(PAGE, (store) => {
     store.setItem('chess-wraith-settings-v1:tester', JSON.stringify({
+      sessionMaxGames: 15,
+      fullAfkMigrated: true,
       sessionStopped: true,
       sessionStopReason: 'session limit: 15 games'
     }));

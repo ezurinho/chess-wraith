@@ -65,6 +65,35 @@ test('two accounts on one browser do not share their settings', () => {
   assert.equal(back.theme, 'ice');
 });
 
+test('an install from before full AFK drops the old caps once', () => {
+  const { api, store } = harness();
+  store.set(api.STORAGE_KEY, JSON.stringify({
+    ...api.CONFIG,
+    sessionMaxGames: 15,
+    sessionMaxMs: 3 * 60 * 60 * 1000,
+    pauseWhenHidden: true,
+    afkKeepAlive: false
+  }));
+  const migrated = api.loadSettings('anonymous');
+  assert.equal(migrated.sessionMaxGames, 0, 'the old 15-game cap is gone');
+  assert.equal(migrated.sessionMaxMs, 0, 'and the 3-hour one');
+  assert.equal(migrated.pauseWhenHidden, false, 'a hidden tab plays');
+  assert.equal(migrated.afkKeepAlive, true, 'and the keep-alive is armed');
+  assert.equal(migrated.fullAfkMigrated, true, 'and it does not run twice');
+});
+
+test('a cap the user set on purpose survives the migration', () => {
+  const { api, store } = harness();
+  store.set(api.STORAGE_KEY, JSON.stringify({
+    ...api.CONFIG,
+    sessionMaxGames: 40,
+    sessionMaxMs: 2 * 60 * 60 * 1000
+  }));
+  const migrated = api.loadSettings('anonymous');
+  assert.equal(migrated.sessionMaxGames, 40);
+  assert.equal(migrated.sessionMaxMs, 2 * 60 * 60 * 1000);
+});
+
 test('an existing install keeps its tuning through the one-time migration', () => {
   const { api } = harness();
   api.saveSettings({ ...api.CONFIG, maxDepth: 11 }, 'anonymous');

@@ -13,7 +13,7 @@ const api = loadFragments(
   `{ computeDelay, classMedianMs, paceSamplesKey, paceAnchorFor }`
 );
 
-const cfg = { minThinkMs: 700, maxThinkMs: 1600, pauseOnLowClock: false, clockFloorSeconds: 30 };
+const cfg = { minThinkMs: 700, maxThinkMs: 1600, clockFloorSeconds: 30 };
 
 function sample(opts, n = 200) {
   const out = [];

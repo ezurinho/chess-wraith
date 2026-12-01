@@ -4,7 +4,7 @@
 // @version      1.99.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
-// @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and optional auto-play that waits like a person and stops when something needs you. One account, no passwords, no telemetry.
+// @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
 // @homepageURL  https://github.com/ezurinho/chess-wraith
 // @supportURL   https://github.com/ezurinho/chess-wraith/issues
 // @author       CHESS WRAITH
@@ -26,15 +26,16 @@ panel's gear menu. Nothing is hidden:
 
   CONFIG.autoPlayOnLoad -> true: AUTO starts with the page and has no off switch;
                            the square Stop button pauses this tab.
-  CONFIG.targetElo      -> strength requested from Stockfish (UCI_Elo).
-  CONFIG.style          -> 'adaptive' studies your opponent, 'gm'/'club'/'casual'
-                           are fixed levels, 'engine' is full strength.
+  CONFIG.targetElo      -> strength requested from Stockfish (UCI_Elo); 0 follows
+                           the signed-in account's own rating.
   CONFIG.maxDepth       -> search depth ceiling per position.
   CONFIG.moveTimeMs     -> search time ceiling per position.
   CONFIG.humanSlackCp   -> centipawns of slack used to pick a human-looking
                            move instead of always move #1.
+  CONFIG.sessionMaxGames / sessionMaxMs -> 0 by default: the run continues until
+                           Stop. Set a number to arm a cap.
 
-Auto-play is OFF on first run and stays off across restarts until you turn it on
-in the panel or press Alt+Shift+A. Nothing is sent anywhere: the engine, the
-board reader and the panel all run in this tab.
+AUTO and AFK are ON on first run and stay on across restarts; Stop (the square
+button or Alt+Shift+S) is the only pause. Nothing is sent anywhere: the engine,
+the board reader and the panel all run in this tab.
 */

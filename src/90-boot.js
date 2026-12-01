@@ -159,6 +159,12 @@ function enforceAuto() {
   cfg.alwaysAuto = true;
   cfg.autoPlayOnLoad = true;
   cfg.autoRematch = true;
+  // A stop recorded for a cap that no longer exists must not outlive it: the
+  // shipped defaults carry no cap, so no stored stop may keep AUTO off.
+  if (!(cfg.sessionMaxGames > 0) && !(cfg.sessionMaxMs > 0)) {
+    cfg.sessionStopped = false;
+    cfg.sessionStopReason = '';
+  }
 }
 const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoRematch !== true;
 enforceAuto();
@@ -817,9 +823,14 @@ function clearMoveRetry() {
 function armMoveRetry() {
   const plan = moveRetryPlan(state.moveMisses + 1);
   if (!plan.retry) {
-    state.warn = 'the board is not taking moves; auto-play paused';
-    state.autoPlay = false;
+    // Full AFK: a board that swallowed three gestures is a reason to wait and
+    // look again, not to end the night. Nothing else would re-arm it.
+    state.warn = 'the board is not taking moves; retrying';
+    noteEvent('board not taking moves; retry');
+    state.moveMisses = 0;
+    clearMoveRetry();
     refreshPanel();
+    scheduleScan(4000);
     return;
   }
   state.moveMisses = Math.max(1, state.moveMisses + 1);
@@ -860,10 +871,12 @@ function syncKeepAlive() {
 
 function stopRematch(reason) {
   state.rematchTried = true;
+  clearRematchTimer();
   noteEvent(reason);
   state.warn = reason;
-  saveSettings(cfg);
   refreshPanel();
+  // The scan sees `rematchTried` and waits out REMATCH_COOLDOWN_MS before asking
+  // again: a missing button is a pause in the schedule, not the end.
 }
 
 // Press one button and, if the dialog is still there later, the next one. A
@@ -872,7 +885,7 @@ function stopRematch(reason) {
 function pressRematch() {
   const button = findRematchButton(state.rematchTriedTexts);
   if (!button) {
-    stopRematch('no rematch button; AFK stopped');
+    stopRematch('no rematch button; retrying shortly');
     return;
   }
   const text = (button.textContent || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -883,7 +896,7 @@ function pressRematch() {
   state.warn = '';
   scheduleScan(900);
   if (state.rematchAttempts >= 3) {
-    stopRematch('rematch declined; AFK stopped');
+    stopRematch('rematch declined; retrying shortly');
     return;
   }
   state.rematchTimer = setTimeout(() => {
@@ -901,7 +914,21 @@ function pressRematch() {
 // AFK, in the same shape as nitro-wraith: wait like a person, press the button
 // the site offers, and give up out loud instead of pretending to work.
 function queueRematch() {
-  if (!state.autoPlay || state.rematchTried || state.rematchTimer) return;
+  if (!state.autoPlay || !state.gameOverSeen || state.rematchTimer) return;
+  if (state.rematchTried) {
+    // One failed round is not the end: forget it after a cooldown and ask the
+    // site again. The scan calls this on every pass while the game is over.
+    state.rematchTimer = setTimeout(() => {
+      state.rematchTimer = null;
+      if (!state.autoPlay || !state.gameOverSeen) return;
+      state.rematchTried = false;
+      state.rematchAttempts = 0;
+      state.rematchTriedTexts = [];
+      state.rematchMisses = 0;
+      queueRematch();
+    }, REMATCH_COOLDOWN_MS);
+    return;
+  }
   const limit = sessionLimit({
     startedAt: state.sessionStart,
     games: state.gamesPlayed,
@@ -1306,7 +1333,6 @@ function scheduleAutoMove(result) {
   // onlyMyTurn keeps the script on its own side; off, it plays both seats.
   if (cfg.onlyMyTurn && mySide(snap.flipped) !== snap.turn) return;
   if (cfg.pauseWhenHidden && document.hidden) return;
-  if (cfg.pauseOnLowClock && Number.isFinite(state.clockSeconds) && state.clockSeconds <= 5) return;
   if (isPromotionWindowOpen() || hasPremove(state.boardEl)) return;
 
   const ply = plyOf(snap);
@@ -1899,6 +1925,11 @@ function runScan() {
       clearMoveRetry();
       state.moveMisses = 0;
       if (state.autoPlay) queueRematch();
+    } else if (state.autoPlay) {
+      // A dialog that outlives its rematch (declined, no button, a game that
+      // never comes) must not park the session: the cooldown in queueRematch
+      // is what turns it back into a try.
+      queueRematch();
     }
     refreshPanel();
     return;
@@ -1938,9 +1969,11 @@ function runScan() {
         // middle of games, which is the one thing AUTO is not allowed to do.
         const justMoved = Date.now() - (state.lastMyMoveAt || 0) < 2500;
         if (state.foreignHits >= 3 && !justMoved) {
-          state.autoPlay = false;
-          state.warn = 'paused: manual move detected';
-          noteEvent('paused: manual move suspected');
+          // Full AFK: nobody is at the board, so a move we did not click is a
+          // repaint we misread until proven otherwise. Say it, keep the run.
+          state.warn = 'kept playing after a move that was not mine';
+          noteEvent('move that was not mine; kept playing');
+          state.foreignHits = 0;
         } else {
           state.warn = 'checking a move that was not mine';
           scheduleScan(700);
@@ -2317,6 +2350,17 @@ function boot() {
   panel.render(statusView());
   refreshPanel();
   syncKeepAlive();
+  // Autoplay policies keep a new AudioContext suspended until a gesture. AFK is
+  // on by default, so the first click or key press is when keep-alive can start.
+  const unlockKeepAlive = () => {
+    if (cfg.afkKeepAlive && keepAliveStatus() !== 'on') syncKeepAlive();
+    if (keepAliveStatus() === 'on') {
+      window.removeEventListener('pointerdown', unlockKeepAlive, true);
+      window.removeEventListener('keydown', unlockKeepAlive, true);
+    }
+  };
+  window.addEventListener('pointerdown', unlockKeepAlive, true);
+  window.addEventListener('keydown', unlockKeepAlive, true);
   engine.boot();
   // The strength must exist before the first search, not after the first rating
   // fetch: a signed-out tab or a blocked profile request used to leave it null

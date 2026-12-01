@@ -14,7 +14,6 @@ const baseCfg = {
   humanSlackCp: 70,
   minThinkMs: 700,
   maxThinkMs: 3200,
-  pauseOnLowClock: true,
   clockFloorSeconds: 12
 };
 

@@ -17,6 +17,9 @@ const UPDATE_RECHECK_MS = 5 * 60 * 1000;
 // A rematch the opponent never accepts leaves the same dialog on screen. Twelve
 // seconds is long enough for chess.com to answer, short enough not to idle.
 const REMATCH_RETRY_MS = 12000;
+// Full AFK: a declined rematch or a dialog with no usable button is a wait, not
+// the end of the night. The scan asks again after this long.
+const REMATCH_COOLDOWN_MS = 30000;
 
 const CONFIG = {
   // Engine
@@ -43,18 +46,18 @@ const CONFIG = {
   verifyMoveMs: 1400,
   retryMoveOnce: true,
 
-  // Safety
-  pauseWhenHidden: true,
-  pauseOnLowClock: true,
+  // Full AFK: a hidden tab still plays unless the user turns it off. The AFK
+  // chip is the switch, not a requirement.
+  pauseWhenHidden: false,
   sideOverride: 'auto', // 'auto' | 'w' | 'b'
   onlyMyTurn: true,
 
-  // A session that never ends is the difference between "playing with help" and
-  // "a bot farming the account". Both caps are hard stops: AUTO does not roll
-  // them over. The stop is persisted per account and only Alt+Shift+A (or the
-  // AUTO chip) starts the next run.
-  sessionMaxGames: 15,
-  sessionMaxMs: 3 * 60 * 60 * 1000,
+  // Full AFK: a session runs until Stop. Both caps stay as opt-in safety valves
+  // — set a number to arm one, leave it at 0 to disable that half. When armed,
+  // the cap is a hard stop: AUTO does not roll it over, and only an explicit
+  // resume starts the next run.
+  sessionMaxGames: 0,
+  sessionMaxMs: 0,
   // Written by the cap and read on the next boot. A reload must not rearm AUTO.
   sessionStopped: false,
   sessionStopReason: '',
@@ -62,7 +65,9 @@ const CONFIG = {
   // Rematch is part of AUTO, not a separate switch: a finished game always asks
   // for the next one. AFK only decides whether the tab keeps playing while hidden.
   autoRematch: true,
-  afkKeepAlive: false,
+  // Full AFK out of the box: the keep-alive starts as soon as the browser lets
+  // the audio context run, and a hidden tab keeps playing.
+  afkKeepAlive: true,
   newGameDelayMs: [1700, 4200],
   newGameLongChance: 0.12,
   newGameLongMs: [5000, 9500],
