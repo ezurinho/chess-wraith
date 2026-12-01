@@ -26,9 +26,5 @@ jobs:
           node-version: 22
       - name: Install
         run: npm ci
-      - name: Build check, lint and tests
+      - name: Build, lint, tests, README and versions
         run: npm run check
-      - name: Versions agree
-        run: node tools/release.js check
-      - name: README in sync
-        run: npm run readme:check
