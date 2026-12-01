@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.101.1 - 2026-12-01
+
+Every stored game survives the export.
+
+- `reportCsv` now carries `opp_perf` as well, so the rival's performance rating is in
+  the spreadsheet exactly as it is on the card.
+- A corrupt or out-of-range timestamp no longer makes the whole copy reject: the row
+  keeps its game and leaves only the `at` cell empty.
+- The Stats button now has a repository test for its handler wiring, alongside the pure
+  CSV test. 255 tests.
+
 ## 1.101.0 - 2026-12-01
 
 - feat: export the last twenty games as CSV
