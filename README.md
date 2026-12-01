@@ -51,7 +51,10 @@ person could have produced. AUTO and AFK start with the page and stay on.
 
 **[1.101.4](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.4) · 2026-12-01**
 
-- feat: copy the board position as FEN
+- The Lines card has a **copy FEN** button: the position on the board as FEN,
+  ready for another engine or a Lichess analysis board.
+- An empty board answers "no position to copy yet", and a late engine handshake
+  keeps the confirmation instead of clearing it. 256 tests.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

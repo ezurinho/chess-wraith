@@ -2,7 +2,12 @@
 
 ## 1.101.4 - 2026-12-01
 
-- feat: copy the board position as FEN
+The position is one copy away.
+
+- The Lines card has a **copy FEN** button: the position on the board as FEN,
+  ready for another engine or a Lichess analysis board.
+- An empty board answers "no position to copy yet", and a late engine handshake
+  keeps the confirmation instead of clearing it. 256 tests.
 
 ## 1.101.3 - 2026-12-01
 
