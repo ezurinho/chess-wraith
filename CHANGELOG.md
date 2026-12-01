@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.7 - 2026-12-01
+
+- fix: report the copied FEN from the debug board
+- test: guard every file and message against vendor credit
+
 ## 1.101.6 - 2026-12-01
 
 A guessed turn is named.
