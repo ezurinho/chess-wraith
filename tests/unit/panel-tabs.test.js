@@ -118,7 +118,7 @@ test('the copy FEN button copies the position and says what happened', async () 
     });
     const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
     assert.equal(api.panel.el.copyFen.textContent, 'copy FEN');
-    assert.equal(api.panel.el.copyFen.title, 'Copy the current position as FEN');
+    assert.equal(api.panel.el.copyFen.title, 'Copy the position as FEN; a move list adds castling and en passant');
     api.state.snapshot = null;
     api.panel.el.copyFen.dispatchEvent(new window.Event('click', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));

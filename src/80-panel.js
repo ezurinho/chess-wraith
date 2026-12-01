@@ -295,7 +295,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="card-actions">
-            <button class="act" type="button" data-el="copyFen" title="Copy the current position as FEN">copy FEN</button>
+            <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
           </div>
         </div>
         <div class="card">
