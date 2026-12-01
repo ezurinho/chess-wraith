@@ -6411,7 +6411,11 @@ function registerButler() {
     board: () => {
       const scan = scanBoard(mySide(state.snapshot ? state.snapshot.flipped : false));
       if (!scan || !scan.valid) return { valid: false };
-      return { valid: true, flipped: scan.flipped, placement: Chess.gridToPlacement(scan.grid), fen: buildSnapshotFen(scan) };
+      // Report the same FEN the button copies: the board read alone knows the
+      // placement, while the tracker also knows castling, ep and the counters.
+      const placement = Chess.gridToPlacement(scan.grid);
+      const fen = state.snapshot && state.snapshot.placement === placement ? state.snapshot.fen : buildSnapshotFen(scan);
+      return { valid: true, flipped: scan.flipped, placement, fen };
     },
     ready: () => engine.ready,
     // Every legal move in the position, UCI. Calibration needs an opponent that
