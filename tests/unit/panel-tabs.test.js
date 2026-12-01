@@ -108,6 +108,34 @@ test('the stats export button copies the report CSV and reports the count', asyn
   }
 });
 
+test('the copy FEN button copies the position and says what happened', async () => {
+  const { window, api, stop } = boot();
+  try {
+    let copied = '';
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => { copied = text; } },
+    });
+    const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    assert.equal(api.panel.el.copyFen.textContent, 'copy FEN');
+    assert.equal(api.panel.el.copyFen.title, 'Copy the current position as FEN');
+    api.state.snapshot = null;
+    api.panel.el.copyFen.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(api.state.warn, /no position to copy yet/);
+    api.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 0 };
+    api.panel.el.copyFen.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(copied, fen);
+    assert.match(api.state.warn, /FEN copied/);
+    // An engine handshake must not wipe the confirmation, exactly like copy stats.
+    api.engine.onReady('ready');
+    assert.match(api.state.warn, /FEN copied/);
+  } finally {
+    stop();
+  }
+});
+
 test('Alt+Shift+T cycles the theme without opening Tune', () => {
   const { window, api, stop } = boot((store) => {
     store.setItem(KEY, JSON.stringify({ panelTab: 'live' }));

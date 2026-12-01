@@ -78,6 +78,7 @@ cache serves it and the whole thing works offline.
 | Swatches in Tune | Six themes: Carbon, Aurora, Sunset, Ice, Violet, RGB. |
 | **Step** / `Alt+Shift+M` | Plays the current suggestion once; it never changes AUTO. |
 | **Scan** | Re-reads the board and re-runs the engine now. |
+| **copy FEN** (Lines) | Copies the position on the board as FEN, ready for another engine or a Lichess analysis board. |
 | **⚙** | Target Elo (`0` = your own), depth, think time, delay window, slack, line count. |
 | **–** / double-click the header | Collapses the panel to a header. |
 | **Hide** / `Alt+Shift+H` | Hides the panel completely; the script keeps running. |

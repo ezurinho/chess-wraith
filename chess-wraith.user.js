@@ -4987,6 +4987,9 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyFen" title="Copy the current position as FEN">copy FEN</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -5186,6 +5189,9 @@ class WraithPanel {
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
+    });
+    on(this.el.copyFen, 'click', () => {
+      if (this.handlers.copyFen) this.handlers.copyFen();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
@@ -6457,6 +6463,7 @@ function registerButler() {
     playNow,
     copyReport,
     copyStats,
+    copyFen,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -7915,6 +7922,20 @@ async function copyStats() {
   refreshPanel();
 }
 
+// The position is what another engine or a Lichess analysis board needs: the
+// panel reads it off the board, so the FEN it shows is the FEN it copies.
+async function copyFen() {
+  const fen = (state.snapshot && state.snapshot.fen) || '';
+  if (!fen) {
+    state.warn = 'no position to copy yet';
+    refreshPanel();
+    return;
+  }
+  const copied = await copyText(fen, 'chess-wraith FEN');
+  state.warn = copied ? 'FEN copied' : 'copy blocked; select the box and copy';
+  refreshPanel();
+}
+
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
 // mode off: Stop is the one pause, and it lives on the header's square button.
 function resumeAuto() {
@@ -7975,6 +7996,7 @@ const panel = new WraithPanel(cfg, {
   checkUpdate: () => checkUpdate(true),
   copyReport,
   copyStats,
+  copyFen,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -7986,7 +8008,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet)/;
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no position to copy yet|FEN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

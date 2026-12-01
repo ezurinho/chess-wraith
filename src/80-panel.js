@@ -294,6 +294,9 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyFen" title="Copy the current position as FEN">copy FEN</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -493,6 +496,9 @@ class WraithPanel {
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
+    });
+    on(this.el.copyFen, 'click', () => {
+      if (this.handlers.copyFen) this.handlers.copyFen();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
