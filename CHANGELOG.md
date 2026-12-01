@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.99.0 - 2026-12-01
+
+The shortlist was cut before anything expensive enough was tried.
+
+- At a 133 account the verified loss hovered at 140 against a 293 band: the pool
+  stopped at six candidates and the verification at six more, so the cheap end of
+  the list was the only thing ever priced. Eight in the pool, ten verified, and it
+  stops as soon as one lands within 25% of the band - the proposal is the price,
+  the verification is the truth, and the truth runs lower.
+
 ## 1.98.0 - 2026-12-01
 
 The low rung was playing twice as well as it promised.

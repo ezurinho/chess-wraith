@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.98.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.99.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,13 +49,13 @@ person could have produced. AUTO starts with the page and stays on.
 <!-- release:start -->
 ## Current release
 
-**[1.98.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.98.0) · 2026-12-01**
+**[1.99.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.99.0) · 2026-12-01**
 
-- A 133 account under the honest filter: 140 cp/move against a 270-320 band, three
-  improvised moves in six scored. Under the old metric it read 261 and looked like
-  it landed. It does not: half the promise, which is the one direction that makes
-  the account look stronger than the label on it.
-- Next: the rate that pays a beginner band, measured on the same filter.
+- At a 133 account the verified loss hovered at 140 against a 293 band: the pool
+  stopped at six candidates and the verification at six more, so the cheap end of
+  the list was the only thing ever priced. Eight in the pool, ten verified, and it
+  stops as soon as one lands within 25% of the band - the proposal is the price,
+  the verification is the truth, and the truth runs lower.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

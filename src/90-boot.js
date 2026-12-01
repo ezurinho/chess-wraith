@@ -1471,7 +1471,7 @@ async function improveImprovised(snap, result, legal, choice) {
   const loose = all.filter((c) => c.hanging > 0).sort((a, b) => b.hanging - a.hanging);
   while (pool.length < 4 && loose.length) pool.push(loose.shift().uci);
   const rest = all.map((c) => c.uci).filter((uci) => !pool.includes(uci));
-  while (pool.length < 6 && rest.length) {
+  while (pool.length < 8 && rest.length) {
     pool.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
   }
   if (pool.length < 4) return null;
@@ -1526,7 +1526,11 @@ async function improveImprovised(snap, result, legal, choice) {
   // Six, not three: the restricted price is the proposal and it is noisy, so a
   // shortlist ordered by that price throws away the candidate that verifies best.
   // Live, three candidates left the pick at 600 cp too often (mean 343 at a 133).
-  for (const cand of ranked.slice(0, 6)) {
+  // Ten, and it stops as soon as one verifies near the band: at a 133 account the
+  // verified loss hovered at 140 against a 293 band because the shortlist was cut
+  // before anything expensive enough was tried. The proposal is the price, the
+  // verification is the truth, and the truth runs lower than the price.
+  for (const cand of ranked.slice(0, 10)) {
     const move = legal.find((m) => Chess.moveToUci(m) === cand.line.bestUci);
     if (!move || !move.nextState) continue;
     let after = null;
@@ -1547,6 +1551,7 @@ async function improveImprovised(snap, result, legal, choice) {
     if (real == null || real < floor) continue;
     const err = Math.abs(real - aim);
     if (!pick || err < pick.err) pick = { line: cand.line, loss: real, err, fen: Chess.buildFen(move.nextState) };
+    if (Math.abs(pick.loss - aim) <= aim * 0.25) break;
   }
   if (!pick) return null;
   return {
