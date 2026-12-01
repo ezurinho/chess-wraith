@@ -20,8 +20,10 @@ const FRAGMENTS = [
   '80-panel.js', '90-boot.js'
 ];
 
-function boot(html = PAGE, seed = null, options = {}) {
-  return bootSource(FRAGMENTS.map(read).join('\n'), { html, seed, ...options });
+function boot(html = PAGE, seed = null, options = {}, editSource = null) {
+  let source = FRAGMENTS.map(read).join('\n');
+  if (editSource) source = editSource(source);
+  return bootSource(source, { html, seed, ...options });
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -141,6 +143,41 @@ test('a game over with no button waits instead of ending the night', async () =>
       'the missing button is reported');
     assert.equal(api.state.autoPlay, true, 'AUTO stays on with nothing to press');
     assert.equal(api.cfg.sessionStopped, false, 'and nothing is recorded as a stop');
+    assert.ok(api.state.rematchRounds >= 1, 'the retry ladder is armed, not left to the scan');
+  } finally {
+    stop();
+  }
+});
+
+test('a dialog dismissed without a board change keeps the ladder going', async () => {
+  const html = MIDGAME +
+    '<div class="board-modal-container-container" style="position:fixed">' +
+    '<div class="board-modal-component"><div class="game-over-modal-shell-container">' +
+    '<div class="game-over-modal-header-component"><div class="game-over-modal-title-component">tester won</div>' +
+    '<div class="game-over-modal-subtitle-component">by checkmate</div></div></div></div></div>';
+  // The production rungs are 30 s apart; the mechanism is what this checks, so
+  // the ladder is shortened in the loaded source, not in the shipped constant.
+  const { window, api, stop } = boot(html, null, {}, (source) =>
+    source.replace(
+      'const REMATCH_COOLDOWNS = [30000, 60000, 120000, 300000];',
+      'const REMATCH_COOLDOWNS = [200, 240, 280, 320];'
+    )
+  );
+  try {
+    api.cfg.newGameDelayMs = [20, 30];
+    api.cfg.newGameLongChance = 0;
+    api.cfg.newGameLongMs = [20, 30];
+    assert.equal(await until(() => api.state.events.some((item) => /no rematch button/.test(item.text)), 15000), true,
+      'the dialog with no usable button was reached');
+    // A person closes the dialog without starting a game: the board is unchanged,
+    // so no scan enters the game-over branch ever again.
+    window.document.querySelectorAll('.board-modal-container-container').forEach((node) => node.remove());
+    await wait(700);
+    const before = api.state.rematchRounds;
+    assert.equal(await until(() => api.state.rematchRounds > before, 25000), true,
+      'another rung was scheduled with no dialog on the page');
+    assert.equal(api.state.autoPlay, true, 'AUTO never went off');
+    assert.equal(api.cfg.sessionStopped, false, 'and nothing was recorded as a stop');
   } finally {
     stop();
   }
@@ -292,6 +329,7 @@ test('the panic key stops the session instead of only hiding the panel', () => {
     assert.equal(api.cfg.autoPlayOnLoad, false, 'and it will not re-arm on the next load');
     assert.equal(api.cfg.afkKeepAlive, false, 'keep-alive audio is off');
     assert.equal(api.cfg.pauseWhenHidden, true, 'hidden play is off');
+    assert.equal(api.cfg.afkStopped, true, 'and the next load knows to bring AFK back');
     assert.equal(api.panel.hidden, true, 'the panel is gone');
     assert.match(api.state.events[0].text, /panic stop/, 'and the history says why');
   } finally {

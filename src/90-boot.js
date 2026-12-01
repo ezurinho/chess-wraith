@@ -905,8 +905,9 @@ function stopRematch(reason) {
   noteEvent(reason);
   state.warn = reason;
   refreshPanel();
-  // The scan sees `rematchTried` and waits out REMATCH_COOLDOWN_MS before asking
-  // again: a missing button is a pause in the schedule, not the end.
+  // The ladder is armed here, not by the scan: a dialog the page closes on its
+  // own would never reach the game-over branch again, and the run would park.
+  scheduleRematchRetry();
 }
 
 // Press one button and, if the dialog is still there later, the next one. A
@@ -941,8 +942,24 @@ function pressRematch() {
   refreshPanel();
 }
 
+// A cap the user armed is the one stop AUTO still takes. It is persisted, so a
+// reload cannot turn it into a fresh run; only an explicit resume starts one.
+function stopForSessionLimit(limit) {
+  state.autoPlay = false;
+  state.warn = limit.reason;
+  cfg.sessionStopped = true;
+  cfg.sessionStopReason = limit.reason;
+  saveSettings(cfg);
+  noteEvent(limit.reason);
+  clearSession();
+  state.sessionStart = Date.now();
+  state.gamesPlayed = 1;
+  state.results = { win: 0, loss: 0, draw: 0 };
+  refreshPanel();
+}
+
 // AFK, in the same shape as nitro-wraith: wait like a person, press the button
-// the site offers, and give up out loud instead of pretending to work.
+// the site offers, and keep asking instead of pretending to work.
 function queueRematch() {
   if (!state.autoPlay || !state.gameOverSeen || state.rematchTimer) return;
   if (state.rematchTried) {
@@ -959,19 +976,7 @@ function queueRematch() {
     maxMs: cfg.sessionMaxMs
   });
   if (limit.stop) {
-    state.autoPlay = false;
-    state.warn = limit.reason;
-    cfg.sessionStopped = true;
-    cfg.sessionStopReason = limit.reason;
-    saveSettings(cfg);
-    noteEvent(limit.reason);
-    // A cap is a stop, not a rollover. The next run begins only after an
-    // explicit resume, and its clock starts there, not at the old session.
-    clearSession();
-    state.sessionStart = Date.now();
-    state.gamesPlayed = 1;
-    state.results = { win: 0, loss: 0, draw: 0 };
-    refreshPanel();
+    stopForSessionLimit(limit);
     return;
   }
   const delay = nextGameDelay(cfg);
@@ -988,7 +993,9 @@ function queueRematch() {
         }, 4000);
         return;
       }
-      state.rematchTried = true;
+      // Three looks and no dialog: wait a rung and look again. Setting
+      // `rematchTried` here is what used to park the night for good.
+      scheduleRematchRetry();
       return;
     }
     pressRematch();
