@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.90.1 — 2026-11-30
+
+AUTO stopped switching itself off in the middle of a game.
+
+- A board position the script did not recognise paused the session after two
+  scans. One of those scans could land while the page was still repainting my own
+  move, so the repaint read as a person taking over and AUTO went off mid-game.
+  Three scans now, and a 2.5 s grace window right after my own move, where a
+  changed board is paint and not a hand.
+- A real takeover still pauses. It just has to look like one for three scans.
+
 ## 1.90.0 — 2026-11-30
 
 The release line is consistent again after the 1.2.0 header reset.

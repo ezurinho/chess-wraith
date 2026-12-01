@@ -1918,7 +1918,12 @@ function runScan() {
         state.foreignFen = snapshot.fen;
         state.foreignHits = samePosition ? state.foreignHits + 1 : 1;
         clearAutoTimer();
-        if (state.foreignHits >= 2) {
+        // Three scans, not two, and never right after my own move: the page
+        // repaints the board on every ply, and a scan landing inside that repaint
+        // is paint, not a hand. That false positive switched auto-play off in the
+        // middle of games, which is the one thing AUTO is not allowed to do.
+        const justMoved = Date.now() - (state.lastMyMoveAt || 0) < 2500;
+        if (state.foreignHits >= 3 && !justMoved) {
           state.autoPlay = false;
           state.warn = 'paused: manual move detected';
           noteEvent('paused: manual move suspected');
