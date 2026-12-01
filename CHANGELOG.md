@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.101.3 - 2026-12-01
+
+The Stats export explains itself.
+
+- The copy button now has a tooltip: "Copy the last 20 games as CSV".
+- The button test covers the engine-ready, blocked-clipboard and empty-history
+  branches as well as the successful copy. 255 tests.
+
 ## 1.101.2 - 2026-12-01
 
 The copy confirmation stays put.
