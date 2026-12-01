@@ -1,6 +1,6 @@
 {
   "name": "chess-wraith",
-  "version": "1.100.3",
+  "version": "1.101.0",
   "private": true,
   "description": "CHESS WRAITH — human-paced Chess.com userscript with local Stockfish",
   "scripts": {

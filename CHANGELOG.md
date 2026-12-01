@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.0 - 2026-12-01
+
+- feat: export the last twenty games as CSV
+
 ## 1.100.3 - 2026-12-01
 
 One more way for the dialog to leave without the game.
