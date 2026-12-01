@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.95.0 — 2026-11-30
+
+A decided position prices every move at zero.
+
+- At +5 any legal move keeps the evaluation, so the before/after subtraction
+  reports 0 cp and the average drifts towards a number nobody earned. Measured: a
+  won game at a 1320 account, four improvised moves, every one of them 0 cp.
+- Losses are scored only inside |eval| < 400 now, which is the filter the published
+  human samples use. The panel says less, and what it says is about the move.
+
 ## 1.94.0 — 2026-11-30
 
 Above the floor the rate was divided by the wrong price.

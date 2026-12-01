@@ -1144,6 +1144,11 @@ async function measureLanded(info) {
   }
   const start = Number.isFinite(before) ? before : info.before;
   if (!Number.isFinite(start) || !Number.isFinite(after)) return;
+  // A decided position prices every move at zero: at +5 any legal move keeps the
+  // evaluation, so the loss says nothing about the move and drags the average
+  // towards a number nobody earned. Measured 2026-11-30: four improvised moves in
+  // a won game, every one of them 0 cp. Only near-balanced positions are scored.
+  if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) pushMyLoss(loss);
 }
