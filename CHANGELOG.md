@@ -2,7 +2,11 @@
 
 ## 1.101.5 - 2026-12-01
 
-- fix: say which FEN the button copies
+The FEN claim matches what is copied.
+
+- The button copies the position's FEN as the panel knows it: a move list gives
+  the full FEN with castling and en passant, a bare board gives placement and
+  side to move. The tooltip and the README now say so. 256 tests.
 
 ## 1.101.4 - 2026-12-01
 

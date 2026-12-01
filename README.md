@@ -51,7 +51,9 @@ person could have produced. AUTO and AFK start with the page and stay on.
 
 **[1.101.5](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.5) · 2026-12-01**
 
-- fix: say which FEN the button copies
+- The button copies the position's FEN as the panel knows it: a move list gives
+  the full FEN with castling and en passant, a bare board gives placement and
+  side to move. The tooltip and the README now say so. 256 tests.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
