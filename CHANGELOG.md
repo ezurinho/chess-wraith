@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.91.0 — 2026-11-30
+
+The top of the ladder had no rate at all.
+
+- `levelPlayTarget` returns 0 at and above the engine floor, on the assumption
+  that a 1320 account is what UCI_Elo 1320 plays. It is not: measured 4-6 cp/move
+  against a 57 cp band, thirty-four plies with zero improvised moves, because the
+  rate that pays a band only existed below the floor.
+- The rate now knows how far the engine's own list falls short: the spread of the
+  returned lines is the slack that can be spent inside the search, and the
+  shortfall against the band sets the chance. Below the floor the formula still
+  sets a floor under it, so the measured 133 and 600 rungs keep their rate.
+
 ## 1.90.1 — 2026-11-30
 
 AUTO stopped switching itself off in the middle of a game.

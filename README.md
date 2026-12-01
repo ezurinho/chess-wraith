@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.90.1-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.91.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,14 +49,16 @@ person could have produced. AUTO starts with the page and stays on.
 <!-- release:start -->
 ## Current release
 
-**[1.90.1](https://github.com/ezurinho/chess-wraith/releases/tag/v1.90.1) · 2026-11-30**
+**[1.91.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.91.0) · 2026-11-30**
 
-- A board position the script did not recognise paused the session after two
-  scans. One of those scans could land while the page was still repainting my own
-  move, so the repaint read as a person taking over and AUTO went off mid-game.
-  Three scans now, and a 2.5 s grace window right after my own move, where a
-  changed board is paint and not a hand.
-- A real takeover still pauses. It just has to look like one for three scans.
+- `levelPlayTarget` returns 0 at and above the engine floor, on the assumption
+  that a 1320 account is what UCI_Elo 1320 plays. It is not: measured 4-6 cp/move
+  against a 57 cp band, thirty-four plies with zero improvised moves, because the
+  rate that pays a band only existed below the floor.
+- The rate now knows how far the engine's own list falls short: the spread of the
+  returned lines is the slack that can be spent inside the search, and the
+  shortfall against the band sets the chance. Below the floor the formula still
+  sets a floor under it, so the measured 133 and 600 rungs keep their rate.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

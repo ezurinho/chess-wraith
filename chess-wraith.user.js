@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.90.1
+// @version      1.91.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and optional auto-play that waits like a person and stops when something needs you. One account, no passwords, no telemetry.
@@ -42,7 +42,7 @@ board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.90.1';
+const VERSION = '1.91.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -137,7 +137,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.90.1/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.91.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -3695,7 +3695,11 @@ function styleProfile(cfg, opts = {}) {
     slack: Math.min(720, Math.max(clampInt(cfg.humanSlackCp, 0, 300, LEGIT.slack), LEGIT.slack, level * 2) + floorSlack(opts.accountElo || elo)),
     miss: LEGIT.miss,
     label: level > 0 ? 'level' : LEGIT.label,
-    level
+    level,
+    // What the account actually loses per move. At and above the engine floor
+    // `level` is 0 because the engine is assumed to be weak enough on its own,
+    // and it is not: a 1320 account measured 4-6 cp/move against a 57 cp band.
+    band: clampInt(acplBand(opts.accountElo || elo), 8, 320, 60)
   };
 }
 
@@ -3777,9 +3781,19 @@ function chooseMove(lines, cfg, opts = {}) {
   // silently disabled improvising wherever the search only offered a short list:
   // at a 1320 account the list is four moves, so the gate never opened and a
   // 0.20 rate produced zero improvised moves in twelve.
-  if (target > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
+  // Improvising is how a band the engine cannot reach gets paid, so the rate has
+  // to know how far the engine's own list falls short: the spread of the lines it
+  // returned is the slack that can be spent without leaving the search. Above the
+  // 1320 floor `target` is 0 and this is the only signal left, which is what a
+  // 1320 account needed - its band is 57 and its list spread is a fraction of it.
+  const spread = legal.reduce((max, cand) => Math.max(max, cand.cpLoss), 0);
+  const shortfall = Math.max(0, (target || profile.band || 0) - spread);
+  const chance = target > 0
+    ? Math.max(improvisationChance(target), shortfall / 300)
+    : Math.min(0.5, shortfall / 300);
+  if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
-    if (rnd() < improvisationChance(target)) {
+    if (rnd() < chance) {
       const pool = opts.improvise.filter((c) => c && c.uci && c.uci !== best.bestUci);
       if (pool.length) {
         // If the position offers a move that leaves material on a covered
