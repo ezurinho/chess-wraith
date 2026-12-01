@@ -787,6 +787,8 @@ function registerButler() {
     },
     analyzeNow: () => analyze(state.snapshot, true),
     playNow,
+    copyReport,
+    copyStats,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -2196,8 +2198,7 @@ function reportText() {
   return lines.filter(Boolean).join('\n');
 }
 
-async function copyReport() {
-  const text = reportText();
+async function copyText(text, label) {
   let copied = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2223,8 +2224,25 @@ async function copyReport() {
   }
   // No console: the artifact is checked for console calls. A prompt prefilled
   // with the text is the only fallback every browser still selects for you.
-  if (!copied && typeof prompt === 'function') prompt('chess-wraith report', text);
+  if (!copied && typeof prompt === 'function') prompt(label, text);
+  return copied;
+}
+
+async function copyReport() {
+  const copied = await copyText(reportText(), 'chess-wraith report');
   state.warn = copied ? 'report copied' : 'copy blocked; select the box and copy';
+  refreshPanel();
+}
+
+async function copyStats() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  if (!list.length) {
+    state.warn = 'no games to copy yet';
+    refreshPanel();
+    return;
+  }
+  const copied = await copyText(reportCsv(list), 'chess-wraith stats');
+  state.warn = copied ? `stats copied (${list.length} games)` : 'copy blocked; select the box and copy';
   refreshPanel();
 }
 
@@ -2287,6 +2305,7 @@ const panel = new WraithPanel(cfg, {
   },
   checkUpdate: () => checkUpdate(true),
   copyReport,
+  copyStats,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,

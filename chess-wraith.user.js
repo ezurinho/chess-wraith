@@ -4142,6 +4142,33 @@ function reportSummary(list) {
   };
 }
 
+// A spreadsheet copy of the last games. The card and the bars are for looking;
+// this is for keeping the night after the panel is gone. Missing samples stay
+// empty instead of becoming zero, the same rule the averages follow.
+function reportCsv(list) {
+  const cell = (value) => {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'rating', 'delta', 'samples']];
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item || !item.result) continue;
+    const at = Number(item.at) > 0 ? new Date(Number(item.at)).toISOString() : '';
+    rows.push([
+      at,
+      item.result,
+      item.moves ?? '',
+      item.myAcpl ?? '',
+      item.oppAcpl ?? '',
+      item.myPerf ?? '',
+      item.rating ?? '',
+      item.delta ?? '',
+      item.samples ?? ''
+    ]);
+  }
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
+
 function reportHistoryKey(user) {
   const name = normalizeAccountName(user);
   return `${STORAGE_KEY}:games:${name || 'anonymous'}`;
@@ -5067,6 +5094,9 @@ const PANEL_HTML = `
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
           </div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyStats">copy stats</button>
+          </div>
         </div>
       </div>
     </div>
@@ -5143,6 +5173,9 @@ class WraithPanel {
     });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
+    });
+    on(this.el.copyStats, 'click', () => {
+      if (this.handlers.copyStats) this.handlers.copyStats();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
@@ -6412,6 +6445,8 @@ function registerButler() {
     },
     analyzeNow: () => analyze(state.snapshot, true),
     playNow,
+    copyReport,
+    copyStats,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -7821,8 +7856,7 @@ function reportText() {
   return lines.filter(Boolean).join('\n');
 }
 
-async function copyReport() {
-  const text = reportText();
+async function copyText(text, label) {
   let copied = false;
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -7848,8 +7882,25 @@ async function copyReport() {
   }
   // No console: the artifact is checked for console calls. A prompt prefilled
   // with the text is the only fallback every browser still selects for you.
-  if (!copied && typeof prompt === 'function') prompt('chess-wraith report', text);
+  if (!copied && typeof prompt === 'function') prompt(label, text);
+  return copied;
+}
+
+async function copyReport() {
+  const copied = await copyText(reportText(), 'chess-wraith report');
   state.warn = copied ? 'report copied' : 'copy blocked; select the box and copy';
+  refreshPanel();
+}
+
+async function copyStats() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  if (!list.length) {
+    state.warn = 'no games to copy yet';
+    refreshPanel();
+    return;
+  }
+  const copied = await copyText(reportCsv(list), 'chess-wraith stats');
+  state.warn = copied ? `stats copied (${list.length} games)` : 'copy blocked; select the box and copy';
   refreshPanel();
 }
 
@@ -7912,6 +7963,7 @@ const panel = new WraithPanel(cfg, {
   },
   checkUpdate: () => checkUpdate(true),
   copyReport,
+  copyStats,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,

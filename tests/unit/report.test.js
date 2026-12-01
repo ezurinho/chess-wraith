@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -39,6 +39,20 @@ test('four assessed moves are not an average', () => {
   assert.equal(thin.result, 'win');
   assert.equal(thin.moves, 9);
   assert.equal(thin.samples, 4);
+});
+
+test('the stats CSV keeps one row per game and leaves missing samples empty', () => {
+  const csv = api.reportCsv([
+    { result: 'win', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
+    { result: 'loss', moves: null, myAcpl: null, oppAcpl: 40, myPerf: null, rating: null, delta: null, samples: 0, at: 0 },
+    { result: '' }
+  ]);
+  const lines = csv.split('\r\n');
+  assert.equal(lines[0], 'at,result,moves,my_acpl,opp_acpl,my_perf,rating,delta,samples');
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,32,12,30,1800,133,1667,10');
+  assert.equal(lines[2], ',loss,,,40,,,,0');
+  assert.equal(api.reportCsv([]), lines[0]);
 });
 
 test('the report averages both sides and measures the gap to the account', () => {

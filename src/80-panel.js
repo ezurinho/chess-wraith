@@ -411,6 +411,9 @@ const PANEL_HTML = `
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
           </div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyStats">copy stats</button>
+          </div>
         </div>
       </div>
     </div>
@@ -487,6 +490,9 @@ class WraithPanel {
     });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
+    });
+    on(this.el.copyStats, 'click', () => {
+      if (this.handlers.copyStats) this.handlers.copyStats();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 

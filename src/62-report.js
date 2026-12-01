@@ -149,6 +149,33 @@ function reportSummary(list) {
   };
 }
 
+// A spreadsheet copy of the last games. The card and the bars are for looking;
+// this is for keeping the night after the panel is gone. Missing samples stay
+// empty instead of becoming zero, the same rule the averages follow.
+function reportCsv(list) {
+  const cell = (value) => {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'rating', 'delta', 'samples']];
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item || !item.result) continue;
+    const at = Number(item.at) > 0 ? new Date(Number(item.at)).toISOString() : '';
+    rows.push([
+      at,
+      item.result,
+      item.moves ?? '',
+      item.myAcpl ?? '',
+      item.oppAcpl ?? '',
+      item.myPerf ?? '',
+      item.rating ?? '',
+      item.delta ?? '',
+      item.samples ?? ''
+    ]);
+  }
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
+
 function reportHistoryKey(user) {
   const name = normalizeAccountName(user);
   return `${STORAGE_KEY}:games:${name || 'anonymous'}`;
