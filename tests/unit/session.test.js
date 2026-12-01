@@ -183,6 +183,41 @@ test('a dialog dismissed without a board change keeps the ladder going', async (
   }
 });
 
+test('a dialog dismissed right after the press still gets later rungs', async () => {
+  const html = MIDGAME +
+    '<div class="board-modal-container-container" style="position:fixed">' +
+    '<div class="board-modal-component"><div class="game-over-modal-shell-container">' +
+    '<div class="game-over-modal-header-component"><div class="game-over-modal-title-component">tester won</div>' +
+    '<div class="game-over-modal-subtitle-component">by checkmate</div></div>' +
+    '<button class="cc-button-component">Rematch</button></div></div></div>';
+  const { window, api, stop } = boot(html, null, {}, (source) =>
+    source
+      .replace('const REMATCH_RETRY_MS = 12000;', 'const REMATCH_RETRY_MS = 300;')
+      .replace(
+        'const REMATCH_COOLDOWNS = [30000, 60000, 120000, 300000];',
+        'const REMATCH_COOLDOWNS = [200, 240, 280, 320];'
+      )
+  );
+  try {
+    api.cfg.newGameDelayMs = [20, 30];
+    api.cfg.newGameLongChance = 0;
+    api.cfg.newGameLongMs = [20, 30];
+    const pressed = [];
+    const button = window.document.querySelector('.game-over-modal-shell-container .cc-button-component');
+    button.addEventListener('click', () => pressed.push(button.textContent));
+    assert.equal(await until(() => pressed.length > 0, 15000), true, 'the site button was pressed');
+    // The page closes the dialog between the press and the next game starting:
+    // the window where the old code marked the game tried and stopped for good.
+    window.document.querySelectorAll('.board-modal-container-container').forEach((node) => node.remove());
+    assert.equal(await until(() => api.state.rematchRounds >= 1, 20000), true,
+      'a later rung was scheduled after the press');
+    assert.equal(api.state.autoPlay, true, 'AUTO never went off');
+    assert.equal(api.cfg.sessionStopped, false, 'and nothing was recorded as a stop');
+  } finally {
+    stop();
+  }
+});
+
 test('a reload keeps the session limit instead of resetting it', async () => {
   const startedAt = Date.now() - 40 * 60 * 1000;
   const { api, stop } = boot(PAGE, (store) => {

@@ -933,8 +933,15 @@ function pressRematch() {
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
     if (!state.autoPlay) return;
-    if (!hasGameOverModal() || !state.gameOverSeen) {
-      state.rematchTried = true;
+    // A new game clears this timer in onNewGame, so an unseen one here is a
+    // dialog that left between the press and the board changing.
+    if (!state.gameOverSeen) return;
+    if (!hasGameOverModal()) {
+      // Waiting for the scan would park the run: a page without the dialog never
+      // enters the game-over branch. Arm the ladder and keep looking for it.
+      state.warn = 'rematch dialog closed; retrying shortly';
+      refreshPanel();
+      scheduleRematchRetry();
       return;
     }
     pressRematch();
@@ -1022,7 +1029,6 @@ function onNewGame() {
   resolveElo();
   saveSession();
   state.gameOverSeen = false;
-  resetRematchState();
   state.myCpLosses = [];
   state.myAcpl = 0;
   state.improvisedPicks = 0;
