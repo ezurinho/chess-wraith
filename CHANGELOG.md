@@ -2,7 +2,11 @@
 
 ## 1.101.6 - 2026-12-01
 
-- fix: name a guessed turn in the FEN copy
+A guessed turn is named.
+
+- When the side to move is only assumed, the copy confirms "FEN copied (turn
+  assumed)" instead of implying the FEN is certain, matching the panel's "turn
+  not readable; not playing". 256 tests.
 
 ## 1.101.5 - 2026-12-01
 

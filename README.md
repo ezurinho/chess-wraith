@@ -51,7 +51,9 @@ person could have produced. AUTO and AFK start with the page and stay on.
 
 **[1.101.6](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.6) · 2026-12-01**
 
-- fix: name a guessed turn in the FEN copy
+- When the side to move is only assumed, the copy confirms "FEN copied (turn
+  assumed)" instead of implying the FEN is certain, matching the panel's "turn
+  not readable; not playing". 256 tests.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
