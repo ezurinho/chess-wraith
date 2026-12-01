@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.100.1 - 2026-12-01
+
+A Stop no longer outlives its tab, and an empty table is asked politely.
+
+- Stop killed AFK and saved that kill as a preference: the next load pinned AUTO
+  back on but left hidden play off, which is the one pause a fresh reload was not
+  supposed to keep. The kill is marked now and boot re-arms AFK with AUTO;
+  pressing the chip still means what it says.
+- A dialog nobody answered was re-pressed every 54 seconds for as long as the tab
+  lived. The retry now backs off 30 s, 1 minute, 2 minutes and 5 minutes, and one
+  helper owns the per-game rematch state that three places used to reset by hand.
+- The gesture listeners that start the keep-alive audio are removed by
+  `unload()`, and the stale session stop moved next to the settings migration
+  that explains it.
+
 ## 1.100.0 - 2026-12-01
 
 AFK until Stop: nothing but the Stop button ends the run.
