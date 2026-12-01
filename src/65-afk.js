@@ -79,6 +79,17 @@ function sessionLimit({ startedAt, games, now, maxGames, maxMs }) {
   return { stop: false, rollover: false, reason: '' };
 }
 
+// Pure: how long to wait before asking for a rematch again. The first round is
+// the base delay; a dialog nobody answers backs off to five minutes and stays
+// there. A round past the ladder is the last rung, not an error.
+function rematchCooldownMs(round) {
+  const index = Math.min(
+    Math.max(0, Math.round(Number(round) || 0)),
+    REMATCH_COOLDOWNS.length - 1
+  );
+  return REMATCH_COOLDOWNS[index];
+}
+
 function isElementVisible(el) {
   if (!el || !el.isConnected) return false;
   if (el.disabled) return false;

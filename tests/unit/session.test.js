@@ -107,6 +107,28 @@ test('a finished game with AFK on presses the button a person would press', asyn
   }
 });
 
+test('a reload after Stop re-arms AUTO and AFK together', async () => {
+  const { api, stop } = boot(PAGE, (store) => {
+    store.setItem('chess-wraith-settings-v1:tester', JSON.stringify({
+      fullAfkMigrated: true,
+      autoPlayOnLoad: false,
+      autoRematch: false,
+      afkKeepAlive: false,
+      pauseWhenHidden: true,
+      afkStopped: true
+    }));
+  });
+  try {
+    await wait(500);
+    assert.equal(api.state.autoPlay, true, 'AUTO is pinned on again');
+    assert.equal(api.cfg.afkKeepAlive, true, 'and AFK comes back with it');
+    assert.equal(api.cfg.pauseWhenHidden, false, 'a hidden tab plays');
+    assert.equal(api.cfg.afkStopped, false, 'the marker is spent');
+  } finally {
+    stop();
+  }
+});
+
 test('a game over with no button waits instead of ending the night', async () => {
   const html = MIDGAME +
     '<div class="board-modal-container-container" style="position:fixed">' +

@@ -159,11 +159,12 @@ function enforceAuto() {
   cfg.alwaysAuto = true;
   cfg.autoPlayOnLoad = true;
   cfg.autoRematch = true;
-  // A stop recorded for a cap that no longer exists must not outlive it: the
-  // shipped defaults carry no cap, so no stored stop may keep AUTO off.
-  if (!(cfg.sessionMaxGames > 0) && !(cfg.sessionMaxMs > 0)) {
-    cfg.sessionStopped = false;
-    cfg.sessionStopReason = '';
+  // Stop kills AFK for this tab, but the next load re-arms AUTO, so AFK comes
+  // back with it. A chip press clears the marker first: that one is a choice.
+  if (cfg.afkStopped) {
+    cfg.afkKeepAlive = true;
+    cfg.pauseWhenHidden = false;
+    cfg.afkStopped = false;
   }
 }
 const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoRematch !== true;
@@ -208,6 +209,8 @@ const state = {
   rematchAttempts: 0,
   rematchTriedTexts: [],
   rematchMisses: 0,
+  // Which rung of the cooldown ladder the current game is on.
+  rematchRounds: 0,
   keepAlive: 'off',
   lastMyMoveAt: 0,
   lastDelayMs: 0,
@@ -796,6 +799,11 @@ function registerButler() {
       if (docObserver) docObserver.disconnect();
       window.removeEventListener('keydown', onKeyDown, true);
       if (scanTimer) clearInterval(scanTimer);
+      if (keepAliveUnlock) {
+        window.removeEventListener('pointerdown', keepAliveUnlock, true);
+        window.removeEventListener('keydown', keepAliveUnlock, true);
+        keepAliveUnlock = null;
+      }
       delete globalThis.ChessWraith;
     }
   };
@@ -869,6 +877,28 @@ function syncKeepAlive() {
   return state.keepAlive;
 }
 
+// One owner for everything the next game has to forget. The cooldown keeps the
+// round count on purpose: that is what makes the ladder back off.
+function resetRematchState(keepRounds = false) {
+  clearRematchTimer();
+  state.rematchTried = false;
+  state.rematchAttempts = 0;
+  state.rematchTriedTexts = [];
+  state.rematchMisses = 0;
+  if (!keepRounds) state.rematchRounds = 0;
+}
+
+function scheduleRematchRetry() {
+  const wait = rematchCooldownMs(state.rematchRounds);
+  state.rematchRounds += 1;
+  state.rematchTimer = setTimeout(() => {
+    state.rematchTimer = null;
+    if (!state.autoPlay || !state.gameOverSeen) return;
+    resetRematchState(true);
+    queueRematch();
+  }, wait);
+}
+
 function stopRematch(reason) {
   state.rematchTried = true;
   clearRematchTimer();
@@ -916,17 +946,9 @@ function pressRematch() {
 function queueRematch() {
   if (!state.autoPlay || !state.gameOverSeen || state.rematchTimer) return;
   if (state.rematchTried) {
-    // One failed round is not the end: forget it after a cooldown and ask the
-    // site again. The scan calls this on every pass while the game is over.
-    state.rematchTimer = setTimeout(() => {
-      state.rematchTimer = null;
-      if (!state.autoPlay || !state.gameOverSeen) return;
-      state.rematchTried = false;
-      state.rematchAttempts = 0;
-      state.rematchTriedTexts = [];
-      state.rematchMisses = 0;
-      queueRematch();
-    }, REMATCH_COOLDOWN_MS);
+    // One failed round is not the end: wait out the current rung and ask again.
+    // The scan calls this on every pass while the game is over.
+    scheduleRematchRetry();
     return;
   }
   const limit = sessionLimit({
@@ -977,7 +999,7 @@ function queueRematch() {
 function onNewGame() {
   // A retry armed for the old game must not fire into the new one and mark the
   // rematch as already tried, which would silently end the session later.
-  clearRematchTimer();
+  resetRematchState();
   clearMoveRetry();
   state.moveMisses = 0;
   state.foreignHits = 0;
@@ -993,10 +1015,7 @@ function onNewGame() {
   resolveElo();
   saveSession();
   state.gameOverSeen = false;
-  state.rematchTried = false;
-  state.rematchAttempts = 0;
-  state.rematchTriedTexts = [];
-  state.rematchMisses = 0;
+  resetRematchState();
   state.myCpLosses = [];
   state.myAcpl = 0;
   state.improvisedPicks = 0;
@@ -1017,6 +1036,7 @@ function onNewGame() {
 // be turned off. The chip toggles keep-alive and play-while-hidden together, the
 // way nitro-wraith's AFK switch does.
 function toggleAfk(next) {
+  cfg.afkStopped = false;
   if (!(next && typeof next === 'object')) {
     cfg.afkKeepAlive = !cfg.afkKeepAlive;
     cfg.pauseWhenHidden = !cfg.afkKeepAlive;
@@ -2002,6 +2022,9 @@ let docObserver = null;
 // the page while the tab is out of sight. If the browser batches it too, the
 // panel says so and the user knows it is the tab, not the board.
 let pageTicker = null;
+// The gesture that lets the keep-alive audio start is one listener pair for the
+// life of the page, so unload has to know about it.
+let keepAliveUnlock = null;
 
 function startPageTicker() {
   if (pageTicker) return;
@@ -2063,6 +2086,7 @@ function stopAuto(hide) {
   // Stop is also the AFK kill switch: no hidden play, no keep-alive audio.
   cfg.afkKeepAlive = false;
   cfg.pauseWhenHidden = true;
+  cfg.afkStopped = true;
   syncKeepAlive();
   saveSettings(cfg);
   clearAutoTimer();
@@ -2200,10 +2224,7 @@ function resumeAuto() {
   cfg.sessionStopReason = '';
   state.autoPlay = true;
   state.warn = '';
-  state.rematchTried = false;
-  state.rematchAttempts = 0;
-  state.rematchTriedTexts = [];
-  state.rematchMisses = 0;
+  resetRematchState();
   if (wasStopped) {
     // A stopped run is finished: the next one starts the clock again.
     clearSession();
@@ -2352,15 +2373,16 @@ function boot() {
   syncKeepAlive();
   // Autoplay policies keep a new AudioContext suspended until a gesture. AFK is
   // on by default, so the first click or key press is when keep-alive can start.
-  const unlockKeepAlive = () => {
+  keepAliveUnlock = () => {
     if (cfg.afkKeepAlive && keepAliveStatus() !== 'on') syncKeepAlive();
     if (keepAliveStatus() === 'on') {
-      window.removeEventListener('pointerdown', unlockKeepAlive, true);
-      window.removeEventListener('keydown', unlockKeepAlive, true);
+      window.removeEventListener('pointerdown', keepAliveUnlock, true);
+      window.removeEventListener('keydown', keepAliveUnlock, true);
+      keepAliveUnlock = null;
     }
   };
-  window.addEventListener('pointerdown', unlockKeepAlive, true);
-  window.addEventListener('keydown', unlockKeepAlive, true);
+  window.addEventListener('pointerdown', keepAliveUnlock, true);
+  window.addEventListener('keydown', keepAliveUnlock, true);
   engine.boot();
   // The strength must exist before the first search, not after the first rating
   // fetch: a signed-out tab or a blocked profile request used to leave it null

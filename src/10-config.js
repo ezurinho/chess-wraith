@@ -18,8 +18,9 @@ const UPDATE_RECHECK_MS = 5 * 60 * 1000;
 // seconds is long enough for chess.com to answer, short enough not to idle.
 const REMATCH_RETRY_MS = 12000;
 // Full AFK: a declined rematch or a dialog with no usable button is a wait, not
-// the end of the night. The scan asks again after this long.
-const REMATCH_COOLDOWN_MS = 30000;
+// the end of the night. It is retried on a ladder: often enough to catch a late
+// opponent, rare enough not to hammer an empty table for hours.
+const REMATCH_COOLDOWNS = [30000, 60000, 120000, 300000];
 
 const CONFIG = {
   // Engine
@@ -68,6 +69,9 @@ const CONFIG = {
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,
+  // Written by Stop: AFK dies with the tab, and the next load brings it back
+  // with AUTO. A chip press clears it, because that is a choice, not a panic.
+  afkStopped: false,
   newGameDelayMs: [1700, 4200],
   newGameLongChance: 0.12,
   newGameLongMs: [5000, 9500],

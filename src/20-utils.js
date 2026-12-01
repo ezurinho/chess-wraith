@@ -548,6 +548,12 @@ function loadSettings(user) {
     // Caps are opt-in: a stored number arms one, zero (or junk) disables it.
     merged.sessionMaxGames = clampInt(merged.sessionMaxGames, 0, 200, CONFIG.sessionMaxGames);
     merged.sessionMaxMs = clampInt(merged.sessionMaxMs, 0, 24 * 60 * 60 * 1000, CONFIG.sessionMaxMs);
+    // A stop belongs to the cap that produced it: with no cap armed there is
+    // nothing to be stopped by, so a stored stop must not keep AUTO off.
+    if (!(merged.sessionMaxGames > 0) && !(merged.sessionMaxMs > 0)) {
+      merged.sessionStopped = false;
+      merged.sessionStopReason = '';
+    }
     merged.onlyMyTurn = Boolean(merged.onlyMyTurn);
     merged.panelCollapsed = Boolean(merged.panelCollapsed);
     merged.panelTab = pickEnum(merged.panelTab, ['live', 'tune', 'info', 'stats'], CONFIG.panelTab);
@@ -561,6 +567,7 @@ function loadSettings(user) {
     merged.theme = pickEnum(merged.theme, ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
+    merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)
       ? clamp(merged.newGameLongChance, 0, 0.5)
       : CONFIG.newGameLongChance;

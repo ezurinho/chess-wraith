@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '65-afk.js'],
-  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resumeSession, REMATCH_PRIORITY, REMATCH_RETRY_MS, REMATCH_COOLDOWN_MS, Chess, CONFIG }`
+  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resumeSession, rematchCooldownMs, REMATCH_PRIORITY, REMATCH_RETRY_MS, REMATCH_COOLDOWNS, Chess, CONFIG }`
 );
 
 test('the session cap is a hard stop, not a rollover', () => {
@@ -52,9 +52,20 @@ test('a session with no cap still resumes after a reload', () => {
   assert.equal(r.games, 6, 'the score came back');
 });
 
-test('the rematch cooldown gives the site time before asking again', () => {
-  assert.ok(api.REMATCH_COOLDOWN_MS >= api.REMATCH_RETRY_MS, 'never faster than one retry round');
-  assert.ok(api.REMATCH_COOLDOWN_MS <= 60000, 'and never long enough to sit idle for minutes');
+test('the rematch cooldown backs off instead of hammering the table', () => {
+  const base = api.rematchCooldownMs(0);
+  assert.ok(base >= api.REMATCH_RETRY_MS, 'never faster than one retry round');
+  assert.ok(base <= 60000, 'and never long enough to sit idle for a minute');
+  let previous = 0;
+  for (let round = 0; round < 10; round++) {
+    const wait = api.rematchCooldownMs(round);
+    assert.ok(wait >= previous, `the ladder went backwards at round ${round}`);
+    previous = wait;
+  }
+  const last = api.REMATCH_COOLDOWNS[api.REMATCH_COOLDOWNS.length - 1];
+  assert.equal(api.rematchCooldownMs(999), last, 'the last rung holds');
+  assert.equal(api.rematchCooldownMs(-3), base, 'junk rounds use the base');
+  assert.equal(api.rematchCooldownMs('x'), base);
 });
 
 test('rematch wins over a new game when both are offered', () => {
