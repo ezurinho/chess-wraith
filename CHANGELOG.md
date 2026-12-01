@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.6 - 2026-12-01
+
+- fix: name a guessed turn in the FEN copy
+
 ## 1.101.5 - 2026-12-01
 
 The FEN claim matches what is copied.
