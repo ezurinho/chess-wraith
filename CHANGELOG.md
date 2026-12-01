@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.100.0 - 2026-12-01
+
+AFK until Stop: nothing but the Stop button ends the run.
+
+- The session caps (15 games / 3 h) turned every night into a scheduled stop.
+  They are opt-in now: `sessionMaxGames` and `sessionMaxMs` ship at 0, and an
+  install from 1.99.0 has the old defaults cleared once, so the upgrade does not
+  keep stopping at fifteen games.
+- A declined rematch, a dialog with no button, a board that swallowed three
+  gestures and a move the script did not click each used to flip AUTO off. They
+  are waits with a retry now: the scan asks again after a cooldown, the move
+  retry re-arms the analysis, and a foreign move is reported while the run
+  continues from the position on screen.
+- A low clock no longer skips the move: the delay already shortened under eight
+  seconds, but not playing at five was a guaranteed flag. AFK (keep-alive audio
+  plus play-while-hidden) is on by default, and the keep-alive starts on the
+  first click because a browser suspends a new AudioContext until then.
+
 ## 1.99.0 - 2026-12-01
 
 The shortlist was cut before anything expensive enough was tried.
