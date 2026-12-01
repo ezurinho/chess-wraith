@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.100.2 - 2026-12-01
+
+The night no longer ends when the dialog leaves.
+
+- A game-over dialog the page closes, or a person dismisses, used to strand the
+  run: the scan only enters the game-over branch while the modal is on screen,
+  and the retry waited for that branch. A failed rematch now arms the next rung
+  itself, and three misses with no dialog reschedule instead of marking the game
+  as tried. The run keeps polling for the dialog and never clicks outside it.
+- The opt-in cap stop moved into its own function, so the rematch path reads as
+  one state machine.
+- Tests: the panic key is asserted to leave its marker for the next load, a
+  missing button asserts the ladder is armed, and a new boot test removes the
+  dialog mid-wait to prove the run keeps asking. 252 total.
+
 ## 1.100.1 - 2026-12-01
 
 A Stop no longer outlives its tab, and an empty table is asked politely.
