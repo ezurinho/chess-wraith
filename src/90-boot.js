@@ -2242,7 +2242,8 @@ async function copyStats() {
     return;
   }
   const copied = await copyText(reportCsv(list), 'chess-wraith stats');
-  state.warn = copied ? `stats copied (${list.length} games)` : 'copy blocked; select the box and copy';
+  const count = `${list.length} ${list.length === 1 ? 'game' : 'games'}`;
+  state.warn = copied ? `stats copied (${count})` : 'copy blocked; select the box and copy';
   refreshPanel();
 }
 
@@ -2315,7 +2316,10 @@ const panel = new WraithPanel(cfg, {
 engine.onReady = (mode) => {
   // A guard message is the reason the panel exists in that moment; the engine
   // coming up must not wipe the reason auto-play is off.
-  if (!state.passiveTab && !/^(paused|another tab)/.test(state.warn)) state.warn = '';
+  // The engine can settle just after the user copies; that must not erase the
+  // confirmation or the copy-blocked message that explains what to do next.
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet)/;
+  if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };
 

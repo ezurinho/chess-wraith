@@ -74,14 +74,23 @@ test('arrows, Home and End move the tablist and save the active view', () => {
   }
 });
 
-test('the stats export button calls its handler', () => {
+test('the stats export button copies the report CSV and reports the count', async () => {
   const { window, api, stop } = boot();
   try {
-    let calls = 0;
-    api.panel.handlers.copyStats = () => { calls += 1; };
-    api.panel.el.copyStats.dispatchEvent(new window.Event('click', { bubbles: true }));
-    assert.equal(calls, 1);
+    let copied = '';
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => { copied = text; } },
+    });
+    api.state.reportHistory = [
+      { result: 'win', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, oppPerf: 1200, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
+    ];
     assert.match(api.panel.el.copyStats.textContent, /copy stats/);
+    api.panel.el.copyStats.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(copied, /^at,result,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples\r\n/);
+    assert.match(copied, /,win,32,12,30,1800,1200,133,1667,10$/);
+    assert.match(api.state.warn, /stats copied \(1 game\)/);
   } finally {
     stop();
   }
