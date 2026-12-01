@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.93.0 — 2026-11-30
+
+Review of 1.92.0: the top rung is measured, and its ceiling is real.
+
+- Sixteen plies at a 1320 account: 10.5 cp/move, two improvised moves, against a
+  57 cp band. The rate now fires (it never did before 1.91.0), so the shortfall is
+  no longer the rate: an improvised move at this band costs about 45 cp, not the
+  300 the model assumed. Two of sixteen cannot pay 57.
+- The honest reading: at and above the engine floor the worst reasonable move in
+  these positions is cheaper than the band, so no rate can reach it. The band is
+  the unreachable part, not the chooser. Documented rather than fitted.
+
 ## 1.92.0 — 2026-11-30
 
 The rate above the floor was priced against the wrong bill.
