@@ -1,8 +1,26 @@
 # Changelog
 
+## 1.97.0 - 2026-12-01
+
+Measured the way the panel now measures.
+
+- A 600 account: 181 cp/move against a 200 cp band, two improvised moves, inside
+  the near-balanced filter and the delivery-only counter added in 1.95.0/1.96.0.
+  The old reading was 236 with decided positions scored and intent counted.
+- Two scored moves is a reading, not a sample.
+
 ## 1.96.0 - 2026-12-01
 
 - Maintenance release.
+
+## 1.97.0 — 2026-11-30
+
+First number measured the way the panel now measures.
+
+- A 600 account: 181 cp/move against a 200 cp band, two improvised moves, inside
+  the near-balanced filter that 1.95.0 and 1.96.0 introduced. The old reading was
+  236 with decided positions scored and intent counted.
+- Two scored moves is not a sample, it is a reading. Written down as such.
 
 ## 1.96.0 — 2026-11-30
 
