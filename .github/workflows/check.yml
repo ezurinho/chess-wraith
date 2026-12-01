@@ -30,3 +30,5 @@ jobs:
         run: npm run check
       - name: Versions agree
         run: node tools/release.js check
+      - name: README in sync
+        run: npm run readme:check

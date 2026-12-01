@@ -219,8 +219,9 @@ npm ci
 npm run build        # src/*.js  ->  chess-wraith.user.js + .meta.js
 npm run build:check  # fails if the committed bundle is stale
 npm run lint
-npm test             # node --test "tests/unit/*.test.js" (90, incl. jsdom and engine fixtures)
+npm test             # node --test "tests/unit/*.test.js" (244, incl. jsdom and engine fixtures)
 npm run check        # all of the above, in CI order
+npm run readme:check # the generated README sections match the repository
 node tools/release.js check   # package, header, README badge and CHANGELOG agree
 ```
 
