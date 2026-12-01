@@ -1151,6 +1151,10 @@ async function measureLanded(info) {
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) pushMyLoss(loss);
+  // The counter used to rise on intent: a move was labelled improvised and the
+  // number went up whether or not the weak move reached the board. It has to be
+  // delivery - a move that cost something - or the panel reports a plan.
+  if (info.improvised && loss !== null && loss >= 20) state.improvisedPicks += 1;
 }
 
 function analyze(snapshot, force) {
@@ -1644,11 +1648,11 @@ function settleLandedMove(grid, snap, choice, move) {
         ? state.analysis.lines[0].whiteCp
         : null);
     if (afterFen && Number.isFinite(beforeCp)) {
-      measureLanded({ fen: afterFen, fenBefore: snap.fen, before: beforeCp, turn: snap.turn, flipped: snap.flipped });
+      measureLanded({ fen: afterFen, fenBefore: snap.fen, before: beforeCp, turn: snap.turn, flipped: snap.flipped, improvised: Boolean(choice.improvised) });
     } else {
       pushMyLoss(choice.cpLoss);
     }
-    if (choice.improvised) state.improvisedPicks += 1;
+
   }
   recordOpening(move, plyOf(snap));
   recordPace(state.lastDelayMs);

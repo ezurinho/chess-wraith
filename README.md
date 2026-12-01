@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.95.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.96.0-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,13 +49,9 @@ person could have produced. AUTO starts with the page and stays on.
 <!-- release:start -->
 ## Current release
 
-**[1.95.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.95.0) · 2026-11-30**
+**[1.96.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.96.0) · 2026-12-01**
 
-- At +5 any legal move keeps the evaluation, so the before/after subtraction
-  reports 0 cp and the average drifts towards a number nobody earned. Measured: a
-  won game at a 1320 account, four improvised moves, every one of them 0 cp.
-- Losses are scored only inside |eval| < 400 now, which is the filter the published
-  human samples use. The panel says less, and what it says is about the move.
+- Maintenance release.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

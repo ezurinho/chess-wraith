@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.96.0 - 2026-12-01
+
+- Maintenance release.
+
+## 1.96.0 — 2026-11-30
+
+The improvised counter was counting intent.
+
+- A move was labelled improvised and the counter rose whether or not the weak
+  move reached the board. Measured: four "improvised" moves in a game, every one
+  of them scored 0 cp - the counter said four, the board saw none.
+- It now rises only for a move that cost at least 20 cp, and only after the same
+  full-strength measurement the panel uses. The number and the board are the same
+  event.
+
 ## 1.95.0 — 2026-11-30
 
 A decided position prices every move at zero.
