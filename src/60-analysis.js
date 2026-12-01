@@ -234,7 +234,7 @@ function chooseMove(lines, cfg, opts = {}) {
   const band = target || profile.band || 0;
   const chance = target > 0
     ? improvisationChance(target)
-    : clamp((band - spread / 2) / 300, 0, 0.85);
+    : clamp((band - spread / 2) / Math.max(band, 1), 0, 0.95);
   if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {

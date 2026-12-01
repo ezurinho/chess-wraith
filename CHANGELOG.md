@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.94.0 — 2026-11-30
+
+Above the floor the rate was divided by the wrong price.
+
+- 1.92.0 asked for `p = (band - spread/2) / 300`, borrowing the 300 cp cost of an
+  improvised move measured at a 133 account. Above the engine floor that is not
+  what an improvised move costs: it is validated against the band and lands on it,
+  so the price is the band itself. Dividing by 300 asked for a 0.13 rate where 0.93
+  was needed, and 0.13 x 57 cannot lift a 5 cp game to 57.
+- `p = (band - spread/2) / band`, capped at 0.95. Below the floor nothing changes:
+  the 133 and 600 rungs keep their fitted rate.
+
 ## 1.93.0 — 2026-11-30
 
 Review of 1.92.0: the top rung is measured, and its ceiling is real.
