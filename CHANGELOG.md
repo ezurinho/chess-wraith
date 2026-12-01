@@ -2,8 +2,13 @@
 
 ## 1.101.7 - 2026-12-01
 
-- fix: report the copied FEN from the debug board
-- test: guard every file and message against vendor credit
+The debug board answers like the copy button.
+
+- `ChessWraith.board()` returned the placement-only FEN while the copy button
+  copied the tracker's full FEN. When the placement matches, the debug view now
+  reports the same FEN the button copies.
+- The attribution test scans every tracked text file and every commit message
+  for another tool's credit; a foreign trailer fails it. 257 tests.
 
 ## 1.101.6 - 2026-12-01
 
