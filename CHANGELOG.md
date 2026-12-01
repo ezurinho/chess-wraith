@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.98.0 - 2026-12-01
+
+The low rung was playing twice as well as it promised.
+
+- A 133 account under the honest filter: 140 cp/move against a 270-320 band, three
+  improvised moves in six scored. Under the old metric it read 261 and looked like
+  it landed. It does not: half the promise, which is the one direction that makes
+  the account look stronger than the label on it.
+- Next: the rate that pays a beginner band, measured on the same filter.
+
 ## 1.97.0 - 2026-12-01
 
 Measured the way the panel now measures.
