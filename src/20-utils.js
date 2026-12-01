@@ -1,0 +1,593 @@
+// Bump the engine pin and the NNUE verdict is re-earned: a new build may fix
+// what the shim cannot do today. Keys are scoped to the mirror URL.
+const NNUE_SKIP_KEY = 'chess-wraith-nnue-skip-v1';
+const NNUE_SKIP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function nnueSkipActive(raw, mirror, nowMs) {
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.mirror !== mirror) return false;
+    const age = nowMs - Number(parsed.at || 0);
+    return Number.isFinite(age) && age >= 0 && age < NNUE_SKIP_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+function readNnueSkip() {
+  try {
+    return nnueSkipActive(localStorage.getItem(NNUE_SKIP_KEY), ENGINE_MIRROR, Date.now());
+  } catch {
+    return false;
+  }
+}
+
+function rememberNnueSkip() {
+  try {
+    localStorage.setItem(NNUE_SKIP_KEY, JSON.stringify({ mirror: ENGINE_MIRROR, at: Date.now() }));
+  } catch {
+    /* storage can be blocked; the four seconds are the whole cost */
+  }
+}
+
+function forgetNnueSkip() {
+  try {
+    localStorage.removeItem(NNUE_SKIP_KEY);
+  } catch {
+    /* nothing to forget */
+  }
+}
+
+// Median of a small sample. Used for an account's own pace and for the
+// opponent's tempo: both are "what usually happens", not "what happened once".
+function median(values) {
+  if (!Array.isArray(values) || values.length === 0) return null;
+  const sorted = values.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function pushBounded(list, value, cap) {
+  const next = Array.isArray(list) ? list.slice() : [];
+  if (Number.isFinite(value) && value > 0) next.push(Math.round(value));
+  while (next.length > cap) next.shift();
+  return next;
+}
+// Two tabs of the same browser must not drive the same board. The lease is a
+// heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
+function versionParts(value) {
+  const core = String(value == null ? '' : value).trim().replace(/^v/i, '').split(/[+-]/)[0];
+  const parts = core.split('.').map((n) => Number.parseInt(n, 10));
+  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  return parts;
+}
+
+// Strictly newer, or it is not an update: a meta file that cannot be parsed
+// must never make the panel nag.
+// A check is due when there is no usable timestamp yet or the last one is old
+// enough. Kept pure so the throttle can be tested without a clock.
+function updateCheckDue(now, lastAt, minMs) {
+  const current = Number(now);
+  const last = Number(lastAt);
+  if (!Number.isFinite(last) || last <= 0) return true;
+  if (!Number.isFinite(current)) return false;
+  return current - last >= (Number(minMs) > 0 ? Number(minMs) : 0);
+}
+
+function versionNewer(next, current) {
+  const a = versionParts(next);
+  const b = versionParts(current);
+  if (!a || !b) return false;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0;
+    const y = b[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+// A manifest is the only update answer that carries proof of the bytes. Bad
+// JSON, a missing hash or a size of zero is not "unverified but installable";
+// it is no manifest at all, so the panel says unverified and never claims more.
+function parseUpdateManifest(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try {
+      data = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const version = String(data.version == null ? '' : data.version).trim().replace(/^v/i, '');
+  if (!versionParts(version)) return null;
+  const size = Number(data.size);
+  const sha256 = String(data.sha256 == null ? '' : data.sha256).trim().toLowerCase();
+  const file = data.file == null ? 'chess-wraith.user.js' : String(data.file);
+  if (!Number.isSafeInteger(size) || size <= 0) return null;
+  if (!/^[a-f0-9]{64}$/.test(sha256)) return null;
+  if (file !== 'chess-wraith.user.js') return null;
+  return { version, size, sha256, file };
+}
+
+function tabLeaseDecision(entry, now, ttlMs, myId) {
+  if (!entry || typeof entry !== 'object') return 'claim';
+  const at = Number(entry.at);
+  if (typeof entry.id !== 'string' || !entry.id || !Number.isFinite(at)) return 'claim';
+  if (!(now - at <= ttlMs)) return 'claim';
+  return entry.id === myId ? 'renew' : 'passive';
+}
+
+// A swallowed click is not a stopped session. Three growing attempts cover the ad
+// overlay, the promotion dialog that painted late and the board that was still
+// animating; after that the click is the problem and saying so is honest.
+function moveRetryPlan(attempt) {
+  const n = Math.max(1, Math.floor(Number(attempt) || 1));
+  if (n > 3) return { retry: false, delayMs: 0 };
+  return { retry: true, delayMs: 900 * n };
+}
+
+// A hidden tab gets its timers batched: the 2 s scan can come back a minute late.
+// That is the browser, not the board, and knowing it is the difference between
+// "the script stalled" and "keep the tab visible".
+function throttleDecision(opts) {
+  const o = opts || {};
+  if (!o.hidden) return false;
+  const lag = Number(o.lagMs);
+  const expected = Number(o.expectedMs);
+  if (!Number.isFinite(lag) || !Number.isFinite(expected) || expected <= 0) return false;
+  return lag > Math.max(2500, expected * 1.8);
+}
+
+// Should the idle tick arm a move right now? A finished game is the trap: the
+// board does not change when the clock runs out, so the last analysis still
+// matches the last position and the turn still looks ours.
+function autoArmDecision(opts) {
+  const o = opts || {};
+  if (!o.autoPlay || o.thinking || o.autoTimer || o.retryTimer) return false;
+  if (o.gameOver) return false;
+  if (!o.analysisFen || !o.snapshotFen || o.analysisFen !== o.snapshotFen) return false;
+  return Boolean(o.ourTurn);
+}
+
+// A move landed on our own turn that we did not click: a human took over, or
+// another tab played. A guessed turn never fires this, only a certain one.
+function foreignMoveSeen(opts) {
+  const o = opts || {};
+  if (!o.prevCertain || !o.nextCertain) return false;
+  if (!o.prevMine || o.nextMine) return false;
+  // A board with no clocks is an analysis board: the turn is a guess there, so
+  // never accuse the user of moving on it.
+  if (!o.hasClock) return false;
+  if (!o.plyAdvanced) return false;
+  return !o.matchedOurGrid;
+}
+
+// A search that never answers must not wedge the panel forever. The budget is
+// generous relative to the request so a slow-but-working search still finishes.
+// Pawn count is the honest phase signal: material is what the position is made
+// of, while the move number lies the moment a piece is traded.
+function phaseTimeScale(fen, ply) {
+  const field = String(fen || '').split(' ')[0];
+  const men = (field.match(/[prnbqkPRNBQK]/g) || []).length;
+  if (!men) return 1;
+  if (men <= 10) return 1.35;
+  if (men <= 16) return 1.15;
+  if (Number(ply) > 0 && Number(ply) <= 16) return 0.85;
+  return 1;
+}
+
+// A conversion is where a lost half-pawn decides the game, and an opening book
+// move does not need 700 ms of search. The ceiling stays where the engine's
+// watchdog expects it.
+function phaseMoveTime(baseMs, fen, ply) {
+  const base = clampInt(baseMs, 120, 6000, 700);
+  return clampInt(Math.round(base * phaseTimeScale(fen, ply)), 150, 5000, base);
+}
+
+// "checked 3h ago" reads better than "checked 187m ago".
+function formatAge(ms) {
+  const delta = Number(ms);
+  if (!Number.isFinite(delta) || delta < 0) return 'never';
+  if (delta < 60000) return 'just now';
+  const minutes = Math.round(delta / 60000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+// The promotion dialog appears after the drop, and how late depends on the
+// machine, so it is polled. But a promotion with two seconds left cannot spend
+// most of that poll waiting: the budget scales with the clock, same as the
+// search does.
+function promotionPollPlan(clockSeconds) {
+  const clock = Number(clockSeconds);
+  if (!Number.isFinite(clock) || clock <= 0 || clock > 8) return { attempts: 8, pauseMs: 120 };
+  const pauseMs = clock < 4 ? 40 : 80;
+  const budget = Math.max(150, Math.round(clock * 350));
+  return { attempts: Math.max(2, Math.min(8, Math.round(budget / pauseMs))), pauseMs };
+}
+
+// A tab you left at midnight should be able to tell you what happened while
+// you were away. Five entries, newest last, consecutive repeats collapsed so a
+// retry loop cannot flush the history it is supposed to explain.
+function pushEvent(events, text, at, limit = 5) {
+  const list = Array.isArray(events) ? events.slice() : [];
+  const label = String(text == null ? '' : text).trim();
+  if (!label) return list;
+  const cap = Math.max(1, Math.round(Number(limit) || 5));
+  const last = list[list.length - 1];
+  if (last && last.text === label) return list;
+  list.push({ at: Number(at) || 0, text: label });
+  while (list.length > cap) list.shift();
+  return list;
+}
+
+// 24-hour `HH:MM` for the history line, in the page's own timezone.
+function eventClock(at) {
+  const when = new Date(Number(at) || 0);
+  const hh = String(when.getHours()).padStart(2, '0');
+  const mm = String(when.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+// A persisted history outlives midnight, so today's line reads `14:03` and an
+// older one keeps its date: an AFK night is exactly when that distinction
+// matters.
+function eventLabel(at, now) {
+  const when = new Date(Number(at) || 0);
+  const today = new Date(Number(now) || 0);
+  const sameDay = when.getFullYear() === today.getFullYear() &&
+    when.getMonth() === today.getMonth() &&
+    when.getDate() === today.getDate();
+  if (sameDay) return eventClock(at);
+  const dd = String(when.getDate()).padStart(2, '0');
+  const mm = String(when.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm} ${eventClock(at)}`;
+}
+
+// The session limit is a safety valve, and a reload used to reset it: arrive
+// next morning and "3 h / 10 games" had quietly become a fresh start, so a
+// Tampermonkey update at 03:00 could keep the account playing until dawn.
+// Resumed only while the run is still plausibly the same one — a tab opened
+// the next day is a new session, not a 19-hour one.
+// A session's score is a claim about games that were played, so a stored value
+// is rounded and clamped; anything else is zeros.
+function normalizeResults(raw) {
+  const pick = (value) => Math.min(999, Math.max(0, Math.round(Number(value) || 0)));
+  return raw && typeof raw === 'object'
+    ? { win: pick(raw.win), loss: pick(raw.loss), draw: pick(raw.draw) }
+    : { win: 0, loss: 0, draw: 0 };
+}
+
+function resumeSession(stored, now, maxMs) {
+  const at = Number(now) || 0;
+  const ttl = Math.max(0, Number(maxMs) || 0) || 12 * 3600 * 1000;
+  const startedAt = Number(stored && stored.startedAt) || 0;
+  const games = Math.max(1, Math.round(Number(stored && stored.games) || 1));
+  if (!startedAt || startedAt > at + 60000 || at - startedAt > ttl) {
+    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null) };
+  }
+  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results) };
+}
+
+function searchBudgetMs(job) {
+  const movetime = clampInt(job && job.moveTimeMs, 120, 6000, 700);
+  const base = movetime * 6 + 6000;
+  const clock = Number(job && job.clockSeconds);
+  // Half the clock is already lost. Waiting longer than that for an engine that
+  // may be dead costs the game, not the move.
+  if (!Number.isFinite(clock) || clock <= 0) return base;
+  return Math.min(base, Math.max(1500, Math.round(clock * 500)));
+}
+
+// How long this move is allowed to search. The published budget assumes a full
+// clock; with four seconds left, a 900 ms search plus the click is a flag.
+function clockBoundMoveTime(moveTimeMs, clockSeconds) {
+  const move = clampInt(moveTimeMs, 120, 6000, 700);
+  const clock = Number(clockSeconds);
+  if (!Number.isFinite(clock) || clock <= 0) return move;
+  return Math.max(150, Math.min(move, Math.round(clock * 200)));
+}
+
+// The delay is the gap a person leaves between the opponent's move and their
+// own, and the search already lives inside that gap: waiting the whole delay
+// after the engine answers doubles the interval the account is supposed to keep
+// (700 ms search against a 700 ms bullet median is a 2x tell and 28 s of clock
+// in a 40-move game). The visible part is what is left of the target.
+function visibleDelayMs(targetMs, spentMs) {
+  const target = Math.max(0, Number(targetMs) || 0);
+  const spent = Math.max(0, Number(spentMs) || 0);
+  return Math.max(120, Math.round(target - spent));
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const clampInt = (v, lo, hi, fallback) => {
+  const n = Number.parseInt(v, 10);
+  return Number.isNaN(n) ? fallback : clamp(n, lo, hi);
+};
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+const gaussian = () => (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+
+// Skill Level 0..20 is all the bundled 2019 engine honours; map the target Elo
+// onto it so a "Club" preset is actually weaker, not just more random.
+function eloToSkill(elo) {
+  const value = Number(elo);
+  if (!Number.isFinite(value) || value <= 0) return 20;
+  const clamped = clamp(value, 1320, 3190);
+  return Math.round(((clamped - 1320) / (3190 - 1320)) * 20);
+}
+
+// Stockfish's UCI_Elo stops at 1320: a 900-rated account cannot be asked for.
+// The engine plays at the floor and nothing said so, so the panel does now, and
+// the move chooser compensates with slack instead of pretending the number took.
+const ELO_FLOOR = 1320;
+
+// A night is not one strength. Two accounts at the same rating do not play the
+// same moves, and nobody plays their rating exactly on every game: form drifts
+// by a few dozen points and comes back. This is a stable pseudo-random offset
+// keyed by the account and the game number, so every game differs and the same
+// game always asks for the same strength.
+function formOffset(key, span) {
+  const text = String(key || '');
+  const width = clampInt(span, 0, 60, 30);
+  if (!text || !width) return 0;
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (Math.abs(hash) % (width * 2 + 1)) - width;
+}
+
+// The profile rating is cached for six hours, which is right for page loads and
+// wrong for a session: an account that climbs during the night would be played
+// at the strength it had at boot. Refreshed at game boundaries, no more often
+// than every twenty minutes, and only after a few games have gone by.
+const RATING_REFRESH_MS = 20 * 60 * 1000;
+
+function ratingRefreshDue(now, lastAt, gamesPlayed, gamesAtFetch) {
+  const games = Math.max(0, Math.round(Number(gamesPlayed) || 0));
+  const atFetch = Math.max(0, Math.round(Number(gamesAtFetch) || 0));
+  if (games - atFetch < 3) return false;
+  const last = Number(lastAt) || 0;
+  return !(last > 0) || now - last >= RATING_REFRESH_MS;
+}
+
+function strengthFloor(elo) {
+  const e = Number(elo);
+  if (!Number.isFinite(e) || e <= 0) return { requested: 1500, floor: 1500, gap: 0 };
+  const floor = Math.round(clamp(e, ELO_FLOOR, 3190));
+  return { requested: Math.round(e), floor, gap: Math.max(0, Math.round(ELO_FLOOR - e)) };
+}
+
+// A rating 400 under the floor is not playable by strength at all, so it is
+// played by looseness: a wider window of acceptable moves, capped like the rest.
+function floorSlack(elo) {
+  return clampInt(Math.round(strengthFloor(elo).gap / 5), 0, 120, 0);
+}
+
+function pickEnum(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+
+// chess.com publishes one rating per time class. Which one the board is asking
+// for is decided by the clock, not by a setting, so the same account plays at
+// 1800 in blitz and 1600 in bullet instead of a single invented number.
+const RATING_CLASSES = { bullet: 'chess_bullet', blitz: 'chess_blitz', rapid: 'chess_rapid', daily: 'chess_daily' };
+
+function timeClassFromSeconds(seconds) {
+  const s = Number(seconds);
+  if (!Number.isFinite(s) || s <= 0) return 'blitz';
+  if (s < 180) return 'bullet';
+  if (s < 600) return 'blitz';
+  if (s < 1800) return 'rapid';
+  return 'daily';
+}
+
+// Glicko-2 starts a new rating at RD 350 and settles by about 1/sqrt(n) while the
+// opponents are close and the results even. A 2100 with two games behind it is not
+// a 2100, so the strength anchor weights the rating against a 1200 prior by how
+// much of that uncertainty is actually gone. Derived from the rating system, not
+// from chess.com's private data: it is a prior, not a measurement.
+const RATING_PRIOR_ELO = 1200;
+const RATING_RD0 = 350;
+
+function ratingWeight(games) {
+  const n = Number(games);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  const q = Math.log(10) / 400;
+  const d2 = 4 / (q * q);
+  const rd = Math.sqrt(1 / (1 / (RATING_RD0 * RATING_RD0) + n / d2));
+  return clamp(1 - rd / RATING_RD0, 0.05, 0.9);
+}
+
+function settledRating(rating, games, prior) {
+  const r = Number(rating);
+  if (!Number.isFinite(r) || r <= 0) return null;
+  const base = Number(prior) > 0 ? Number(prior) : RATING_PRIOR_ELO;
+  const elo = Math.round(ratingWeight(games) * r + (1 - ratingWeight(games)) * base);
+  return clamp(elo, 400, 3500);
+}
+
+// Games behind each rating class, from the record the stats endpoint already
+// returns. Null means "no idea", and the anchor then trusts the number as is.
+function normalizeGameCounts(stats) {
+  const out = {};
+  for (const [cls, key] of Object.entries(RATING_CLASSES)) {
+    const rec = stats && stats[key] && stats[key].record;
+    if (!rec) continue;
+    const n = (Number(rec.win) || 0) + (Number(rec.loss) || 0) + (Number(rec.draw) || 0);
+    if (n > 0) out[cls] = n;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+// Keeps only the classes the account actually has, as a flat map.
+function normalizeRatings(stats) {
+  const out = {};
+  for (const [cls, key] of Object.entries(RATING_CLASSES)) {
+    const node = stats && stats[key];
+    const rating = node && node.last && Number(node.last.rating);
+    if (Number.isFinite(rating) && rating > 0) out[cls] = Math.round(rating);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function pickRating(ratings, timeClass) {
+  if (!ratings) return null;
+  return ratings[timeClass] || ratings.blitz || ratings.rapid || ratings.bullet || ratings.daily || null;
+}
+
+// Who is signed in. The navbar is the reliable place, but chess.com also puts the
+// session on window.chesscom, and a page that has not painted its navbar yet used
+// to be treated as anonymous: wrong rating, wrong pace, and now wrong settings.
+function normalizeAccountName(value) {
+  const name = String(value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return name.slice(0, 32);
+}
+
+function currentAccount() {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (doc) {
+    for (const sel of ['#user-username-component', '.user-username', '.profile-username']) {
+      let el = null;
+      try {
+        el = doc.querySelector(sel);
+      } catch {
+        el = null;
+      }
+      const fromDom = el ? normalizeAccountName(el.textContent) : '';
+      if (fromDom) return fromDom;
+    }
+  }
+  const win = typeof window !== 'undefined' ? window : null;
+  const site = win && win.chesscom;
+  const candidates = [
+    site && site.user && site.user.username,
+    site && site.userNavigationConfig && site.userNavigationConfig.username
+  ];
+  for (const candidate of candidates) {
+    const name = normalizeAccountName(candidate);
+    // A logged-out page can still carry a placeholder name; it is not a player.
+    if (name && name !== 'guest' && name !== 'anonymous') return name;
+  }
+  return 'anonymous';
+}
+
+// Settings belong to the account, not to the browser: a second account on the
+// same machine used to inherit the first one's depth and theme, which is how a
+// 900-rated profile ends up calibrated like a 2400 one. Anonymous keeps the
+// legacy global key so a logged-out tab still has somewhere to write.
+function settingsKeyFor(user) {
+  const name = normalizeAccountName(user === undefined ? currentAccount() : user);
+  return name && name !== 'anonymous' ? `${STORAGE_KEY}:${name}` : STORAGE_KEY;
+}
+
+// Set when the stored settings were rewritten in memory and should be flushed.
+let settingsNeedsSave = false;
+
+function loadSettings(user) {
+  try {
+    const key = settingsKeyFor(user);
+    let stored = localStorage.getItem(key);
+    // One-time migration from the single global key: an existing install keeps
+    // the tuning it had, then diverges per account.
+    if (!stored && key !== STORAGE_KEY) {
+      const legacy = localStorage.getItem(STORAGE_KEY);
+      if (legacy) {
+        stored = legacy;
+        try {
+          localStorage.setItem(key, legacy);
+        } catch {
+          /* storage can be full; the value is still used below */
+        }
+      }
+    }
+    const raw = JSON.parse(stored || '{}');
+    const merged = { ...CONFIG, ...raw };
+    // 1650 was this script's own default, not a choice. The first load after
+    // 1.6.0 treats it as "no opinion" and lets the account's rating take over.
+    if (!raw.anchorMigrated) {
+      if (raw.targetElo === undefined || raw.targetElo === 1650) merged.targetElo = 0;
+      settingsNeedsSave = true;
+    }
+    merged.anchorMigrated = true;
+    // 1.100.0 made the session caps opt-in and AFK the default, but an install
+    // from before that stored the old defaults as if they were choices. Clear
+    // exactly those values once; any number the user set on purpose stays.
+    if (!raw.fullAfkMigrated) {
+      if (raw.sessionMaxGames === 15) merged.sessionMaxGames = 0;
+      if (raw.sessionMaxMs === 3 * 60 * 60 * 1000) merged.sessionMaxMs = 0;
+      merged.pauseWhenHidden = false;
+      merged.afkKeepAlive = true;
+      merged.fullAfkMigrated = true;
+      settingsNeedsSave = true;
+    }
+    merged.sideOverride = pickEnum(merged.sideOverride, ['auto', 'w', 'b'], 'auto');
+    // 0 means "the account's own rating"; anything else is a manual ceiling.
+    merged.targetElo = clampInt(merged.targetElo, 0, 3190, CONFIG.targetElo);
+    merged.maxDepth = clampInt(merged.maxDepth, 4, 20, CONFIG.maxDepth);
+    merged.moveTimeMs = clampInt(merged.moveTimeMs, 150, 5000, CONFIG.moveTimeMs);
+    merged.multiPv = clampInt(merged.multiPv, 1, 10, CONFIG.multiPv);
+    merged.minThinkMs = clampInt(merged.minThinkMs, 250, 6000, CONFIG.minThinkMs);
+    merged.maxThinkMs = clampInt(merged.maxThinkMs, 400, 15000, CONFIG.maxThinkMs);
+    merged.humanSlackCp = clampInt(merged.humanSlackCp, 0, 300, CONFIG.humanSlackCp);
+    merged.clockFloorSeconds = clampInt(merged.clockFloorSeconds, 3, 120, CONFIG.clockFloorSeconds);
+    merged.autoPlayOnLoad = Boolean(merged.autoPlayOnLoad);
+    merged.alwaysAuto = Boolean(merged.alwaysAuto);
+    // A hard stop is state, not a preference: a corrupt value must not rearm it.
+    merged.sessionStopped = merged.sessionStopped === true;
+    merged.sessionStopReason = typeof merged.sessionStopReason === 'string'
+      ? merged.sessionStopReason.slice(0, 120) : '';
+    merged.pauseWhenHidden = Boolean(merged.pauseWhenHidden);
+    // Caps are opt-in: a stored number arms one, zero (or junk) disables it.
+    merged.sessionMaxGames = clampInt(merged.sessionMaxGames, 0, 200, CONFIG.sessionMaxGames);
+    merged.sessionMaxMs = clampInt(merged.sessionMaxMs, 0, 24 * 60 * 60 * 1000, CONFIG.sessionMaxMs);
+    // A stop belongs to the cap that produced it: with no cap armed there is
+    // nothing to be stopped by, so a stored stop must not keep AUTO off.
+    if (!(merged.sessionMaxGames > 0) && !(merged.sessionMaxMs > 0)) {
+      merged.sessionStopped = false;
+      merged.sessionStopReason = '';
+    }
+    merged.onlyMyTurn = Boolean(merged.onlyMyTurn);
+    merged.panelCollapsed = Boolean(merged.panelCollapsed);
+    merged.panelTab = pickEnum(merged.panelTab, ['live', 'tune', 'info', 'stats'], CONFIG.panelTab);
+    // A saved corner is two finite numbers or nothing; anything else is the
+    // default corner, not a panel parked at 0,0 or NaN.
+    merged.panelX = Number.isFinite(Number(merged.panelX)) && merged.panelX !== null
+      ? clamp(Number(merged.panelX), 0, 20000) : null;
+    merged.panelY = Number.isFinite(Number(merged.panelY)) && merged.panelY !== null
+      ? clamp(Number(merged.panelY), 0, 20000) : null;
+    merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
+    merged.theme = pickEnum(merged.theme, ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
+    merged.autoRematch = Boolean(merged.autoRematch);
+    merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
+    merged.afkStopped = merged.afkStopped === true;
+    merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)
+      ? clamp(merged.newGameLongChance, 0, 0.5)
+      : CONFIG.newGameLongChance;
+    if (merged.maxThinkMs < merged.minThinkMs) merged.maxThinkMs = merged.minThinkMs;
+    return merged;
+  } catch {
+    return { ...CONFIG };
+  }
+}
+
+// The suffix is where two sources disagree (a PGN says 'Nf3+', the engine says
+// 'Nf3+'); the move is not. Two different moves never differ only by a suffix.
+function sanKey(san) {
+  return String(san || '').replace(/[+#]+$/, '');
+}
+
+function saveSettings(cfg, user) {
+  try {
+    localStorage.setItem(settingsKeyFor(user), JSON.stringify(cfg));
+  } catch {
+    /* storage can be blocked; the panel keeps the in-memory value */
+  }
+}

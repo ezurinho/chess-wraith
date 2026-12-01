@@ -1,0 +1,124 @@
+const VERSION = '1.101.7';
+const STORAGE_KEY = 'chess-wraith-settings-v1';
+
+// The panel checks this on boot and every six hours; both answers are public
+// static files, so the request carries nothing about the account.
+const UPDATE_REPO = 'ezurinho/chess-wraith';
+// Version, size and SHA-256 of the release artifact. package.json still answers
+// the API fallback, but only a valid manifest makes the download "verified".
+const UPDATE_MANIFEST_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@latest/update.json`;
+const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
+const UPDATE_DOWNLOAD_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/chess-wraith.user.js`;
+const UPDATE_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
+const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
+// The six hour timer is what browsers freeze in a background tab; the shortest
+// gap between two opportunistic checks (focus, visibility, reconnect) is this.
+const UPDATE_RECHECK_MS = 5 * 60 * 1000;
+// A rematch the opponent never accepts leaves the same dialog on screen. Twelve
+// seconds is long enough for chess.com to answer, short enough not to idle.
+const REMATCH_RETRY_MS = 12000;
+// Full AFK: a declined rematch or a dialog with no usable button is a wait, not
+// the end of the night. It is retried on a ladder: often enough to catch a late
+// opponent, rare enough not to hammer an empty table for hours.
+const REMATCH_COOLDOWNS = [30000, 60000, 120000, 300000];
+
+const CONFIG = {
+  // Engine
+  targetElo: 0, // 0 = follow the signed-in account's own rating
+  maxDepth: 14,
+  moveTimeMs: 700,
+  // Four lines were not enough to price a 60 cp band at a 1320 account: the
+  // engine's fourth-best move was still within a few centipawns of its best, so
+  // the slack model had nothing worth picking and delivered 5 cp/move.
+  multiPv: 8,
+  hashMb: 32,
+
+  // Pacing: the whole point of this script is that it does not look like a bot.
+  // AUTO is the only mode. It starts with the page, re-arms after every game and
+  // has no off switch; the chip resumes a stopped tab and Stop is the escape hatch.
+  autoPlayOnLoad: true,
+  // Kept as a field because the session cap and the panel read it. The boot pass
+  // pins it to true so no stale per-account setting can turn AUTO off.
+  alwaysAuto: true,
+  minThinkMs: 700,
+  maxThinkMs: 4200,
+  humanSlackCp: 40,
+  clockFloorSeconds: 12,
+  verifyMoveMs: 1400,
+  retryMoveOnce: true,
+
+  // Full AFK: a hidden tab still plays unless the user turns it off. The AFK
+  // chip is the switch, not a requirement.
+  pauseWhenHidden: false,
+  sideOverride: 'auto', // 'auto' | 'w' | 'b'
+  onlyMyTurn: true,
+
+  // Full AFK: a session runs until Stop. Both caps stay as opt-in safety valves
+  // — set a number to arm one, leave it at 0 to disable that half. When armed,
+  // the cap is a hard stop: AUTO does not roll it over, and only an explicit
+  // resume starts the next run.
+  sessionMaxGames: 0,
+  sessionMaxMs: 0,
+  // Written by the cap and read on the next boot. A reload must not rearm AUTO.
+  sessionStopped: false,
+  sessionStopReason: '',
+
+  // Rematch is part of AUTO, not a separate switch: a finished game always asks
+  // for the next one. AFK only decides whether the tab keeps playing while hidden.
+  autoRematch: true,
+  // Full AFK out of the box: the keep-alive starts as soon as the browser lets
+  // the audio context run, and a hidden tab keeps playing.
+  afkKeepAlive: true,
+  // Written by Stop: AFK dies with the tab, and the next load brings it back
+  // with AUTO. A chip press clears it, because that is a choice, not a panic.
+  afkStopped: false,
+  newGameDelayMs: [1700, 4200],
+  newGameLongChance: 0.12,
+  newGameLongMs: [5000, 9500],
+
+  // Panel
+  theme: 'carbon', // 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
+  motion: 'standard', // 'calm' | 'standard' | 'full'
+
+  panelCollapsed: false,
+  // The rail remembers the view: `live`, `tune`, `info` or `stats`.
+  panelTab: 'live',
+  // Where the panel was left, in CSS pixels; null means the default corner.
+  // Saved with the rest of the settings, so a reload keeps the panel where it
+  // was instead of sending it back to the top-right.
+  panelX: null,
+  panelY: null,
+  showLines: 3,
+  // Paint the engine's move on the board, not only in the panel.
+  arrows: true,
+  // Below the engine floor, aim the chooser at the account's own loss rate.
+  levelPlay: true
+};
+
+// There is one way to play and it is the honest one: no GM/rage presets, no
+// "full engine" switch. The engine is capped to a rating a human at this table
+// could plausibly hold, and nothing here ever asks it to play its raw best.
+const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
+
+// Pinned to the release tag, not @main: this file is executed inside chess.com,
+// so the bytes behind it must not change without a tag and a version bump.
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.7/vendor';
+const ENGINE_FILES = {
+  nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
+  nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
+  fallbackJs: `${ENGINE_MIRROR}/stockfish.js`
+};
+// The bytes are pinned, not just the URL: a tag can be moved and an edge can
+// serve a partial body, and neither may reach a Worker before SHA-256 matches.
+// Size is checked first so a truncated download fails before hashing.
+const ENGINE_BYTES = Object.freeze({
+  nnueJs: 28230,
+  nnueWasm: 1845971,
+  fallbackJs: 1579948
+});
+const ENGINE_SHA256 = Object.freeze({
+  nnueJs: 'ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a',
+  nnueWasm: 'ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de',
+  fallbackJs: '723fda70117bfa8d5053a7bc4ae50cdc96dc9e3fd41b57627e4dfa0a0025957a'
+});
+
