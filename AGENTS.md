@@ -45,9 +45,10 @@ only version anyone installs.
 6. The tracker reports `turnCertain: false` when the turn is a guess. Never let
    auto-play, Step or a synthetic click act on a guess.
 7. Commits are authored and committed only by
-   `ezurinho <300234059+ezurinho@users.noreply.github.com>`. Never add AI
-   attribution: no co-author trailers, no generated-with footer and no external
-   agent or team account.
+   `ezurinho <300234059+ezurinho@users.noreply.github.com>`. Never credit
+   another tool, agent or team: no external co-author trailer, no generated-with
+   footer and no team account. The owner's own trailer is legacy and is not added
+   to a new commit. The attribution test enforces all of it.
 
 ## Where things are
 
