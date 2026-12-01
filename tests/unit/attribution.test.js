@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -12,6 +13,10 @@ const IDENTITIES = new Set([
   'ezur <300234059+ezurinho@users.noreply.github.com>'
 ]);
 const GITHUB_MERGE = 'github <noreply@github.com>';
+// No file, and no commit message, may carry another tool's name as credit. The
+// pattern is built from parts so this file does not match itself.
+const VENDOR = new RegExp('code' + 'buff', 'i');
+const TEXT_FILE = /\.(js|md|json|ya?ml|html|txt|svg|sh)$/;
 
 test('commit messages carry no external attribution', () => {
   const log = execFileSync('git', ['log', '--all', '--format=%B%x00'], {
@@ -39,6 +44,7 @@ test('commit messages carry no external attribution', () => {
   }
 
   for (const message of log.split('\0')) {
+    if (VENDOR.test(message)) assert.fail('a vendor credit is in a commit message');
     for (const line of message.split('\n')) {
       const text = line.trim().toLowerCase();
       if (text.startsWith('co-authored-by:') && text !== AUTHOR) {
@@ -47,6 +53,18 @@ test('commit messages carry no external attribution', () => {
       if (text.startsWith('generated with ')) {
         assert.fail(`unexpected generated-with footer: ${line.trim()}`);
       }
+    }
+  }
+});
+
+test('no tracked file credits another tool', () => {
+  const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+    .trim()
+    .split('\n')
+    .filter((name) => TEXT_FILE.test(name));
+  for (const file of files) {
+    if (VENDOR.test(fs.readFileSync(path.join(ROOT, file), 'utf8'))) {
+      assert.fail(`vendor attribution in ${file}`);
     }
   }
 });
