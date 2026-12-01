@@ -412,7 +412,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
           </div>
           <div class="card-actions">
-            <button class="act" type="button" data-el="copyStats">copy stats</button>
+            <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
           </div>
         </div>
       </div>
