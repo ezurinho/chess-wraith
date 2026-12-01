@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.5 - 2026-12-01
+
+- fix: say which FEN the button copies
+
 ## 1.101.4 - 2026-12-01
 
 The position is one copy away.
