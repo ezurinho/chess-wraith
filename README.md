@@ -224,7 +224,7 @@ npm run lint
 npm test             # node --test "tests/unit/*.test.js" (jsdom and engine fixtures)
 npm run readme:check # the generated README sections match the repository
 node tools/release.js check   # package, header, README badge and CHANGELOG agree
-npm run check        # all of the above, in CI order
+npm run check        # the full gate CI runs: build:check, lint, tests, README and release
 ```
 
 | Path | Purpose |
