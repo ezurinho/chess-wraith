@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.7-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.8-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,13 +49,10 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.101.7](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.7) · 2026-12-01**
+**[1.101.8](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.8) · 2026-12-02**
 
-- `ChessWraith.board()` returned the placement-only FEN while the copy button
-  copied the tracker's full FEN. When the placement matches, the debug view now
-  reports the same FEN the button copies.
-- The attribution test scans every tracked text file and every commit message
-  for another tool's credit; a foreign trailer fails it. 257 tests.
+- refactor: fold the three copy paths into one helper
+- test: prove the debug board FEN matches the copy
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
