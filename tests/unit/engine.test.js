@@ -730,6 +730,36 @@ test('a worker crash settles the search queued behind it', async () => {
   engine.destroy();
 });
 
+test('a search during a crash recovery shares the replacement boot', async () => {
+  const { api, workers, advance } = harness();
+  const engine = new api.WraithEngine();
+  const booting = engine.boot();
+  await new Promise((r) => setImmediate(r));
+  const first = workers[0];
+  first.reply('uciok');
+  first.reply('readyok');
+  await booting;
+  assert.equal(engine.ready, true);
+
+  first.onerror({ message: 'boom' });
+  const pending = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r));
+  assert.equal(
+    workers.length,
+    2,
+    'one replacement, not two: the search must join the recovery boot'
+  );
+  const replacement = workers[1];
+  replacement.reply('uciok');
+  replacement.reply('readyok');
+  advance(100);
+  for (let i = 0; i < 25 && !engine.searching; i += 1) await new Promise((r) => setImmediate(r));
+  assert.equal(engine.searching, true, 'the queued search starts on the shared boot');
+  replacement.reply('bestmove a1a2');
+  await pending;
+  engine.destroy();
+});
+
 test('a normal search keeps the full MultiPV setting, not the old five', async () => {
   const { api, workers } = harness();
   const engine = new api.WraithEngine();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.10
+// @version      1.101.11
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.10';
+const VERSION = '1.101.11';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -147,7 +147,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.10/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.11/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -2743,7 +2743,11 @@ class WraithEngine {
     this.#settleQueued();
     this.#clearAssetUrls();
     this.onError && this.onError(reason);
-    this.#bootInner()
+    // Register the recovery boot on `booted` so a search that arrives while it
+    // runs joins it. Calling #bootInner directly left `booted` empty, and the
+    // search started a second boot: the recovery worker was terminated and a
+    // second copy of the engine was downloaded.
+    this.boot()
       .catch(() => {})
       .finally(() => {
         this.recovering = false;
@@ -2782,7 +2786,9 @@ class WraithEngine {
         this.onError && this.onError('NNUE worker failed to start; using the JS engine');
         this.#settleSearch();
         this.#settleQueued();
-        this.#spawn(false).catch((err) => this.#scheduleRetry(err));
+        // Register the fallback on `booted`: a search that arrives while the
+        // fallback boots must join it instead of starting a second one.
+        this.boot().catch((err) => this.#scheduleRetry(err));
         return;
       }
       // A worker that dies after booting keeps `ready` true, so every search
