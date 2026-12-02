@@ -271,7 +271,7 @@ test('the NNUE build gets the strength options the 2019 build cannot take', asyn
   worker.reply('readyok');
   await booting;
 
-  const done = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { elo: 1800 }));
+  const done = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { depth: 12, moveTimeMs: 400, elo: 1800 }));
   await new Promise((r) => setImmediate(r));
   assert.ok(worker.sent.includes('setoption name UCI_LimitStrength value true'));
   assert.ok(worker.sent.includes('setoption name UCI_Elo value 1800'));
@@ -294,8 +294,8 @@ test('an NNUE worker error settles the running and queued searches and boots one
   await booting;
   assert.equal(engine.ready, true);
 
-  const first = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));
-  const second = engine.analyze(request('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'));
+  const first = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { depth: 12, moveTimeMs: 400 }));
+  const second = engine.analyze(request('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', { depth: 12, moveTimeMs: 400 }));
   await new Promise((r) => setImmediate(r));
   assert.equal(workers.length, 1, 'both searches are on the NNUE worker');
 
@@ -705,12 +705,10 @@ test('a restricted search asks the engine about one move only', async () => {
 // displaced, stopped, destroyed or lost with the worker used to be dropped
 // without ever settling, and its caller waited forever.
 // One shape for a test analysis request; a case names only what it varies.
+// The default budget is the fast one most cases use; a search test that wants
+// the full budget says so.
 function request(fen, overrides = {}) {
-  return { fen, turn: 'w', uciMoves: [], depth: 12, moveTimeMs: 400, multiPv: 1, elo: 0, skill: 20, ...overrides };
-}
-
-function ruleRequest(fen) {
-  return request(fen, { depth: 8, moveTimeMs: 300 });
+  return { fen, turn: 'w', uciMoves: [], depth: 8, moveTimeMs: 300, multiPv: 1, elo: 0, skill: 20, ...overrides };
 }
 
 async function readyEngine() {
@@ -727,13 +725,13 @@ async function readyEngine() {
 
 test('a queued search that is displaced settles instead of hanging', async () => {
   const { engine, worker } = await readyEngine();
-  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  const first = engine.analyze(request('8/8/8/8/8/8/8/K6k w - - 0 1'));
   await new Promise((r) => setImmediate(r));
-  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  const second = engine.analyze(request('8/8/8/8/8/8/8/K6k b - - 0 1'));
   await new Promise((r) => setImmediate(r));
   let displaced = null;
   second.then((lines) => { displaced = lines; });
-  const third = engine.analyze(ruleRequest('8/8/8/8/8/8/7K/7k w - - 0 1'));
+  const third = engine.analyze(request('8/8/8/8/8/8/7K/7k w - - 0 1'));
   await new Promise((r) => setImmediate(r));
   assert.ok(displaced && displaced.length === 0, 'the displaced search settles empty');
 
@@ -751,10 +749,10 @@ test('a queued search that is displaced settles instead of hanging', async () =>
 
 test('a stop settles the search that was waiting behind the running one', async () => {
   const { engine, worker } = await readyEngine();
-  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  const first = engine.analyze(request('8/8/8/8/8/8/8/K6k w - - 0 1'));
   await new Promise((r) => setImmediate(r));
   let queued = null;
-  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  const second = engine.analyze(request('8/8/8/8/8/8/8/K6k b - - 0 1'));
   second.then((lines) => { queued = lines; });
   await new Promise((r) => setImmediate(r));
 
@@ -769,11 +767,11 @@ test('a stop settles the search that was waiting behind the running one', async 
 test('destroy settles the running and the queued search', async () => {
   const { engine } = await readyEngine();
   let running = null;
-  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  const first = engine.analyze(request('8/8/8/8/8/8/8/K6k w - - 0 1'));
   first.then((lines) => { running = lines; });
   await new Promise((r) => setImmediate(r));
   let queued = null;
-  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  const second = engine.analyze(request('8/8/8/8/8/8/8/K6k b - - 0 1'));
   second.then((lines) => { queued = lines; });
   await new Promise((r) => setImmediate(r));
 
@@ -785,10 +783,10 @@ test('destroy settles the running and the queued search', async () => {
 
 test('a worker crash settles the search queued behind it', async () => {
   const { engine, worker } = await readyEngine();
-  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  const first = engine.analyze(request('8/8/8/8/8/8/8/K6k w - - 0 1'));
   await new Promise((r) => setImmediate(r));
   let queued = null;
-  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  const second = engine.analyze(request('8/8/8/8/8/8/8/K6k b - - 0 1'));
   second.then((lines) => { queued = lines; });
   await new Promise((r) => setImmediate(r));
 
@@ -811,7 +809,7 @@ test('a search during a crash recovery shares the replacement boot', async () =>
   assert.equal(engine.ready, true);
 
   first.onerror({ message: 'boom' });
-  const pending = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  const pending = engine.analyze(request('8/8/8/8/8/8/8/K6k w - - 0 1'));
   for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r));
   assert.equal(
     workers.length,
