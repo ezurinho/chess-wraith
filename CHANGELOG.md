@@ -2,8 +2,13 @@
 
 ## 1.101.8 - 2026-12-02
 
-- refactor: fold the three copy paths into one helper
-- test: prove the debug board FEN matches the copy
+One helper copies, one place warns.
+
+- `copyReport`, `copyStats` and `copyFen` each repeated the same
+  clipboard-then-message pattern. One `copyConfirmed(text, label, done, empty)`
+  now owns it, so the empty-history guard and the "copy blocked" warning
+  cannot drift between the three buttons. The messages are unchanged.
+
 
 ## 1.101.7 - 2026-12-01
 

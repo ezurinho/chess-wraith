@@ -51,8 +51,10 @@ person could have produced. AUTO and AFK start with the page and stay on.
 
 **[1.101.8](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.8) · 2026-12-02**
 
-- refactor: fold the three copy paths into one helper
-- test: prove the debug board FEN matches the copy
+- `copyReport`, `copyStats` and `copyFen` each repeated the same
+  clipboard-then-message pattern. One `copyConfirmed(text, label, done, empty)`
+  now owns it, so the empty-history guard and the "copy blocked" warning
+  cannot drift between the three buttons. The messages are unchanged.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
