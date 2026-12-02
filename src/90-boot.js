@@ -2238,7 +2238,8 @@ async function copyText(text, label) {
 // One owner for the three copy buttons: copy, say what happened, repaint. They
 // differ only in the text, the clipboard label, the success message and (for
 // stats/FEN) what to say when there is nothing to copy.
-async function copyConfirmed(text, label, done, empty) {
+async function copyConfirmed(text, options = {}) {
+  const { label, done, empty } = options;
   if (empty && !text) {
     state.warn = empty;
     refreshPanel();
@@ -2250,7 +2251,7 @@ async function copyConfirmed(text, label, done, empty) {
 }
 
 async function copyReport() {
-  await copyConfirmed(reportText(), 'chess-wraith report', 'report copied');
+  await copyConfirmed(reportText(), { label: 'chess-wraith report', done: 'report copied' });
 }
 
 async function copyStats() {
@@ -2259,7 +2260,11 @@ async function copyStats() {
   // An empty history is not an empty CSV: reportCsv always writes its header, and
   // that must not be copied just because there are no rows.
   const csv = list.length ? reportCsv(list) : '';
-  await copyConfirmed(csv, 'chess-wraith stats', `stats copied (${count})`, 'no games to copy yet');
+  await copyConfirmed(csv, {
+    label: 'chess-wraith stats',
+    done: `stats copied (${count})`,
+    empty: 'no games to copy yet',
+  });
 }
 
 // The position is what another engine or a Lichess analysis board needs: the
@@ -2267,12 +2272,11 @@ async function copyStats() {
 async function copyFen() {
   // The panel already says the turn is a guess; the clipboard must not disagree.
   const assumed = state.snapshot && state.snapshot.turnCertain === false;
-  await copyConfirmed(
-    (state.snapshot && state.snapshot.fen) || '',
-    'chess-wraith FEN',
-    assumed ? 'FEN copied (turn assumed)' : 'FEN copied',
-    'no position to copy yet'
-  );
+  await copyConfirmed((state.snapshot && state.snapshot.fen) || '', {
+    label: 'chess-wraith FEN',
+    done: assumed ? 'FEN copied (turn assumed)' : 'FEN copied',
+    empty: 'no position to copy yet',
+  });
 }
 
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
