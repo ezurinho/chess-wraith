@@ -454,11 +454,18 @@ class WraithEngine {
     const bestmove = parts[1] && parts[1] !== '(none)' ? parts[1] : null;
     const next = this.queued;
     this.queued = null;
-    this.searching = false;
     this.#emit(true, bestmove);
-    if (this.search && this.search.resolve) this.search.resolve(this.#formatted());
-    this.search = null;
+    this.#resolveSearch(this.#formatted());
     if (next) this.#runNow(next);
+  }
+
+  // One owner for the running slot: a finished move resolves its lines, a
+  // dropped search resolves an empty list, and both leave the same state.
+  #resolveSearch(lines) {
+    const search = this.search;
+    this.search = null;
+    this.searching = false;
+    if (search && search.resolve) search.resolve(lines);
   }
 
   // A search that is dropped must settle: a promise that never resolves wedges
@@ -471,11 +478,8 @@ class WraithEngine {
   }
 
   #settleSearch() {
-    const search = this.search;
-    this.search = null;
-    this.searching = false;
     this.lines = new Map();
-    if (search && search.resolve) search.resolve([]);
+    this.#resolveSearch([]);
   }
 
   async analyze(request) {

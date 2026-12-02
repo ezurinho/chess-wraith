@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.11-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.12-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,14 +49,12 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.101.11](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.11) · 2026-12-02**
+**[1.101.12](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.12) · 2026-12-02**
 
-- `#recover` and the NNUE crash fallback started a boot without registering it
-  on `booted`, so a search arriving during the recovery started a second boot:
-  the recovery worker was terminated and the engine was downloaded twice. Both
-  now go through `boot()`, and the search joins the recovery.
-- One test drives a crash and a search during the recovery; it spawned three
-  workers before the fix and two after. 262 tests.
+- `#finish`, `#settleSearch` and every other transition now resolve the running
+  slot through one `#resolveSearch(lines)`, so a finished move and a dropped
+  search cannot drift apart in what they clear or who they settle.
+- No behavior change: 26 engine tests and the full check pass.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

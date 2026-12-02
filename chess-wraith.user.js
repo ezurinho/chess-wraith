@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.11
+// @version      1.101.12
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.11';
+const VERSION = '1.101.12';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -147,7 +147,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.11/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.12/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -2986,11 +2986,18 @@ class WraithEngine {
     const bestmove = parts[1] && parts[1] !== '(none)' ? parts[1] : null;
     const next = this.queued;
     this.queued = null;
-    this.searching = false;
     this.#emit(true, bestmove);
-    if (this.search && this.search.resolve) this.search.resolve(this.#formatted());
-    this.search = null;
+    this.#resolveSearch(this.#formatted());
     if (next) this.#runNow(next);
+  }
+
+  // One owner for the running slot: a finished move resolves its lines, a
+  // dropped search resolves an empty list, and both leave the same state.
+  #resolveSearch(lines) {
+    const search = this.search;
+    this.search = null;
+    this.searching = false;
+    if (search && search.resolve) search.resolve(lines);
   }
 
   // A search that is dropped must settle: a promise that never resolves wedges
@@ -3003,11 +3010,8 @@ class WraithEngine {
   }
 
   #settleSearch() {
-    const search = this.search;
-    this.search = null;
-    this.searching = false;
     this.lines = new Map();
-    if (search && search.resolve) search.resolve([]);
+    this.#resolveSearch([]);
   }
 
   async analyze(request) {

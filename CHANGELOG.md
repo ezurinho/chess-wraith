@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.101.12 - 2026-12-02
+
+One owner for the running search.
+
+- `#finish`, `#settleSearch` and every other transition now resolve the running
+  slot through one `#resolveSearch(lines)`, so a finished move and a dropped
+  search cannot drift apart in what they clear or who they settle.
+- No behavior change: 26 engine tests and the full check pass.
+
 ## 1.101.11 - 2026-12-02
 
 A replacement boot is shared.
