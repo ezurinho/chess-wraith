@@ -342,6 +342,38 @@ test('an NNUE worker error settles the running and queued searches and boots one
   engine.destroy();
 });
 
+test('the NNUE handshake retries once, then falls back to the plain engine', async () => {
+  const { api, workers, advance } = harness({ nnueSkip: false });
+  const engine = new api.WraithEngine();
+  const booting = engine.boot();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(engine.mode, 'Stockfish 19 NNUE');
+  const first = workers[0];
+  assert.equal(workers.length, 1);
+
+  // First deadline: the NNUE handshake is retried on a fresh worker.
+  advance(6600);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(first.terminated, true, 'the silent NNUE worker is replaced');
+  assert.equal(workers.length, 2, 'one silent retry, not a loop');
+  assert.equal(engine.mode, 'Stockfish 19 NNUE');
+
+  // Second deadline: the verdict is remembered and the plain build takes over.
+  advance(6600);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(workers.length, 3, 'the fallback worker is the third one');
+  assert.equal(engine.mode, 'Stockfish 2019 JS');
+  const fallback = workers[2];
+  fallback.reply('uciok');
+  fallback.reply('readyok');
+  await booting;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(engine.ready, true);
+  engine.destroy();
+});
+
 test('a second search queues behind the first and starts on its bestmove', async () => {
   const { api, workers } = harness();
   const engine = new api.WraithEngine();
