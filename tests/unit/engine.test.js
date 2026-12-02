@@ -291,6 +291,57 @@ test('the NNUE build gets the strength options the 2019 build cannot take', asyn
   engine.destroy();
 });
 
+test('an NNUE worker error settles the running and queued searches and boots one fallback', async () => {
+  const { api, workers } = harness({ nnueSkip: false });
+  const engine = new api.WraithEngine();
+  const booting = engine.boot();
+  await new Promise((r) => setImmediate(r));
+  const nnue = workers[workers.length - 1];
+  assert.equal(engine.mode, 'Stockfish 19 NNUE');
+  nnue.reply('uciok');
+  nnue.reply('readyok');
+  await booting;
+  assert.equal(engine.ready, true);
+
+  const request = (fen) => ({
+    fen,
+    turn: 'w',
+    uciMoves: [],
+    depth: 12,
+    moveTimeMs: 400,
+    multiPv: 1,
+    elo: 0,
+    skill: 20
+  });
+  const first = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));
+  const second = engine.analyze(request('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(workers.length, 1, 'both searches are on the NNUE worker');
+
+  // The one branch the previous settlement work never drove: the NNUE worker
+  // itself dies after boot. Both callers must get an answer before the
+  // fallback finishes downloading.
+  nnue.onerror({ message: 'nnue exploded' });
+  const settled = await Promise.race([
+    Promise.all([first, second]),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('a search never settled')), 1500))
+  ]);
+  // The arrays come from the vm realm, so compare their shape, not their prototype.
+  assert.equal(settled.length, 2, 'both callers get an answer');
+  assert.equal(settled[0].length, 0);
+  assert.equal(settled[1].length, 0);
+
+  for (let i = 0; i < 20 && workers.length < 2; i += 1) await new Promise((r) => setImmediate(r));
+  assert.equal(workers.length, 2, 'exactly one fallback worker is booted');
+  const fallback = workers[1];
+  fallback.reply('uciok');
+  fallback.reply('readyok');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(engine.mode, 'Stockfish 2019 JS');
+  assert.equal(engine.ready, true);
+  engine.destroy();
+});
+
 test('a second search queues behind the first and starts on its bestmove', async () => {
   const { api, workers } = harness();
   const engine = new api.WraithEngine();

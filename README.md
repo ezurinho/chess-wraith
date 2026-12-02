@@ -56,7 +56,7 @@ person could have produced. AUTO and AFK start with the page and stay on.
   the recovery worker was terminated and the engine was downloaded twice. Both
   now go through `boot()`, and the search joins the recovery.
 - One test drives a crash and a search during the recovery; it spawned three
-  workers before the fix and two after. 262 tests.
+  workers before the fix and two after. 263 tests.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
