@@ -211,7 +211,11 @@ class WraithEngine {
     this.#settleQueued();
     this.#clearAssetUrls();
     this.onError && this.onError(reason);
-    this.#bootInner()
+    // Register the recovery boot on `booted` so a search that arrives while it
+    // runs joins it. Calling #bootInner directly left `booted` empty, and the
+    // search started a second boot: the recovery worker was terminated and a
+    // second copy of the engine was downloaded.
+    this.boot()
       .catch(() => {})
       .finally(() => {
         this.recovering = false;
@@ -250,7 +254,9 @@ class WraithEngine {
         this.onError && this.onError('NNUE worker failed to start; using the JS engine');
         this.#settleSearch();
         this.#settleQueued();
-        this.#spawn(false).catch((err) => this.#scheduleRetry(err));
+        // Register the fallback on `booted`: a search that arrives while the
+        // fallback boots must join it instead of starting a second one.
+        this.boot().catch((err) => this.#scheduleRetry(err));
         return;
       }
       // A worker that dies after booting keeps `ready` true, so every search

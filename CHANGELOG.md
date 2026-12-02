@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.11 - 2026-12-02
+
+- Maintenance release.
+
 ## 1.101.10 - 2026-12-02
 
 A queued search always settles.
