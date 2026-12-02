@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.8 - 2026-12-02
+
+- refactor: fold the three copy paths into one helper
+- test: prove the debug board FEN matches the copy
+
 ## 1.101.7 - 2026-12-01
 
 The debug board answers like the copy button.
