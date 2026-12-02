@@ -271,16 +271,7 @@ test('the NNUE build gets the strength options the 2019 build cannot take', asyn
   worker.reply('readyok');
   await booting;
 
-  const done = engine.analyze({
-    fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-    turn: 'w',
-    uciMoves: [],
-    depth: 12,
-    moveTimeMs: 400,
-    multiPv: 1,
-    elo: 1800,
-    skill: 20
-  });
+  const done = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { elo: 1800 }));
   await new Promise((r) => setImmediate(r));
   assert.ok(worker.sent.includes('setoption name UCI_LimitStrength value true'));
   assert.ok(worker.sent.includes('setoption name UCI_Elo value 1800'));
@@ -303,16 +294,6 @@ test('an NNUE worker error settles the running and queued searches and boots one
   await booting;
   assert.equal(engine.ready, true);
 
-  const request = (fen) => ({
-    fen,
-    turn: 'w',
-    uciMoves: [],
-    depth: 12,
-    moveTimeMs: 400,
-    multiPv: 1,
-    elo: 0,
-    skill: 20
-  });
   const first = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));
   const second = engine.analyze(request('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'));
   await new Promise((r) => setImmediate(r));
@@ -723,8 +704,13 @@ test('a restricted search asks the engine about one move only', async () => {
 // probe, the verification loop. The slot holds one of them, so a search that is
 // displaced, stopped, destroyed or lost with the worker used to be dropped
 // without ever settling, and its caller waited forever.
+// One shape for a test analysis request; a case names only what it varies.
+function request(fen, overrides = {}) {
+  return { fen, turn: 'w', uciMoves: [], depth: 12, moveTimeMs: 400, multiPv: 1, elo: 0, skill: 20, ...overrides };
+}
+
 function ruleRequest(fen) {
-  return { fen, turn: 'w', uciMoves: [], depth: 8, moveTimeMs: 300, multiPv: 1 };
+  return request(fen, { depth: 8, moveTimeMs: 300 });
 }
 
 async function readyEngine() {
