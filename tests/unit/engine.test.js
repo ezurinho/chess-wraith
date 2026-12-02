@@ -636,6 +636,100 @@ test('a restricted search asks the engine about one move only', async () => {
   engine.destroy();
 });
 
+// A queued search is a promise somebody awaits: the Scan button, the play
+// probe, the verification loop. The slot holds one of them, so a search that is
+// displaced, stopped, destroyed or lost with the worker used to be dropped
+// without ever settling, and its caller waited forever.
+function ruleRequest(fen) {
+  return { fen, turn: 'w', uciMoves: [], depth: 8, moveTimeMs: 300, multiPv: 1 };
+}
+
+async function readyEngine() {
+  const harnessed = harness();
+  const engine = new harnessed.api.WraithEngine();
+  const booting = engine.boot();
+  await new Promise((r) => setImmediate(r));
+  const worker = harnessed.workers[harnessed.workers.length - 1];
+  worker.reply('uciok');
+  worker.reply('readyok');
+  await booting;
+  return { engine, worker, api: harnessed.api };
+}
+
+test('a queued search that is displaced settles instead of hanging', async () => {
+  const { engine, worker } = await readyEngine();
+  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  await new Promise((r) => setImmediate(r));
+  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  await new Promise((r) => setImmediate(r));
+  let displaced = null;
+  second.then((lines) => { displaced = lines; });
+  const third = engine.analyze(ruleRequest('8/8/8/8/8/8/7K/7k w - - 0 1'));
+  await new Promise((r) => setImmediate(r));
+  assert.ok(displaced && displaced.length === 0, 'the displaced search settles empty');
+
+  worker.reply('bestmove a1a2');
+  await first;
+  await new Promise((r) => setImmediate(r));
+  assert.ok(
+    worker.sent.filter((cmd) => cmd.startsWith('go ')).length >= 2,
+    'the latest queued search runs on the freed engine'
+  );
+  worker.reply('bestmove h1g2');
+  await third;
+  engine.destroy();
+});
+
+test('a stop settles the search that was waiting behind the running one', async () => {
+  const { engine, worker } = await readyEngine();
+  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  await new Promise((r) => setImmediate(r));
+  let queued = null;
+  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  second.then((lines) => { queued = lines; });
+  await new Promise((r) => setImmediate(r));
+
+  engine.stop();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(queued && queued.length === 0, 'a stopped queued search settles empty');
+  worker.reply('bestmove a1a2');
+  await first;
+  engine.destroy();
+});
+
+test('destroy settles the running and the queued search', async () => {
+  const { engine } = await readyEngine();
+  let running = null;
+  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  first.then((lines) => { running = lines; });
+  await new Promise((r) => setImmediate(r));
+  let queued = null;
+  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  second.then((lines) => { queued = lines; });
+  await new Promise((r) => setImmediate(r));
+
+  engine.destroy();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(running && running.length === 0, 'the running search settles empty');
+  assert.ok(queued && queued.length === 0, 'and so does the queued one');
+});
+
+test('a worker crash settles the search queued behind it', async () => {
+  const { engine, worker } = await readyEngine();
+  const first = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k w - - 0 1'));
+  await new Promise((r) => setImmediate(r));
+  let queued = null;
+  const second = engine.analyze(ruleRequest('8/8/8/8/8/8/8/K6k b - - 0 1'));
+  second.then((lines) => { queued = lines; });
+  await new Promise((r) => setImmediate(r));
+
+  worker.onerror({ message: 'boom' });
+  await first;
+  await new Promise((r) => setImmediate(r));
+  assert.ok(queued && queued.length === 0, 'the crash loses the queued search, it does not strand it');
+  engine.destroy();
+});
+
 test('a normal search keeps the full MultiPV setting, not the old five', async () => {
   const { api, workers } = harness();
   const engine = new api.WraithEngine();

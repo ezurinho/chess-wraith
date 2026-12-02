@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.101.10 - 2026-12-02
+
+A queued search always settles.
+
+- The engine keeps one search running and one queued. The queued promise was
+  dropped without settling when a third search displaced it, when Stop cancelled
+  it, when the page destroyed the engine, or when a worker crash lost it. The
+  caller awaiting it (the Scan button, the play probe) waited forever, and the
+  panel stayed on `thinking` because the `.then` never ran. The queue now lives
+  on the engine, a displaced or cancelled search resolves empty like a stopped
+  one, and `destroy` settles the running search too.
+- Four tests drive the fake worker through a displaced, a stopped, a destroyed
+  and a crashed search. 261 tests.
+
 ## 1.101.9 - 2026-12-02
 
 The copy helper takes one object, not four answers.
