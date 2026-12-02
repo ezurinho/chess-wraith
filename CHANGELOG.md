@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.101.9 - 2026-12-02
+
+The copy helper takes one object, not four answers.
+
+- `copyConfirmed(text, label, done, empty)` took four positional strings, two
+  of them optional, so a caller could pass the empty guard where the success
+  message belonged. It now takes `{ label, done, empty }`, one named object per
+  button. Every message is unchanged, and the empty-history and "copy blocked"
+  branches still read the same.
+
 ## 1.101.8 - 2026-12-02
 
 One helper copies, one place warns.
