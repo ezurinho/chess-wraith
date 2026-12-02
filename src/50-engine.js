@@ -67,6 +67,7 @@ class WraithEngine {
     this.searching = false;
     this.lines = new Map();
     this.search = null;
+    this.queued = null;
     this.onProgress = null;
     this.onReady = null;
     this.onError = null;
@@ -201,16 +202,15 @@ class WraithEngine {
     } catch {
       /* already gone */
     }
-    const pending = this.search;
     this.worker = null;
     this.ready = false;
     this.booted = null;
-    this.searching = false;
-    this.search = null;
-    this.lines = new Map();
+    // The queued search was asked of the dead worker: it is cancelled with it
+    // instead of waiting for a bestmove that will never come.
+    this.#settleSearch();
+    this.#settleQueued();
     this.#clearAssetUrls();
     this.onError && this.onError(reason);
-    if (pending && pending.resolve) pending.resolve([]);
     this.#bootInner()
       .catch(() => {})
       .finally(() => {
@@ -248,6 +248,8 @@ class WraithEngine {
       if (preferNnue) {
         rememberNnueSkip();
         this.onError && this.onError('NNUE worker failed to start; using the JS engine');
+        this.#settleSearch();
+        this.#settleQueued();
         this.#spawn(false).catch((err) => this.#scheduleRetry(err));
         return;
       }
@@ -444,12 +446,30 @@ class WraithEngine {
     }
     const parts = line.split(/\s+/);
     const bestmove = parts[1] && parts[1] !== '(none)' ? parts[1] : null;
-    const search = this.search;
+    const next = this.queued;
+    this.queued = null;
     this.searching = false;
     this.#emit(true, bestmove);
     if (this.search && this.search.resolve) this.search.resolve(this.#formatted());
     this.search = null;
-    if (search && search.queued) this.#runNow(search.queued);
+    if (next) this.#runNow(next);
+  }
+
+  // A search that is dropped must settle: a promise that never resolves wedges
+  // whoever awaits it (the Scan button, the play probe, the verification loop),
+  // and the panel keeps saying "thinking" because the `.then` never runs.
+  #settleQueued() {
+    const queued = this.queued;
+    this.queued = null;
+    if (queued && queued.resolve) queued.resolve([]);
+  }
+
+  #settleSearch() {
+    const search = this.search;
+    this.search = null;
+    this.searching = false;
+    this.lines = new Map();
+    if (search && search.resolve) search.resolve([]);
   }
 
   async analyze(request) {
@@ -461,7 +481,10 @@ class WraithEngine {
       const job = { ...request, resolve };
       if (this.searching) {
         this.#send('stop');
-        if (this.search) this.search.queued = job;
+        // Latest wins, but the job it displaces settles: overwriting the slot
+        // silently left its caller awaiting a promise that never resolved.
+        this.#settleQueued();
+        this.queued = job;
         return;
       }
       this.#runNow(job);
@@ -535,8 +558,8 @@ class WraithEngine {
     this.worker = null;
     this.ready = false;
     this.booted = null;
-    this.searching = false;
-    this.search = null;
+    this.#settleSearch();
+    this.#settleQueued();
     this.#clearAssetUrls();
     await this.boot();
     return this.mode;
@@ -574,7 +597,7 @@ class WraithEngine {
 
   stop() {
     if (this.searching) this.#send('stop');
-    if (this.search) this.search.queued = null;
+    this.#settleQueued();
   }
 
   destroy() {
@@ -589,8 +612,10 @@ class WraithEngine {
       /* closing the tab is enough */
     }
     this.worker = null;
-    this.search = null;
-    this.searching = false;
+    // Dropping a promise without settling it is a hang, not a cleanup: whoever
+    // awaits the running or the queued search never continues.
+    this.#settleSearch();
+    this.#settleQueued();
     this.#clearAssetUrls();
     // A destroyed engine that still reports ready is a trap: the next search
     // posts into nothing and the watchdog pays the whole budget to find out.
