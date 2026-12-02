@@ -2,7 +2,14 @@
 
 ## 1.101.11 - 2026-12-02
 
-- Maintenance release.
+A replacement boot is shared.
+
+- `#recover` and the NNUE crash fallback started a boot without registering it
+  on `booted`, so a search arriving during the recovery started a second boot:
+  the recovery worker was terminated and the engine was downloaded twice. Both
+  now go through `boot()`, and the search joins the recovery.
+- One test drives a crash and a search during the recovery; it spawned three
+  workers before the fix and two after. 262 tests.
 
 ## 1.101.10 - 2026-12-02
 
