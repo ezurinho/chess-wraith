@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CHESS WRAITH panel fixture</title>
+<style>
+  html, body { margin: 0; min-height: 100%; background: #312e2b; color: #e9e9e9; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
+  wc-chess-board { display: block; position: relative; width: 480px; height: 480px; margin: 24px 0 0 24px; background: #4a4846; }
+  wc-chess-board .piece { position: absolute; width: 60px; height: 60px; }
+  wc-simple-move-list { display: block; margin: 12px 24px; }
+  wc-simple-move-list .node { display: inline-block; padding: 2px 6px; }
+  .board-layout-bottom { display: flex; gap: 12px; margin: 12px 24px; }
+  .clock-component { padding: 4px 10px; background: #262522; border-radius: 4px; }
+  #user-username-component { margin: 12px 24px; font-weight: 600; }
+</style>
+<script>
+  // The page is a fixture, not chess.com: no request leaves it, and a refused
+  // fetch settles the engine and the profile lookups instead of hanging the
+  // suite on a CDN. The harness injects the userscript after this script.
+  (() => {
+    const real = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      let url = '';
+      try {
+        url = typeof input === 'string' ? input : input && input.url ? input.url : String(input);
+      } catch (error) {
+        url = '';
+      }
+      if (/^https?:/i.test(url) && !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/i.test(url)) {
+        return Promise.resolve(new Response('', { status: 404, statusText: 'offline fixture' }));
+      }
+      return real(input, init);
+    };
+  })();
+</script>
+</head>
+<body>
+<!-- A chess.com game after 1.e4 e5 2.Nf3 Nc6: the board and the move list a
+     scan reads, and the player row that names the account. This page is a
+     fixture, not a copy of chess.com. -->
+<wc-chess-board class="board">
+  <div class="piece br square-18"></div>
+  <div class="piece bn square-78"></div>
+  <div class="piece bb square-38"></div>
+  <div class="piece bq square-48"></div>
+  <div class="piece bk square-58"></div>
+  <div class="piece bb square-68"></div>
+  <div class="piece bn square-36"></div>
+  <div class="piece br square-88"></div>
+  <div class="piece bp square-17"></div>
+  <div class="piece bp square-27"></div>
+  <div class="piece bp square-37"></div>
+  <div class="piece bp square-47"></div>
+  <div class="piece bp square-55"></div>
+  <div class="piece bp square-67"></div>
+  <div class="piece bp square-77"></div>
+  <div class="piece bp square-87"></div>
+  <div class="piece wp square-12"></div>
+  <div class="piece wp square-22"></div>
+  <div class="piece wp square-32"></div>
+  <div class="piece wp square-42"></div>
+  <div class="piece wp square-54"></div>
+  <div class="piece wp square-62"></div>
+  <div class="piece wp square-72"></div>
+  <div class="piece wp square-82"></div>
+  <div class="piece wr square-11"></div>
+  <div class="piece wn square-21"></div>
+  <div class="piece wb square-31"></div>
+  <div class="piece wq square-41"></div>
+  <div class="piece wk square-51"></div>
+  <div class="piece wb square-61"></div>
+  <div class="piece wn square-63"></div>
+  <div class="piece wr square-81"></div>
+</wc-chess-board>
+<wc-simple-move-list>
+  <div class="node" data-ply="1"><span class="node-san">e4</span></div>
+  <div class="node" data-ply="2"><span class="node-san">e5</span></div>
+  <div class="node" data-ply="3"><span class="node-san">Nf3</span></div>
+  <div class="node" data-ply="4"><span class="node-san">Nc6</span></div>
+</wc-simple-move-list>
+<div class="board-layout-bottom">
+  <div class="clock-component clock-top">0:55</div>
+  <div class="clock-component clock-bottom">1:02</div>
+</div>
+<div id="user-username-component">tester</div>
+<div class="board-layout-player-top"><span class="user-username-component user-tagline-username">opponent</span></div>
+</body>
+</html>

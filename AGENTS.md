@@ -11,6 +11,7 @@ npm run build        # src/*.js -> chess-wraith.user.js + .meta.js (ordered conc
 npm run build:check  # fails when the committed bundle is stale
 npm run lint         # eslint: no-undef and no-unused-vars are the point
 npm test             # node --test "tests/unit/*.test.js"
+npm run test:browser # panel and results in a real headless Chrome (CDP)
 npm run check        # all of the above, in CI order
 node tools/release.js check    # package/header/README badge/CHANGELOG agree
 npm run ship 1.6.2 "title"     # prepare + check + commit + tag + publish + CDN wait
@@ -81,6 +82,10 @@ only version anyone installs.
 - `tests/unit/session.test.js` — the whole script from `src/`, one jsdom page:
   boot, board read, engine handshake, panel host, a finished game whose rematch
   button is pressed, and the session limit surviving a reload.
+- `tests/live/run.js` — the CDP harness: a headless Chrome of its own, a
+  chess.com-shaped fixture, a real mouse click and real key events on the panel,
+  and a result dialog scored from the page. Needs Chrome or `CHROME_PATH`; it is
+  a separate `npm run test:browser`, not part of the jsdom gate.
 - `tests/unit/bundle.test.js` — five static checks on the committed artifact
   (build freshness, header/version/badge agreement, IIFE shape, vendored wasm)
   plus one that boots `chess-wraith.user.js` itself and runs its selftest. A
