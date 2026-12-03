@@ -1,0 +1,155 @@
+'use strict';
+
+// The page driver: a CDP page with the fixture loaded, its userscript injected,
+// a real mouse and real keys. Kept apart from run.js so that file is checks and
+// main, and this file is the browser plumbing.
+
+const READY_MS = 20000;
+const SCRIPT_MS = 20000;
+const BOOT_MS = 20000;
+const PANEL_MS = 8000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(fn, ms, message) {
+  const deadline = Date.now() + ms;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    try {
+      if (await fn()) return true;
+    } catch (error) {
+      lastError = error;
+    }
+    await sleep(100);
+  }
+  throw new Error(message + (lastError ? `: ${lastError.message}` : ''));
+}
+
+// A deadline for an event that must arrive: the timer is unref'd so a load that
+// did arrive never keeps the process alive for the rest of its timeout.
+function withDeadline(promise, ms, message) {
+  let timer = null;
+  const deadline = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
+function createPage(cdp, sessionId, origin, exception) {
+  const evaluate = (expression) => cdp.evaluate(expression, sessionId);
+
+  // A reload replaces the document, and Page.loadEventFired is the event that
+  // says the new one is done. Polling readyState can read the old document and
+  // then inject into the page it is replacing.
+  const loads = [];
+  cdp.on('Page.loadEventFired', (params, eventSession) => {
+    if (eventSession && eventSession !== sessionId) return;
+    const waiting = loads.splice(0);
+    for (const resolve of waiting) resolve();
+  });
+  const nextLoad = () => new Promise((resolve) => loads.push(resolve));
+
+  return {
+    cdp,
+    sessionId,
+    origin,
+    evaluate,
+
+    async navigate() {
+      const loaded = nextLoad();
+      await cdp.send('Page.navigate', { url: `${origin}/?cw=1` }, sessionId);
+      await withDeadline(loaded, READY_MS, 'the fixture page never loaded');
+
+      // A userscript manager injects the file after the page exists; running
+      // it at document-start would mount the panel before there is a body.
+      await evaluate(`(() => {
+        if (document.querySelector('script[data-fixture-userscript]')) return 'already';
+        const script = document.createElement('script');
+        script.src = '/chess-wraith.user.js';
+        script.setAttribute('data-fixture-userscript', '1');
+        script.addEventListener('load', () => { window.__fixtureScript = 'loaded'; });
+        script.addEventListener('error', () => { window.__fixtureScript = 'error'; });
+        document.head.appendChild(script);
+        return script.src;
+      })()`);
+      await until(
+        () => evaluate('typeof window.__fixtureScript === "string"'),
+        SCRIPT_MS,
+        'the userscript never finished loading'
+      );
+      if (await evaluate('window.__fixtureScript') === 'error') {
+        throw new Error('the userscript tag failed to load');
+      }
+      try {
+        await until(() => evaluate('Boolean(globalThis.ChessWraith)'), BOOT_MS, 'the userscript never booted');
+      } catch (error) {
+        const detail = exception ? exception() : '';
+        throw new Error(error.message + (detail ? ` (${detail.split('\n')[0]})` : ''));
+      }
+      await until(
+        () => evaluate(`(() => {
+          const rect = ChessWraith.panel.panel.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        })()`),
+        PANEL_MS,
+        'the panel never rendered'
+      );
+    },
+
+    async click(x, y) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1
+      }, sessionId);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1
+      }, sessionId);
+    },
+
+    async key(key, code, windowsVirtualKeyCode, modifiers = 0) {
+      const base = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode, modifiers };
+      await cdp.send('Input.dispatchKeyEvent', { ...base, type: 'rawKeyDown' }, sessionId);
+      await cdp.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }, sessionId);
+    },
+
+    // The result dialog is page markup, the same element chess.com shows: the
+    // scan reads it, so the suite builds it instead of faking the parse.
+    async dialog(text) {
+      return evaluate(`(() => {
+        const old = document.querySelector('[data-fixture-dialog]');
+        if (old) old.remove();
+        const modal = document.createElement('div');
+        modal.className = 'game-over-modal-header-component';
+        modal.setAttribute('data-fixture-dialog', '1');
+        modal.style.cssText = 'position:fixed;left:16px;top:16px;padding:10px 14px;'
+          + 'background:#1b1a18;color:#fff;border-radius:6px;z-index:10';
+        modal.textContent = ${JSON.stringify(text)};
+        document.body.appendChild(modal);
+        return modal.textContent;
+      })()`);
+    },
+
+    // The key the page saved under is discovered from what it stored, not
+    // assembled here: a storage-key format change breaks nothing in the
+    // harness, and the checks still read what the panel actually saved.
+    async saved() {
+      const saved = await evaluate(`(() => {
+        for (const key of Object.keys(localStorage)) {
+          try {
+            const value = JSON.parse(localStorage.getItem(key));
+            if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+              return { key, value };
+            }
+          } catch (error) {
+            /* not JSON: not the settings */
+          }
+        }
+        return null;
+      })()`);
+      return saved ? saved.value : null;
+    }
+  };
+}
+
+module.exports = { until, withDeadline, createPage };

@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function findBrowser() {
   const candidates = [];
-  for (const key of ['CW_CHROME', 'CHROME_PATH', 'CHROME_BIN']) {
+  for (const key of ['CHROME_PATH', 'CHROME_BIN']) {
     if (process.env[key]) candidates.push(process.env[key]);
   }
 
@@ -60,23 +60,61 @@ function buildArgs(profile) {
   ];
 }
 
+// Chrome starts helpers of its own, and a signal to the leader can leave one
+// writing into the profile while the harness removes it.
+function signalGroup(child, signal) {
+  try {
+    if (child.pid) process.kill(-child.pid, signal);
+  } catch (error) {
+    try {
+      child.kill(signal);
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+function waitForExit(child, ms) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve();
+    const finish = () => {
+      clearTimeout(timer);
+      child.removeListener('exit', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    if (timer.unref) timer.unref();
+    child.once('exit', finish);
+  });
+}
+
+async function stopGroup(child) {
+  signalGroup(child, 'SIGTERM');
+  await waitForExit(child, 5000);
+  signalGroup(child, 'SIGKILL');
+  await waitForExit(child, 3000);
+}
+
+function removeProfile(profile) {
+  try {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function launch() {
   const binary = findBrowser();
   if (!binary) return { missing: true };
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chess-wraith-chrome-'));
-  const child = spawn(binary, buildArgs(profile), { stdio: 'ignore' });
+  const child = spawn(binary, buildArgs(profile), { stdio: 'ignore', detached: true });
   const portFile = path.join(profile, 'DevToolsActivePort');
   const until = Date.now() + READY_MS;
 
   // A suite killed by a timeout must not leave a Chrome of its own behind.
-  process.on('exit', () => {
-    try {
-      child.kill('SIGKILL');
-    } catch {
-      /* already gone */
-    }
-  });
+  process.on('exit', () => signalGroup(child, 'SIGKILL'));
 
   while (Date.now() < until) {
     if (child.exitCode !== null) break;
@@ -88,26 +126,9 @@ async function launch() {
           profile,
           wsUrl: `ws://127.0.0.1:${port}${endpoint}`,
           async close() {
-            try {
-              child.kill();
-            } catch {
-              /* already gone */
-            }
-            // Chrome keeps writing into its profile while it shuts down; a
-            // removal that races it throws ENOTEMPTY and leaves the temp dir.
-            if (child.exitCode === null && child.signalCode === null) {
-              await new Promise((resolve) => {
-                const timer = setTimeout(resolve, 5000);
-                child.once('exit', () => {
-                  clearTimeout(timer);
-                  resolve();
-                });
-              });
-            }
-            try {
-              fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-            } catch {
-              /* a temp profile left behind is ugly, not a failed check */
+            await stopGroup(child);
+            if (!removeProfile(profile)) {
+              console.warn(`a temporary Chrome profile survived: ${profile}`);
             }
           }
         };
@@ -118,13 +139,11 @@ async function launch() {
     await sleep(100);
   }
 
-  try {
-    child.kill();
-  } catch {
-    /* already gone */
+  await stopGroup(child);
+  if (!removeProfile(profile)) {
+    console.warn(`a temporary Chrome profile survived: ${profile}`);
   }
-  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   throw new Error(`Chrome did not open its debugging port: ${binary}`);
 }
 
-module.exports = { findBrowser, buildArgs, launch };
+module.exports = { findBrowser, launch };
