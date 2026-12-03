@@ -51,9 +51,6 @@ function createPage(cdp, sessionId, origin, exception) {
   const nextLoad = () => new Promise((resolve) => loads.push(resolve));
 
   return {
-    cdp,
-    sessionId,
-    origin,
     evaluate,
 
     async navigate() {
@@ -114,7 +111,8 @@ function createPage(cdp, sessionId, origin, exception) {
     },
 
     // The result dialog is page markup, the same element chess.com shows: the
-    // scan reads it, so the suite builds it instead of faking the parse.
+    // scan reads it, so the suite builds it instead of faking the parse. The
+    // fixture page styles it, as the real page does.
     async dialog(text) {
       return evaluate(`(() => {
         const old = document.querySelector('[data-fixture-dialog]');
@@ -122,8 +120,6 @@ function createPage(cdp, sessionId, origin, exception) {
         const modal = document.createElement('div');
         modal.className = 'game-over-modal-header-component';
         modal.setAttribute('data-fixture-dialog', '1');
-        modal.style.cssText = 'position:fixed;left:16px;top:16px;padding:10px 14px;'
-          + 'background:#1b1a18;color:#fff;border-radius:6px;z-index:10';
         modal.textContent = ${JSON.stringify(text)};
         document.body.appendChild(modal);
         return modal.textContent;
@@ -152,4 +148,4 @@ function createPage(cdp, sessionId, origin, exception) {
   };
 }
 
-module.exports = { until, withDeadline, createPage };
+module.exports = { createPage };

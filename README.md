@@ -259,7 +259,8 @@ position. Move selection and pacing are property-tested over hundreds of draws.
 The panel and `parseGameResult` are checked in a real headless Chrome, not only
 in jsdom: `npm run test:browser` serves a chess.com-shaped fixture, injects the
 built userscript, clicks the rail and sends real key events, then scores a
-result dialog. Chrome must be on the machine, or point `CHROME_PATH` at it.
+result dialog. Chrome must be on the machine, or point `CHROME_PATH` (or
+`CHROME_BIN`) at it.
 
 For debugging, `window.ChessWraith` (`state`, `board()`, `analyzeNow()`,
 `playNow()`, `retryEngine()`, `unload()`) is opt-in: open the page with `?cw=1` or set
