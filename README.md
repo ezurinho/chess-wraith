@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.13-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.14-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,21 +49,17 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.101.13](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.13) · 2026-12-03**
+**[1.101.14](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.14) · 2026-12-03**
 
-- `parseGameResult` scored a signed-out tab as a loss: `currentAccount()` says
-  `anonymous` when nobody is signed in, and a guest is not a player in the game
-  either. A named winner that is not the account only means we lost when we know
-  we were in that game, so no account (or the board's colour) now reads `null`,
-  the same verdict an empty name already gave.
-- The comments a refactor left above the wrong functions are back on the
-  functions they describe (`tabLeaseDecision`, `versionNewer`, `searchBudgetMs`
-  and `resumeSession`), and the phase comment says piece count, which is what
-  the code counts.
-- Three assertions keep a signed-out tab and a guest at `null`, and the engine
-  tests keep one request shape; the full check passes (264 tests).
-- Deja una sola forma de peticion en las pruebas del motor, sin el alias ruleRequest.
-- Comparte una sola forma de peticion en las pruebas del motor, con cada caso nombrando solo lo que cambia.
+- Show opening variety and guard authorship
+- Puntua la partida terminada por el color
+- Prueba el arranque y limpia ante una senal
+- Endurece el banco de CDP y cubre el arranque
+- Comprueba el panel en un Chrome real, no solo en jsdom
+- Pasa la version despachada a la prueba del modo skip
+- Cierra el pin por los dos lados: un script cambiado vuelve a publicar
+- Fija en una prueba el modo skip: prepare deja las notas intactas
+- No reescribe las notas cuando no hay nada nuevo: skip devuelve antes de tocar el changelog y las notas, que releaseBullets dejaba en Maintenance release
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
