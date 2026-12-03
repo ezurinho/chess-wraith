@@ -970,8 +970,8 @@ Sources: [563087](https://greasyfork.org/en/scripts/563087-chess-com-complete-mo
 | Tests | 31 files | 266 tests in 31 files (7 of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
-The gap that remains is verification: nitro-wraith has a test file per module and
-a canary workflow against the live site; this repo has unit tests for the pure
-logic and manual live probes. That is the honest difference between the two,
-not the features.
+Verification differs in one place: nitro-wraith has a canary workflow against
+the live site, this repo does not. Both now boot the built userscript in a real
+headless Chrome and drive the panel through CDP (`tests/live/run.js`); the live
+chess.com board itself is still a manual probe.
 

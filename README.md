@@ -228,6 +228,7 @@ npm run build        # src/*.js  ->  chess-wraith.user.js + .meta.js
 npm run build:check  # fails if the committed bundle is stale
 npm run lint
 npm test             # node --test "tests/unit/*.test.js" (jsdom and engine fixtures)
+npm run test:browser # panel and results in a real headless Chrome (CDP)
 npm run readme:check # the generated README sections match the repository
 node tools/release.js check   # package, header, README badge and CHANGELOG agree
 npm run check        # the full gate CI runs: build:check, lint, tests, README and release
@@ -249,10 +250,16 @@ npm run check        # the full gate CI runs: build:check, lint, tests, README a
 | `tools/build.js` | Concatenator and `--check` guard. |
 | `tools/release.js` | Version bookkeeping: `check`, `prepare <version>`, `notes <version>`. |
 | `tests/unit/` | Perft, SAN replay, UCI parsing, turn certainty, selection, pacing, bundle integrity, version drift. |
+| `tests/live/` | CDP harness: the built userscript in a real headless Chrome page. |
 
 The rules engine is checked with real perft counts: `20 / 400 / 8902` from the
 start position, `48 / 2039` on Kiwipete and `14 / 191 / 2812` on the en-passant
 position. Move selection and pacing are property-tested over hundreds of draws.
+
+The panel and `parseGameResult` are checked in a real headless Chrome, not only
+in jsdom: `npm run test:browser` serves a chess.com-shaped fixture, injects the
+built userscript, clicks the rail and sends real key events, then scores a
+result dialog. Chrome must be on the machine, or point `CHROME_PATH` at it.
 
 For debugging, `window.ChessWraith` (`state`, `board()`, `analyzeNow()`,
 `playNow()`, `retryEngine()`, `unload()`) is opt-in: open the page with `?cw=1` or set

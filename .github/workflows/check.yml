@@ -28,3 +28,28 @@ jobs:
         run: npm ci
       - name: Build, lint, tests, README and versions
         run: npm run check
+
+  # The unit suite runs in jsdom, which has no layout, no closed shadow root
+  # focus and no native clicks. This job boots the built userscript in a real
+  # headless Chrome and drives the panel through CDP, so a regression there
+  # fails before a release instead of on someone's board.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci
+      - name: Find Chrome
+        run: |
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          test -n "$CHROME"
+          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
+          "$CHROME" --version
+      - name: Boot the panel in a real browser
+        run: npm run test:browser
