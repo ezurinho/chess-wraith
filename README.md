@@ -51,6 +51,17 @@ person could have produced. AUTO and AFK start with the page and stay on.
 
 **[1.101.13](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.13) · 2026-12-03**
 
+- `parseGameResult` scored a signed-out tab as a loss: `currentAccount()` says
+  `anonymous` when nobody is signed in, and a guest is not a player in the game
+  either. A named winner that is not the account only means we lost when we know
+  we were in that game, so no account (or the board's colour) now reads `null`,
+  the same verdict an empty name already gave.
+- The comments a refactor left above the wrong functions are back on the
+  functions they describe (`tabLeaseDecision`, `versionNewer`, `searchBudgetMs`
+  and `resumeSession`), and the phase comment says piece count, which is what
+  the code counts.
+- Three assertions keep a signed-out tab and a guest at `null`, and the engine
+  tests keep one request shape; the full check passes (264 tests).
 - Deja una sola forma de peticion en las pruebas del motor, sin el alias ruleRequest.
 - Comparte una sola forma de peticion en las pruebas del motor, con cada caso nombrando solo lo que cambia.
 
