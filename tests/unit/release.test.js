@@ -60,8 +60,10 @@ for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIR
   delete GIT_ENV[key];
 }
 
-function releaseFixture(options = {}) {
+function releaseFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chess-wraith-release-'));
+  // Registered before the first git call, so a broken setup cannot leak it.
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const write = (relative, text) => {
     const target = path.join(root, relative);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -101,47 +103,67 @@ function releaseFixture(options = {}) {
   git('add', '-A');
   git('commit', '-q', '-m', 'release: ' + VERSION);
   git('tag', '-a', 'v' + VERSION, '-m', 'CHESS WRAITH ' + VERSION);
-  if (options.scriptChanged) {
-    // A fix lands after the tag: the version header stays, the code changes.
-    write('chess-wraith.user.js', `// ==UserScript==\n// @version      ${VERSION}\n` +
-      '// ==/UserScript==\n// fix: an illegal move is never played\n');
-    git('add', '-A');
-    git('commit', '-q', '-m', 'fix: un movimiento ilegal no se juega');
-  } else {
-    // A docs-only push after the tag: HEAD moves, the script does not.
-    write('docs/research.md', '# research\n');
-    git('add', '-A');
-    git('commit', '-q', '-m', 'docs: research');
-  }
-  return { root, git };
+  return {
+    root,
+    git,
+    write,
+    notes: path.join(root, '.release-notes.md'),
+    changelog: path.join(root, 'CHANGELOG.md')
+  };
 }
 
-function prepare(fixture) {
-  return spawnSync(process.execPath, [path.join(fixture.root, 'tools', 'release.js'), 'prepare'], {
+// A docs-only push after the tag: HEAD moves, the script does not.
+function afterTagDocsPush(fixture) {
+  fixture.write('docs/research.md', '# research\n');
+  fixture.git('add', '-A');
+  fixture.git('commit', '-q', '-m', 'docs: research');
+}
+
+// A fix lands after the tag: the version header stays, the code changes.
+function afterTagScriptChange(fixture) {
+  fixture.write('chess-wraith.user.js', `// ==UserScript==\n// @version      ${VERSION}\n` +
+    '// ==/UserScript==\n// fix: an illegal move is never played\n');
+  fixture.git('add', '-A');
+  fixture.git('commit', '-q', '-m', 'fix: un movimiento ilegal no se juega');
+}
+
+// Both production callers pass the version they were dispatched with.
+function prepareOk(fixture, version) {
+  const args = [path.join(fixture.root, 'tools', 'release.js'), 'prepare'];
+  if (version) args.push(version);
+  const run = spawnSync(process.execPath, args, {
     cwd: fixture.root,
     encoding: 'utf8',
     env: GIT_ENV
   });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  return run.stdout;
 }
 
 test('skip mode leaves the release notes byte-identical', (t) => {
-  const fixture = releaseFixture();
-  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
-  const notes = path.join(fixture.root, '.release-notes.md');
-  const changelog = path.join(fixture.root, 'CHANGELOG.md');
-  const before = { notes: fs.readFileSync(notes), changelog: fs.readFileSync(changelog) };
+  const fixture = releaseFixture(t);
+  const before = {
+    notes: fs.readFileSync(fixture.notes),
+    changelog: fs.readFileSync(fixture.changelog)
+  };
+  afterTagDocsPush(fixture);
 
-  const run = prepare(fixture);
+  // Re-running the release for the version that is already published: the
+  // version `ship.js` and the workflow pass must not force a bump by itself.
+  const stdout = prepareOk(fixture, VERSION);
 
-  assert.equal(run.status, 0, run.stderr || run.stdout);
-  assert.match(run.stdout, /^MODE=skip$/m, 'a docs-only push must not bump the version');
-  assert.match(run.stdout, /^TAG=v1\.0\.0$/m);
+  assert.match(stdout, /^MODE=skip$/m, 'a docs-only push must not bump the version');
+  assert.match(stdout, /^TAG=v1\.0\.0$/m);
   assert.deepEqual(
-    fs.readFileSync(notes),
+    fs.readFileSync(fixture.notes),
     before.notes,
     'the notes must stay byte-identical: skip must not write "Maintenance release."'
   );
-  assert.deepEqual(fs.readFileSync(changelog), before.changelog, 'skip must not add a changelog entry');
+  assert.deepEqual(
+    fs.readFileSync(fixture.changelog),
+    before.changelog,
+    'skip must not add a changelog entry'
+  );
   assert.equal(
     fixture.git('status', '--porcelain', '--untracked-files=normal'),
     '',
@@ -150,26 +172,24 @@ test('skip mode leaves the release notes byte-identical', (t) => {
 });
 
 // The other half of the same decision: a pin that only says "always skip" is
-// as wrong as one that never skips, so this proves the branch still
-// publishes when the script did change since the tag.
+// as wrong as one that never skips, so this proves the branch still publishes
+// when the script did change since the tag.
 test('a changed script bumps and republishes the notes', (t) => {
-  const fixture = releaseFixture({ scriptChanged: true });
-  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
-  const notes = path.join(fixture.root, '.release-notes.md');
-  const before = fs.readFileSync(notes, 'utf8');
+  const fixture = releaseFixture(t);
+  const before = fs.readFileSync(fixture.notes, 'utf8');
+  afterTagScriptChange(fixture);
 
-  const run = prepare(fixture);
+  const stdout = prepareOk(fixture);
 
-  assert.equal(run.status, 0, run.stderr || run.stdout);
-  assert.match(run.stdout, /^MODE=bump$/m, 'a script change must publish a new version');
-  assert.match(run.stdout, /^VERSION=1\.0\.1$/m);
-  assert.match(run.stdout, /^TAG=v1\.0\.1$/m);
-  const after = fs.readFileSync(notes, 'utf8');
+  assert.match(stdout, /^MODE=bump$/m, 'a script change must publish a new version');
+  assert.match(stdout, /^VERSION=1\.0\.1$/m);
+  assert.match(stdout, /^TAG=v1\.0\.1$/m);
+  const after = fs.readFileSync(fixture.notes, 'utf8');
   assert.notEqual(after, before, 'a changed script republishes the notes');
   assert.match(after, /^# CHESS WRAITH 1\.0\.1$/m);
   assert.ok(after.includes('- fix: un movimiento ilegal no se juega'), 'the notes list the new commit');
   assert.ok(
-    fs.readFileSync(path.join(fixture.root, 'CHANGELOG.md'), 'utf8').includes('## 1.0.1 '),
+    fs.readFileSync(fixture.changelog, 'utf8').includes('## 1.0.1 '),
     'a bump adds its changelog entry'
   );
 });
