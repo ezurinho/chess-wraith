@@ -2,16 +2,42 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>CHESS WRAITH panel fixture</title>
+<title>chess.com-shaped fixture</title>
 <style>
-  html, body { margin: 0; min-height: 100%; background: #312e2b; color: #e9e9e9; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; }
-  wc-chess-board { display: block; position: relative; width: 480px; height: 480px; margin: 24px 0 0 24px; background: #4a4846; }
-  wc-chess-board .piece { position: absolute; width: 60px; height: 60px; }
-  wc-simple-move-list { display: block; margin: 12px 24px; }
-  wc-simple-move-list .node { display: inline-block; padding: 2px 6px; }
-  .board-layout-bottom { display: flex; gap: 12px; margin: 12px 24px; }
-  .clock-component { padding: 4px 10px; background: #262522; border-radius: 4px; }
+  body { margin: 0; background: #302e2b; color: #ddd; font: 14px system-ui, sans-serif; }
+  wc-chess-board {
+    position: relative;
+    display: block;
+    width: 480px;
+    height: 480px;
+    margin: 24px;
+    background:
+      repeating-conic-gradient(#eeeed2 0% 25%, #769656 0% 50%) 0 0 / 25% 25%;
+  }
+  wc-chess-board .piece {
+    position: absolute;
+    width: 12.5%;
+    height: 12.5%;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+  }
+  wc-chess-board .piece.wp, wc-chess-board .piece.wn, wc-chess-board .piece.wb,
+  wc-chess-board .piece.wr, wc-chess-board .piece.wq, wc-chess-board .piece.wk {
+    background: rgba(255, 255, 255, 0.9);
+  }
+  wc-simple-move-list { display: block; margin: 0 24px; }
+  wc-simple-move-list .node { padding: 2px 6px; color: #aaa; }
   #user-username-component { margin: 12px 24px; font-weight: 600; }
+  .game-over-modal-header-component {
+    position: fixed;
+    left: 16px;
+    top: 16px;
+    padding: 10px 14px;
+    background: #1b1a18;
+    color: #fff;
+    border-radius: 6px;
+    z-index: 10;
+  }
 </style>
 <script>
   // The page is a fixture, not chess.com: no request leaves it, and a refused
@@ -35,54 +61,61 @@
 </script>
 </head>
 <body>
-<!-- A chess.com game after 1.e4 e5 2.Nf3 Nc6: the board and the move list a
-     scan reads, and the player row that names the account. This page is a
-     fixture, not a copy of chess.com. -->
-<wc-chess-board class="board">
-  <div class="piece br square-18"></div>
-  <div class="piece bn square-78"></div>
-  <div class="piece bb square-38"></div>
-  <div class="piece bq square-48"></div>
-  <div class="piece bk square-58"></div>
-  <div class="piece bb square-68"></div>
-  <div class="piece bn square-36"></div>
-  <div class="piece br square-88"></div>
-  <div class="piece bp square-17"></div>
-  <div class="piece bp square-27"></div>
-  <div class="piece bp square-37"></div>
-  <div class="piece bp square-47"></div>
-  <div class="piece bp square-55"></div>
-  <div class="piece bp square-67"></div>
-  <div class="piece bp square-77"></div>
-  <div class="piece bp square-87"></div>
-  <div class="piece wp square-12"></div>
-  <div class="piece wp square-22"></div>
-  <div class="piece wp square-32"></div>
-  <div class="piece wp square-42"></div>
-  <div class="piece wp square-54"></div>
-  <div class="piece wp square-62"></div>
-  <div class="piece wp square-72"></div>
-  <div class="piece wp square-82"></div>
-  <div class="piece wr square-11"></div>
-  <div class="piece wn square-21"></div>
-  <div class="piece wb square-31"></div>
-  <div class="piece wq square-41"></div>
-  <div class="piece wk square-51"></div>
-  <div class="piece wb square-61"></div>
-  <div class="piece wn square-63"></div>
-  <div class="piece wr square-81"></div>
-</wc-chess-board>
-<wc-simple-move-list>
-  <div class="node" data-ply="1"><span class="node-san">e4</span></div>
-  <div class="node" data-ply="2"><span class="node-san">e5</span></div>
-  <div class="node" data-ply="3"><span class="node-san">Nf3</span></div>
-  <div class="node" data-ply="4"><span class="node-san">Nc6</span></div>
-</wc-simple-move-list>
-<div class="board-layout-bottom">
-  <div class="clock-component clock-top">0:55</div>
-  <div class="clock-component clock-bottom">1:02</div>
-</div>
-<div id="user-username-component">tester</div>
-<div class="board-layout-player-top"><span class="user-username-component user-tagline-username">opponent</span></div>
+  <wc-chess-board>
+    <div class="piece br square-18"></div>
+    <div class="piece br square-88"></div>
+    <div class="piece bn square-78"></div>
+    <div class="piece bb square-38"></div>
+    <div class="piece bq square-48"></div>
+    <div class="piece bk square-58"></div>
+    <div class="piece bb square-68"></div>
+    <div class="piece bp square-17"></div>
+    <div class="piece bp square-27"></div>
+    <div class="piece bp square-37"></div>
+    <div class="piece bp square-47"></div>
+    <div class="piece bp square-55"></div>
+    <div class="piece bp square-67"></div>
+    <div class="piece bp square-77"></div>
+    <div class="piece bp square-87"></div>
+    <div class="piece bn square-36"></div>
+    <div class="piece wp square-12"></div>
+    <div class="piece wp square-22"></div>
+    <div class="piece wp square-32"></div>
+    <div class="piece wp square-42"></div>
+    <div class="piece wp square-62"></div>
+    <div class="piece wp square-54"></div>
+    <div class="piece wp square-72"></div>
+    <div class="piece wp square-82"></div>
+    <div class="piece wr square-11"></div>
+    <div class="piece wb square-31"></div>
+    <div class="piece wq square-41"></div>
+    <div class="piece wk square-51"></div>
+    <div class="piece wb square-61"></div>
+    <div class="piece wr square-81"></div>
+    <div class="piece wn square-21"></div>
+    <!-- Painted by its box, not by a square class: the reader's geometry. -->
+    <div class="piece wn" style="left: 62.5%; top: 62.5%"></div>
+  </wc-chess-board>
+
+  <wc-simple-move-list>
+    <div class="node"><span>1.</span><span>e4</span></div>
+    <div class="node"><span>e5</span></div>
+    <div class="node"><span>2.</span><span>Nf3</span></div>
+    <div class="node"><span>Nc6</span></div>
+  </wc-simple-move-list>
+
+  <div id="user-username-component">tester</div>
+
+  <script>
+    // Every piece is painted where its square is: the board reads the class
+    // first, and the one piece above with no square class is exactly the case
+    // the reader's geometry fallback exists for.
+    for (const piece of document.querySelectorAll('wc-chess-board .piece')) {
+      const m = /square-([1-8])([1-8])/.exec(piece.className);
+      if (!m) continue;
+      piece.style.left = `${(Number(m[1]) - 1) * 12.5}%`;
+      piece.style.top = `${(8 - Number(m[2])) * 12.5}%`;
+    }
+  </script>
 </body>
 </html>

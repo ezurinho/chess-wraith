@@ -84,7 +84,8 @@ only version anyone installs.
   button is pressed, and the session limit surviving a reload.
 - `tests/live/run.js` — the CDP harness: a headless Chrome of its own, a
   chess.com-shaped fixture, a real mouse click and real key events on the panel,
-  and a result dialog scored from the page. Needs Chrome or `CHROME_PATH`; it is
+  and a result dialog scored from the page. Needs Chrome on `PATH`, or
+  `CHROME_PATH` / `CHROME_BIN`; it is
   a separate `npm run test:browser`, not part of the jsdom gate.
 - `tests/unit/bundle.test.js` — five static checks on the committed artifact
   (build freshness, header/version/badge agreement, IIFE shape, vendored wasm)

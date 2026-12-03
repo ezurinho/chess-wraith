@@ -214,10 +214,16 @@ check('Alt+Shift+T cycles the theme from a real key event', async (page) => {
   assert.equal((await page.saved()).theme, expected, 'and the skin survives the reload');
 });
 
-check('a reload brings back the saved view and the skin', async (page) => {
+check('a reload brings back the saved view, skin and corner', async (page) => {
+  // Move the panel away from its corner first, so the reload has three things
+  // to restore and not just the two that paint themselves.
+  await page.evaluate('ChessWraith.panel.el.head.focus()');
+  await page.key('ArrowLeft', 'ArrowLeft', 37);
+
   const saved = await page.saved();
   assert.ok(saved, 'the panel saved its settings');
   assert.equal(saved.panelTab, 'tune', 'the view to restore');
+  assert.equal(Number.isInteger(saved.panelX), true, 'the corner to restore');
 
   const before = await page.evaluate(`(() => ({
     tab: ChessWraith.panel.panel.dataset.tab,
@@ -233,12 +239,14 @@ check('a reload brings back the saved view and the skin', async (page) => {
     return {
       tab: ChessWraith.panel.panel.dataset.tab,
       theme: ChessWraith.panel.panel.dataset.theme,
+      left: ChessWraith.panel.panel.style.left,
       selected: selected && selected.dataset.tabBtn
     };
   })()`);
   assert.equal(after.tab, saved.panelTab, 'the view came back');
   assert.equal(after.selected, saved.panelTab, 'and so did the selected tab');
   assert.equal(after.theme, saved.theme, 'the skin came back');
+  assert.equal(after.left, `${saved.panelX}px`, 'and the corner came back');
 });
 
 check('a real arrow key moves the panel and Home resets the corner', async (page) => {
@@ -432,6 +440,29 @@ async function main() {
   let browser = null;
   let cdp = null;
   let failed = 0;
+  let stopped = false;
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    if (cdp) cdp.close();
+    if (browser) await browser.close();
+    if (server.server.closeAllConnections) server.server.closeAllConnections();
+    server.server.close();
+  };
+  // Ctrl-C or a cancelled CI job must not leave a Chrome and a profile.
+  // Node's exit hook does not run on a signal, so the signal is answered here.
+  const quit = (code) => {
+    stop().then(
+      () => process.exit(code),
+      () => process.exit(code)
+    );
+  };
+  process.once('SIGINT', () => quit(130));
+  process.once('SIGTERM', () => quit(143));
+  process.once('uncaughtException', (error) => {
+    console.error(`browser: ${(error && error.message) || error}`);
+    quit(2);
+  });
   try {
     browser = await launch();
     step('launched');
@@ -475,10 +506,7 @@ async function main() {
     console.log(`Chrome: ${binary}`);
     return failed ? 1 : 0;
   } finally {
-    if (cdp) cdp.close();
-    if (browser) await browser.close();
-    if (server.server.closeAllConnections) server.server.closeAllConnections();
-    server.server.close();
+    await stop();
   }
 }
 
