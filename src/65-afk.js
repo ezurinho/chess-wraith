@@ -177,7 +177,9 @@ function parseGameResult(text, account, myColor) {
     if (colour) return colour === myColor ? (loser ? 'loss' : 'win') : (loser ? 'win' : 'loss');
   }
   const me = normalizeAccountName(account);
-  if (!me) return null;
+  // currentAccount() says 'anonymous' when nobody is signed in, and a guest is
+  // not a player either: no name is no verdict, the same as an empty one.
+  if (!me || me === 'anonymous' || me === 'guest') return null;
   if (who === me) return loser ? 'loss' : 'win';
   return loser ? 'win' : 'loss';
 }

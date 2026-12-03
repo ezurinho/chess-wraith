@@ -182,6 +182,9 @@ test('a sentence that is not a result is null, not a guess', () => {
   assert.equal(api.parseGameResult('', 'tester'), null);
   assert.equal(api.parseGameResult('Game Review', 'tester'), null);
   assert.equal(api.parseGameResult('tester won', ''), null, 'no account name means no verdict');
+  assert.equal(api.parseGameResult('Black Won', 'anonymous'), null, 'a signed-out tab has no side to score');
+  assert.equal(api.parseGameResult('tester won', 'anonymous'), null, 'a signed-out tab has no verdict');
+  assert.equal(api.parseGameResult('tester won', 'guest'), null, 'a guest has no side to score');
 });
 
 test('a session keeps its score across a reload and drops nonsense', () => {

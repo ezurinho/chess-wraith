@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.12
+// @version      1.101.13
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.12';
+const VERSION = '1.101.13';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -147,7 +147,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.12/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.13/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -225,8 +225,6 @@ function pushBounded(list, value, cap) {
   while (next.length > cap) next.shift();
   return next;
 }
-// Two tabs of the same browser must not drive the same board. The lease is a
-// heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function versionParts(value) {
   const core = String(value == null ? '' : value).trim().replace(/^v/i, '').split(/[+-]/)[0];
   const parts = core.split('.').map((n) => Number.parseInt(n, 10));
@@ -234,8 +232,6 @@ function versionParts(value) {
   return parts;
 }
 
-// Strictly newer, or it is not an update: a meta file that cannot be parsed
-// must never make the panel nag.
 // A check is due when there is no usable timestamp yet or the last one is old
 // enough. Kept pure so the throttle can be tested without a clock.
 function updateCheckDue(now, lastAt, minMs) {
@@ -246,6 +242,8 @@ function updateCheckDue(now, lastAt, minMs) {
   return current - last >= (Number(minMs) > 0 ? Number(minMs) : 0);
 }
 
+// Strictly newer, or it is not an update: a meta file that cannot be parsed
+// must never make the panel nag.
 function versionNewer(next, current) {
   const a = versionParts(next);
   const b = versionParts(current);
@@ -282,6 +280,8 @@ function parseUpdateManifest(value) {
   return { version, size, sha256, file };
 }
 
+// Two tabs of the same browser must not drive the same board. The lease is a
+// heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function tabLeaseDecision(entry, now, ttlMs, myId) {
   if (!entry || typeof entry !== 'object') return 'claim';
   const at = Number(entry.at);
@@ -335,10 +335,8 @@ function foreignMoveSeen(opts) {
   return !o.matchedOurGrid;
 }
 
-// A search that never answers must not wedge the panel forever. The budget is
-// generous relative to the request so a slow-but-working search still finishes.
-// Pawn count is the honest phase signal: material is what the position is made
-// of, while the move number lies the moment a piece is traded.
+// Material is the honest phase signal: the piece count is what the position is
+// made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {
   const field = String(fen || '').split(' ')[0];
   const men = (field.match(/[prnbqkPRNBQK]/g) || []).length;
@@ -419,11 +417,6 @@ function eventLabel(at, now) {
   return `${dd}/${mm} ${eventClock(at)}`;
 }
 
-// The session limit is a safety valve, and a reload used to reset it: arrive
-// next morning and "3 h / 10 games" had quietly become a fresh start, so a
-// Tampermonkey update at 03:00 could keep the account playing until dawn.
-// Resumed only while the run is still plausibly the same one — a tab opened
-// the next day is a new session, not a 19-hour one.
 // A session's score is a claim about games that were played, so a stored value
 // is rounded and clamped; anything else is zeros.
 function normalizeResults(raw) {
@@ -433,6 +426,11 @@ function normalizeResults(raw) {
     : { win: 0, loss: 0, draw: 0 };
 }
 
+// The session limit is a safety valve, and a reload used to reset it: arrive
+// next morning and "3 h / 10 games" had quietly become a fresh start, so a
+// Tampermonkey update at 03:00 could keep the account playing until dawn.
+// Resumed only while the run is still plausibly the same one — a tab opened
+// the next day is a new session, not a 19-hour one.
 function resumeSession(stored, now, maxMs) {
   const at = Number(now) || 0;
   const ttl = Math.max(0, Number(maxMs) || 0) || 12 * 3600 * 1000;
@@ -444,6 +442,8 @@ function resumeSession(stored, now, maxMs) {
   return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results) };
 }
 
+// A search that never answers must not wedge the panel forever. The budget is
+// generous relative to the request so a slow-but-working search still finishes.
 function searchBudgetMs(job) {
   const movetime = clampInt(job && job.moveTimeMs, 120, 6000, 700);
   const base = movetime * 6 + 6000;
@@ -4434,7 +4434,9 @@ function parseGameResult(text, account, myColor) {
     if (colour) return colour === myColor ? (loser ? 'loss' : 'win') : (loser ? 'win' : 'loss');
   }
   const me = normalizeAccountName(account);
-  if (!me) return null;
+  // currentAccount() says 'anonymous' when nobody is signed in, and a guest is
+  // not a player either: no name is no verdict, the same as an empty one.
+  if (!me || me === 'anonymous' || me === 'guest') return null;
   if (who === me) return loser ? 'loss' : 'win';
   return loser ? 'win' : 'loss';
 }
