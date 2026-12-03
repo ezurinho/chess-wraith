@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.13 - 2026-12-03
+
+- Deja una sola forma de peticion en las pruebas del motor, sin el alias ruleRequest.
+- Comparte una sola forma de peticion en las pruebas del motor, con cada caso nombrando solo lo que cambia.
+
 ## 1.101.12 - 2026-12-02
 
 One owner for the running search.
