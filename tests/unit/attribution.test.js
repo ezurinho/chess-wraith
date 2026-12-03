@@ -5,56 +5,39 @@ const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
+const authorship = require('../../tools/authorship');
 
 const ROOT = path.join(__dirname, '..', '..');
-const AUTHOR = 'co-authored-by: ezurinho <300234059+ezurinho@users.noreply.github.com>';
-const IDENTITIES = new Set([
-  'ezurinho <300234059+ezurinho@users.noreply.github.com>',
-  'ezur <300234059+ezurinho@users.noreply.github.com>'
-]);
-const GITHUB_MERGE = 'github <noreply@github.com>';
+const AUTHOR = 'Co-authored-By: ezurinho <300234059+ezurinho@users.noreply.github.com>';
+const OWNER = 'ezurinho <300234059+ezurinho@users.noreply.github.com>';
 // No file, and no commit message, may carry another tool's name as credit. The
 // pattern is built from parts so this file does not match itself.
 const VENDOR = new RegExp('code' + 'buff', 'i');
 const TEXT_FILE = /\.(js|md|json|ya?ml|html|txt|svg|sh)$/;
 
 test('commit messages carry no external attribution', () => {
-  const log = execFileSync('git', ['log', '--all', '--format=%B%x00'], {
-    cwd: ROOT,
-    encoding: 'utf8'
-  });
-  const records = execFileSync(
-    'git',
-    ['log', '--all', '--format=%H%x01%an <%ae>%x01%cn <%ce>%x01%P%x00'],
-    { cwd: ROOT, encoding: 'utf8' }
-  );
-  for (const record of records.split('\0')) {
-    if (!record.trim()) continue;
-    const [, author, committer, parents] = record.split('\x01');
-    const isMerge = parents.trim().split(/\s+/).filter(Boolean).length >= 2;
-    for (const [isAuthor, identity] of [[true, author], [false, committer]]) {
-      const text = identity.trim().toLowerCase();
-      // GitHub is a legitimate committer for web commits, and the author of a
-      // synthetic pull-request merge only.
-      if (text === GITHUB_MERGE && (!isAuthor || isMerge)) continue;
-      if (!IDENTITIES.has(text)) {
-        assert.fail(`unexpected commit identity: ${identity.trim()}`);
-      }
-    }
-  }
+  assert.deepEqual(authorship.audit(ROOT), [], 'the history names only the owner');
+});
 
-  for (const message of log.split('\0')) {
-    if (VENDOR.test(message)) assert.fail('a vendor credit is in a commit message');
-    for (const line of message.split('\n')) {
-      const text = line.trim().toLowerCase();
-      if (text.startsWith('co-authored-by:') && text !== AUTHOR) {
-        assert.fail(`unexpected co-author trailer: ${line.trim()}`);
-      }
-      if (text.startsWith('generated with ')) {
-        assert.fail(`unexpected generated-with footer: ${line.trim()}`);
-      }
-    }
-  }
+test('the guard rejects a foreign co-author trailer', () => {
+  const message = 'fix: a move is never played twice\n\n' +
+    'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>';
+  assert.match(authorship.checkMessage(message), /co-author/);
+  assert.equal(authorship.checkMessage(`fix: one move\n\n${AUTHOR}`), '', 'the owner may co-author');
+});
+
+test('the guard rejects a generated-with footer', () => {
+  assert.match(authorship.checkMessage('fix: one move\n\nGenerated with an assistant'), /footer/);
+  assert.equal(authorship.checkMessage('fix: generated with the engine analysis'), '', 'prose is not a footer');
+});
+
+test('the guard rejects a foreign author or committer', () => {
+  assert.match(authorship.checkIdentity('Copilot', 'noreply@github.com'), /identity/);
+  assert.equal(authorship.checkIdentity('ezurinho', '300234059+ezurinho@users.noreply.github.com'), '');
+  assert.equal(authorship.checkIdentity('ezurinho', 'ezurinho@users.noreply.github.com'), '', 'the old email is the same account');
+  assert.equal(authorship.checkIdentity('ezur', '300234059+ezurinho@users.noreply.github.com'), '', 'the old display name is the same account');
+  const message = `fix: one move\n\nSigned-off-by: ${OWNER}`;
+  assert.equal(authorship.checkMessage(message), '', 'the owner may sign off');
 });
 
 test('no tracked file credits another tool', () => {

@@ -578,6 +578,35 @@ function loadSettings(user) {
   }
 }
 
+// How often the account's first move repeats: the top share is what the panel
+// reports. Fewer than five games is "none yet", never 0%: a repertoire that
+// cannot be read is a claim that cannot be checked.
+function openingVariety(opening) {
+  const games = Number(opening && opening.games) || 0;
+  const none = { top: '', share: 0, distinct: 0, games, label: 'none yet' };
+  if (!opening || games < 5) return none;
+  const asWhite = Boolean(opening.white && Object.keys(opening.white).length);
+  const table = asWhite ? opening.white
+    : opening.black && Object.keys(opening.black).length ? opening.black
+      : null;
+  if (!table) return none;
+  const rows = Object.entries(table)
+    .map(([move, share]) => [move, Number(share) || 0])
+    .filter(([move, share]) => move && share > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (!rows.length) return none;
+  const [top, share] = rows[0];
+  const percent = Math.round(share * 100);
+  const distinct = rows.length;
+  return {
+    top,
+    share,
+    distinct,
+    games,
+    label: `${top} ${percent}% · ${distinct} ${distinct === 1 ? 'line' : 'lines'}`
+  };
+}
+
 // The suffix is where two sources disagree (a PGN says 'Nf3+', the engine says
 // 'Nf3+'); the move is not. Two different moves never differ only by a suffix.
 function sanKey(san) {

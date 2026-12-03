@@ -365,6 +365,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Build</span><span class="card-s" data-el="build">–</span></div>
           <div class="info-row"><span>Engine</span><b data-el="engineInfo">–</b></div>
           <div class="info-row"><span>Keep-alive</span><b data-el="kaInfo">off</b></div>
+          <div class="info-row"><span>First moves</span><b data-el="openingInfo">–</b></div>
           <div class="info-row"><span>Source</span><a href="https://github.com/ezurinho/chess-wraith" target="_blank" rel="noopener noreferrer">github.com/ezurinho/chess-wraith</a></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyReport">copy report</button>
@@ -919,6 +920,7 @@ class WraithPanel {
             ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
             : 'not checked';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
+    if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,
     // and a game with too few assessed moves shows the result but no average.
     const rep = v.report;

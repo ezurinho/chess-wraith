@@ -1110,6 +1110,7 @@ function statusView() {
     ply: snap ? plyOf(snap) : 0,
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
+    opening: openingVariety(openingFor()).label,
     account: currentAccount(),
     pace: paceAnchor().ms,
     paceSamples: state.paceProfile ? state.paceProfile.samples || 0 : readPaceSamples().length,

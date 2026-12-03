@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
+const authorship = require('./authorship');
 
 const ROOT = path.resolve(__dirname, '..');
 const RELEASE_INSTALL = 'https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js';
@@ -151,6 +152,13 @@ function versions() {
 }
 
 function check() {
+  // Only the owner may appear in the history, and no commit may credit another
+  // tool. A version that agrees everywhere is still not publishable if this
+  // fails.
+  var problems = authorship.audit(ROOT);
+  if (problems.length) {
+    throw new Error(problems[0] + (problems.length > 1 ? ` (+${problems.length - 1} more)` : ''));
+  }
   var found = versions();
   var expected = found.script;
   var bad = [];
