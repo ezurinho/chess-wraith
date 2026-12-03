@@ -77,6 +77,9 @@ function releaseFixture(t) {
 
   // The real script, not a copy of its logic: the fixture root is its ROOT.
   write('tools/release.js', fs.readFileSync(path.join(ROOT, 'tools', 'release.js')));
+  // Its authorship guard is real too, so the fixture history is audited by the
+  // same module the release workflow runs.
+  write('tools/authorship.js', fs.readFileSync(path.join(ROOT, 'tools', 'authorship.js')));
   // The two tools a bump runs; skip must never reach either of them.
   write('tools/build.js', '#!/usr/bin/env node\n');
   write('tools/readme.js', '#!/usr/bin/env node\n');

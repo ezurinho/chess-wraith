@@ -748,6 +748,35 @@ function loadSettings(user) {
   }
 }
 
+// How often the account's first move repeats: the top share is what the panel
+// reports. Fewer than five games is "none yet", never 0%: a repertoire that
+// cannot be read is a claim that cannot be checked.
+function openingVariety(opening) {
+  const games = Number(opening && opening.games) || 0;
+  const none = { top: '', share: 0, distinct: 0, games, label: 'none yet' };
+  if (!opening || games < 5) return none;
+  const asWhite = Boolean(opening.white && Object.keys(opening.white).length);
+  const table = asWhite ? opening.white
+    : opening.black && Object.keys(opening.black).length ? opening.black
+      : null;
+  if (!table) return none;
+  const rows = Object.entries(table)
+    .map(([move, share]) => [move, Number(share) || 0])
+    .filter(([move, share]) => move && share > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (!rows.length) return none;
+  const [top, share] = rows[0];
+  const percent = Math.round(share * 100);
+  const distinct = rows.length;
+  return {
+    top,
+    share,
+    distinct,
+    games,
+    label: `${top} ${percent}% · ${distinct} ${distinct === 1 ? 'line' : 'lines'}`
+  };
+}
+
 // The suffix is where two sources disagree (a PGN says 'Nf3+', the engine says
 // 'Nf3+'); the move is not. Two different moves never differ only by a suffix.
 function sanKey(san) {
@@ -5095,6 +5124,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Build</span><span class="card-s" data-el="build">–</span></div>
           <div class="info-row"><span>Engine</span><b data-el="engineInfo">–</b></div>
           <div class="info-row"><span>Keep-alive</span><b data-el="kaInfo">off</b></div>
+          <div class="info-row"><span>First moves</span><b data-el="openingInfo">–</b></div>
           <div class="info-row"><span>Source</span><a href="https://github.com/ezurinho/chess-wraith" target="_blank" rel="noopener noreferrer">github.com/ezurinho/chess-wraith</a></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyReport">copy report</button>
@@ -5649,6 +5679,7 @@ class WraithPanel {
             ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
             : 'not checked';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
+    if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,
     // and a game with too few assessed moves shows the result but no average.
     const rep = v.report;
@@ -6821,6 +6852,7 @@ function statusView() {
     ply: snap ? plyOf(snap) : 0,
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
+    opening: openingVariety(openingFor()).label,
     account: currentAccount(),
     pace: paceAnchor().ms,
     paceSamples: state.paceProfile ? state.paceProfile.samples || 0 : readPaceSamples().length,
