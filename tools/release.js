@@ -286,6 +286,16 @@ function prepare(requested) {
 
   var next = requestedVersion || (mode === 'bump' ? bumpPatch(current) : current);
   if (requestedVersion && requestedVersion !== current) mode = 'bump';
+  // Skip means the script did not change: the notes and the changelog are the
+  // published record of a release, and a docs-only push must not rewrite them
+  // with "Maintenance release." (releaseBullets drops docs, chore and ci).
+  if (mode === 'skip') {
+    console.log('MODE=' + mode);
+    console.log('VERSION=' + next);
+    console.log('TAG=v' + next);
+    console.log('PREV_TAG=' + (previous || ''));
+    return;
+  }
   var bullets = releaseBullets(previous);
 
   setVersion(next);
