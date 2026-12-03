@@ -410,6 +410,30 @@ check('a signed-out tab gets no verdict from a player name', async (page) => {
   assert.equal(info.score, info.before.score, 'and no score to add to');
 });
 
+check('a finished game page is scored by the colour it names', async (page) => {
+  await page.navigate();
+  // Real text from /game/live/168072860134: the header names Black, not a
+  // player, and the account name is not part of that verdict.
+  const before = await page.evaluate('({ ...ChessWraith.state.results })');
+  await page.dialog('Black won by checkmate');
+
+  const info = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    const last = state.reportHistory[state.reportHistory.length - 1] || null;
+    return {
+      win: state.results.win,
+      loss: state.results.loss,
+      draw: state.results.draw,
+      result: last && last.result
+    };
+  })()`);
+  assert.equal(info.result, 'loss', 'the reader is white, so Black won is a loss');
+  assert.equal(info.loss, before.loss + 1);
+  assert.equal(info.win, before.win);
+  assert.equal(info.draw, before.draw);
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();
