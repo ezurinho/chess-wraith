@@ -21,16 +21,18 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { connect } = require('./cdp');
 const { findBrowser, launch } = require('./chrome');
+const { createPage } = require('./page');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'chess-wraith.user.js');
 const FIXTURE = path.join(__dirname, 'fixture', 'index.html');
-const SETTINGS_KEY = 'chess-wraith-settings-v1:tester';
 const THEME_ORDER = ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
 // The fixture's board: 1.e4 e5 2.Nf3 Nc6, so a scan has four plies and a
 // placement that is not the start position. The b8 square is empty because
 // the knight on it was the one that moved to c6.
 const LIVE_PLACEMENT = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R';
+// The dialog chess.com shows: both players, then the winner next to the verb.
+const LOSS_DIALOG = 'tester 1480 opponentx 1502 opponentx won Rematch';
 const CHECKS = [];
 const check = (name, fn) => CHECKS.push({ name, fn });
 const VERBOSE = process.argv.includes('--verbose');
@@ -43,8 +45,6 @@ const step = (message) => {
   if (VERBOSE) console.log(`· ${message}`);
 };
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 // A hung check must fail with its name, not hold the suite until a runner
 // kills it: the timer is unref'd so it never keeps the process alive.
 function withTimeout(promise, ms, name) {
@@ -54,20 +54,6 @@ function withTimeout(promise, ms, name) {
     if (timer.unref) timer.unref();
   });
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
-}
-
-async function until(fn, ms, message) {
-  const deadline = Date.now() + ms;
-  let lastError = null;
-  while (Date.now() < deadline) {
-    try {
-      if (await fn()) return true;
-    } catch (error) {
-      lastError = error;
-    }
-    await sleep(100);
-  }
-  throw new Error(message + (lastError ? `: ${lastError.message}` : ''));
 }
 
 function serve() {
@@ -91,83 +77,6 @@ function serve() {
   return new Promise((resolve) => {
     server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
   });
-}
-
-function createPage(cdp, sessionId, origin) {
-  const evaluate = (expression) => cdp.evaluate(expression, sessionId);
-  return {
-    cdp,
-    sessionId,
-    origin,
-    evaluate,
-    async navigate() {
-      await cdp.send('Page.navigate', { url: `${origin}/?cw=1` }, sessionId);
-      await until(() => evaluate('document.readyState === "complete"'), 20000, 'the fixture page never loaded');
-      // A userscript manager injects the file after the page exists; running
-      // it at document-start would mount the panel before there is a body.
-      await evaluate(`(() => {
-        if (document.querySelector('script[data-fixture-userscript]')) return 'already';
-        const script = document.createElement('script');
-        script.src = '/chess-wraith.user.js';
-        script.setAttribute('data-fixture-userscript', '1');
-        script.addEventListener('load', () => { window.__fixtureScript = 'loaded'; });
-        script.addEventListener('error', () => { window.__fixtureScript = 'error'; });
-        document.head.appendChild(script);
-        return script.src;
-      })()`);
-      await until(
-        () => evaluate('typeof window.__fixtureScript === "string"'),
-        20000,
-        'the userscript never finished loading'
-      );
-      if (await evaluate('window.__fixtureScript') === 'error') {
-        throw new Error('the userscript tag failed to load');
-      }
-      try {
-        await until(() => evaluate('Boolean(globalThis.ChessWraith)'), 20000, 'the userscript never booted');
-      } catch (error) {
-        throw new Error(error.message + (lastPageException ? ` (${lastPageException.split('\n')[0]})` : ''));
-      }
-      await until(
-        () => evaluate(`(() => {
-          const rect = ChessWraith.panel.panel.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0;
-        })()`),
-        8000,
-        'the panel never rendered'
-      );
-    },
-    async click(x, y) {
-      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1
-      }, sessionId);
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1
-      }, sessionId);
-    },
-    async key(key, code, windowsVirtualKeyCode, modifiers = 0) {
-      const base = { key, code, windowsVirtualKeyCode, nativeVirtualKeyCode: windowsVirtualKeyCode, modifiers };
-      await cdp.send('Input.dispatchKeyEvent', { ...base, type: 'rawKeyDown' }, sessionId);
-      await cdp.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }, sessionId);
-    },
-    // The result dialog is page markup, the same element chess.com shows: the
-    // scan reads it, so the suite builds it instead of faking the parse.
-    async dialog(text) {
-      return evaluate(`(() => {
-        const old = document.querySelector('[data-fixture-dialog]');
-        if (old) old.remove();
-        const modal = document.createElement('div');
-        modal.className = 'game-over-modal-header-component';
-        modal.setAttribute('data-fixture-dialog', '1');
-        modal.style.cssText = 'position:fixed;left:16px;top:16px;padding:10px 14px;'
-          + 'background:#1b1a18;color:#fff;border-radius:6px;z-index:10';
-        modal.textContent = ${JSON.stringify(text)};
-        document.body.appendChild(modal);
-        return modal.textContent;
-      })()`);
-    }
-  };
 }
 
 check('a real page is read as the position it paints', async (page) => {
@@ -256,13 +165,12 @@ check('a real mouse click switches the view and remembers it', async (page) => {
   const info = await page.evaluate(`(() => ({
     tab: ChessWraith.panel.panel.dataset.tab,
     index: ChessWraith.panel.el.rail.dataset.index,
-    selected: ChessWraith.panel.el.rail.querySelector('[data-tab-btn="tune"]').getAttribute('aria-selected'),
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).panelTab
+    selected: ChessWraith.panel.el.rail.querySelector('[data-tab-btn="tune"]').getAttribute('aria-selected')
   }))()`);
   assert.equal(info.tab, 'tune', 'the click landed on the tab, not just the DOM');
   assert.equal(info.index, '1');
   assert.equal(info.selected, 'true');
-  assert.equal(info.saved, 'tune', 'the view is saved for the next page');
+  assert.equal((await page.saved()).panelTab, 'tune', 'the view is saved for the next page');
 });
 
 check('a real arrow key moves the tablist and its focus', async (page) => {
@@ -279,14 +187,13 @@ check('a real arrow key moves the tablist and its focus', async (page) => {
     tabIndex: ChessWraith.panel.el.rail.querySelector('[data-tab-btn="tune"]').tabIndex,
     focus: ChessWraith.panel.shadow.activeElement
       ? ChessWraith.panel.shadow.activeElement.dataset.tabBtn || ''
-      : '',
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).panelTab
+      : ''
   }))()`);
   assert.equal(info.tab, 'tune', 'the key moved the view');
   assert.equal(info.selected, 'true');
   assert.equal(info.tabIndex, 0, 'the roving tabindex followed the key');
   assert.equal(info.focus, 'tune', 'and so did the focus');
-  assert.equal(info.saved, 'tune');
+  assert.equal((await page.saved()).panelTab, 'tune');
 });
 
 check('Alt+Shift+T cycles the theme from a real key event', async (page) => {
@@ -299,13 +206,39 @@ check('Alt+Shift+T cycles the theme from a real key event', async (page) => {
   const info = await page.evaluate(`(() => ({
     theme: ChessWraith.config.theme,
     dataset: ChessWraith.panel.panel.dataset.theme,
-    tab: ChessWraith.panel.panel.dataset.tab,
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).theme
+    tab: ChessWraith.panel.panel.dataset.tab
   }))()`);
   assert.equal(info.theme, expected, `the theme went ${before} to ${info.theme}`);
   assert.equal(info.dataset, expected, 'the panel repainted in the new skin');
   assert.equal(info.tab, 'tune', 'the hotkey does not change the view');
-  assert.equal(info.saved, expected, 'and the skin survives the reload');
+  assert.equal((await page.saved()).theme, expected, 'and the skin survives the reload');
+});
+
+check('a reload brings back the saved view and the skin', async (page) => {
+  const saved = await page.saved();
+  assert.ok(saved, 'the panel saved its settings');
+  assert.equal(saved.panelTab, 'tune', 'the view to restore');
+
+  const before = await page.evaluate(`(() => ({
+    tab: ChessWraith.panel.panel.dataset.tab,
+    theme: ChessWraith.panel.panel.dataset.theme
+  }))()`);
+  assert.equal(before.tab, saved.panelTab);
+  assert.equal(before.theme, saved.theme);
+
+  await page.navigate();
+
+  const after = await page.evaluate(`(() => {
+    const selected = ChessWraith.panel.el.rail.querySelector('[aria-selected="true"]');
+    return {
+      tab: ChessWraith.panel.panel.dataset.tab,
+      theme: ChessWraith.panel.panel.dataset.theme,
+      selected: selected && selected.dataset.tabBtn
+    };
+  })()`);
+  assert.equal(after.tab, saved.panelTab, 'the view came back');
+  assert.equal(after.selected, saved.panelTab, 'and so did the selected tab');
+  assert.equal(after.theme, saved.theme, 'the skin came back');
 });
 
 check('a real arrow key moves the panel and Home resets the corner', async (page) => {
@@ -321,44 +254,31 @@ check('a real arrow key moves the panel and Home resets the corner', async (page
 
   await page.key('ArrowLeft', 'ArrowLeft', 37);
 
-  const first = await page.evaluate(`(() => ({
-    left: ChessWraith.panel.panel.style.left,
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).panelX
-  }))()`);
+  const first = { left: await page.evaluate('ChessWraith.panel.panel.style.left') };
   assert.match(first.left, /^\d+px$/, 'ArrowLeft sets an integer corner');
-  assert.equal(first.saved, Number.parseInt(first.left, 10), 'and saves it');
+  assert.equal((await page.saved()).panelX, Number.parseInt(first.left, 10), 'and saves it');
   const start = Number.parseInt(first.left, 10);
   assert.ok(start <= Math.round(before.left) - 7, 'the panel moved left');
 
   await page.key('ArrowLeft', 'ArrowLeft', 37);
 
-  const second = await page.evaluate(`(() => ({
-    left: ChessWraith.panel.panel.style.left,
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).panelX
-  }))()`);
+  const second = { left: await page.evaluate('ChessWraith.panel.panel.style.left') };
   assert.equal(second.left, `${start - 8}px`, 'the next ArrowLeft moves exactly 8 px');
-  assert.equal(second.saved, start - 8, 'and saves the new corner');
+  assert.equal((await page.saved()).panelX, start - 8, 'and saves the new corner');
 
   await page.key('ArrowRight', 'ArrowRight', 39);
 
-  const right = await page.evaluate(`(() => ({
-    left: ChessWraith.panel.panel.style.left,
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).panelX
-  }))()`);
-  assert.equal(right.left, `${start}px`, 'ArrowRight moves it back');
-  assert.equal(right.saved, start);
+  assert.equal(await page.evaluate('ChessWraith.panel.panel.style.left'), `${start}px`, 'ArrowRight moves it back');
+  assert.equal((await page.saved()).panelX, start);
 
   await page.key('Home', 'Home', 36);
 
-  const reset = await page.evaluate(`(() => ({
-    left: ChessWraith.panel.panel.style.left,
-    saved: (JSON.parse(localStorage.getItem(${JSON.stringify(SETTINGS_KEY)}) || '{}') || {}).panelX
-  }))()`);
-  assert.equal(reset.left, '', 'Home clears the inline corner');
-  assert.equal(reset.saved === null || reset.saved === undefined, true, 'and forgets it');
+  assert.equal(await page.evaluate('ChessWraith.panel.panel.style.left'), '', 'Home clears the inline corner');
+  const reset = (await page.saved()).panelX;
+  assert.equal(reset === null || reset === undefined, true, 'and forgets it');
 });
 
-check('a won game is scored from a real result dialog', async (page) => {
+check('a won game is scored from a real result dialog, once', async (page) => {
   await page.navigate();
   const text = await page.dialog('tester won by checkmate');
   assert.equal(text, 'tester won by checkmate');
@@ -390,6 +310,22 @@ check('a won game is scored from a real result dialog', async (page) => {
   assert.equal(info.result, 'win');
   assert.equal(info.moves, 4, 'the report carries the ply count');
   assert.equal(info.score, `${info.win}-${info.loss}-${info.draw}`, 'the panel shows the session score');
+
+  const again = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    return {
+      win: state.results.win,
+      loss: state.results.loss,
+      draw: state.results.draw,
+      history: state.reportHistory.length
+    };
+  })()`);
+  assert.deepEqual(
+    again,
+    { win: info.win, loss: info.loss, draw: info.draw, history: info.history },
+    'the same dialog is counted once'
+  );
 });
 
 check('a lost game is scored from a dialog that names the winner', async (page) => {
@@ -397,7 +333,7 @@ check('a lost game is scored from a dialog that names the winner', async (page) 
   // The session score survives a reload by design, so every counts check is a
   // delta against the tally this page started with.
   const before = await page.evaluate('({ ...ChessWraith.state.results })');
-  await page.dialog('tester lost on time');
+  await page.dialog(LOSS_DIALOG);
 
   const info = await page.evaluate(`(() => {
     ChessWraith.scan();
@@ -518,7 +454,7 @@ async function main() {
     });
     step('userscript served');
 
-    const page = createPage(cdp, sessionId, `http://127.0.0.1:${server.port}`);
+    const page = createPage(cdp, sessionId, `http://127.0.0.1:${server.port}`, () => lastPageException);
     await page.navigate();
     step('first page ready');
 
