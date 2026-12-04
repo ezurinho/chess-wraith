@@ -418,21 +418,7 @@ check('a smaller screen clamps the panel and a bigger one brings it back', async
   // El tamano guardado es de una pantalla mas grande: al reducir la ventana,
   // el panel tiene que caber en la nueva, y al volver, recuperar su tamano.
   await page.navigate();
-  const seeded = await page.evaluate(`(() => {
-    let found = 0;
-    for (const key of Object.keys(localStorage)) {
-      try {
-        const value = JSON.parse(localStorage.getItem(key));
-        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
-          value.panelW = 420;
-          value.panelH = 360;
-          localStorage.setItem(key, JSON.stringify(value));
-          found += 1;
-        }
-      } catch (error) { /* not the settings */ }
-    }
-    return found;
-  })()`);
+  const seeded = await page.seedPanelSize(420, 360);
   assert.ok(seeded > 0, 'a settings object was seeded');
   await page.navigate();
   // La entrada del panel se anima con un scale de .42 s: medir el rectangulo
@@ -489,21 +475,7 @@ check('the screen shrink previews the saved size and keeps it for the growth', a
   // pantalla el panel se pinta encogido, y al volver la ventana el tamano
   // guardado sigue siendo el elegido.
   await page.navigate();
-  const seeded = await page.evaluate(`(() => {
-    let found = 0;
-    for (const key of Object.keys(localStorage)) {
-      try {
-        const value = JSON.parse(localStorage.getItem(key));
-        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
-          value.panelW = 420;
-          value.panelH = 360;
-          localStorage.setItem(key, JSON.stringify(value));
-          found += 1;
-        }
-      } catch (error) { /* not the settings */ }
-    }
-    return found;
-  })()`);
+  const seeded = await page.seedPanelSize(420, 360);
   assert.ok(seeded > 0, 'a settings object was seeded');
   await page.navigate();
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
@@ -511,19 +483,10 @@ check('the screen shrink previews the saved size and keeps it for the growth', a
   const shrink = await page.viewport(360, 300);
   const small = await page.evaluate(`(() => ({
     width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
-    inner: window.innerWidth,
-    stored: (() => {
-      for (const key of Object.keys(localStorage)) {
-        try {
-          const value = JSON.parse(localStorage.getItem(key));
-          if (value && typeof value === 'object' && 'panelTab' in value) return [value.panelW, value.panelH];
-        } catch (error) { /* not the settings */ }
-      }
-      return null;
-    })()
+    inner: window.innerWidth
   }))()`);
   assert.equal(small.inner, 360, 'the real viewport shrunk');
-  assert.deepEqual(small.stored, [420, 360], 'the chosen size is still saved');
+  assert.deepEqual(await page.panelSizeStored(), [420, 360], 'the chosen size is still saved');
   assert.ok(small.width <= 360 - 32, `the preview fits: ${small.width}`);
   assert.equal(small.width, Math.min(420, 360 - 32), 'and is the clamped saved size');
 
@@ -531,20 +494,11 @@ check('the screen shrink previews the saved size and keeps it for the growth', a
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 300))');
   const back = await page.evaluate(`(() => ({
     width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
-    inner: window.innerWidth,
-    stored: (() => {
-      for (const key of Object.keys(localStorage)) {
-        try {
-          const value = JSON.parse(localStorage.getItem(key));
-          if (value && typeof value === 'object' && 'panelTab' in value) return [value.panelW, value.panelH];
-        } catch (error) { /* not the settings */ }
-      }
-      return null;
-    })()
+    inner: window.innerWidth
   }))()`);
   assert.ok(back.inner > 360, 'the viewport came back');
   assert.equal(back.width, 420, 'the saved width is restored');
-  assert.deepEqual(back.stored, [420, 360], 'and the stored size still agrees');
+  assert.deepEqual(await page.panelSizeStored(), [420, 360], 'and the stored size still agrees');
   step(`saved size kept through a ${shrink} shrink`);
 });
 
