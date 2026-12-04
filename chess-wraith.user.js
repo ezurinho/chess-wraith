@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.14
+// @version      1.101.15
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.14';
+const VERSION = '1.101.15';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -147,7 +147,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.14/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.15/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -774,6 +774,33 @@ function openingVariety(opening) {
     distinct,
     games,
     label: `${top} ${percent}% · ${distinct} ${distinct === 1 ? 'line' : 'lines'}`
+  };
+}
+
+// A long think on every move is as loud a tell as a short one: fair play is
+// judged by the shape of the delays, not by one of them. This is a local,
+// human-readable report over the player's own moves; it never changes a move.
+const FAIR_PLAY_MIN_MOVES = 8;
+
+function fairPlayReport(delays) {
+  const list = (Array.isArray(delays) ? delays : [])
+    .map((ms) => Number(ms))
+    .filter((ms) => Number.isFinite(ms) && ms > 0);
+  if (!list.length) return { moves: 0, avgMs: 0, sdMs: 0, underSecond: 0, fixed: false, label: 'none yet' };
+  const avg = list.reduce((sum, ms) => sum + ms, 0) / list.length;
+  const variance = list.reduce((sum, ms) => sum + (ms - avg) ** 2, 0) / list.length;
+  const sd = Math.sqrt(variance);
+  const underSecond = list.filter((ms) => ms < 1000).length / list.length;
+  const fixed = list.length >= FAIR_PLAY_MIN_MOVES && avg > 300 && sd / avg < 0.05;
+  const avgText = avg >= 1000 ? `${(avg / 1000).toFixed(1)}s` : `${Math.round(avg)}ms`;
+  const sdText = sd >= 1000 ? `${(sd / 1000).toFixed(1)}s` : `${Math.round(sd)}ms`;
+  return {
+    moves: list.length,
+    avgMs: Math.round(avg),
+    sdMs: Math.round(sd),
+    underSecond,
+    fixed,
+    label: `avg ${avgText} · sd ${sdText} · <1s ${Math.round(underSecond * 100)}% · ${fixed ? 'fixed delays' : 'varied'}`
   };
 }
 
@@ -5065,6 +5092,7 @@ const PANEL_HTML = `
             <div class="row"><span>Playing at</span><b data-el="target">–</b></div>
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
+            <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
           </div>
@@ -5680,6 +5708,7 @@ class WraithPanel {
             : 'not checked';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
+    if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,
     // and a game with too few assessed moves shows the result but no average.
     const rep = v.report;
@@ -5956,6 +5985,8 @@ const state = {
   keepAlive: 'off',
   lastMyMoveAt: 0,
   lastDelayMs: 0,
+  // Own move delays, newest last: the self-audit reads a shape, not one move.
+  delayHistory: [],
   lastSearchMs: 0,
   searchStartAt: 0,
   tempoSamples: [],
@@ -6853,6 +6884,7 @@ function statusView() {
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
     opening: openingVariety(openingFor()).label,
+    fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
     pace: paceAnchor().ms,
     paceSamples: state.paceProfile ? state.paceProfile.samples || 0 : readPaceSamples().length,
@@ -7199,6 +7231,8 @@ function scheduleAutoMove(result) {
   state.searchStartAt = 0;
   state.lastSearchMs = spent;
   state.lastDelayMs = delay;
+  state.delayHistory.push(delay);
+  if (state.delayHistory.length > 40) state.delayHistory.splice(0, state.delayHistory.length - 40);
   armAutoMove(move, targetFen, choice, visibleDelayMs(delay, spent), result);
 
   refreshPanel();
