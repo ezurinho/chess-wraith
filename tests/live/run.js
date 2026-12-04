@@ -369,6 +369,141 @@ check('a size larger than the screen is fit on boot and stays usable', async (pa
   assert.equal((await page.saved()).panelW, null, 'double-click fits it again');
 });
 
+check('the resize handle works from the keyboard', async (page) => {
+  await page.navigate();
+  // La entrada del panel dura .42 s: teclear durante el scale mide un ancho
+  // animado y el paso de 8 px saldria de un valor falso.
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const before = await page.evaluate(`(() => {
+    ChessWraith.panel.el.resize.focus();
+    const rect = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      focused: ChessWraith.panel.el.resize.matches(':focus'),
+      tab: ChessWraith.panel.el.resize.tabIndex,
+    };
+  })()`);
+  assert.equal(before.focused, true, 'the handle takes keyboard focus');
+  assert.equal(before.tab, 0, 'and is in the tab order');
+
+  await page.key('ArrowRight', 'ArrowRight', 39);
+  const wide = await page.evaluate(`(() => ({
+    width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
+    style: ChessWraith.panel.panel.style.width
+  }))()`);
+  assert.equal(wide.width, before.width + 8, 'ArrowRight grows the panel 8 px');
+  assert.equal(wide.style, `${before.width + 8}px`, 'and sets it inline');
+  assert.equal((await page.saved()).panelW, before.width + 8, 'with the new width saved');
+
+  await page.key('ArrowUp', 'ArrowUp', 38, 8);
+  const tall = await page.evaluate(`(() => ({
+    height: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
+    style: ChessWraith.panel.panel.style.height
+  }))()`);
+  assert.equal(tall.height, before.height - 24, 'Shift+ArrowUp shrinks the height 24 px');
+  assert.equal(tall.style, `${before.height - 24}px`, 'and sets it inline');
+
+  await page.key('Home', 'Home', 36);
+  const reset = await page.evaluate(`(() => ({
+    width: ChessWraith.panel.panel.style.width,
+    height: ChessWraith.panel.panel.style.height
+  }))()`);
+  assert.equal(reset.width, '', 'Home clears the width');
+  assert.equal(reset.height, '', 'and the height');
+  assert.equal((await page.saved()).panelW, null, 'and the saved size');
+});
+
+check('a smaller screen clamps the panel and a bigger one brings it back', async (page) => {
+  // El tamano guardado es de una pantalla mas grande: al reducir la ventana,
+  // el panel tiene que caber en la nueva, y al volver, recuperar su tamano.
+  await page.navigate();
+  const seeded = await page.evaluate(`(() => {
+    let found = 0;
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = 420;
+          value.panelH = 360;
+          localStorage.setItem(key, JSON.stringify(value));
+          found += 1;
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return found;
+  })()`);
+  assert.ok(seeded > 0, 'a settings object was seeded');
+  await page.navigate();
+  // La entrada del panel se anima con un scale de .42 s: medir el rectangulo
+  // antes de que termine lee 0.97 del tamano real.
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const start = await page.evaluate(`(() => ({
+    width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
+    height: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
+    styleWidth: ChessWraith.panel.panel.style.width,
+    styleHeight: ChessWraith.panel.panel.style.height,
+    vw: window.innerWidth,
+    vh: window.innerHeight
+  }))()`);
+  assert.equal(start.styleWidth, '420px', 'the saved width is applied on the big screen');
+  assert.equal(start.styleHeight, '360px', 'and the height');
+  assert.equal(start.width, 420, 'and rendered at the saved width');
+  assert.equal(start.height, 360, 'both directions');
+
+  // Este Chrome rechaza Emulation.setDeviceMetricsOverride con -32600, asi que
+  // el tamano de ventana se simula con Object.defineProperty. El clamp que se
+  // prueba es el mismo que corre en un resize real; la limitacion es que la
+  // ventana del navegador no se encoge de verdad en este arnes.
+  await page.evaluate(`(() => {
+    window.__ntResizeRestore = { w: window.innerWidth, h: window.innerHeight };
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 320, configurable: true });
+    return true;
+  })()`);
+  await page.evaluate(`(async () => {
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return true;
+  })()`);
+  const small = await page.evaluate(`(() => ({
+    width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
+    height: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
+    vw: window.innerWidth,
+    vh: window.innerHeight,
+    style: ChessWraith.panel.panel.style.width
+  }))()`);
+  assert.equal(small.vw, 360, 'the emulated screen is really smaller');
+  assert.equal(small.vh, 320, 'both directions');
+  assert.ok(small.width <= small.vw - 32, `width ${small.width} fits ${small.vw}`);
+  assert.ok(small.height <= small.vh - 32, `height ${small.height} fits ${small.vh}`);
+  assert.ok(small.width >= 260 && small.height >= 180, 'and stays usable');
+  assert.equal(small.style, `${small.width}px`, 'the clamp is inline');
+
+  await page.evaluate(`(() => {
+    const original = window.__ntResizeRestore;
+    Object.defineProperty(window, 'innerWidth', { value: original.w, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: original.h, configurable: true });
+    delete window.__ntResizeRestore;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 300))');
+  await page.evaluate(`(async () => {
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return true;
+  })()`);
+  const back = await page.evaluate(`(() => ({
+    width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
+    height: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
+    vw: window.innerWidth,
+    vh: window.innerHeight
+  }))()`);
+  assert.ok(back.vw > 360, 'the real screen came back');
+  assert.equal(back.width, 420, 'and so does the saved width');
+  assert.equal(back.height, 360, 'and height');
+});
+
 check('a real arrow key moves the panel and Home resets the corner', async (page) => {
   // The panel starts at the right edge, where +8 would clamp: the check moves
   // it left first, then back right, so both keys have room to be measured.

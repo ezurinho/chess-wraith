@@ -654,6 +654,8 @@ function sanKey(san) {
 const PANEL_MIN_W = 260;
 const PANEL_MIN_H = 180;
 const PANEL_MARGINS = 32; // 16 px a cada lado de la ventana
+const PANEL_KEY_STEP = 8; // flecha sola
+const PANEL_KEY_STEP_BIG = 24; // flecha con Shift
 
 function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   const vw = Math.max(0, Math.floor(Number(viewportWidth) || 0));
@@ -682,4 +684,19 @@ function saveSettings(cfg, user) {
   } catch {
     /* storage can be blocked; the panel keeps the in-memory value */
   }
+}
+
+// La esquina tambien se mueve con el teclado: flechas 8 px, con Shift 24 y
+// Home vuelve al tamano automatico. La aritmetica vive aqui para probarla
+// sin abrir Chrome; el borde de la pantalla se respeta igual que al arrastrar.
+function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeight) {
+  if (key === 'Home') return { reset: true, width: null, height: null };
+  const step = shiftKey ? PANEL_KEY_STEP_BIG : PANEL_KEY_STEP;
+  const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
+  const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
+  if (!dx && !dy) return null;
+  const base = panelSizeFor(width, height, viewportWidth, viewportHeight);
+  const size = panelSizeFor((base.width || PANEL_MIN_W) + dx,
+    (base.height || PANEL_MIN_H) + dy, viewportWidth, viewportHeight);
+  return { reset: false, width: size.width, height: size.height };
 }

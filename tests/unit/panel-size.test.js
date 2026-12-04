@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFragments } = require('./helpers');
 
-const utils = loadFragments(['10-config.js', '20-utils.js'], '{ panelSizeFor }');
+const utils = loadFragments(['10-config.js', '20-utils.js'], '{ panelSizeFor, panelSizeKey }');
 
 test('a saved size that fits the screen comes back unchanged', () => {
   const size = utils.panelSizeFor(420, 360, 1280, 800);
@@ -45,4 +45,33 @@ test('a screen smaller than the minimum keeps the panel usable', () => {
   assert.equal(size.maxHeight, 180);
   assert.equal(size.width, 260);
   assert.equal(size.height, 180);
+});
+
+test('an arrow key resizes 8 px and Shift resizes 24', () => {
+  const right = utils.panelSizeKey(400, 300, 'ArrowRight', false, 1280, 800);
+  assert.equal(right.width, 408);
+  assert.equal(right.height, 300);
+  const down = utils.panelSizeKey(400, 300, 'ArrowDown', true, 1280, 800);
+  assert.equal(down.width, 400);
+  assert.equal(down.height, 324);
+  const left = utils.panelSizeKey(400, 300, 'ArrowLeft', true, 1280, 800);
+  assert.equal(left.width, 376);
+  assert.equal(left.height, 300);
+});
+
+test('a key resize cannot pass the minimum or the screen', () => {
+  const small = utils.panelSizeKey(260, 180, 'ArrowLeft', false, 1280, 800);
+  assert.equal(small.width, 260);
+  assert.equal(small.height, 180);
+  const big = utils.panelSizeKey(1240, 760, 'ArrowRight', true, 1280, 800);
+  assert.equal(big.width, 1248);
+  assert.equal(big.height, 760);
+});
+
+test('Home asks for the automatic size and other keys are ignored', () => {
+  const home = utils.panelSizeKey(400, 300, 'Home', false, 1280, 800);
+  assert.equal(home.reset, true);
+  assert.equal(home.width, null);
+  assert.equal(home.height, null);
+  assert.equal(utils.panelSizeKey(400, 300, 'Enter', false, 1280, 800), null);
 });
