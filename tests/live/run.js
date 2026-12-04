@@ -451,21 +451,11 @@ check('a smaller screen clamps the panel and a bigger one brings it back', async
   assert.equal(start.width, 420, 'and rendered at the saved width');
   assert.equal(start.height, 360, 'both directions');
 
-  // Este Chrome rechaza Emulation.setDeviceMetricsOverride con -32600, asi que
-  // el tamano de ventana se simula con Object.defineProperty. El clamp que se
-  // prueba es el mismo que corre en un resize real; la limitacion es que la
-  // ventana del navegador no se encoge de verdad en este arnes.
-  await page.evaluate(`(() => {
-    window.__ntResizeRestore = { w: window.innerWidth, h: window.innerHeight };
-    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
-    Object.defineProperty(window, 'innerHeight', { value: 320, configurable: true });
-    return true;
-  })()`);
-  await page.evaluate(`(async () => {
-    window.dispatchEvent(new Event('resize'));
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    return true;
-  })()`);
+  // El navegador de este arnes acepta Emulation.setDeviceMetricsOverride: la
+  // pantalla se encoge de verdad, el navegador emite el resize y el mismo
+  // listener del panel que corre en una ventana real hace el clamp. Si un Chrome
+  // lo rechazara, page.viewport cae al tamano simulado y lo dice.
+  const shrink = await page.viewport(360, 300);
   const small = await page.evaluate(`(() => ({
     width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
     height: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
@@ -473,26 +463,15 @@ check('a smaller screen clamps the panel and a bigger one brings it back', async
     vh: window.innerHeight,
     style: ChessWraith.panel.panel.style.width
   }))()`);
-  assert.equal(small.vw, 360, 'the emulated screen is really smaller');
-  assert.equal(small.vh, 320, 'both directions');
+  assert.equal(small.vw, 360, 'the screen is really smaller');
+  assert.equal(small.vh, 300, 'both directions');
   assert.ok(small.width <= small.vw - 32, `width ${small.width} fits ${small.vw}`);
   assert.ok(small.height <= small.vh - 32, `height ${small.height} fits ${small.vh}`);
   assert.ok(small.width >= 260 && small.height >= 180, 'and stays usable');
   assert.equal(small.style, `${small.width}px`, 'the clamp is inline');
 
-  await page.evaluate(`(() => {
-    const original = window.__ntResizeRestore;
-    Object.defineProperty(window, 'innerWidth', { value: original.w, configurable: true });
-    Object.defineProperty(window, 'innerHeight', { value: original.h, configurable: true });
-    delete window.__ntResizeRestore;
-    return true;
-  })()`);
+  const grow = await page.resetViewport();
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 300))');
-  await page.evaluate(`(async () => {
-    window.dispatchEvent(new Event('resize'));
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    return true;
-  })()`);
   const back = await page.evaluate(`(() => ({
     width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
     height: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
@@ -502,6 +481,71 @@ check('a smaller screen clamps the panel and a bigger one brings it back', async
   assert.ok(back.vw > 360, 'the real screen came back');
   assert.equal(back.width, 420, 'and so does the saved width');
   assert.equal(back.height, 360, 'and height');
+  step(`viewport clamp: ${shrink} / ${grow}`);
+});
+
+check('the screen shrink previews the saved size and keeps it for the growth', async (page) => {
+  // El tamano elegido es una preferencia, no un valor derivado: al encogerse la
+  // pantalla el panel se pinta encogido, y al volver la ventana el tamano
+  // guardado sigue siendo el elegido.
+  await page.navigate();
+  const seeded = await page.evaluate(`(() => {
+    let found = 0;
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = 420;
+          value.panelH = 360;
+          localStorage.setItem(key, JSON.stringify(value));
+          found += 1;
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return found;
+  })()`);
+  assert.ok(seeded > 0, 'a settings object was seeded');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+
+  const shrink = await page.viewport(360, 300);
+  const small = await page.evaluate(`(() => ({
+    width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
+    inner: window.innerWidth,
+    stored: (() => {
+      for (const key of Object.keys(localStorage)) {
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (value && typeof value === 'object' && 'panelTab' in value) return [value.panelW, value.panelH];
+        } catch (error) { /* not the settings */ }
+      }
+      return null;
+    })()
+  }))()`);
+  assert.equal(small.inner, 360, 'the real viewport shrunk');
+  assert.deepEqual(small.stored, [420, 360], 'the chosen size is still saved');
+  assert.ok(small.width <= 360 - 32, `the preview fits: ${small.width}`);
+  assert.equal(small.width, Math.min(420, 360 - 32), 'and is the clamped saved size');
+
+  await page.resetViewport();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 300))');
+  const back = await page.evaluate(`(() => ({
+    width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
+    inner: window.innerWidth,
+    stored: (() => {
+      for (const key of Object.keys(localStorage)) {
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (value && typeof value === 'object' && 'panelTab' in value) return [value.panelW, value.panelH];
+        } catch (error) { /* not the settings */ }
+      }
+      return null;
+    })()
+  }))()`);
+  assert.ok(back.inner > 360, 'the viewport came back');
+  assert.equal(back.width, 420, 'the saved width is restored');
+  assert.deepEqual(back.stored, [420, 360], 'and the stored size still agrees');
+  step(`saved size kept through a ${shrink} shrink`);
 });
 
 check('a real arrow key moves the panel and Home resets the corner', async (page) => {
