@@ -336,6 +336,43 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   );
 });
 
+check('a new game starts the fair-play profile from nothing', async (page) => {
+  await page.navigate();
+  await page.dialog('tester won by checkmate');
+  const before = await page.evaluate(`(() => {
+    ChessWraith.state.delayHistory.push(1200, 1200, 1200, 1200, 1200, 1200, 1200, 1200);
+    ChessWraith.scan();
+    return {
+      gameOver: ChessWraith.state.gameOverSeen,
+      moves: ChessWraith.state.delayHistory.length,
+      fairPlay: ChessWraith.panel.el.fairPlayInfo.textContent
+    };
+  })()`);
+  assert.equal(before.gameOver, true, 'the dialog ended the first game');
+  assert.equal(before.moves, 8, 'the first game has a profile');
+  assert.match(before.fairPlay, /fixed delays$/, 'and the row says what it saw');
+
+  const after = await page.evaluate(`(() => {
+    const dialog = document.querySelector('[data-fixture-dialog]');
+    if (dialog) dialog.remove();
+    const bishop = document.querySelector('wc-chess-board .piece.wb.square-61');
+    bishop.className = 'piece wb square-25';
+    bishop.style.left = '12.5%';
+    bishop.style.top = '37.5%';
+    document.querySelector('wc-simple-move-list')
+      .insertAdjacentHTML('beforeend', '<div class="node"><span>3.</span><span>Bb5</span></div>');
+    ChessWraith.scan();
+    return {
+      gameOver: ChessWraith.state.gameOverSeen,
+      moves: ChessWraith.state.delayHistory.length,
+      fairPlay: ChessWraith.panel.el.fairPlayInfo.textContent
+    };
+  })()`);
+  assert.equal(after.gameOver, false, 'the next position is a new game');
+  assert.equal(after.moves, 0, 'the old delays do not leak into the new game');
+  assert.equal(after.fairPlay, 'none yet', 'and the row starts from nothing');
+});
+
 check('a lost game is scored from a dialog that names the winner', async (page) => {
   await page.navigate();
   // The session score survives a reload by design, so every counts check is a

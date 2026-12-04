@@ -16,7 +16,7 @@ test('the opening row names the top first move and counts the lines', () => {
   assert.equal(result.share, 0.62);
   assert.equal(result.distinct, 3);
   assert.equal(result.games, 10);
-  assert.equal(result.label, 'e4 62% · 3 lines');
+  assert.equal(result.label, 'e4 62% | 3 lines');
 });
 
 test('fewer than five games is none yet, not zero percent', () => {
@@ -27,7 +27,7 @@ test('fewer than five games is none yet, not zero percent', () => {
 
 test('a black repertoire falls back to the reply table', () => {
   const opening = { games: 8, white: {}, black: { e5: 0.5, c5: 0.3, e6: 0.2 } };
-  assert.equal(utils.openingVariety(opening).label, 'e5 50% · 3 lines');
+  assert.equal(utils.openingVariety(opening).label, 'e5 50% | 3 lines');
   const tied = { games: 6, white: { d4: 0.5, e4: 0.5 } };
   assert.equal(utils.openingVariety(tied).top, 'd4', 'a tie is stable, alphabetical');
   assert.equal(utils.openingVariety({ games: 9, white: { e4: 0 } }).label, 'none yet');
