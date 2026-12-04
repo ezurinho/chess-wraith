@@ -86,7 +86,11 @@ only version anyone installs.
   chess.com-shaped fixture, a real mouse click and real key events on the panel,
   and a result dialog scored from the page. Needs Chrome on `PATH`, or
   `CHROME_PATH` / `CHROME_BIN`; it is
-  a separate `npm run test:browser`, not part of the jsdom gate.
+  a separate `npm run test:browser`, not part of the jsdom gate. **20 checks.**
+  The panel size check shrinks the real viewport with
+  `Emulation.setDeviceMetricsOverride` (a real resize that fires `resize`); it
+  falls back to a stubbed window size only when a browser refuses the override,
+  and reports which one it used.
 - `tests/unit/bundle.test.js` — five static checks on the committed artifact
   (build freshness, header/version/badge agreement, IIFE shape, vendored wasm)
   plus one that boots `chess-wraith.user.js` itself and runs its selftest. A

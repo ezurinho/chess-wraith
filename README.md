@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.19-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.20-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,7 +49,7 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.101.19](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.19) · 2026-12-04**
+**[1.101.20](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.20) · 2026-12-04**
 
 - Maintenance release.
 
@@ -121,7 +121,7 @@ until jsDelivr serves the new tag. A failing check never reaches a tag.
 | **Hidden tab** | Chrome batches a hidden tab's timers to roughly one per minute, and chess.com keeps the clock running either way. A 1 s worker ticker pings the page while the tab is out of sight; a worker's timer budget is separate in most browsers, though that is not a documented guarantee. The reliable half is the detection: when the 2 s tick itself arrives more than 1.8× late the panel says `tab hidden · timers batched`, so the user knows it is the tab and not the board. |
 | **Pauses** | Stop is the only pause you press. The one-tab lease also parks a passive tab, and an armed session cap is a hard stop; everything else waits and retries. A promotion dialog, a premove and a low clock delay the move, never skip it; a hidden tab plays by default; a finished game queues the next one. |
 | **Updates** | The panel checks `cdn.jsdelivr.net/gh/ezurinho/chess-wraith@latest/update.json` on boot and every six hours (GitHub's release API as fallback), and again whenever you come back to the tab, the window regains focus or the network returns, at most once every five minutes. `update.json` carries the version, size and SHA-256 of the release userscript; the panel shows `verified` only for a valid manifest of the latest version and `unverified` otherwise. The last answer is cached, so a reload paints the `UPDATE vX.Y.Z` pill immediately instead of four seconds later. Both requests are public static files; nothing about the account leaves the tab. |
-| **Panel** | Closed Shadow DOM, no page styles and no light-DOM ids, draggable and collapsible. A target strip with the accuracy band and a fill bar, live ACPL, the opponent estimate, your pace, their tempo, games played, time left and an account card with the signed-in user. |
+| **Panel** | Closed Shadow DOM, no page styles and no light-DOM ids, draggable, resizable and collapsible. The corner resizes it like an app window (drag, arrow keys, Home or a double-click to fit it again), the size is remembered and clamped to the screen. A target strip with the accuracy band and a fill bar, live ACPL, the opponent estimate, your pace, their tempo, games played, time left and an account card with the signed-in user. |
 
 ## Verified on the real board
 

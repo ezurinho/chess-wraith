@@ -142,18 +142,51 @@ function createPage(cdp, sessionId, origin, exception) {
       }
     },
 
-    // The panel has to fit the screen it is on, so the suite can make the
-    // screen smaller and check the clamp against the real viewport.
+    // The panel has to fit the screen it is on, so the suite shrinks the real
+    // viewport and checks the clamp there. Chrome's device metrics override is
+    // a real viewport change and fires `resize`; if a browser refuses it, the
+    // window size is stubbed instead and the check that calls this says which
+    // one it got.
     async viewport(width, height) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width, height, deviceScaleFactor: 1, mobile: false
-      }, sessionId);
-      await sleep(80);
+      try {
+        await cdp.send('Emulation.setDeviceMetricsOverride', {
+          width, height, deviceScaleFactor: 1, mobile: false
+        }, sessionId);
+        await sleep(120);
+        return 'Emulation.setDeviceMetricsOverride';
+      } catch (error) {
+        await evaluate(`(() => {
+          window.__ntResizeRestore = { w: window.innerWidth, h: window.innerHeight };
+          Object.defineProperty(window, 'innerWidth', { value: ${width}, configurable: true });
+          Object.defineProperty(window, 'innerHeight', { value: ${height}, configurable: true });
+          window.dispatchEvent(new Event('resize'));
+          return true;
+        })()`);
+        await sleep(120);
+        return 'stubbed window size';
+      }
     },
 
     async resetViewport() {
-      await cdp.send('Emulation.clearDeviceMetricsOverride', sessionId);
-      await sleep(80);
+      try {
+        // The session id is the third argument, not the params: passing it as
+        // params left the override in place and the screen never came back.
+        await cdp.send('Emulation.clearDeviceMetricsOverride', {}, sessionId);
+        await sleep(120);
+        return 'Emulation.clearDeviceMetricsOverride';
+      } catch (error) {
+        await evaluate(`(() => {
+          const original = window.__ntResizeRestore;
+          if (!original) return false;
+          Object.defineProperty(window, 'innerWidth', { value: original.w, configurable: true });
+          Object.defineProperty(window, 'innerHeight', { value: original.h, configurable: true });
+          delete window.__ntResizeRestore;
+          window.dispatchEvent(new Event('resize'));
+          return true;
+        })()`);
+        await sleep(120);
+        return 'stubbed window size';
+      }
     },
 
     // The result dialog is page markup, the same element chess.com shows: the
