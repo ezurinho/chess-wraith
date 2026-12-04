@@ -603,7 +603,7 @@ function openingVariety(opening) {
     share,
     distinct,
     games,
-    label: `${top} ${percent}% · ${distinct} ${distinct === 1 ? 'line' : 'lines'}`
+    label: `${top} ${percent}% | ${distinct} ${distinct === 1 ? 'line' : 'lines'}`
   };
 }
 
