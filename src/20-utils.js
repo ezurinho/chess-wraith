@@ -612,6 +612,13 @@ function openingVariety(opening) {
 // human-readable report over the player's own moves; it never changes a move.
 const FAIR_PLAY_MIN_MOVES = 8;
 
+// A new game is a new opponent, so the self-audit starts from nothing: an
+// earlier game's delays never leak into this one.
+function resetFairPlay(history) {
+  if (Array.isArray(history)) history.length = 0;
+  return history;
+}
+
 function fairPlayReport(delays) {
   const list = (Array.isArray(delays) ? delays : [])
     .map((ms) => Number(ms))
@@ -630,7 +637,7 @@ function fairPlayReport(delays) {
     sdMs: Math.round(sd),
     underSecond,
     fixed,
-    label: `avg ${avgText} · sd ${sdText} · <1s ${Math.round(underSecond * 100)}% · ${fixed ? 'fixed delays' : 'varied'}`
+    label: `avg ${avgText} | sd ${sdText} | <1s ${Math.round(underSecond * 100)}% | ${fixed ? 'fixed delays' : 'varied'}`
   };
 }
 

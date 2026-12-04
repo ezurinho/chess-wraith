@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.15
+// @version      1.101.16
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.15';
+const VERSION = '1.101.16';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -147,7 +147,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.15/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.16/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -782,6 +782,13 @@ function openingVariety(opening) {
 // human-readable report over the player's own moves; it never changes a move.
 const FAIR_PLAY_MIN_MOVES = 8;
 
+// A new game is a new opponent, so the self-audit starts from nothing: an
+// earlier game's delays never leak into this one.
+function resetFairPlay(history) {
+  if (Array.isArray(history)) history.length = 0;
+  return history;
+}
+
 function fairPlayReport(delays) {
   const list = (Array.isArray(delays) ? delays : [])
     .map((ms) => Number(ms))
@@ -800,7 +807,7 @@ function fairPlayReport(delays) {
     sdMs: Math.round(sd),
     underSecond,
     fixed,
-    label: `avg ${avgText} · sd ${sdText} · <1s ${Math.round(underSecond * 100)}% · ${fixed ? 'fixed delays' : 'varied'}`
+    label: `avg ${avgText} | sd ${sdText} | <1s ${Math.round(underSecond * 100)}% | ${fixed ? 'fixed delays' : 'varied'}`
   };
 }
 
@@ -6816,6 +6823,9 @@ function onNewGame() {
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
   state.top1Streak = 0;
+  // The fair-play profile is this game's, not the session's: an earlier
+  // opponent's fixed delays must not keep this game looking varied.
+  resetFairPlay(state.delayHistory);
   // A new game is a new clock and a new opponent. Carrying the previous peak
   // would rate a 1-minute game as rapid and pace it like a 10-minute one.
   state.clockPeak = 0;
