@@ -66,7 +66,7 @@ only version anyone installs.
 - `tests/unit/` — pure logic, jsdom board fixtures, a fake-worker engine test, the
   pace parser, per-account settings, input geometry, the promotion poll, the
   move retry plan, the game-over transition, engine recovery, the clock bounds
-  and timer throttling, and the beginner improvisation rate. **285 tests.** AUTO
+  and timer throttling, and the beginner improvisation rate. **286 tests.** AUTO
   is an invariant: boot, account adoption and the end of a game pin it on,
   except after a persisted session stop; only an explicit resume clears that, and
   a passive tab taking the lease back cannot rearm it. The
@@ -86,7 +86,7 @@ only version anyone installs.
   chess.com-shaped fixture, a real mouse click and real key events on the panel,
   and a result dialog scored from the page. Needs Chrome on `PATH`, or
   `CHROME_PATH` / `CHROME_BIN`; it is
-  a separate `npm run test:browser`, not part of the jsdom gate. **20 checks.**
+  a separate `npm run test:browser`, not part of the jsdom gate. **21 checks.**
   The panel size check shrinks the real viewport with
   `Emulation.setDeviceMetricsOverride` (a real resize that fires `resize`); it
   falls back to a stubbed window size only when a browser refuses the override,

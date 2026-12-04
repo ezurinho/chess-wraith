@@ -414,6 +414,60 @@ check('the resize handle works from the keyboard', async (page) => {
   assert.equal((await page.saved()).panelW, null, 'and the saved size');
 });
 
+check('the resize handle shows the live size and hides it on release', async (page) => {
+  // Como una ventana: el tamano aparece mientras se arrastra la esquina y se
+  // va al soltar, sin tapar una tarjeta.
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 650))');
+  const spot = await page.evaluate(`(() => {
+    const panel = ChessWraith.panel.panel;
+    const handle = ChessWraith.panel.el.resize;
+    const p = panel.getBoundingClientRect();
+    const h = handle.getBoundingClientRect();
+    return {
+      x: Math.round(h.left + h.width / 2),
+      y: Math.round(h.top + h.height / 2),
+      width: Math.round(p.width),
+      height: Math.round(p.height)
+    };
+  })()`);
+  const read = () => page.evaluate(`(() => {
+    const hint = ChessWraith.panel.el.sizeHint;
+    const rect = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      text: String(hint.textContent || ''),
+      hidden: hint.hidden === true,
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    };
+  })()`);
+  const rest = await read();
+  assert.equal(rest.hidden, true, 'the readout is out of the way when idle');
+
+  await page.dragHold(spot.x, spot.y, spot.x + 40, spot.y + 30);
+  const holding = await read();
+  assert.equal(holding.hidden, false, 'the readout is visible while the corner is held');
+  assert.equal(holding.text, `${holding.width} x ${holding.height}`, 'and it shows the live size');
+
+  await page.releaseAt(spot.x + 40, spot.y + 30);
+  const released = await read();
+  assert.equal(released.hidden, true, 'and it disappears when the corner is released');
+  assert.ok(released.width >= spot.width, 'the panel kept the new width');
+  assert.deepEqual(await page.panelSizeStored(), [released.width, released.height], 'and saved it');
+
+  // El teclado muestra el mismo aviso y lo apaga solo.
+  await page.evaluate('ChessWraith.panel.el.resize.focus()');
+  await page.key('ArrowRight', 'ArrowRight', 39);
+  const afterKey = await read();
+  assert.equal(afterKey.hidden, false, 'a keyboard resize shows the readout');
+  assert.equal(afterKey.text, `${afterKey.width} x ${afterKey.height}`, 'with the keyboard size');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 1200))');
+  const gone = await read();
+  assert.equal(gone.hidden, true, 'and it goes away on its own');
+
+  step(`size readout: ${holding.text}`);
+});
+
 check('a smaller screen clamps the panel and a bigger one brings it back', async (page) => {
   // El tamano guardado es de una pantalla mas grande: al reducir la ventana,
   // el panel tiene que caber en la nueva, y al volver, recuperar su tamano.

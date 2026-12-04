@@ -220,6 +220,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
   transition:opacity .15s,border-color .15s}
 .resize:hover,.resize:focus-visible{opacity:1;border-color:var(--acc);outline:none}
 .resize::after{content:'';position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;color:var(--dim);opacity:.8}
+.size-hint{position:absolute;right:22px;bottom:7px;z-index:6;padding:2px 6px;border-radius:6px;border:1px solid var(--line-strong);background:rgba(4,8,6,.92);color:var(--ink-2);font:700 9.5px/1.5 var(--font-mono);letter-spacing:.04em;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .12s ease,transform .12s ease}
+.size-hint[data-open="true"]{opacity:1;transform:none}
 .history{padding:6px 11px 0;font-size:8.5px;line-height:1.45;color:var(--ink-dim);display:flex;flex-direction:column;gap:2px}
 .history[hidden]{display:none}
 .history span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -430,6 +432,7 @@ const PANEL_HTML = `
   </div>
   <div class="history" data-el="history" hidden></div>
   <div class="foot"><span data-el="foot">waiting</span><span class="warnline" data-el="warn"></span></div>
+  <span class="size-hint" data-el="sizeHint" role="status" aria-live="polite" aria-label="Panel size while resizing" hidden></span>
   <div class="resize" data-el="resize" role="separator" aria-orientation="horizontal" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" aria-label="Resize the panel. Drag the corner, use the arrow keys, or double-click to fit it again." title="Drag or use the arrow keys to resize. Home or double-click resets the size."></div>
 </div>
 `;
@@ -599,6 +602,29 @@ class WraithPanel {
     this.#savePosition();
   }
 
+  // El tamano se muestra mientras se estira y desaparece al soltar: es una
+  // pista, no un dato permanente que tape una tarjeta.
+  #showSize(width, height, ms) {
+    const hint = this.el.sizeHint;
+    if (!hint) return;
+    const label = panelSizeLabel(width, height);
+    if (!label) return;
+    hint.textContent = label;
+    hint.hidden = false;
+    hint.setAttribute('data-open', 'true');
+    if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
+    this.sizeHintTimer = ms ? setTimeout(() => this.#hideSize(), ms) : null;
+  }
+
+  #hideSize() {
+    if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
+    this.sizeHintTimer = null;
+    const hint = this.el.sizeHint;
+    if (!hint) return;
+    hint.hidden = true;
+    hint.setAttribute('data-open', 'false');
+  }
+
   #applySize(width, height) {
     const size = panelSizeFor(width, height, window.innerWidth, window.innerHeight);
     if (size.width === null || size.height === null) return null;
@@ -655,6 +681,7 @@ class WraithPanel {
       ow = rect.width;
       oh = rect.height;
       handle.setPointerCapture?.(e.pointerId);
+      this.#showSize(rect.width, rect.height);
     });
     window.addEventListener('pointermove', (e) => {
       if (!resizing) return;
@@ -662,11 +689,18 @@ class WraithPanel {
         window.innerWidth, window.innerHeight);
       this.panel.style.width = `${size.width}px`;
       this.panel.style.height = `${size.height}px`;
+      this.#showSize(size.width, size.height);
       if (Math.abs(size.width - ow) > 1 || Math.abs(size.height - oh) > 1) moved = true;
+    });
+    window.addEventListener('pointercancel', () => {
+      if (!resizing) return;
+      resizing = false;
+      this.#hideSize();
     });
     window.addEventListener('pointerup', () => {
       if (!resizing) return;
       resizing = false;
+      this.#hideSize();
       if (!moved) return;
       const rect = this.panel.getBoundingClientRect();
       this.#applySize(rect.width, rect.height);
@@ -677,6 +711,7 @@ class WraithPanel {
       e.preventDefault();
       e.stopPropagation();
       this.#clearSize();
+      this.#hideSize();
       if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
       this.#savePosition();
     });
@@ -690,6 +725,7 @@ class WraithPanel {
       e.stopPropagation();
       if (e.key === 'Home') {
         this.#clearSize();
+        this.#hideSize();
         if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
         this.#savePosition();
         return;
@@ -699,6 +735,7 @@ class WraithPanel {
         window.innerWidth, window.innerHeight);
       if (!next) return;
       this.#applySize(next.width, next.height);
+      this.#showSize(next.width, next.height, 900);
       this.#savePosition();
     });
   }
