@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.19 - 2026-12-04
+
+- Maintenance release.
+
 ## 1.101.18 - 2026-12-04
 
 - Maintenance release.

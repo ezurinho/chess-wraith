@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.18
+// @version      1.101.19
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.18';
+const VERSION = '1.101.19';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.18/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.19/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -828,6 +828,8 @@ function sanKey(san) {
 const PANEL_MIN_W = 260;
 const PANEL_MIN_H = 180;
 const PANEL_MARGINS = 32; // 16 px a cada lado de la ventana
+const PANEL_KEY_STEP = 8; // flecha sola
+const PANEL_KEY_STEP_BIG = 24; // flecha con Shift
 
 function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   const vw = Math.max(0, Math.floor(Number(viewportWidth) || 0));
@@ -856,6 +858,21 @@ function saveSettings(cfg, user) {
   } catch {
     /* storage can be blocked; the panel keeps the in-memory value */
   }
+}
+
+// La esquina tambien se mueve con el teclado: flechas 8 px, con Shift 24 y
+// Home vuelve al tamano automatico. La aritmetica vive aqui para probarla
+// sin abrir Chrome; el borde de la pantalla se respeta igual que al arrastrar.
+function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeight) {
+  if (key === 'Home') return { reset: true, width: null, height: null };
+  const step = shiftKey ? PANEL_KEY_STEP_BIG : PANEL_KEY_STEP;
+  const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
+  const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
+  if (!dx && !dy) return null;
+  const base = panelSizeFor(width, height, viewportWidth, viewportHeight);
+  const size = panelSizeFor((base.width || PANEL_MIN_W) + dx,
+    (base.height || PANEL_MIN_H) + dy, viewportWidth, viewportHeight);
+  return { reset: false, width: size.width, height: size.height };
 }
 
 (function initChessBenchLogic(root) {
@@ -5256,7 +5273,7 @@ const PANEL_HTML = `
   </div>
   <div class="history" data-el="history" hidden></div>
   <div class="foot"><span data-el="foot">waiting</span><span class="warnline" data-el="warn"></span></div>
-  <div class="resize" data-el="resize" role="separator" aria-orientation="horizontal" aria-label="Resize the panel. Drag the corner; double-click fits it again." title="Drag to resize the panel. Double-click resets the size."></div>
+  <div class="resize" data-el="resize" role="separator" aria-orientation="horizontal" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" aria-label="Resize the panel. Drag the corner, use the arrow keys, or double-click to fit it again." title="Drag or use the arrow keys to resize. Home or double-click resets the size."></div>
 </div>
 `;
 
@@ -5303,7 +5320,7 @@ class WraithPanel {
     // An alt-tab, a zoom change or a rotated screen can shrink the viewport
     // under a saved corner; reclamp without rewriting the stored value.
     window.addEventListener('resize', () => {
-      if (Number.isFinite(this.cfg.panelW)) this.#applySize(this.cfg.panelW, this.cfg.panelH);
+      if (Number.isFinite(this.cfg.panelW)) this.#previewSize(this.cfg.panelW, this.cfg.panelH);
       if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
     });
     this.render();
@@ -5435,9 +5452,19 @@ class WraithPanel {
     return size;
   }
 
+  // La pantalla manda al pintar, pero no borra el tamano elegido: al encoger
+  // la ventana el panel se ajusta, y al volver recupera el tamano guardado.
+  #previewSize(width, height) {
+    const size = panelSizeFor(width, height, window.innerWidth, window.innerHeight);
+    if (size.width === null || size.height === null) return null;
+    this.panel.style.width = `${size.width}px`;
+    this.panel.style.height = `${size.height}px`;
+    return size;
+  }
+
   #restoreSize() {
     if (!Number.isFinite(this.cfg.panelW) || !Number.isFinite(this.cfg.panelH)) return;
-    this.#applySize(this.cfg.panelW, this.cfg.panelH);
+    this.#previewSize(this.cfg.panelW, this.cfg.panelH);
   }
 
   #clearSize() {
@@ -5494,6 +5521,27 @@ class WraithPanel {
       e.stopPropagation();
       this.#clearSize();
       if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
+      this.#savePosition();
+    });
+    // La misma esquina con teclado: flechas 8 px, con Shift 24, y Home al
+    // tamano automatico. Sin foco en el tirador el panel solo se redimensiona
+    // con el puntero.
+    handle.addEventListener('keydown', (e) => {
+      const arrow = /^Arrow(Left|Right|Up|Down)$/.test(e.key);
+      if (!arrow && e.key !== 'Home') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Home') {
+        this.#clearSize();
+        if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
+        this.#savePosition();
+        return;
+      }
+      const rect = this.panel.getBoundingClientRect();
+      const next = panelSizeKey(rect.width, rect.height, e.key, e.shiftKey,
+        window.innerWidth, window.innerHeight);
+      if (!next) return;
+      this.#applySize(next.width, next.height);
       this.#savePosition();
     });
   }
