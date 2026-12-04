@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.17
+// @version      1.101.18
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.17';
+const VERSION = '1.101.18';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -133,6 +133,10 @@ const CONFIG = {
   // was instead of sending it back to the top-right.
   panelX: null,
   panelY: null,
+  // Saved panel size, in CSS pixels; null means the CSS auto size. It is fit
+  // to the screen on boot and when the window changes, like a window.
+  panelW: null,
+  panelH: null,
   showLines: 3,
   // Paint the engine's move on the board, not only in the panel.
   arrows: true,
@@ -147,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.17/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.18/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -815,6 +819,35 @@ function fairPlayReport(delays) {
 // 'Nf3+'); the move is not. Two different moves never differ only by a suffix.
 function sanKey(san) {
   return String(san || '').replace(/[+#]+$/, '');
+}
+
+// El panel se estira como una ventana: un arrastre en la esquina cambia el
+// tamano, con un minimo usable y el borde de la pantalla como maximo. La cuenta
+// vive aqui, sin DOM, para que las pruebas unitarias fijen los limites y la
+// recarga solo tenga que volver a pedirla.
+const PANEL_MIN_W = 260;
+const PANEL_MIN_H = 180;
+const PANEL_MARGINS = 32; // 16 px a cada lado de la ventana
+
+function panelSizeFor(width, height, viewportWidth, viewportHeight) {
+  const vw = Math.max(0, Math.floor(Number(viewportWidth) || 0));
+  const vh = Math.max(0, Math.floor(Number(viewportHeight) || 0));
+  const maxWidth = Math.max(PANEL_MIN_W, vw - PANEL_MARGINS);
+  const maxHeight = Math.max(PANEL_MIN_H, vh - PANEL_MARGINS);
+  const round = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const rawWidth = round(width);
+  const rawHeight = round(height);
+  return {
+    width: rawWidth === null ? null : Math.min(maxWidth, Math.max(PANEL_MIN_W, rawWidth)),
+    height: rawHeight === null ? null : Math.min(maxHeight, Math.max(PANEL_MIN_H, rawHeight)),
+    minWidth: PANEL_MIN_W,
+    minHeight: PANEL_MIN_H,
+    maxWidth,
+    maxHeight
+  };
 }
 
 function saveSettings(cfg, user) {
@@ -5008,6 +5041,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-top:1px solid var(--line);
   font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--dim-2)}
 .warnline{color:var(--ink-warn);font-size:8.5px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resize{position:absolute;right:2px;bottom:2px;z-index:5;width:16px;height:16px;cursor:nwse-resize;touch-action:none;
+  opacity:.55;border-right:2px solid var(--line-strong);border-bottom:2px solid var(--line-strong);border-radius:0 0 10px 0;
+  transition:opacity .15s,border-color .15s}
+.resize:hover,.resize:focus-visible{opacity:1;border-color:var(--acc);outline:none}
+.resize::after{content:'';position:absolute;right:4px;bottom:4px;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;color:var(--dim);opacity:.8}
 .history{padding:6px 11px 0;font-size:8.5px;line-height:1.45;color:var(--ink-dim);display:flex;flex-direction:column;gap:2px}
 .history[hidden]{display:none}
 .history span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -5218,6 +5256,7 @@ const PANEL_HTML = `
   </div>
   <div class="history" data-el="history" hidden></div>
   <div class="foot"><span data-el="foot">waiting</span><span class="warnline" data-el="warn"></span></div>
+  <div class="resize" data-el="resize" role="separator" aria-orientation="horizontal" aria-label="Resize the panel. Drag the corner; double-click fits it again." title="Drag to resize the panel. Double-click resets the size."></div>
 </div>
 `;
 
@@ -5260,9 +5299,11 @@ class WraithPanel {
     this.setTheme(cfg.theme || 'carbon');
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
+    this.#restoreSize();
     // An alt-tab, a zoom change or a rotated screen can shrink the viewport
     // under a saved corner; reclamp without rewriting the stored value.
     window.addEventListener('resize', () => {
+      if (Number.isFinite(this.cfg.panelW)) this.#applySize(this.cfg.panelW, this.cfg.panelH);
       if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
     });
     this.render();
@@ -5342,6 +5383,7 @@ class WraithPanel {
     }
 
     this.#drag();
+    this.#resize();
   }
 
   #positionLimits() {
@@ -5381,6 +5423,79 @@ class WraithPanel {
     this.cfg.panelX = null;
     this.cfg.panelY = null;
     this.#savePosition();
+  }
+
+  #applySize(width, height) {
+    const size = panelSizeFor(width, height, window.innerWidth, window.innerHeight);
+    if (size.width === null || size.height === null) return null;
+    this.panel.style.width = `${size.width}px`;
+    this.panel.style.height = `${size.height}px`;
+    this.cfg.panelW = size.width;
+    this.cfg.panelH = size.height;
+    return size;
+  }
+
+  #restoreSize() {
+    if (!Number.isFinite(this.cfg.panelW) || !Number.isFinite(this.cfg.panelH)) return;
+    this.#applySize(this.cfg.panelW, this.cfg.panelH);
+  }
+
+  #clearSize() {
+    this.panel.style.width = '';
+    this.panel.style.height = '';
+    this.cfg.panelW = null;
+    this.cfg.panelH = null;
+  }
+
+  // La esquina se arrastra con el puntero y se doble-clic para volver al
+  // tamano automatico. El tamano se guarda con el resto de los ajustes, y el
+  // borde de la pantalla manda: nunca queda mas grande que la ventana.
+  #resize() {
+    const handle = this.el.resize;
+    if (!handle) return;
+    let resizing = false;
+    let moved = false;
+    let sx = 0;
+    let sy = 0;
+    let ow = 0;
+    let oh = 0;
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = this.panel.getBoundingClientRect();
+      resizing = true;
+      moved = false;
+      sx = e.clientX;
+      sy = e.clientY;
+      ow = rect.width;
+      oh = rect.height;
+      handle.setPointerCapture?.(e.pointerId);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!resizing) return;
+      const size = panelSizeFor(ow + e.clientX - sx, oh + e.clientY - sy,
+        window.innerWidth, window.innerHeight);
+      this.panel.style.width = `${size.width}px`;
+      this.panel.style.height = `${size.height}px`;
+      if (Math.abs(size.width - ow) > 1 || Math.abs(size.height - oh) > 1) moved = true;
+    });
+    window.addEventListener('pointerup', () => {
+      if (!resizing) return;
+      resizing = false;
+      if (!moved) return;
+      const rect = this.panel.getBoundingClientRect();
+      this.#applySize(rect.width, rect.height);
+      if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
+      this.#savePosition();
+    });
+    handle.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.#clearSize();
+      if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
+      this.#savePosition();
+    });
   }
 
   #drag() {

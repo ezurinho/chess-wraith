@@ -647,6 +647,35 @@ function sanKey(san) {
   return String(san || '').replace(/[+#]+$/, '');
 }
 
+// El panel se estira como una ventana: un arrastre en la esquina cambia el
+// tamano, con un minimo usable y el borde de la pantalla como maximo. La cuenta
+// vive aqui, sin DOM, para que las pruebas unitarias fijen los limites y la
+// recarga solo tenga que volver a pedirla.
+const PANEL_MIN_W = 260;
+const PANEL_MIN_H = 180;
+const PANEL_MARGINS = 32; // 16 px a cada lado de la ventana
+
+function panelSizeFor(width, height, viewportWidth, viewportHeight) {
+  const vw = Math.max(0, Math.floor(Number(viewportWidth) || 0));
+  const vh = Math.max(0, Math.floor(Number(viewportHeight) || 0));
+  const maxWidth = Math.max(PANEL_MIN_W, vw - PANEL_MARGINS);
+  const maxHeight = Math.max(PANEL_MIN_H, vh - PANEL_MARGINS);
+  const round = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const rawWidth = round(width);
+  const rawHeight = round(height);
+  return {
+    width: rawWidth === null ? null : Math.min(maxWidth, Math.max(PANEL_MIN_W, rawWidth)),
+    height: rawHeight === null ? null : Math.min(maxHeight, Math.max(PANEL_MIN_H, rawHeight)),
+    minWidth: PANEL_MIN_W,
+    minHeight: PANEL_MIN_H,
+    maxWidth,
+    maxHeight
+  };
+}
+
 function saveSettings(cfg, user) {
   try {
     localStorage.setItem(settingsKeyFor(user), JSON.stringify(cfg));

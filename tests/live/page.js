@@ -110,6 +110,52 @@ function createPage(cdp, sessionId, origin, exception) {
       await cdp.send('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }, sessionId);
     },
 
+    // A real drag, as a person would make it: press, several moves with the
+    // button held, release. Chrome turns these into pointer events.
+    async drag(x1, y1, x2, y2) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 }, sessionId);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1
+      }, sessionId);
+      for (let step = 1; step <= 6; step += 1) {
+        const x = x1 + ((x2 - x1) * step) / 6;
+        const y = y1 + ((y2 - y1) * step) / 6;
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved', x, y, button: 'left', buttons: 1
+        }, sessionId);
+        await sleep(12);
+      }
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased', x: x2, y: y2, button: 'left', buttons: 0, clickCount: 1
+      }, sessionId);
+    },
+
+    async doubleClick(x, y) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
+      for (const clickCount of [1, 2]) {
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount
+        }, sessionId);
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount
+        }, sessionId);
+      }
+    },
+
+    // The panel has to fit the screen it is on, so the suite can make the
+    // screen smaller and check the clamp against the real viewport.
+    async viewport(width, height) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: false
+      }, sessionId);
+      await sleep(80);
+    },
+
+    async resetViewport() {
+      await cdp.send('Emulation.clearDeviceMetricsOverride', sessionId);
+      await sleep(80);
+    },
+
     // The result dialog is page markup, the same element chess.com shows: the
     // scan reads it, so the suite builds it instead of faking the parse. The
     // fixture page styles it, as the real page does.
