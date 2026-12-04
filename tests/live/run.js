@@ -249,6 +249,126 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
   assert.equal(after.left, `${saved.panelX}px`, 'and the corner came back');
 });
 
+check('the resize handle drags the panel in both directions and saves it', async (page) => {
+  const start = await page.evaluate(`(() => {
+    const panel = ChessWraith.panel;
+    const handle = panel.el.resize.getBoundingClientRect();
+    const rect = panel.panel.getBoundingClientRect();
+    return {
+      x: handle.left + handle.width / 2,
+      y: handle.top + handle.height / 2,
+      width: rect.width,
+      height: rect.height
+    };
+  })()`);
+  assert.ok(start.width > 0 && start.height > 0, 'the panel has a size to grow');
+
+  await page.drag(start.x, start.y, start.x + 120, start.y + 80);
+
+  const after = await page.evaluate(`(() => {
+    const rect = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      width: rect.width,
+      height: rect.height,
+      styleWidth: ChessWraith.panel.panel.style.width,
+      styleHeight: ChessWraith.panel.panel.style.height
+    };
+  })()`);
+  assert.ok(after.width > start.width + 60, `width went ${start.width} to ${after.width}`);
+  assert.ok(after.height > start.height + 10, `height went ${start.height} to ${after.height}`);
+  assert.equal(after.styleWidth, `${Math.round(after.width)}px`, 'the size is set inline');
+  assert.equal(after.styleHeight, `${Math.round(after.height)}px`, 'both directions are set inline');
+  const saved = await page.saved();
+  assert.equal(saved.panelW, Math.round(after.width), 'the width is saved');
+  assert.equal(saved.panelH, Math.round(after.height), 'and the height');
+});
+
+check('the saved size comes back on reload and double-click fits it again', async (page) => {
+  const savedBefore = await page.saved();
+  assert.equal(Number.isInteger(savedBefore.panelW), true, 'the width was saved to restore');
+  assert.equal(Number.isInteger(savedBefore.panelH), true, 'and the height');
+
+  await page.navigate();
+
+  const restored = await page.evaluate(`(() => {
+    const rect = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      styleWidth: ChessWraith.panel.panel.style.width,
+      styleHeight: ChessWraith.panel.panel.style.height
+    };
+  })()`);
+  assert.equal(restored.styleWidth, `${savedBefore.panelW}px`, 'the saved width came back');
+  assert.equal(restored.styleHeight, `${savedBefore.panelH}px`, 'and the saved height');
+  assert.ok(restored.width <= restored.vw - 32, 'the rendered width fits the screen');
+  assert.ok(restored.height <= restored.vh - 32, 'and so does the height');
+
+  const handle = await page.evaluate(`(() => {
+    const rect = ChessWraith.panel.el.resize.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await page.doubleClick(handle.x, handle.y);
+
+  const reset = await page.evaluate(`(() => ({
+    width: ChessWraith.panel.panel.style.width,
+    height: ChessWraith.panel.panel.style.height
+  }))()`);
+  assert.equal(reset.width, '', 'double-click clears the width');
+  assert.equal(reset.height, '', 'and the height');
+  assert.equal((await page.saved()).panelW, null, 'the saved size is cleared too');
+});
+
+check('a size larger than the screen is fit on boot and stays usable', async (page) => {
+  // A saved size from a bigger screen cannot leave the panel hanging off this
+  // one: the boot path has to clamp it, not only the drag.
+  await page.evaluate(`(() => {
+    const saved = (() => {
+      for (const key of Object.keys(localStorage)) {
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (value && typeof value === 'object' && 'panelTab' in value) return { key, value };
+        } catch (error) { /* not the settings */ }
+      }
+      return null;
+    })();
+    saved.value.panelW = 5000;
+    saved.value.panelH = 5000;
+    localStorage.setItem(saved.key, JSON.stringify(saved.value));
+    return true;
+  })()`);
+
+  await page.navigate();
+  const fit = await page.evaluate(`(() => {
+    const rect = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      savedW: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => String(localStorage.getItem(key)).includes('panelTab')))).panelW,
+      savedH: JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => String(localStorage.getItem(key)).includes('panelTab')))).panelH
+    };
+  })()`);
+  assert.ok(fit.width <= fit.vw - 32, `width ${fit.width} fits the ${fit.vw} px screen`);
+  assert.ok(fit.height <= fit.vh - 32, `height ${fit.height} fits the ${fit.vh} px screen`);
+  assert.ok(fit.width >= 260 && fit.height >= 180, 'and it stays usable');
+  assert.equal(fit.savedW, 5000, 'the stored size is not rewritten by the boot clamp');
+  assert.equal(fit.savedH, 5000, 'and neither is the height');
+
+  const handle = await page.evaluate(`(() => {
+    const rect = ChessWraith.panel.el.resize.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  // El panel clamped puede ser mas alto que la ventana y su esquina quedar
+  // fuera de la pantalla: se dispara el doble clic sobre el tirador, que es
+  // lo que se prueba aqui (el arrastre ya probo el puntero).
+  await page.evaluate(`ChessWraith.panel.el.resize.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
+  assert.equal((await page.saved()).panelW, null, 'double-click fits it again');
+});
+
 check('a real arrow key moves the panel and Home resets the corner', async (page) => {
   // The panel starts at the right edge, where +8 would clamp: the check moves
   // it left first, then back right, so both keys have room to be measured.

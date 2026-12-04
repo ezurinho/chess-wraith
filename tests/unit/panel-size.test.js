@@ -1,0 +1,48 @@
+'use strict';
+
+// The panel is a window: it has a usable minimum, it never grows past the
+// screen and a missing size is the CSS auto size, not a zero. The arithmetic
+// lives in 20-utils.js so these tests can pin it without a browser.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadFragments } = require('./helpers');
+
+const utils = loadFragments(['10-config.js', '20-utils.js'], '{ panelSizeFor }');
+
+test('a saved size that fits the screen comes back unchanged', () => {
+  const size = utils.panelSizeFor(420, 360, 1280, 800);
+  assert.equal(size.width, 420);
+  assert.equal(size.height, 360);
+  assert.equal(size.minWidth, 260);
+  assert.equal(size.minHeight, 180);
+  assert.equal(size.maxWidth, 1248);
+  assert.equal(size.maxHeight, 768);
+});
+
+test('a tiny size is raised to the usable minimum', () => {
+  const size = utils.panelSizeFor(120, 60, 1280, 800);
+  assert.equal(size.width, 260);
+  assert.equal(size.height, 180);
+});
+
+test('a huge size is clamped to the screen with its margin', () => {
+  const size = utils.panelSizeFor(5000, 5000, 1280, 800);
+  assert.equal(size.width, 1248);
+  assert.equal(size.height, 768);
+});
+
+test('no saved size means the auto size, not zero', () => {
+  const size = utils.panelSizeFor(null, null, 1280, 800);
+  assert.equal(size.width, null);
+  assert.equal(size.height, null);
+  assert.equal(utils.panelSizeFor(0, -20, 1280, 800).width, null);
+  assert.equal(utils.panelSizeFor(420.6, 360.4, 1280, 800).width, 421, 'pixels are rounded');
+});
+
+test('a screen smaller than the minimum keeps the panel usable', () => {
+  const size = utils.panelSizeFor(1000, 900, 200, 150);
+  assert.equal(size.maxWidth, 260);
+  assert.equal(size.maxHeight, 180);
+  assert.equal(size.width, 260);
+  assert.equal(size.height, 180);
+});

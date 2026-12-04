@@ -1,4 +1,4 @@
-const VERSION = '1.101.17';
+const VERSION = '1.101.18';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -88,6 +88,10 @@ const CONFIG = {
   // was instead of sending it back to the top-right.
   panelX: null,
   panelY: null,
+  // Saved panel size, in CSS pixels; null means the CSS auto size. It is fit
+  // to the screen on boot and when the window changes, like a window.
+  panelW: null,
+  panelH: null,
   showLines: 3,
   // Paint the engine's move on the board, not only in the panel.
   arrows: true,
@@ -102,7 +106,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.17/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.18/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
