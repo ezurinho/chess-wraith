@@ -859,6 +859,8 @@ async function main() {
         for (const line of String((error && error.message) || error).split('\n')) {
           console.log(`  ${line}`);
         }
+        // Una prueba que falla no debe dejar su viewport para las siguientes.
+        try { await page.resetViewport(); } catch (reset) { /* el fallo de arriba es el reporte */ }
       }
     }
 
