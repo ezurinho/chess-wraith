@@ -223,6 +223,40 @@ function createPage(cdp, sessionId, origin, exception) {
         return null;
       })()`);
       return saved ? saved.value : null;
+    },
+
+    // The chosen panel size is a setting, not a key the harness invents, so
+    // seeding and reading it both ask the settings object the page saved.
+    async seedPanelSize(width, height) {
+      return evaluate(`(() => {
+        let found = 0;
+        for (const key of Object.keys(localStorage)) {
+          try {
+            const value = JSON.parse(localStorage.getItem(key));
+            if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+              value.panelW = ${JSON.stringify(width)};
+              value.panelH = ${JSON.stringify(height)};
+              localStorage.setItem(key, JSON.stringify(value));
+              found += 1;
+            }
+          } catch (error) { /* not the settings */ }
+        }
+        return found;
+      })()`);
+    },
+
+    async panelSizeStored() {
+      return evaluate(`(() => {
+        for (const key of Object.keys(localStorage)) {
+          try {
+            const value = JSON.parse(localStorage.getItem(key));
+            if (value && typeof value === 'object' && 'panelTab' in value) {
+              return [value.panelW ?? null, value.panelH ?? null];
+            }
+          } catch (error) { /* not the settings */ }
+        }
+        return null;
+      })()`);
     }
   };
 }
