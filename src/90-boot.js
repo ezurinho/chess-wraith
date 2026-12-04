@@ -1045,6 +1045,9 @@ function onNewGame() {
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
   state.top1Streak = 0;
+  // The fair-play profile is this game's, not the session's: an earlier
+  // opponent's fixed delays must not keep this game looking varied.
+  resetFairPlay(state.delayHistory);
   // A new game is a new clock and a new opponent. Carrying the previous peak
   // would rate a 1-minute game as rapid and pace it like a 10-minute one.
   state.clockPeak = 0;
