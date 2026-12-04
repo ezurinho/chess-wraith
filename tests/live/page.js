@@ -130,6 +130,29 @@ function createPage(cdp, sessionId, origin, exception) {
       }, sessionId);
     },
 
+    // El mismo arrastre pero sin soltar: la prueba lee lo que el panel
+    // muestra mientras el boton sigue apretado y releaseAt lo termina.
+    async dragHold(x1, y1, x2, y2) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 }, sessionId);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1
+      }, sessionId);
+      for (let step = 1; step <= 6; step += 1) {
+        const x = x1 + ((x2 - x1) * step) / 6;
+        const y = y1 + ((y2 - y1) * step) / 6;
+        await cdp.send('Input.dispatchMouseEvent', {
+          type: 'mouseMoved', x, y, button: 'left', buttons: 1
+        }, sessionId);
+        await sleep(12);
+      }
+    },
+
+    async releaseAt(x, y) {
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1
+      }, sessionId);
+    },
+
     async doubleClick(x, y) {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);
       for (const clickCount of [1, 2]) {

@@ -678,6 +678,18 @@ function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   };
 }
 
+// La esquina muestra su tamano mientras se estira, como una ventana: la
+// etiqueta es ASCII y vive aqui para probarla sin abrir Chrome.
+function panelSizeLabel(width, height) {
+  const round = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  };
+  const w = round(width);
+  const h = round(height);
+  return w === null || h === null ? '' : `${w} x ${h}`;
+}
+
 function saveSettings(cfg, user) {
   try {
     localStorage.setItem(settingsKeyFor(user), JSON.stringify(cfg));

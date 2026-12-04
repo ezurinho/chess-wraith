@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadFragments } = require('./helpers');
 
-const utils = loadFragments(['10-config.js', '20-utils.js'], '{ panelSizeFor, panelSizeKey }');
+const utils = loadFragments(['10-config.js', '20-utils.js'], '{ panelSizeFor, panelSizeKey, panelSizeLabel }');
 
 test('a saved size that fits the screen comes back unchanged', () => {
   const size = utils.panelSizeFor(420, 360, 1280, 800);
@@ -66,6 +66,14 @@ test('a key resize cannot pass the minimum or the screen', () => {
   const big = utils.panelSizeKey(1240, 760, 'ArrowRight', true, 1280, 800);
   assert.equal(big.width, 1248);
   assert.equal(big.height, 760);
+});
+
+test('the resize readout is an ASCII width x height', () => {
+  assert.equal(utils.panelSizeLabel(420, 360), '420 x 360');
+  assert.equal(utils.panelSizeLabel(420.6, 359.4), '421 x 359');
+  assert.equal(utils.panelSizeLabel(null, 360), '');
+  assert.equal(utils.panelSizeLabel(420, 0), '');
+  assert.equal(utils.panelSizeLabel('json', 360), '');
 });
 
 test('Home asks for the automatic size and other keys are ignored', () => {
