@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.15 - 2026-12-04
+
+- Maintenance release.
+
 ## 1.101.14 - 2026-12-03
 
 - Show opening variety and guard authorship

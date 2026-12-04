@@ -306,6 +306,7 @@ const PANEL_HTML = `
             <div class="row"><span>Playing at</span><b data-el="target">–</b></div>
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
+            <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
           </div>
@@ -921,6 +922,7 @@ class WraithPanel {
             : 'not checked';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
+    if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,
     // and a game with too few assessed moves shows the result but no average.
     const rep = v.report;

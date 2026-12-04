@@ -214,6 +214,8 @@ const state = {
   keepAlive: 'off',
   lastMyMoveAt: 0,
   lastDelayMs: 0,
+  // Own move delays, newest last: the self-audit reads a shape, not one move.
+  delayHistory: [],
   lastSearchMs: 0,
   searchStartAt: 0,
   tempoSamples: [],
@@ -1111,6 +1113,7 @@ function statusView() {
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
     opening: openingVariety(openingFor()).label,
+    fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
     pace: paceAnchor().ms,
     paceSamples: state.paceProfile ? state.paceProfile.samples || 0 : readPaceSamples().length,
@@ -1457,6 +1460,8 @@ function scheduleAutoMove(result) {
   state.searchStartAt = 0;
   state.lastSearchMs = spent;
   state.lastDelayMs = delay;
+  state.delayHistory.push(delay);
+  if (state.delayHistory.length > 40) state.delayHistory.splice(0, state.delayHistory.length - 40);
   armAutoMove(move, targetFen, choice, visibleDelayMs(delay, spent), result);
 
   refreshPanel();

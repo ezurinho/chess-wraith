@@ -607,6 +607,33 @@ function openingVariety(opening) {
   };
 }
 
+// A long think on every move is as loud a tell as a short one: fair play is
+// judged by the shape of the delays, not by one of them. This is a local,
+// human-readable report over the player's own moves; it never changes a move.
+const FAIR_PLAY_MIN_MOVES = 8;
+
+function fairPlayReport(delays) {
+  const list = (Array.isArray(delays) ? delays : [])
+    .map((ms) => Number(ms))
+    .filter((ms) => Number.isFinite(ms) && ms > 0);
+  if (!list.length) return { moves: 0, avgMs: 0, sdMs: 0, underSecond: 0, fixed: false, label: 'none yet' };
+  const avg = list.reduce((sum, ms) => sum + ms, 0) / list.length;
+  const variance = list.reduce((sum, ms) => sum + (ms - avg) ** 2, 0) / list.length;
+  const sd = Math.sqrt(variance);
+  const underSecond = list.filter((ms) => ms < 1000).length / list.length;
+  const fixed = list.length >= FAIR_PLAY_MIN_MOVES && avg > 300 && sd / avg < 0.05;
+  const avgText = avg >= 1000 ? `${(avg / 1000).toFixed(1)}s` : `${Math.round(avg)}ms`;
+  const sdText = sd >= 1000 ? `${(sd / 1000).toFixed(1)}s` : `${Math.round(sd)}ms`;
+  return {
+    moves: list.length,
+    avgMs: Math.round(avg),
+    sdMs: Math.round(sd),
+    underSecond,
+    fixed,
+    label: `avg ${avgText} · sd ${sdText} · <1s ${Math.round(underSecond * 100)}% · ${fixed ? 'fixed delays' : 'varied'}`
+  };
+}
+
 // The suffix is where two sources disagree (a PGN says 'Nf3+', the engine says
 // 'Nf3+'); the move is not. Two different moves never differ only by a suffix.
 function sanKey(san) {
