@@ -626,15 +626,17 @@ class WraithPanel {
   #hideSize() {
     if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
     this.sizeHintTimer = null;
-    const hint = this.el.sizeHint;
-    if (!hint) return;
-    hint.hidden = true;
-    hint.setAttribute('data-open', 'false');
+    // El asa se limpia antes de mirar la pista: si la pista faltara, el
+    // tamano anunciado viejo quedaria pegado al separador.
     const handle = this.el.resize;
     if (handle) {
       handle.removeAttribute('aria-valuenow');
       handle.removeAttribute('aria-valuetext');
     }
+    const hint = this.el.sizeHint;
+    if (!hint) return;
+    hint.hidden = true;
+    hint.setAttribute('data-open', 'false');
   }
 
   #applySize(width, height) {
