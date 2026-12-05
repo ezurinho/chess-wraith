@@ -26,6 +26,8 @@ jobs:
           node-version: 22
       - name: Install
         run: npm ci
+      - name: Audit the shipped dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Build, lint, tests, README and versions
         run: npm run check
       # The unit report measures src/ fragments; this measures the built file

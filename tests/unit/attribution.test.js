@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -29,6 +30,29 @@ test('the guard rejects a foreign co-author trailer', () => {
 test('the guard rejects a generated-with footer', () => {
   assert.match(authorship.checkMessage('fix: one move\n\nGenerated with an assistant'), /footer/);
   assert.equal(authorship.checkMessage('fix: generated with the engine analysis'), '', 'prose is not a footer');
+});
+
+test('a dependency bot may open a pull request, a person may not', () => {
+  const bot = ['dependabot[bot]',
+    '49699333+dependabot[bot]@users.noreply.github.com'];
+  assert.equal(authorship.checkIdentity(...bot, { role: 'author' }),
+    'unexpected author identity: dependabot[bot] ' +
+    '<49699333+dependabot[bot]@users.noreply.github.com>',
+    'the default branch stays strict');
+  const real = process.env.GITHUB_BASE_REF;
+  process.env.GITHUB_BASE_REF = 'main';
+  try {
+    assert.equal(authorship.checkIdentity(...bot, { role: 'author', proposal: true }), '');
+    assert.equal(authorship.checkIdentity(...bot, { role: 'committer', proposal: true }), '');
+    assert.match(
+      authorship.checkIdentity('Someone', 'someone@example.com',
+        { role: 'author', proposal: true }),
+      /identity/,
+      'a person still may not open one');
+  } finally {
+    if (real === undefined) delete process.env.GITHUB_BASE_REF;
+    else process.env.GITHUB_BASE_REF = real;
+  }
 });
 
 test('the guard rejects a foreign author or committer', () => {
