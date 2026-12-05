@@ -32,32 +32,26 @@ test('the guard rejects a generated-with footer', () => {
   assert.equal(authorship.checkMessage('fix: generated with the engine analysis'), '', 'prose is not a footer');
 });
 
-test('a proposal branch is not the shipped history', () => {
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'authorship-'));
-  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' });
-  const commit = (message, name, email) => execFileSync('git', ['-C', repo,
-    '-c', `user.name=${name}`, '-c', `user.email=${email}`,
-    'commit', '-q', '--allow-empty', '-m', message]);
+test('a dependency bot may open a pull request, a person may not', () => {
+  const bot = ['dependabot[bot]',
+    '49699333+dependabot[bot]@users.noreply.github.com'];
+  assert.equal(authorship.checkIdentity(...bot, { role: 'author' }),
+    'unexpected author identity: dependabot[bot] ' +
+    '<49699333+dependabot[bot]@users.noreply.github.com>',
+    'the default branch stays strict');
+  const real = process.env.GITHUB_BASE_REF;
+  process.env.GITHUB_BASE_REF = 'main';
   try {
-    git('init', '-q');
-    commit('first', 'ezurinho', '300234059+ezurinho@users.noreply.github.com');
-    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-    commit('second', 'dependabot[bot]',
-      '49699333+dependabot[bot]@users.noreply.github.com');
-    // The page lists the base branch; the proposal is someone's unmerged work.
-    // Both the author and the committer of the proposal are the bot.
-    assert.equal(authorship.audit(repo).length, 2, 'the proposal is audited');
-    const real = process.env.GITHUB_BASE_REF;
-    process.env.GITHUB_BASE_REF = 'main';
-    try {
-      assert.deepEqual(authorship.audit(repo), [], 'the base branch is the history');
-      assert.equal(authorship.historyRef(repo), 'origin/main');
-    } finally {
-      if (real === undefined) delete process.env.GITHUB_BASE_REF;
-      else process.env.GITHUB_BASE_REF = real;
-    }
+    assert.equal(authorship.checkIdentity(...bot, { role: 'author', proposal: true }), '');
+    assert.equal(authorship.checkIdentity(...bot, { role: 'committer', proposal: true }), '');
+    assert.match(
+      authorship.checkIdentity('Someone', 'someone@example.com',
+        { role: 'author', proposal: true }),
+      /identity/,
+      'a person still may not open one');
   } finally {
-    fs.rmSync(repo, { recursive: true, force: true });
+    if (real === undefined) delete process.env.GITHUB_BASE_REF;
+    else process.env.GITHUB_BASE_REF = real;
   }
 });
 
