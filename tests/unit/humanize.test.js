@@ -68,6 +68,39 @@ test('the draw keeps the first line with a low roll and the last with a high one
   assert.equal(high.mode, 'casual');
 });
 
+// A roll sequence, so a test can cross the spike chance the delay has.
+function sequence(values) {
+  let index = 0;
+  return () => (index < values.length ? values[index++] : 0.5);
+}
+
+test('the weighting flips the draw at the profile scale, not at the middle', () => {
+  // casual: a 5 cp drop weighs exp(-5/155), so the flip sits near 0.508. A
+  // uniform draw flips at 0.5 and a broken temperature far later: both fail
+  // here. club: the 10 cp drop weighs exp(-10/80) and flips near 0.531.
+  const casual = [line('e2e4', 20), line('d2d4', 15)];
+  assert.equal(Chess.pickHumanizedMove(casual, 'casual', sequence([0.505])).index, 0);
+  assert.equal(Chess.pickHumanizedMove(casual, 'casual', sequence([0.6])).index, 1);
+  const club = [line('e2e4', 20), line('d2d4', 10)];
+  assert.equal(Chess.pickHumanizedMove(club, 'club', sequence([0.52])).index, 0);
+  assert.equal(Chess.pickHumanizedMove(club, 'club', sequence([0.55])).index, 1);
+});
+
+test('a lost mate is never drawn, even where the cap alone would allow it', () => {
+  // The cap covers the common case; when the engine's own score is below a
+  // lost mate, only the mate rule keeps it out.
+  const losing = [line('e2e4', -29900), line('a2a3', null, -3)];
+  for (const roll of [0, 0.5, 0.999]) {
+    assert.equal(Chess.pickHumanizedMove(losing, 'casual', () => roll).index, 0);
+  }
+});
+
+test('a spike makes the move slower than the plain model', () => {
+  // skew 0.5, spike branch taken, spike 1.45 + 0.5 * 0.55 = 1.725.
+  const spike = sequence([0.5, 0.5, 0.5, 0.1, 0.5]);
+  assert.equal(Chess.computeHumanDelayMs({ rng: spike }), 1294);
+});
+
 test('a drop over the profile cap is never drawn', () => {
   const lines = [line('e2e4', 20), line('a2a3', -400)];
   for (const roll of [0, 0.5, 0.999]) {

@@ -1064,6 +1064,9 @@
     for (let i = 0; i < lines.length; i++) {
       const cand = lines[i];
       if (!cand || !cand.bestUci) continue;
+      // A mate for the opponent is a lost game, not a slightly worse move.
+      // The cap already excludes it from a normal score; this keeps the rule
+      // when the engine's own line is already lost.
       if (cand.mateIn !== null && cand.mateIn < 0 && (best.mateIn === null || best.mateIn >= 0)) {
         continue;
       }
