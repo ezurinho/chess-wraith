@@ -275,6 +275,16 @@ function writeNotes(version, bullets) {
 }
 
 function prepare(requested) {
+  // Un release nace de un arbol limpio: si el fix esta sin commitear, el diff
+  // contra el tag no lo ve y el tag publica la version anterior.
+  if (git(['status', '--porcelain'])) {
+    throw new Error('release: commit or stash the working tree before prepare');
+  }
+  // El archivo publicado tiene que ser el build exacto de src/.
+  execFileSync(process.execPath, [path.join(ROOT, 'tools', 'build.js'), '--check'], {
+    cwd: ROOT,
+    stdio: 'pipe'
+  });
   var current = check();
   var requestedVersion = String(requested || '').replace(/^v/, '');
   if (requestedVersion && !/^\d+\.\d+\.\d+$/.test(requestedVersion)) {
