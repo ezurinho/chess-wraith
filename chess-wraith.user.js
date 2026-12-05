@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.22
+// @version      1.101.23
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.22';
+const VERSION = '1.101.23';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.22/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.23/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -5467,6 +5467,13 @@ class WraithPanel {
     hint.textContent = label;
     hint.hidden = false;
     hint.setAttribute('data-open', 'true');
+    // El asa ya es un separador; anunciar el tamano actual evita que el
+    // lector de pantalla diga solo "Resize the panel" mientras se arrastra.
+    const handle = this.el.resize;
+    if (handle) {
+      handle.setAttribute('aria-valuenow', String(Math.round(width)));
+      handle.setAttribute('aria-valuetext', `${Math.round(width)} by ${Math.round(height)} pixels`);
+    }
     if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
     this.sizeHintTimer = ms ? setTimeout(() => this.#hideSize(), ms) : null;
   }
@@ -5478,6 +5485,11 @@ class WraithPanel {
     if (!hint) return;
     hint.hidden = true;
     hint.setAttribute('data-open', 'false');
+    const handle = this.el.resize;
+    if (handle) {
+      handle.removeAttribute('aria-valuenow');
+      handle.removeAttribute('aria-valuetext');
+    }
   }
 
   #applySize(width, height) {

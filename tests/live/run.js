@@ -468,6 +468,51 @@ check('the resize handle shows the live size and hides it on release', async (pa
   step(`size readout: ${holding.text}`);
 });
 
+check('a cancelled resize clears the readout and the announced size', async (page) => {
+  // Un arrastre cancelado (pointercancel) borra la pista y deja el asa sin el
+  // tamano anunciado: el tamano se lee mientras se estira, no al soltar.
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 650))');
+  const spot = await page.evaluate(`(() => {
+    const panel = ChessWraith.panel.panel;
+    const handle = ChessWraith.panel.el.resize;
+    const p = panel.getBoundingClientRect();
+    const h = handle.getBoundingClientRect();
+    return {
+      x: Math.round(h.left + h.width / 2),
+      y: Math.round(h.top + h.height / 2)
+    };
+  })()`);
+  await page.dragHold(spot.x, spot.y, spot.x + 30, spot.y + 20);
+  const during = await page.evaluate(`(() => {
+    const handle = ChessWraith.panel.el.resize;
+    const hint = ChessWraith.panel.el.sizeHint;
+    return {
+      shown: hint.hidden === false,
+      now: handle.getAttribute('aria-valuenow'),
+      spoken: handle.getAttribute('aria-valuetext')
+    };
+  })()`);
+  assert.equal(during.shown, true, 'the readout is visible while the corner is held');
+  assert.ok(Number(during.now) > 0, 'the handle announces the current width');
+  assert.ok(/ pixels$/.test(String(during.spoken || '')), 'and the size in words');
+
+  await page.evaluate(`window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))`);
+  const after = await page.evaluate(`(() => {
+    const handle = ChessWraith.panel.el.resize;
+    const hint = ChessWraith.panel.el.sizeHint;
+    return {
+      hidden: hint.hidden === true,
+      now: handle.getAttribute('aria-valuenow'),
+      spoken: handle.getAttribute('aria-valuetext')
+    };
+  })()`);
+  assert.equal(after.hidden, true, 'a cancelled drag removes the readout');
+  assert.equal(after.now, null, 'and the announced width');
+  assert.equal(after.spoken, null, 'and the spoken size');
+  await page.releaseAt(spot.x + 30, spot.y + 20);
+});
+
 check('a smaller screen clamps the panel and a bigger one brings it back', async (page) => {
   // El tamano guardado es de una pantalla mas grande: al reducir la ventana,
   // el panel tiene que caber en la nueva, y al volver, recuperar su tamano.

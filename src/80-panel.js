@@ -612,6 +612,13 @@ class WraithPanel {
     hint.textContent = label;
     hint.hidden = false;
     hint.setAttribute('data-open', 'true');
+    // El asa ya es un separador; anunciar el tamano actual evita que el
+    // lector de pantalla diga solo "Resize the panel" mientras se arrastra.
+    const handle = this.el.resize;
+    if (handle) {
+      handle.setAttribute('aria-valuenow', String(Math.round(width)));
+      handle.setAttribute('aria-valuetext', `${Math.round(width)} by ${Math.round(height)} pixels`);
+    }
     if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
     this.sizeHintTimer = ms ? setTimeout(() => this.#hideSize(), ms) : null;
   }
@@ -623,6 +630,11 @@ class WraithPanel {
     if (!hint) return;
     hint.hidden = true;
     hint.setAttribute('data-open', 'false');
+    const handle = this.el.resize;
+    if (handle) {
+      handle.removeAttribute('aria-valuenow');
+      handle.removeAttribute('aria-valuetext');
+    }
   }
 
   #applySize(width, height) {
