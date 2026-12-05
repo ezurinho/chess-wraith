@@ -68,7 +68,8 @@ function checkMessage(message) {
 function audit(root) {
   const output = execFileSync(
     'git',
-    ['log', '--all', '--format=%H%x01%an%x01%ae%x01%cn%x01%ce%x01%P%x01%B%x00'],
+    // The branch under test, not someone's unmerged proposal branches.
+    ['log', '--format=%H%x01%an%x01%ae%x01%cn%x01%ce%x01%P%x01%B%x00'],
     { cwd: root, encoding: 'utf8' }
   );
   const problems = [];
