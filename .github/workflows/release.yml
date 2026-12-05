@@ -34,7 +34,16 @@ jobs:
       - run: npm ci
       - run: node --check tools/build.js
       - run: node --check tools/release.js
+      # The browser suite and the published-file coverage are release gates too:
+      # check.yml ran them, but this path could ship without either.
+      - name: Find Chrome
+        run: |
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          test -n "$CHROME"
+          echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"
       - run: npm run check
+      - run: npm run test:coverage
+      - run: npm run test:browser
 
       - name: Prepare the version
         run: |
