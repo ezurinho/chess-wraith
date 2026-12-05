@@ -177,6 +177,16 @@ test('skip mode leaves the release notes byte-identical', (t) => {
 // The other half of the same decision: a pin that only says "always skip" is
 // as wrong as one that never skips, so this proves the branch still publishes
 // when the script did change since the tag.
+test('the release workflow runs the same gates as CI', () => {
+  const checkWorkflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'check.yml'), 'utf8');
+  for (const gate of ['npm run check', 'npm run test:coverage', 'npm run test:browser']) {
+    assert.ok(checkWorkflow.includes(gate), `check.yml must run ${gate}`);
+    assert.ok(workflow.includes(gate), `release.yml must run ${gate}`);
+  }
+  assert.match(workflow, /npm audit --omit=dev --audit-level=high/);
+});
+
+
 test('a dirty tree never prepares a release', (t) => {
   const fixture = releaseFixture(t);
   fixture.write('src/10-config.js', `const VERSION = '${VERSION}'; // sin commitear\n`);

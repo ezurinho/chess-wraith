@@ -41,12 +41,32 @@ function owns(display, email) {
   return OWNER_NAMES.has(name) && OWNER_EMAILS.has(address);
 }
 
+// The dependency bots: GitHub signs their pull-request commits with a `[bot]`
+// account and its noreply address.
+const AUTOMATION = new Set([
+  'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>',
+  'renovate[bot] <29139614+renovate[bot]@users.noreply.github.com>',
+  'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+]);
+
+function isAutomation(display, email) {
+  const who = `${String(display || '').trim()} <${String(email || '').trim()}>`;
+  return AUTOMATION.has(who.toLowerCase());
+}
+
+// GitHub sets GITHUB_BASE_REF on a pull request: a dependency bot may open
+// one, a person still may not. The default branch keeps the strict rule.
+function isProposal() {
+  return Boolean(String(process.env.GITHUB_BASE_REF || '').trim());
+}
+
 function checkIdentity(display, email, options = {}) {
   const who = `${String(display || '').trim()} <${String(email || '').trim()}>`;
   if (who.trim().toLowerCase() === GITHUB_MERGE) {
     if (options.role === 'committer' || options.merge === true) return '';
   }
   if (owns(display, email)) return '';
+  if (options.proposal && isAutomation(display, email)) return '';
   return `unexpected ${options.role || 'commit'} identity: ${who.trim()}`;
 }
 
@@ -68,9 +88,11 @@ function checkMessage(message) {
 function audit(root) {
   const output = execFileSync(
     'git',
-    ['log', '--all', '--format=%H%x01%an%x01%ae%x01%cn%x01%ce%x01%P%x01%B%x00'],
+    // The branch under test, not someone's unmerged proposal branches.
+    ['log', '--format=%H%x01%an%x01%ae%x01%cn%x01%ce%x01%P%x01%B%x00'],
     { cwd: root, encoding: 'utf8' }
   );
+  const proposal = isProposal();
   const problems = [];
   for (const record of output.split('\0')) {
     if (!record.trim()) continue;
@@ -78,8 +100,8 @@ function audit(root) {
       record.split('\x01');
     const merge = parents.trim().split(/\s+/).filter(Boolean).length >= 2;
     for (const problem of [
-      checkIdentity(authorName, authorEmail, { role: 'author', merge }),
-      checkIdentity(committerName, committerEmail, { role: 'committer', merge }),
+      checkIdentity(authorName, authorEmail, { role: 'author', merge, proposal }),
+      checkIdentity(committerName, committerEmail, { role: 'committer', merge, proposal }),
       checkMessage(body)
     ]) {
       if (problem) problems.push(`${hash.slice(0, 7)}: ${problem}`);
@@ -88,4 +110,7 @@ function audit(root) {
   return problems;
 }
 
-module.exports = { OWNER_NAMES, OWNER_EMAILS, checkIdentity, checkMessage, audit };
+module.exports = {
+  OWNER_NAMES, OWNER_EMAILS, AUTOMATION, checkIdentity, checkMessage,
+  isAutomation, isProposal, audit
+};

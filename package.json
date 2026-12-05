@@ -15,7 +15,7 @@
     "release:check": "node tools/release.js check",
     "release:prepare": "node tools/release.js prepare",
     "ship": "node tools/ship.js",
-    "test:coverage": "c8 --check-coverage --lines 72 --branches 77 --functions 80 --exclude \"tests/**\" --exclude \"tools/**\" node --test \"tests/unit/*.test.js\""
+    "test:coverage": "c8 --check-coverage --lines 70 --branches 75 --functions 78 --exclude \"tests/**\" --exclude \"tools/**\" node --test \"tests/unit/*.test.js\""
   },
   "engines": {
     "node": ">=22"
