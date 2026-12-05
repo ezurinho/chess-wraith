@@ -177,6 +177,20 @@ test('skip mode leaves the release notes byte-identical', (t) => {
 // The other half of the same decision: a pin that only says "always skip" is
 // as wrong as one that never skips, so this proves the branch still publishes
 // when the script did change since the tag.
+test('a dirty tree never prepares a release', (t) => {
+  const fixture = releaseFixture(t);
+  fixture.write('src/10-config.js', `const VERSION = '${VERSION}'; // sin commitear\n`);
+  const run = spawnSync(process.execPath, [path.join(fixture.root, 'tools', 'release.js'), 'prepare'], {
+    cwd: fixture.root,
+    encoding: 'utf8',
+    env: GIT_ENV
+  });
+
+  assert.notEqual(run.status, 0, 'prepare must refuse a dirty tree');
+  assert.match(run.stderr, /commit or stash/);
+});
+
+
 test('a changed script bumps and republishes the notes', (t) => {
   const fixture = releaseFixture(t);
   const before = fs.readFileSync(fixture.notes, 'utf8');
