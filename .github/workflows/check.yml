@@ -28,6 +28,10 @@ jobs:
         run: npm ci
       - name: Build, lint, tests, README and versions
         run: npm run check
+      # The unit report measures src/ fragments; this measures the built file
+      # users actually paste, which is lower (72.5% lines today).
+      - name: Coverage of the published userscript
+        run: npm run test:coverage
 
   # The unit suite runs in jsdom, which has no layout, no closed shadow root
   # focus and no native clicks. This job boots the built userscript in a real

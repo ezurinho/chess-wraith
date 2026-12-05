@@ -3,3 +3,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 .release-notes.md
+
+# c8 output
+coverage/
+.nyc_output/
