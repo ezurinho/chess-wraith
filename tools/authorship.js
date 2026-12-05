@@ -41,6 +41,23 @@ function owns(display, email) {
   return OWNER_NAMES.has(name) && OWNER_EMAILS.has(address);
 }
 
+function historyRef(root) {
+  // The repository page shows the base branch of a pull request, not the
+  // proposal: a dependency bot's commit must not fail a gate over history the
+  // page never lists. GitHub sets GITHUB_BASE_REF for a pull_request, and every
+  // workflow checks out with fetch-depth 0, so `origin/<base>` is here.
+  const base = String(process.env.GITHUB_BASE_REF || '').trim();
+  if (!base) return '';
+  const remote = `origin/${base}`;
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', remote],
+      { cwd: root, stdio: 'ignore' });
+  } catch {
+    return '';
+  }
+  return remote;
+}
+
 function checkIdentity(display, email, options = {}) {
   const who = `${String(display || '').trim()} <${String(email || '').trim()}>`;
   if (who.trim().toLowerCase() === GITHUB_MERGE) {
@@ -65,11 +82,12 @@ function checkMessage(message) {
   return '';
 }
 
-function audit(root) {
+function audit(root, ref = historyRef(root)) {
   const output = execFileSync(
     'git',
-    // The branch under test, not someone's unmerged proposal branches.
-    ['log', '--format=%H%x01%an%x01%ae%x01%cn%x01%ce%x01%P%x01%B%x00'],
+    // The shipped history: the base branch of a pull request, or the checked-out
+    // branch when this is not a proposal.
+    ['log', ...(ref ? [ref] : []), '--format=%H%x01%an%x01%ae%x01%cn%x01%ce%x01%P%x01%B%x00'],
     { cwd: root, encoding: 'utf8' }
   );
   const problems = [];
@@ -89,4 +107,6 @@ function audit(root) {
   return problems;
 }
 
-module.exports = { OWNER_NAMES, OWNER_EMAILS, checkIdentity, checkMessage, audit };
+module.exports = {
+  OWNER_NAMES, OWNER_EMAILS, checkIdentity, checkMessage, historyRef, audit
+};
