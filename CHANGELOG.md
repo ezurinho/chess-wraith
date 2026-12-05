@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.23 - 2026-12-05
+
+- Maintenance release.
+
 ## 1.101.22 - 2026-12-04
 
 - Ask one page helper for the seeded panel size
