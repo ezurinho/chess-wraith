@@ -2,36 +2,21 @@
 // square, and the retry gesture decides whether a failed move is recoverable.
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 
-const ROOT = path.resolve(__dirname, '../..');
-const FRAGMENTS = ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '70-input.js'];
+const { loadFragments } = require('./helpers');
 
 function harness() {
-  const source = FRAGMENTS.map((name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8')).join('\n');
-  const context = vm.createContext({
-    console,
-    Date,
-    Math,
-    JSON,
-    Number,
-    String,
-    Array,
-    Object,
-    RegExp,
-    Promise,
-    setTimeout,
-    clearTimeout,
-    document: { elementFromPoint: () => null, querySelector: () => null },
-    window: { outerHeight: 900, innerHeight: 800, screenX: 0, screenY: 0 },
-    localStorage: { getItem: () => null, setItem: () => {} },
-    state: {},
-    cfg: {}
-  });
-  vm.runInContext(source, context, { filename: 'fragments.js' });
-  return vm.runInContext('globalThis', context);
+  return loadFragments(
+    ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '70-input.js'],
+    '{ jitteredSquareClientXY, retryInputMode }',
+    {
+      document: { elementFromPoint: () => null, querySelector: () => null },
+      window: { outerHeight: 900, innerHeight: 800, screenX: 0, screenY: 0 },
+      localStorage: { getItem: () => null, setItem: () => {} },
+      state: {},
+      cfg: {}
+    }
+  );
 }
 
 const BOARD = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 800 }) };

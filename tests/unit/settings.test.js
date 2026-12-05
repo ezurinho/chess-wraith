@@ -2,14 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-
-const ROOT = path.resolve(__dirname, '..', '..');
-const SOURCE = ['10-config.js', '20-utils.js']
-  .map((name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8'))
-  .join('\n');
+const { loadFragments } = require('./helpers');
 
 // document and window are the only host objects these two functions touch, so a
 // stub is enough: the real page logic is the selector list, not the DOM.
@@ -19,23 +12,19 @@ function harness({ domUser = null, siteUser = null } = {}) {
     querySelector: (sel) => (domUser ? { textContent: domUser, selector: sel } : null)
   };
   const window = siteUser ? { chesscom: { user: { username: siteUser } } } : {};
-  const context = vm.createContext({
-    console, Math, Date, JSON, Number, String, Array, Object, RegExp,
-    performance: { now: () => 0 },
-    document,
-    window,
-    localStorage: {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => { store.set(k, String(v)); },
-      removeItem: (k) => { store.delete(k); }
-    }
-  });
-  vm.runInContext(
-    `${SOURCE}\n;globalThis.__t = { loadSettings, saveSettings, settingsKeyFor, currentAccount, normalizeAccountName, CONFIG, STORAGE_KEY };`,
-    context,
-    { filename: 'settings-fragments.js' }
-  );
-  return { api: context.__t, store };
+  const api = loadFragments(['10-config.js', '20-utils.js'],
+    '{ loadSettings, saveSettings, settingsKeyFor, currentAccount, normalizeAccountName, CONFIG, STORAGE_KEY }',
+    {
+      performance: { now: () => 0 },
+      document,
+      window,
+      localStorage: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => { store.set(k, String(v)); },
+        removeItem: (k) => { store.delete(k); }
+      }
+    });
+  return { api, store };
 }
 
 test('the account name is sanitized and the storage key follows it', () => {

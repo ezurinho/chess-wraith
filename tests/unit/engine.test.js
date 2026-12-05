@@ -10,13 +10,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const nodeCrypto = require('node:crypto');
 const { JSDOM } = require('jsdom');
 
+const { loadFragments } = require('./helpers');
+
 const ROOT = path.resolve(__dirname, '..', '..');
-const read = (rel) => fs.readFileSync(path.join(ROOT, 'src', rel), 'utf8');
-const FRAGMENTS = ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js', '50-engine.js'];
 // The real vendored bytes: the harness now has to pass SHA-256, and using the
 // files the release ships keeps every existing engine test honest.
 const VENDOR = {
@@ -87,27 +86,31 @@ function harness({ nnueSkip = true, fetchImpl = null } = {}) {
     }
     fakeNow = target;
   };
-  const context = vm.createContext({
-    window: dom.window,
-    document: dom.window.document,
-    navigator: dom.window.navigator,
-    location: dom.window.location,
-    Blob: dom.window.Blob,
-    Worker: FakeWorker,
-    URL: { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} },
-    crypto: { subtle: { digest } },
-    TextDecoder,
-    fetch: fetchImpl || (async (url) => engineResponse(engineFor(url))),
-    localStorage: {
-      getItem: (k) => (storage.has(k) ? storage.get(k) : null),
-      setItem: (k, v) => storage.set(k, String(v)),
-      removeItem: (k) => storage.delete(k)
-    },
-    setTimeout: fakeSetTimeout, clearTimeout: fakeClearTimeout, setInterval, clearInterval, console, Math, Number, Date, JSON, Promise, Array, Object, String, Map, Set, RegExp, Error
-  });
-  const source = FRAGMENTS.map(read).join('\n') + '\n;globalThis.__t = { WraithEngine, positionMoves, CONFIG, ENGINE_MIRROR, engineLabel };';
-  vm.runInContext(source, context, { filename: 'engine-harness.js' });
-  const api = vm.runInContext('globalThis.__t', context);
+  const api = loadFragments(
+    ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js', '50-engine.js'],
+    '{ WraithEngine, positionMoves, CONFIG, ENGINE_MIRROR, engineLabel }',
+    {
+      window: dom.window,
+      document: dom.window.document,
+      navigator: dom.window.navigator,
+      location: dom.window.location,
+      Blob: dom.window.Blob,
+      Worker: FakeWorker,
+      URL: { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} },
+      crypto: { subtle: { digest } },
+      TextDecoder,
+      fetch: fetchImpl || (async (url) => engineResponse(engineFor(url))),
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k)
+      },
+      setTimeout: fakeSetTimeout,
+      clearTimeout: fakeClearTimeout,
+      setInterval,
+      clearInterval
+    }
+  );
   return { api, dom, workers, storage, advance, VENDOR, engineResponse };
 }
 

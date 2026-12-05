@@ -9,7 +9,7 @@ const dom = new JSDOM('<!doctype html><html><body><div id="board"></div></body><
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '45-overlay.js'],
   '{ overlayCell, overlayArrow, paintBoardOverlay }',
-  { document: dom.window.document, getComputedStyle: dom.window.getComputedStyle }
+  { document: dom.window.document, getComputedStyle: dom.window.getComputedStyle.bind(dom.window) }
 );
 const board = dom.window.document.getElementById('board');
 

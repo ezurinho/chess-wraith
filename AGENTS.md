@@ -67,9 +67,12 @@ only version anyone installs.
   pace parser, per-account settings, input geometry, the promotion poll, the
   move retry plan, the game-over transition, engine recovery, the clock bounds
   and timer throttling, and the beginner improvisation rate. **290 tests.**
-  The coverage gate measures every fragment the suite loads, not one of
-  them: its floor (62% of lines, 90% of branches, 67% of functions) is
-  the coverage measured today, so a change that drops it fails. AUTO
+  The coverage gate measures the fragments a test loads through
+  `tests/unit/helpers.js` (12 of 15 today), not one of them: its floor
+  (80% of lines, 88% of branches, 89% of functions) is the coverage
+  measured today, so a change that drops it fails. The full-page jsdom
+  harness (`tests/unit/harness.js`) boots the whole script in its own
+  sandbox, so `80-panel.js` and `90-boot.js` stay outside it. AUTO
   is an invariant: boot, account adoption and the end of a game pin it on,
   except after a persisted session stop; only an explicit resume clears that, and
   a passive tab taking the lease back cannot rearm it. The
