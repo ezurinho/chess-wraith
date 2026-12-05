@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -29,6 +30,35 @@ test('the guard rejects a foreign co-author trailer', () => {
 test('the guard rejects a generated-with footer', () => {
   assert.match(authorship.checkMessage('fix: one move\n\nGenerated with an assistant'), /footer/);
   assert.equal(authorship.checkMessage('fix: generated with the engine analysis'), '', 'prose is not a footer');
+});
+
+test('a proposal branch is not the shipped history', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'authorship-'));
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' });
+  const commit = (message, name, email) => execFileSync('git', ['-C', repo,
+    '-c', `user.name=${name}`, '-c', `user.email=${email}`,
+    'commit', '-q', '--allow-empty', '-m', message]);
+  try {
+    git('init', '-q');
+    commit('first', 'ezurinho', '300234059+ezurinho@users.noreply.github.com');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    commit('second', 'dependabot[bot]',
+      '49699333+dependabot[bot]@users.noreply.github.com');
+    // The page lists the base branch; the proposal is someone's unmerged work.
+    // Both the author and the committer of the proposal are the bot.
+    assert.equal(authorship.audit(repo).length, 2, 'the proposal is audited');
+    const real = process.env.GITHUB_BASE_REF;
+    process.env.GITHUB_BASE_REF = 'main';
+    try {
+      assert.deepEqual(authorship.audit(repo), [], 'the base branch is the history');
+      assert.equal(authorship.historyRef(repo), 'origin/main');
+    } finally {
+      if (real === undefined) delete process.env.GITHUB_BASE_REF;
+      else process.env.GITHUB_BASE_REF = real;
+    }
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test('the guard rejects a foreign author or committer', () => {

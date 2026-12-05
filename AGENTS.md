@@ -66,7 +66,7 @@ only version anyone installs.
 - `tests/unit/` — pure logic, jsdom board fixtures, a fake-worker engine test, the
   pace parser, per-account settings, input geometry, the promotion poll, the
   move retry plan, the game-over transition, engine recovery, the clock bounds
-  and timer throttling, and the beginner improvisation rate. **288 tests.** AUTO
+  and timer throttling, and the beginner improvisation rate. **289 tests.** AUTO
   is an invariant: boot, account adoption and the end of a game pin it on,
   except after a persisted session stop; only an explicit resume clears that, and
   a passive tab taking the lease back cannot rearm it. The
