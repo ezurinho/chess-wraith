@@ -1912,115 +1912,6 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
     return `${sign}${pawns.toFixed(2)}`;
   }
 
-  function evalToWhitePercent(whiteCp, whiteMate) {
-    if (whiteMate !== null && whiteMate !== undefined) {
-      return whiteMate > 0 ? 100 : 0;
-    }
-    if (whiteCp === null || whiteCp === undefined) return 50;
-    const winPct = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * whiteCp)) - 1);
-    return Math.min(96, Math.max(4, winPct));
-  }
-
-  function sideScoreCp(line) {
-    if (!line) return 0;
-    if (line.mateIn !== null && line.mateIn !== undefined) {
-      return line.mateIn > 0
-        ? 30000 - Math.min(2000, line.mateIn * 50)
-        : -30000 + Math.min(2000, Math.abs(line.mateIn) * 50);
-    }
-    return typeof line.scoreCp === 'number' ? line.scoreCp : 0;
-  }
-
-  const HUMAN_PROFILES = {
-    gm: { temperature: 28, maxDropCp: 48 },
-    club: { temperature: 80, maxDropCp: 150 },
-    casual: { temperature: 155, maxDropCp: 290 }
-  };
-
-  function pickHumanizedMove(lines, playstyle, rng = Math.random) {
-    if (!Array.isArray(lines) || lines.length === 0) return null;
-    const best = lines[0];
-    const profile = HUMAN_PROFILES[playstyle];
-    if (!profile || lines.length === 1) {
-      return { line: best, index: 0, cpLoss: 0, mode: 'engine' };
-    }
-    if (best.mateIn !== null && best.mateIn > 0 && best.mateIn <= 2) {
-      return { line: best, index: 0, cpLoss: 0, mode: playstyle };
-    }
-
-    const bestScore = sideScoreCp(best);
-    const eligible = [];
-    for (let i = 0; i < lines.length; i++) {
-      const cand = lines[i];
-      if (!cand || !cand.bestUci) continue;
-      // A mate for the opponent is a lost game, not a slightly worse move.
-      // The cap already excludes it from a normal score; this keeps the rule
-      // when the engine's own line is already lost.
-      if (cand.mateIn !== null && cand.mateIn < 0 && (best.mateIn === null || best.mateIn >= 0)) {
-        continue;
-      }
-      const drop = Math.max(0, bestScore - sideScoreCp(cand));
-      if (drop <= profile.maxDropCp) {
-        eligible.push({
-          line: cand,
-          index: i,
-          cpLoss: drop,
-          weight: Math.exp(-drop / profile.temperature)
-        });
-      }
-    }
-
-    if (eligible.length <= 1) {
-      return { line: best, index: 0, cpLoss: 0, mode: playstyle };
-    }
-
-    const totalWeight = eligible.reduce((acc, item) => acc + item.weight, 0);
-    let roll = rng() * totalWeight;
-    for (const item of eligible) {
-      roll -= item.weight;
-      if (roll <= 0) {
-        return { line: item.line, index: item.index, cpLoss: item.cpLoss, mode: playstyle };
-      }
-    }
-    const last = eligible[eligible.length - 1];
-    return { line: last.line, index: last.index, cpLoss: last.cpLoss, mode: playstyle };
-  }
-
-  function computeHumanDelayMs({
-    baseDelayMs = 750,
-    legalMoveCount = 25,
-    plyCount = 12,
-    isCapture = false,
-    clockSeconds = null,
-    clockAware = true,
-    rng = Math.random
-  } = {}) {
-    const base = Math.max(150, baseDelayMs);
-    const skew = (rng() + rng() + rng()) / 3;
-    const spike = rng() < 0.14 ? 1.45 + rng() * 0.55 : 0.65 + skew * 0.8;
-    let delay = base * spike;
-
-    if (legalMoveCount <= 2) {
-      delay *= 0.38;
-    } else if (plyCount >= 0 && plyCount < 6) {
-      delay *= 0.55;
-    } else if (isCapture) {
-      delay *= 0.72;
-    }
-
-    if (clockAware && typeof clockSeconds === 'number' && Number.isFinite(clockSeconds)) {
-      if (clockSeconds <= 6) {
-        delay = Math.min(delay, 100 + rng() * 110);
-      } else if (clockSeconds <= 15) {
-        delay = Math.min(delay, 160 + rng() * 240);
-      } else if (clockSeconds <= 30) {
-        delay *= 0.65;
-      }
-    }
-
-    return Math.round(Math.min(4500, Math.max(95, delay)));
-  }
-
   const api = {
     FILES,
     START_PLACEMENT,
@@ -2053,10 +1944,7 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
     normalizeScoreForWhite,
     normalizeWdlForWhite,
     formatEvalText,
-    evalToWhitePercent,
-    buildArrowGeometry,
-    pickHumanizedMove,
-    computeHumanDelayMs
+    buildArrowGeometry
   };
 
   root.ChessBenchLogic = api;
