@@ -2,37 +2,25 @@
 // same way the build loads them: ordered concat inside one vm context.
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 
-const ROOT = path.resolve(__dirname, '../..');
-const FRAGMENTS = ['10-config.js', '20-utils.js', '55-pace.js'];
+const { loadFragments } = require('./helpers');
 
 function harness(store, fetcher) {
-  const source = FRAGMENTS.map((name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8')).join('\n');
-  const context = vm.createContext({
-    console,
-    Date,
-    Math,
-    JSON,
-    Number,
-    String,
-    Array,
-    Object,
-    RegExp,
-    fetch: fetcher || (() => { throw new Error('unexpected fetch'); }),
-    localStorage: {
-      getItem: (key) => (store && store.has(key) ? store.get(key) : null),
-      setItem: (key, value) => { if (store) store.set(key, String(value)); }
-    },
-    document: { querySelector: () => ({ textContent: 'hikaru' }) },
-    window: {},
-    refreshPanel: () => {},
-    state: { clockPeak: 0, clockSeconds: 0, paceProfile: null, pacePending: false, paceError: '' }
-  });
-  vm.runInContext(source, context, { filename: 'fragments.js' });
-  return vm.runInContext('globalThis', context);
+  return loadFragments(
+    ['10-config.js', '20-utils.js', '55-pace.js'],
+    '{ parseClockTimes, paceFromGames, firstMoveOf, firstMoveUci, openingMoves, paceProfileKey, persistPaceProfile, readPaceProfile, pgnPlayerSide, repertoireFromGames, state, syncPaceProfile, syncRepertoire }',
+    {
+      fetch: fetcher || (() => { throw new Error('unexpected fetch'); }),
+      localStorage: {
+        getItem: (key) => (store && store.has(key) ? store.get(key) : null),
+        setItem: (key, value) => { if (store) store.set(key, String(value)); }
+      },
+      document: { querySelector: () => ({ textContent: 'hikaru' }) },
+      window: {},
+      refreshPanel: () => {},
+      state: { clockPeak: 0, clockSeconds: 0, paceProfile: null, pacePending: false, paceError: '' }
+    }
+  );
 }
 
 // A real chess.com PGN: the clock is a separate token because the comment has a
@@ -160,9 +148,8 @@ test('a fresh profile is served from the cache and an old one is not', () => {
 
 test('a click while a request is in flight does not download the archive twice', async () => {
   let calls = 0;
-  const context = harness(new Map());
+  const context = harness(new Map(), () => { calls += 1; return new Promise(() => {}); });
   context.state.clockPeak = 300;
-  context.fetch = () => { calls += 1; return new Promise(() => {}); };
   const first = context.syncPaceProfile(true);
   const second = context.syncPaceProfile(true);
   const secondValue = await second;

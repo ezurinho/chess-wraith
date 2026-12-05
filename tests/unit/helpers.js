@@ -5,15 +5,14 @@
  * way: the sources are concatenated into one module, exported once, and mapped
  * back to `src/`. The map is what `npm run test:coverage` reads: the gate
  * measured the only fragment a `require` could reach, not the ones the suite
- * exercises. A test that stubs the DOM keeps the sandbox, because a module
- * runs in the real global and the stub must not leak into another file.
+ * exercises. A test that stubs the DOM hands the fakes as globals: the module
+ * reads them from the real global, and each test file is its own process, so
+ * the swap cannot leak into another file.
  */
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-
 const ROOT = path.resolve(__dirname, '..', '..');
 const SRC = path.join(ROOT, 'src');
 // Untracked and rewritten per run: `coverage/` is already gitignored.
@@ -73,18 +72,18 @@ function buildModule(sources, exportExpr) {
   return `${body}//# sourceMappingURL=data:application/json;base64,${encoded}\n`;
 }
 
-function loadFragments(names, exportExpr, extras = {}) {
-  const sources = names.map((name) => ({ name, text: read(name) }));
-  if (Object.keys(extras).length) {
-    const context = vm.createContext({
-      console, Math, Date, JSON, performance: { now: () => 0 }, ...extras,
+// The sandbox used to hand the fragments a fake DOM and clock; a module reads
+// the real global, so the fakes are defined there for the test that passes them.
+function install(globals) {
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, {
+      value, configurable: true, writable: true, enumerable: false,
     });
-    const body = sources.map((source) => source.text).join('\n');
-    vm.runInContext(`${body}\n;globalThis.__exported = (${exportExpr});`, context, {
-      filename: 'bundle-fragments.js',
-    });
-    return context.__exported;
   }
+}
+
+function loadFragments(names, exportExpr, globals = {}) {
+  const sources = names.map((name) => ({ name, text: read(name) }));
   fs.mkdirSync(CACHE, { recursive: true });
   const key = crypto.createHash('sha256')
     .update(`${names.join('|')}\n${exportExpr}`)
@@ -95,6 +94,7 @@ function loadFragments(names, exportExpr, extras = {}) {
   // A fresh module per call, like the fresh context the sandbox gave: a test
   // that changes CONFIG must not change the next file's defaults.
   delete require.cache[file];
+  install(globals);
   return require(file);
 }
 

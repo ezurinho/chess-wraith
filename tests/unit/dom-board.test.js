@@ -7,15 +7,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
-const ROOT = path.resolve(__dirname, '..', '..');
-const read = (rel) => fs.readFileSync(path.join(ROOT, 'src', rel), 'utf8');
-
-const FRAGMENTS = ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js'];
+const { loadFragments } = require('./helpers');
 
 function mount(html) {
   const dom = new JSDOM(`<!doctype html><body>${html}</body>`, { url: 'https://www.chess.com/play/online' });
@@ -28,30 +22,23 @@ function mount(html) {
     }
     return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 };
   };
-  const context = vm.createContext({
-    window,
-    document: window.document,
-    navigator: window.navigator,
-    localStorage: window.localStorage,
-    location: window.location,
-    Element: window.Element,
-    Node: window.Node,
-    MutationObserver: window.MutationObserver,
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-    console,
-    Math,
-    Date,
-    JSON,
-    Promise,
-    AbortSignal,
-    getComputedStyle: window.getComputedStyle.bind(window)
-  });
-  const source = FRAGMENTS.map(read).join('\n') + '\n;globalThis.__t = { readGridFromBoard, readSanMoveList, readMoveNodes, scanBoard, readOpponentRating, readMyRating, Chess };';
-  vm.runInContext(source, context, { filename: 'dom-harness.js' });
-  return { window, api: vm.runInContext('globalThis.__t', context), dom };
+  const api = loadFragments(
+    ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js'],
+    '{ readGridFromBoard, readSanMoveList, readMoveNodes, scanBoard, readOpponentRating, readMyRating, Chess }',
+    {
+      window,
+      document: window.document,
+      navigator: window.navigator,
+      localStorage: window.localStorage,
+      location: window.location,
+      Element: window.Element,
+      Node: window.Node,
+      MutationObserver: window.MutationObserver,
+      AbortSignal,
+      getComputedStyle: window.getComputedStyle.bind(window)
+    }
+  );
+  return { window, api, dom };
 }
 
 // chess.com writes a piece as `piece wp square-52`: the class names the square,
