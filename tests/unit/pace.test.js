@@ -104,6 +104,12 @@ test('a PGN with one number per pair keeps the other side out of the pace', () =
   // White: 9:20 -> 9:00 and 9:00 -> 8:50. Black: 9:10 -> 8:45 and 8:45 -> 8:30.
   assert.deepEqual(api.parseClockTimes(pgn, 'w').sort((a, b) => a - b), [10000, 20000]);
   assert.deepEqual(api.parseClockTimes(pgn, 'b').sort((a, b) => a - b), [15000, 25000]);
+  // Un segundo reloj del mismo movimiento no es una jugada: si se tomara por
+  // tal, el resto de la partida cambiaria de lado y los numeros serian falsos.
+  const twice = pgn.replace('{[%clk 0:09:00]}', '{[%clk 0:09:00]} {[%clk 0:08:59]}');
+  assert.notEqual(twice, pgn);
+  assert.deepEqual(api.parseClockTimes(twice, 'w').sort((a, b) => a - b), [10000, 20000]);
+  assert.deepEqual(api.parseClockTimes(twice, 'b').sort((a, b) => a - b), [15000, 25000]);
 });
 
 // With an increment the clock goes back up by it after every move, so the raw
