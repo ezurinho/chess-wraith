@@ -98,6 +98,13 @@ test('an empty report is still a valid shape', () => {
   assert.equal(report.myAcpl, null);
   assert.equal(report.samples, 0);
   assert.ok(report.at > 0);
+
+  // The writer follows the same rule as the reader: a boolean or a list is not
+  // a count, and a clock that is not a number falls back to now.
+  const junk = api.gameReport({ moves: true, rating: [], at: true });
+  assert.equal(junk.moves, null);
+  assert.equal(junk.rating, null);
+  assert.ok(junk.at > 0);
 });
 
 test('the history keeps twenty games and does not double a result', () => {

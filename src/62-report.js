@@ -48,10 +48,10 @@ function gameReport(input) {
   const oppAcpl = theirs.length >= REPORT_MIN_SAMPLES ? Math.round(meanOf(theirs)) : null;
   const myPerf = performanceFromAcpl(myAcpl);
   const oppPerf = performanceFromAcpl(oppAcpl);
-  const rating = Number(o.rating) > 0 ? Math.round(Number(o.rating)) : null;
+  const rating = reportPositive(o.rating, null);
   return {
     result: typeof o.result === 'string' ? o.result.slice(0, 12) : '',
-    moves: Number.isFinite(Number(o.moves)) && Number(o.moves) > 0 ? Math.round(Number(o.moves)) : null,
+    moves: reportPositive(o.moves, null),
     myAcpl,
     oppAcpl,
     myPerf,
@@ -61,7 +61,7 @@ function gameReport(input) {
     // a delta against an unknown rating is a made-up number.
     delta: myPerf !== null && rating !== null ? myPerf - rating : null,
     samples: mine.length,
-    at: Number(o.at) > 0 ? Math.round(Number(o.at)) : Date.now()
+    at: reportPositive(o.at, Date.now())
   };
 }
 
