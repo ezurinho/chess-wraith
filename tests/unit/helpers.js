@@ -84,8 +84,8 @@ function install(globals) {
 const wrapped = new WeakMap();
 
 // The last install wins, so a second harness would answer with the first one's
-// fakes. Every call re-installs only when another harness ran since, which is
-// cheap, and a restored global then never outlives the call that needed it.
+// fakes. Every call re-installs only when another harness ran since: the fakes
+// of the harness that ran last stay installed until the next one calls.
 let current = null;
 
 function scoped(exports, globals) {
