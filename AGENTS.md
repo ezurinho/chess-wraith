@@ -68,9 +68,10 @@ only version anyone installs.
   move retry plan, the game-over transition, engine recovery, the clock bounds
   and timer throttling, and the beginner improvisation rate. **290 tests.**
   The coverage gate measures the fragments a test loads through
-  `tests/unit/helpers.js` (12 of 15 today), not one of them: its floor
-  (80% of lines, 88% of branches, 89% of functions) is the coverage
-  measured today, so a change that drops it fails. The full-page jsdom
+  `tests/unit/helpers.js` (12 of the 14 code fragments today), not one
+  of them: its floor (80% of lines, 88% of branches, 89% of functions)
+  sits a point under the measured 81/89/90, so a change that drops it
+  fails. The full-page jsdom
   harness (`tests/unit/harness.js`) boots the whole script in its own
   sandbox, so `80-panel.js` and `90-boot.js` stay outside it. AUTO
   is an invariant: boot, account adoption and the end of a game pin it on,
