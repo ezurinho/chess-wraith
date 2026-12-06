@@ -731,12 +731,17 @@ function loadSettings(user) {
     merged.onlyMyTurn = Boolean(merged.onlyMyTurn);
     merged.panelCollapsed = Boolean(merged.panelCollapsed);
     merged.panelTab = pickEnum(merged.panelTab, ['live', 'tune', 'info', 'stats'], CONFIG.panelTab);
-    // A saved corner is two finite numbers or nothing; anything else is the
-    // default corner, not a panel parked at 0,0 or NaN.
-    merged.panelX = Number.isFinite(Number(merged.panelX)) && merged.panelX !== null
-      ? clamp(Number(merged.panelX), 0, 20000) : null;
-    merged.panelY = Number.isFinite(Number(merged.panelY)) && merged.panelY !== null
-      ? clamp(Number(merged.panelY), 0, 20000) : null;
+    // A saved corner is two finite numbers or nothing; a blank string, a
+    // boolean or a list is not a position. `Number('')` is 0, which used to
+    // park the panel in the top-left corner instead of the default one.
+    const readCorner = (value) => {
+      if (typeof value === 'number') return Number.isFinite(value) ? clamp(value, 0, 20000) : null;
+      if (typeof value !== 'string' || value.trim() === '') return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? clamp(number, 0, 20000) : null;
+    };
+    merged.panelX = readCorner(merged.panelX);
+    merged.panelY = readCorner(merged.panelY);
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
     merged.theme = pickEnum(merged.theme, ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);

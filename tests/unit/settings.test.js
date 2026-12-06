@@ -92,3 +92,23 @@ test('an existing install keeps its tuning through the one-time migration', () =
   assert.equal(api.loadSettings('alice').maxDepth, 15);
   assert.equal(api.loadSettings('bob').maxDepth, 11, 'and the legacy value is untouched for the next account');
 });
+
+test('a blank or non-numeric saved corner is no corner', () => {
+  const { api, store } = harness();
+  const key = api.settingsKeyFor('alice');
+  const saved = (panelX, panelY) => {
+    store.set(key, JSON.stringify({ panelX, panelY, anchorMigrated: true, fullAfkMigrated: true }));
+    return api.loadSettings('alice');
+  };
+  for (const blank of ['', '   ', true, false, [], {}]) {
+    const cfg = saved(blank, blank);
+    assert.equal(cfg.panelX, null, `${JSON.stringify(blank)} is not the top-left corner`);
+    assert.equal(cfg.panelY, null, `${JSON.stringify(blank)} is not the top-left corner`);
+  }
+  const numeric = saved('120', 240);
+  assert.equal(numeric.panelX, 120, 'a numeric string is still a position');
+  assert.equal(numeric.panelY, 240);
+  const topLeft = saved(0, 0);
+  assert.equal(topLeft.panelX, 0, 'the real top-left corner is a position');
+  assert.equal(topLeft.panelY, 0);
+});

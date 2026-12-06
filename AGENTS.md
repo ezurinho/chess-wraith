@@ -66,7 +66,7 @@ only version anyone installs.
 - `tests/unit/` — pure logic, jsdom board fixtures, a fake-worker engine test, the
   pace parser, per-account settings, input geometry, the promotion poll, the
   move retry plan, the game-over transition, engine recovery, the clock bounds
-  and timer throttling, and the beginner improvisation rate. **307 tests.**
+  and timer throttling, and the beginner improvisation rate. **308 tests.**
   The coverage gate measures the fragments a test loads through
   `tests/unit/helpers.js` (12 of the 14 code fragments today), not one of
   them: its floor (80% of lines, 88% of branches, 89% of functions) sits a
