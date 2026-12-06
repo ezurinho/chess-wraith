@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, readReport, reportKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, readReport, reportKey, readReportHistory, reportHistoryKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -224,6 +224,44 @@ test('a stored sample is read only when it is a number', () => {
     assert.equal(counters.rating, null, 'a list is not a rating');
     assert.equal(counters.samples, 0, 'a boolean does not add samples');
     assert.equal(counters.at, 0, 'an object is not a timestamp');
+  } finally {
+    global.localStorage = previous;
+  }
+});
+
+// The history is a second reader of the same shape, and it kept the old
+// `Number(value)` rule after `readReport` was fixed: a blank ACPL came back as
+// 0, so a stored night averaged as a string of perfect games.
+test('a stored history follows the same numeric rule as a report', () => {
+  const store = new Map();
+  const previous = global.localStorage;
+  global.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  };
+  try {
+    store.set(api.reportHistoryKey('someone'), JSON.stringify([
+      { result: 'win', moves: 30, myAcpl: '', oppAcpl: '   ', myPerf: true, oppPerf: [], rating: 133, delta: '', samples: true, at: 1700000000000 },
+      { result: 'loss', moves: '40', myAcpl: '18.4', oppAcpl: 22, myPerf: 1750, rating: '133', samples: '3', at: '1700000000000' }
+    ]));
+    const list = api.readReportHistory('someone');
+    assert.equal(list.length, 2);
+    assert.equal(list[0].myAcpl, null, 'a blank stored sample is not a perfect game');
+    assert.equal(list[0].oppAcpl, null);
+    assert.equal(list[0].myPerf, null, 'a boolean is not a performance');
+    assert.equal(list[0].oppPerf, null, 'a list is not a performance');
+    assert.equal(list[0].delta, null);
+    assert.equal(list[0].samples, 0, 'a boolean does not add samples');
+    assert.equal(list[0].moves, 30);
+    assert.equal(list[0].rating, 133);
+    assert.equal(list[1].myAcpl, 18, 'a numeric string rounds like a number');
+    assert.equal(list[1].moves, 40);
+    assert.equal(list[1].rating, 133);
+    assert.equal(list[1].samples, 3);
+    const summary = api.reportSummary(list);
+    assert.equal(summary.acpl, 18, 'only the numeric sample is averaged');
+    assert.equal(summary.perf, 1750);
   } finally {
     global.localStorage = previous;
   }

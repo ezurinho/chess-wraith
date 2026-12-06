@@ -4322,15 +4322,18 @@ function readReportHistory(user) {
       .slice(-REPORT_HISTORY_LIMIT)
       .map((item) => ({
         result: item.result.slice(0, 12),
-        moves: Number(item.moves) > 0 ? Math.round(Number(item.moves)) : null,
-        myAcpl: Number.isFinite(Number(item.myAcpl)) && item.myAcpl !== null ? Math.round(Number(item.myAcpl)) : null,
-        oppAcpl: Number.isFinite(Number(item.oppAcpl)) && item.oppAcpl !== null ? Math.round(Number(item.oppAcpl)) : null,
-        myPerf: Number.isFinite(Number(item.myPerf)) && item.myPerf !== null ? Math.round(Number(item.myPerf)) : null,
-        oppPerf: Number.isFinite(Number(item.oppPerf)) && item.oppPerf !== null ? Math.round(Number(item.oppPerf)) : null,
-        rating: Number(item.rating) > 0 ? Math.round(Number(item.rating)) : null,
-        delta: Number.isFinite(Number(item.delta)) && item.delta !== null ? Math.round(Number(item.delta)) : null,
-        samples: Number(item.samples) > 0 ? Math.round(Number(item.samples)) : 0,
-        at: Number(item.at) > 0 ? Math.round(Number(item.at)) : 0
+        // The same read rule as `readReport`: an empty string, a boolean or a
+        // list is a missing sample, not a zero. `Number('')` is 0, and a stored
+        // night was painted as perfect in the averages.
+        moves: reportPositive(item.moves, null),
+        myAcpl: reportNumberOrNull(item.myAcpl),
+        oppAcpl: reportNumberOrNull(item.oppAcpl),
+        myPerf: reportNumberOrNull(item.myPerf),
+        oppPerf: reportNumberOrNull(item.oppPerf),
+        rating: reportPositive(item.rating, null),
+        delta: reportNumberOrNull(item.delta),
+        samples: reportPositive(item.samples, 0),
+        at: reportPositive(item.at, 0)
       }));
   } catch (error) {
     return [];
