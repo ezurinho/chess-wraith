@@ -139,6 +139,17 @@ test('a hostile config falls back to the defaults instead of throwing', () => {
   assert.ok(Number.isFinite(ms) && ms > 0);
 });
 
+test('a delay pair of junk values still gives a real pause', () => {
+  // Both entries are present, so the old length check accepted them and the
+  // arithmetic produced NaN. setTimeout(NaN) fires immediately, which turns a
+  // corrupt setting into a rematch loop.
+  const ms = api.nextGameDelay(
+    { newGameDelayMs: ['x', 'y'], newGameLongMs: [null, null], newGameLongChance: 0 },
+    () => 0
+  );
+  assert.equal(ms, 1700, 'the short default window is the fallback');
+});
+
 test('a session stops on games even if the clock has not moved', () => {
   const limit = api.sessionLimit({ startedAt: 1000, games: 15, now: 5000, maxGames: 15, maxMs: 3600000 });
   assert.equal(limit.stop, true);

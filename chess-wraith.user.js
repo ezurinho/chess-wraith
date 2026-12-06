@@ -4438,18 +4438,25 @@ function pickRematchButton(candidates, skipTexts) {
 
 // Time before pressing, in the shape nitro-wraith uses: a short human pause
 // most of the time, a longer one now and then.
+// A pair from stored settings can be any two values; only two finite,
+// non-negative numbers are a delay window. `['x', 'y']` used to survive the
+// length check and make the whole delay NaN, and setTimeout(NaN) fires at once.
+function delayRange(value, fallback) {
+  if (!Array.isArray(value) || value.length !== 2) return fallback;
+  const pair = value.map((n) => Number(n));
+  if (!pair.every((n) => Number.isFinite(n) && n >= 0)) return fallback;
+  return [Math.min(pair[0], pair[1]), Math.max(pair[0], pair[1])];
+}
+
 function nextGameDelay(cfg, random = Math.random) {
-  const range = Array.isArray(cfg.newGameDelayMs) && cfg.newGameDelayMs.length === 2
-    ? cfg.newGameDelayMs
-    : [1700, 4200];
-  const longRange = Array.isArray(cfg.newGameLongMs) && cfg.newGameLongMs.length === 2
-    ? cfg.newGameLongMs
-    : [5000, 9500];
-  const chance = Number.isFinite(cfg.newGameLongChance) ? cfg.newGameLongChance : 0.12;
+  const conf = cfg && typeof cfg === 'object' ? cfg : {};
+  const range = delayRange(conf.newGameDelayMs, [1700, 4200]);
+  const longRange = delayRange(conf.newGameLongMs, [5000, 9500]);
+  const chance = Number.isFinite(conf.newGameLongChance)
+    ? Math.min(0.5, Math.max(0, conf.newGameLongChance))
+    : 0.12;
   const pick = random() < chance ? longRange : range;
-  const lo = Math.min(pick[0], pick[1]);
-  const hi = Math.max(pick[0], pick[1]);
-  return Math.round(lo + random() * (hi - lo));
+  return Math.round(pick[0] + random() * (pick[1] - pick[0]));
 }
 
 // Pure: is this session over? Games and wall-clock, whichever comes first. Zero
