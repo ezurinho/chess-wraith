@@ -26,7 +26,7 @@
   <a href="#install">Install</a> ·
   <a href="#controls">Controls</a> ·
   <a href="#what-it-does">What it does</a> ·
-  <a href="#honest-limits">Honest limits</a> ·
+  <a href="#limits">Limits</a> ·
   <a href="#development">Development</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -136,7 +136,7 @@ session is how the board arrows were found to have never drawn. `docs/review.md`
 has the grade, the comparison with A.C.A.S., chesshook and Game Review, and the
 primary sources.
 
-## Honest limits
+## Limits
 
 - **This is cheating.** chess.com's Fair Play policy forbids engine assistance in
   rated games. Detection is behavioural as well as client-side; a userscript
