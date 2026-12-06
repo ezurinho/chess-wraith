@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.26 - 2026-12-06
+
+- Keep the other side out of the pace
+- Fail the pin gate when a tag cannot be verified
+
 ## 1.101.25 - 2026-12-06
 
 - Read the pace from the clocks a PGN actually prints
