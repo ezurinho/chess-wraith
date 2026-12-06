@@ -577,7 +577,10 @@
       return true;
     });
 
-    return candidates.length === 1 ? candidates[0] : (candidates[0] || null);
+    // Una SAN canonica desambigua con columna o fila. Si dos movimientos
+    // legales encajan, la entrada no es esa SAN: elegir el primero jugaria una
+    // jugada que nadie pidio, asi que se rechaza.
+    return candidates.length === 1 ? candidates[0] : null;
   }
 
   function replaySanMoves(sanList) {

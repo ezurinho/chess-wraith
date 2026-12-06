@@ -63,6 +63,20 @@ test('UCI info parsing keeps score, mate and WDL', () => {
   assert.deepEqual(Chess.normalizeWdlForWhite(parsed.wdl, 'b'), { white: 38, draw: 50, black: 12 });
 });
 
+// Two knights reach d2, so `Nd2` is not the SAN of either one. Picking the
+// first candidate would play a move nobody asked for; canonical SAN always
+// disambiguates by file or rank, and anything else is rejected.
+test('an ambiguous SAN is rejected instead of guessed', () => {
+  const state = Chess.parseFen('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
+  assert.equal(Chess.matchSanMove(state, 'Nd2'), null);
+  const fromB = Chess.matchSanMove(state, 'Nbd2');
+  assert.ok(fromB, 'Nbd2 is the canonical form');
+  assert.equal(Chess.moveToUci(fromB), 'b1d2');
+  const fromF = Chess.matchSanMove(state, 'Nfd2');
+  assert.ok(fromF, 'Nfd2 is the other canonical form');
+  assert.equal(Chess.moveToUci(fromF), 'f3d2');
+});
+
 test('the tracker follows ep, castling and takebacks', () => {
   const tracker = new Chess.ChessStateTracker();
   let snap = tracker.updateFromDomSnapshot(Chess.parseFen(Chess.START_FEN).grid, { plyCount: 0 });

@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, readReport, reportKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -137,4 +137,34 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(empty.perf, null);
   assert.equal(empty.best, null);
   assert.equal(empty.form.length, 0);
+});
+
+// `Number('')` is 0, and a stored empty string would have been read as a
+// perfect game (0 ACPL, like 2850). The file's own rule is that a missing
+// sample stays missing; this checks the read path follows it too.
+test('a blank stored sample stays missing instead of becoming zero', () => {
+  const store = new Map();
+  const previous = global.localStorage;
+  global.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  };
+  try {
+    store.set(api.reportKey('someone'), JSON.stringify({
+      result: 'win', moves: 31, myAcpl: '', oppAcpl: '   ', myPerf: '',
+      oppPerf: null, rating: 133, delta: '', samples: 0, at: 1700000000000
+    }));
+    const report = api.readReport('someone');
+    assert.ok(report, 'the report is still readable');
+    assert.equal(report.myAcpl, null);
+    assert.equal(report.oppAcpl, null);
+    assert.equal(report.myPerf, null);
+    assert.equal(report.oppPerf, null);
+    assert.equal(report.delta, null);
+    assert.equal(report.rating, 133);
+    assert.equal(report.moves, 31);
+  } finally {
+    global.localStorage = previous;
+  }
 });

@@ -70,6 +70,16 @@ function reportKey(user) {
   return `${STORAGE_KEY}:report:${name || 'anonymous'}`;
 }
 
+// Un campo guardado puede venir vacio. `Number('')` es 0, y un 0 ahi no es un
+// dato: es una muestra ausente que se pintaria como partida perfecta. La regla
+// de `gameReport` (lo ausente no es cero) vale tambien al leer el disco.
+function reportNumberOrNull(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number) : null;
+}
+
 function readReport(user) {
   try {
     const raw = localStorage.getItem(reportKey(user));
@@ -79,12 +89,12 @@ function readReport(user) {
     const report = {
       result: typeof parsed.result === 'string' ? parsed.result.slice(0, 12) : '',
       moves: Number(parsed.moves) > 0 ? Math.round(Number(parsed.moves)) : null,
-      myAcpl: Number.isFinite(Number(parsed.myAcpl)) && parsed.myAcpl !== null ? Math.round(Number(parsed.myAcpl)) : null,
-      oppAcpl: Number.isFinite(Number(parsed.oppAcpl)) && parsed.oppAcpl !== null ? Math.round(Number(parsed.oppAcpl)) : null,
-      myPerf: Number.isFinite(Number(parsed.myPerf)) && parsed.myPerf !== null ? Math.round(Number(parsed.myPerf)) : null,
-      oppPerf: Number.isFinite(Number(parsed.oppPerf)) && parsed.oppPerf !== null ? Math.round(Number(parsed.oppPerf)) : null,
+      myAcpl: reportNumberOrNull(parsed.myAcpl),
+      oppAcpl: reportNumberOrNull(parsed.oppAcpl),
+      myPerf: reportNumberOrNull(parsed.myPerf),
+      oppPerf: reportNumberOrNull(parsed.oppPerf),
       rating: Number(parsed.rating) > 0 ? Math.round(Number(parsed.rating)) : null,
-      delta: Number.isFinite(Number(parsed.delta)) && parsed.delta !== null ? Math.round(Number(parsed.delta)) : null,
+      delta: reportNumberOrNull(parsed.delta),
       samples: Number(parsed.samples) > 0 ? Math.round(Number(parsed.samples)) : 0,
       at: Number(parsed.at) > 0 ? Math.round(Number(parsed.at)) : 0
     };
