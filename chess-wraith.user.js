@@ -4315,7 +4315,10 @@ function reportSummary(list) {
 // empty instead of becoming zero, the same rule the averages follow.
 function reportCsv(list) {
   const cell = (value) => {
-    const text = value === null || value === undefined ? '' : String(value);
+    let text = value === null || value === undefined ? '' : String(value);
+    // A text cell that begins like a spreadsheet formula runs when the export
+    // is opened. Prefix it so it stays data; numbers keep their sign.
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
     return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const isoTimestamp = (value) => {

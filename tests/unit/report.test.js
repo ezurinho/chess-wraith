@@ -283,3 +283,16 @@ test('a boolean or a list is not a loss sample', () => {
   assert.equal(report.oppAcpl, null);
   assert.equal(report.oppPerf, null);
 });
+
+test('a stored result that looks like a formula is exported as text', () => {
+  // The export is made to be opened in a spreadsheet, where a leading `=` is a
+  // formula. The reader accepts any short result string, so the writer must
+  // neutralise it. A normal result is unchanged.
+  const csv = api.reportCsv([
+    { result: '=1+1', at: 1_700_000_000_000 },
+    { result: 'loss', at: 1_700_000_001_000 }
+  ]);
+  const rows = csv.split('\r\n');
+  assert.equal(rows[1].split(',')[1], "'=1+1");
+  assert.equal(rows[2].split(',')[1], 'loss');
+});
