@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.38 - 2026-12-06
+
+- Bound a stored game delay to a livable range
+
 ## 1.101.37 - 2026-12-06
 
 - Keep a blank or boolean delay pair out of the rematch timer
