@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.36 - 2026-12-06
+
+- Keep a FEN tag in a comment and a semicolon comment out of the PGN
+
 ## 1.101.35 - 2026-12-06
 
 - Read the FEN fallback from the movetext, not the raw PGN
