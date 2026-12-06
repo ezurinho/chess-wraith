@@ -391,6 +391,19 @@ test('the repertoire is a tree: every opening ply the account actually played', 
   assert.deepEqual(JSON.parse(JSON.stringify(fenOut.tree)), {});
 });
 
+test('a FEN header keys no opening, even when White moves first', () => {
+  const api = harness();
+  // A custom position where White is to move has no `1...` in its movetext, so
+  // the old check read the first move of the position as an opening move.
+  const fenGame = {
+    rules: 'chess',
+    pgn: '[SetUp "1"] [FEN "8/8/8/8/8/8/8/K6k w - - 0 1"] [White "hikaru"] [Black "y"]\n\n1. Nf3 d5 2. g3'
+  };
+  const out = api.repertoireFromGames([fenGame, fenGame], 'hikaru');
+  assert.deepEqual(JSON.parse(JSON.stringify(out.white)), { Nf3: 1 }, 'the move is still readable');
+  assert.deepEqual(JSON.parse(JSON.stringify(out.tree)), {}, 'but it is not an opening');
+});
+
 test('two models of one archive read it once', async () => {
   const calls = [];
   const store = new Map();

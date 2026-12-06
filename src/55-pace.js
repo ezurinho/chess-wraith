@@ -262,7 +262,11 @@ function repertoireFromGames(games, user) {
     }
     // A game that starts from a FEN has no opening to key on. Both sides of the
     // prefix are kept: the account's move is what to play at the end of it.
-    if (!/\b1\s*\.\s*\.\s*\./.test(game.pgn)) {
+    // The FEN header is the only reliable mark: a custom position where White
+    // moves first has no `1...` in its movetext, and checking only that form
+    // stored the game's third move as a first move under the empty prefix.
+    const fromFen = /\[FEN\s+"/i.test(game.pgn) || /\b1\s*\.\s*\.\s*\./.test(game.pgn);
+    if (!fromFen) {
       const moves = openingMoves(game.pgn);
       const offset = side === 'w' ? 0 : 1;
       for (let ply = offset; ply < moves.length && ply < OPENING_PLIES; ply += 2) {
