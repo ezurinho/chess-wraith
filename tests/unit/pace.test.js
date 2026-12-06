@@ -404,6 +404,27 @@ test('a FEN header keys no opening, even when White moves first', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(out.tree)), {}, 'but it is not an opening');
 });
 
+test('a glued e.p. note and a lowercase castle do not shift the tree', () => {
+  const api = harness();
+  const moves = api.openingMoves('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. o-o Nf6 5. exd6e.p.');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(moves)),
+    ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'O-O', 'Nf6', 'exd6'],
+    'the note is not a move and the castle keeps its place'
+  );
+});
+
+test('the first move reads a castle in any spelling', () => {
+  const api = harness();
+  assert.equal(api.firstMoveOf('1. 0-0', 'w'), 'O-O');
+  assert.equal(api.firstMoveOf('1. o-o-o', 'w'), 'O-O-O');
+  assert.equal(
+    api.firstMoveOf('[FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]\n\n1. O-O', 'w'),
+    'O-O',
+    'a FEN game whose first move is a castle still has a first move'
+  );
+});
+
 test('two models of one archive read it once', async () => {
   const calls = [];
   const store = new Map();

@@ -200,15 +200,36 @@ function paceFromGames(games, timeClass, user) {
 // that carries the clocks carries the PGNs, so the account's repertoire can be
 // counted for free. Four first moves at 25% each is not a player; a 1400
 // account plays its main first move in most of its games.
+// One reader for PGN movetext. Headers, comments and variations carry no move;
+// a move number is not a move; `e.p.` is a note even when it is glued to the
+// capture; and a castle is the same move in three spellings. Both the first-move
+// reader and the tree reader consume this, so they cannot disagree about which
+// token is a move or where a ply starts.
+function pgnMoves(pgn) {
+  if (typeof pgn !== 'string') return [];
+  return pgn
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/e\.p\.?/gi, ' ')
+    .replace(/\d+\.(\.\.)?/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => token.replace(/[+#!?]+$/, ''))
+    .map((token) => (/^[0Oo]-[0Oo](?:-[0Oo])?$/.test(token)
+      ? token.toUpperCase().replace(/0/g, 'O')
+      : token))
+    .filter((token) => /^[a-hRNBQKO]/.test(token));
+}
+
 function firstMoveOf(pgn, side) {
   if (typeof pgn !== 'string') return null;
   const body = pgn.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
   const blackStarts = /^\s*1\.\.\./.test(body.trim());
-  const tokens = body.replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter((t) => /^[a-hRNBQKO]/.test(t));
+  const tokens = pgnMoves(pgn);
   if (tokens.length === 0) return null;
   const index = side === 'b' ? (blackStarts ? 0 : 1) : blackStarts ? 1 : 0;
-  const move = tokens[index];
-  return move ? move.replace(/[+#!?]+$/, '') : null;
+  return tokens[index] || null;
 }
 
 // A reply is not a preference, it is an answer: the same player answers 1.e4
@@ -230,18 +251,7 @@ const OPENING_PLIES = 8;
 const OPENING_MIN_GAMES = 2;
 
 function openingMoves(pgn) {
-  if (typeof pgn !== 'string') return [];
-  const body = pgn.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
-  return body
-    .replace(/\d+\.(\.\.)?/g, ' ')
-    .split(/\s+/)
-    // A move starts with a piece letter or a zero castle. `e.p.` is a note and
-    // a dot left in the text is not a move; keeping either shifted every ply
-    // after it, so the tree was keyed one move off.
-    .filter((t) => /^(?:[a-hRNBQKO]|0-0)/.test(t) && !t.includes('.'))
-    .map((t) => sanKey(t.replace(/[!?]+$/, ''))
-      .replace(/^0-0-0$/, 'O-O-O')
-      .replace(/^0-0$/, 'O-O'));
+  return pgnMoves(pgn).map((move) => sanKey(move));
 }
 
 // Shares, not counts: the picker compares a candidate's SAN against them.
