@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.37 - 2026-12-06
+
+- Keep a blank or boolean delay pair out of the rematch timer
+- Export a formula-looking result as text
+- Keep a malformed rematch delay finite
+
 ## 1.101.36 - 2026-12-06
 
 - Keep a FEN tag in a comment and a semicolon comment out of the PGN
