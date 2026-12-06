@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.39 - 2026-12-06
+
+- Time out a stalled engine download
+- Call the limits section what it is
+- Fix two README typos
+
 ## 1.101.38 - 2026-12-06
 
 - Bound a stored game delay to a livable range
