@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.33 - 2026-12-06
+
+- Drop a boolean or a list before averaging loss samples
+- Leave a blank saved corner out of the panel position
+- Count a zero castle and drop an e.p. note when keying openings
+
 ## 1.101.32 - 2026-12-06
 
 - Handle dependency updates by hand
