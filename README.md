@@ -84,6 +84,9 @@ cache serves it and the whole thing works offline.
 | Header drag / arrow keys | Moves the panel anywhere; arrows move 8 px (24 with Shift) and Home returns it to the top-right. The corner survives a reload. |
 | `Alt+Shift+T` | Cycles the six themes without opening Tune. |
 
+See [docs/PANEL.md](docs/PANEL.md) for what each rail view contains and
+the six themes.
+
 ## Shipping
 
 Every change is released: `npm run ship <x.y.z> "<title>"` prepares the version,
