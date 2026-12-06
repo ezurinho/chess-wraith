@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.35 - 2026-12-06
+
+- Read the FEN fallback from the movetext, not the raw PGN
+
 ## 1.101.34 - 2026-12-06
 
 - Read PGN moves with one tokenizer, in every spelling
