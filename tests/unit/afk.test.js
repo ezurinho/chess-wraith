@@ -150,6 +150,18 @@ test('a delay pair of junk values still gives a real pause', () => {
   assert.equal(ms, 1700, 'the short default window is the fallback');
 });
 
+test('a delay pair of blanks or booleans is not a delay window', () => {
+  // Number('') is 0 and Number(true) is 1: both passed a bare finite check and
+  // made setTimeout fire almost at once, the same corrupt-setting loop.
+  for (const pair of [['', true], [false, false], ['  ', '2']]) {
+    const ms = api.nextGameDelay(
+      { newGameDelayMs: pair, newGameLongMs: [null, null], newGameLongChance: 0 },
+      () => 0.5
+    );
+    assert.equal(ms, 2950, `pair ${JSON.stringify(pair)} falls back to the default window`);
+  }
+});
+
 test('a session stops on games even if the clock has not moved', () => {
   const limit = api.sessionLimit({ startedAt: 1000, games: 15, now: 5000, maxGames: 15, maxMs: 3600000 });
   assert.equal(limit.stop, true);

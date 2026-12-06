@@ -4446,8 +4446,16 @@ function pickRematchButton(candidates, skipTexts) {
 // length check and make the whole delay NaN, and setTimeout(NaN) fires at once.
 function delayRange(value, fallback) {
   if (!Array.isArray(value) || value.length !== 2) return fallback;
-  const pair = value.map((n) => Number(n));
-  if (!pair.every((n) => Number.isFinite(n) && n >= 0)) return fallback;
+  const read = (n) => {
+    if (typeof n === 'number') return Number.isFinite(n) && n >= 0 ? n : null;
+    if (typeof n !== 'string' || n.trim() === '') return null;
+    const number = Number(n);
+    return Number.isFinite(number) && number >= 0 ? number : null;
+  };
+  const pair = value.map(read);
+  // Number('') is 0 and Number(true) is 1: both made a corrupt pair look finite
+  // and let setTimeout fire almost at once.
+  if (pair.some((n) => n === null)) return fallback;
   return [Math.min(pair[0], pair[1]), Math.max(pair[0], pair[1])];
 }
 
