@@ -64,7 +64,6 @@ function buildModule(sources, exportExpr) {
   const map = {
     version: 3,
     sources: sources.map((source) => `../../src/${source.name}`),
-    sourcesContent: sources.map((source) => source.text),
     names: [],
     mappings: mappings.join(';'),
   };
@@ -82,6 +81,42 @@ function install(globals) {
   }
 }
 
+const wrapped = new WeakMap();
+
+// The last install wins, so a second harness would answer with the first one's
+// fakes. Every call re-installs only when another harness ran since, which is
+// cheap, and a restored global then never outlives the call that needed it.
+let current = null;
+
+function scoped(exports, globals) {
+  const names = Object.keys(globals);
+  if (!names.length) return exports;
+  const token = {};
+  const cache = wrapped.get(exports) || new Map();
+  wrapped.set(exports, cache);
+  const wrap = (value) => {
+    if (typeof value !== 'function') return value;
+    if (cache.has(value)) return cache.get(value);
+    const bound = function (...args) {
+      if (current !== token) {
+        install(globals);
+        current = token;
+      }
+      return new.target
+        ? Reflect.construct(value, args, new.target === bound ? value : new.target)
+        : Reflect.apply(value, this, args);
+    };
+    bound.prototype = value.prototype;
+    cache.set(value, bound);
+    return bound;
+  };
+  return new Proxy(exports, {
+    get(target, key) {
+      return wrap(target[key]) ?? target[key];
+    }
+  });
+}
+
 function loadFragments(names, exportExpr, globals = {}) {
   const sources = names.map((name) => ({ name, text: read(name) }));
   fs.mkdirSync(CACHE, { recursive: true });
@@ -93,9 +128,19 @@ function loadFragments(names, exportExpr, globals = {}) {
   fs.writeFileSync(file, buildModule(sources, exportExpr));
   // A fresh module per call, like the fresh context the sandbox gave: a test
   // that changes CONFIG must not change the next file's defaults.
-  delete require.cache[file];
+  // Loading installs the fakes for the top-level code; every call and every
+  // second harness installs its own, so the load-time swap is undone after.
+  const saved = Object.entries(globals)
+    .map(([name]) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   install(globals);
-  return require(file);
+  delete require.cache[file];
+  const exports = require(file);
+  for (const [name, descriptor] of saved) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else delete globalThis[name];
+  }
+  current = null;
+  return scoped(exports, globals);
 }
 
 module.exports = { ROOT, loadFragments };
