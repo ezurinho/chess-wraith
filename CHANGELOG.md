@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.31 - 2026-12-06
+
+- Write the report with the rule it is read with
+
 ## 1.101.30 - 2026-12-06
 
 - Read every numeric report field with one rule
