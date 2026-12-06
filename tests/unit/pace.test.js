@@ -461,3 +461,30 @@ test('a cached archive is not kept forever', async () => {
   }
   assert.ok(calls.length > first, 'after the window the archive is read again');
 });
+
+test('castling written with zeros and an e.p. note do not shift the tree', () => {
+  const api = harness();
+  // A zero castle is the same move as the letter one, and `e.p.` is a note,
+  // not a pawn move: keeping or dropping either shifts every later ply, so the
+  // move after it lands under the wrong prefix.
+  assert.deepEqual(
+    api.openingMoves('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. 0-0 Nf6 5. exd6 e.p.'),
+    ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'O-O', 'Nf6', 'exd6']
+  );
+  const line = (castle) => ({
+    rules: 'chess',
+    pgn: `[White "hikaru"] [Black "y"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. ${castle} Nf6`
+  });
+  const letters = api.repertoireFromGames([line('O-O'), line('O-O')], 'hikaru');
+  const zeros = api.repertoireFromGames([line('0-0'), line('0-0')], 'hikaru');
+  assert.deepEqual(JSON.parse(JSON.stringify(zeros.tree)), JSON.parse(JSON.stringify(letters.tree)));
+  assert.equal(zeros.tree['e4 e5 Nf3 Nc6 Bb5 a6']['O-O'], 1, 'white castles at the a6 node');
+  const asBlack = (castle) => ({
+    rules: 'chess',
+    pgn: `[White "y"] [Black "hikaru"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. ${castle} Nf6`
+  });
+  const blackLetters = api.repertoireFromGames([asBlack('O-O'), asBlack('O-O')], 'hikaru');
+  const blackZeros = api.repertoireFromGames([asBlack('0-0'), asBlack('0-0')], 'hikaru');
+  assert.deepEqual(JSON.parse(JSON.stringify(blackZeros.tree)), JSON.parse(JSON.stringify(blackLetters.tree)));
+  assert.equal(blackZeros.tree['e4 e5 Nf3 Nc6 Bb5 a6 O-O'].Nf6, 1, 'and black answers the castle');
+});

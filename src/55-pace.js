@@ -235,8 +235,13 @@ function openingMoves(pgn) {
   return body
     .replace(/\d+\.(\.\.)?/g, ' ')
     .split(/\s+/)
-    .filter((t) => /^[a-hRNBQKO]/.test(t))
-    .map((t) => sanKey(t.replace(/[!?]+$/, '')));
+    // A move starts with a piece letter or a zero castle. `e.p.` is a note and
+    // a dot left in the text is not a move; keeping either shifted every ply
+    // after it, so the tree was keyed one move off.
+    .filter((t) => /^(?:[a-hRNBQKO]|0-0)/.test(t) && !t.includes('.'))
+    .map((t) => sanKey(t.replace(/[!?]+$/, ''))
+      .replace(/^0-0-0$/, 'O-O-O')
+      .replace(/^0-0$/, 'O-O'));
 }
 
 // Shares, not counts: the picker compares a candidate's SAN against them.
