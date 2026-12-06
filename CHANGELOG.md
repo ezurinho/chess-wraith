@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.30 - 2026-12-06
+
+- Read every numeric report field with one rule
+
 ## 1.101.29 - 2026-12-06
 
 - Do not guess a move, do not read a blank as a perfect game
