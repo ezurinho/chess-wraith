@@ -19,7 +19,7 @@
   <a href="https://github.com/ezurinho/chess-wraith/releases/latest"><img src="https://img.shields.io/github/v/release/ezurinho/chess-wraith?style=flat-square&label=release&labelColor=0B1711&color=62E2D0" alt="Latest release"></a>
   <a href="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml"><img src="https://github.com/ezurinho/chess-wraith/actions/workflows/check.yml/badge.svg?branch=main" alt="check"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FFC66D?style=flat-square&labelColor=0B1711" alt="MIT license"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.24-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.101.25-5CF2A0?style=flat-square&labelColor=0B1711" alt="version"></a>
 </p>
 
 <p align="center">
@@ -49,9 +49,42 @@ person could have produced. AUTO and AFK start with the page and stay on.
 <!-- release:start -->
 ## Current release
 
-**[1.101.24](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.24) · 2026-12-05**
+**[1.101.25](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.25) · 2026-12-06**
 
-- Maintenance release.
+- Read the pace from the clocks a PGN actually prints
+- Check the label against the commit it names
+- Drop the unused import from the label check
+- Run the label check from the pin job
+- Check that a pinned action carries one release label
+- Move eslint to 10
+- build(deps): bump the actions group with 2 updates (#7)
+- Reject missing local actions in the pin gate
+- Validate the pin policy with fixtures
+- Require full-SHA action references
+- Pin every action and check the pins
+- Serialize the coverage run too
+- Run unit tests one file at a time
+- Run every unit test through npm test
+- Cover the keep-alive and result guards
+- Document the panel views and controls
+- Say what the loader keeps and where the gate stops
+- Keep each harness on its own fakes
+- Load every test through one fragment loader
+- Measure the coverage the suite actually loads
+- Remove the humanizer copy nothing calls
+- Prove the draw's weighting and the lost-mate rule
+- Update the test counts the docs claim
+- Test the near-equal draw and the delay model
+- Allow only a dependency bot to open a pull request
+- Audit the history the page shows, not a proposal branch
+- Give the resize test room in a small window
+- Scan the branch, not someone's proposal branches
+- Pin the release gates to CI's gates
+- Audit the dependencies on the release path
+- Audit the shipped dependencies in CI
+- Run the release gates before publishing
+- Measure the published userscript, not only the fragments
+- Refuse a dirty release tree
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
