@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.27 - 2026-12-06
+
+- Retry a tag lookup once before failing
+- Ignore a second clock printed for the same move
+
 ## 1.101.26 - 2026-12-06
 
 - Keep the other side out of the pace
