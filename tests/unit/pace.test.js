@@ -404,6 +404,26 @@ test('a FEN header keys no opening, even when White moves first', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(out.tree)), {}, 'but it is not an opening');
 });
 
+test('a comment that mentions a FEN tag does not turn a game into a FEN game', () => {
+  const api = harness();
+  const moves = '1. e4 e5 {compare [FEN "8/8/8/8/8/8/8/K6k w - - 0 1"]} 2. Nf3 Nc6';
+  const out = api.repertoireFromGames([game('hikaru', 'a', moves), game('hikaru', 'b', moves)], 'hikaru');
+  assert.deepEqual(
+    Object.keys(out.tree).sort(),
+    ['', 'e4 e5'],
+    'a bracketed note is not a tag and the opening tree survives'
+  );
+});
+
+test('a semicolon comment is not a list of moves', () => {
+  const api = harness();
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(api.openingMoves('1. e4 e5 ; a note about the line\n2. Nf3'))),
+    ['e4', 'e5', 'Nf3'],
+    'the rest of the line is a comment, not moves'
+  );
+});
+
 test('a comment that mentions 1... does not turn a game into a FEN game', () => {
   const api = harness();
   const games = [

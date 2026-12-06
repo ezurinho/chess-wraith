@@ -3412,9 +3412,17 @@ function paceFromGames(games, timeClass, user) {
 // not at the raw PGN.
 function pgnBody(pgn) {
   return pgn
-    .replace(/\[[^\]]*\]/g, ' ')
     .replace(/\{[^}]*\}/g, ' ')
-    .replace(/\([^)]*\)/g, ' ');
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/;[^\n]*/g, ' ');
+}
+
+// Tags can share a line, and a comment must not fake one: remove brace and
+// semicolon comments first, then look for the FEN tag in the header text.
+function pgnHasFen(pgn) {
+  const withoutComments = pgn.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
+  return /\[FEN\s+"/i.test(withoutComments);
 }
 
 // One reader for PGN movetext. Headers, comments and variations carry no move;
@@ -3494,8 +3502,8 @@ function repertoireFromGames(games, user) {
     // moves first has no `1...` in its movetext, and checking only that form
     // stored the game's third move as a first move under the empty prefix.
     // The header is the real mark; the fallback is the first token of the
-    // movetext, never the raw PGN: a comment may mention `1...` in a normal game.
-    const fromFen = /\[FEN\s+"/i.test(game.pgn)
+    // movetext, never the raw PGN: a comment may mention `1...` or a FEN tag.
+    const fromFen = pgnHasFen(game.pgn)
       || /^\s*1\s*\.\s*\.\s*\./.test(pgnBody(game.pgn).trim());
     if (!fromFen) {
       const moves = openingMoves(game.pgn);
