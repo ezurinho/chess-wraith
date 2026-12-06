@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
       - name: Install
@@ -43,10 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
       - name: Install
@@ -59,3 +59,19 @@ jobs:
           "$CHROME" --version
       - name: Boot the panel in a real browser
         run: npm run test:browser
+
+  action-pins:
+    # Tags are mutable: a moved v5 tag runs new code with this repo's token.
+    # Pinning alone decays when someone adds an action by tag, so test it.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Require SHA-pinned actions
+        shell: bash
+        run: |
+          if grep -RInE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]+[^#]+@(v[0-9]|main|master)' .github/workflows; then
+            echo "Pin actions to full commit SHAs." >&2
+            exit 1
+          fi
