@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.34 - 2026-12-06
+
+- Read PGN moves with one tokenizer, in every spelling
+
 ## 1.101.33 - 2026-12-06
 
 - Drop a boolean or a list before averaging loss samples
