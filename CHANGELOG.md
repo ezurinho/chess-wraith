@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.28 - 2026-12-06
+
+- Read `0.3]}` as an eval, not as a move number
+
 ## 1.101.27 - 2026-12-06
 
 - Retry a tag lookup once before failing
