@@ -2581,13 +2581,16 @@ function buildNnueShim(wasmUrl, engineJsUrl) {
 
 // 5 s, 20 s, 60 s, then every five minutes.
 const RETRY_BACKOFF_MS = [5000, 20000, 60000, 300000];
+// A stalled CDN edge would otherwise leave boot pending forever, so the retry
+// loop would never see the failure.
+const ENGINE_FETCH_TIMEOUT_MS = 15000;
 
 // A fetch that never left the machine throws TypeError; an edge that is not
 // ready answers 5xx. Both mean "try again" and neither is a verdict about the
 // build, so neither may poison the NNUE skip cache.
 function isNetworkError(err) {
   if (!err) return false;
-  if (err.name === 'TypeError') return true;
+  if (err.name === 'TypeError' || err.name === 'TimeoutError' || err.name === 'AbortError') return true;
   return /^HTTP 5\d\d/.test(String(err.message || ''));
 }
 
@@ -2865,7 +2868,7 @@ class WraithEngine {
   }
 
   async #fetchBytes(url) {
-    const res = await fetch(url, { cache: 'force-cache' });
+    const res = await fetch(url, { cache: 'force-cache', signal: AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS) });
     if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 0} for ${url}`);
     const bytes = await res.arrayBuffer();
     if (!bytes || !bytes.byteLength) throw new Error(`empty engine body for ${url}`);

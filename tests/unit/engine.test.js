@@ -75,6 +75,15 @@ function harness({ nnueSkip = true, fetchImpl = null } = {}) {
     return id;
   };
   const fakeClearTimeout = (id) => timers.delete(id);
+  // Production uses AbortSignal.timeout. The native timer would ignore this
+  // harness's clock, so the test shim schedules the same abort on fake time.
+  const fakeAbortSignal = {
+    timeout: (ms) => {
+      const controller = new AbortController();
+      fakeSetTimeout(() => controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), ms);
+      return controller.signal;
+    }
+  };
   const advance = (ms) => {
     const target = fakeNow + ms;
     for (;;) {
@@ -107,6 +116,7 @@ function harness({ nnueSkip = true, fetchImpl = null } = {}) {
       },
       setTimeout: fakeSetTimeout,
       clearTimeout: fakeClearTimeout,
+      AbortSignal: fakeAbortSignal,
       setInterval,
       clearInterval
     }
@@ -453,6 +463,43 @@ test('an offline boot is retried on a backoff instead of staying dead', async ()
   worker.reply('readyok');
   assert.equal(engine.ready, true);
   assert.equal(engine.retryAttempt, 0, 'a ready engine resets the backoff');
+  engine.destroy();
+});
+
+test('a stalled engine fetch times out and starts the retry backoff', async () => {
+  let calls = 0;
+  const { api, advance } = harness({
+    nnueSkip: false,
+    fetchImpl: (url, options) => {
+      calls += 1;
+      return new Promise((_, reject) => {
+        options.signal.addEventListener('abort', () => reject(options.signal.reason));
+      });
+    }
+  });
+  const engine = new api.WraithEngine();
+  const errors = [];
+  engine.onError = (message) => errors.push(message);
+  const booting = engine.boot();
+  const rejected = assert.rejects(booting);
+  await flush();
+  await flush();
+  advance(15000);
+  await flush();
+  await flush();
+  advance(15000);
+  await flush();
+  await rejected;
+  assert.equal(calls >= 3, true, 'the timed-out requests moved on to the fallback');
+  assert.equal(engine.retryAttempt, 1, 'the timeout schedules a retry');
+  assert.equal(engine.retryDelay, 5000, 'after five seconds');
+  assert.ok(errors.some((line) => /timeout|timed out|aborted/i.test(line)), 'the error names the timeout');
+
+  const before = calls;
+  advance(5000);
+  await flush();
+  await flush();
+  assert.ok(calls > before, 'the retry issues a fresh request');
   engine.destroy();
 });
 

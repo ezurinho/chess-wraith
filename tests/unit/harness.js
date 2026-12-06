@@ -145,6 +145,15 @@ function bootSource(source, options = {}) {
     timers.add(id);
     return id;
   };
+  // The engine's fetch timeout uses AbortSignal.timeout. The native timer would
+  // outlive stop(), so schedule the same abort through the tracked clock.
+  const trackedAbortSignal = {
+    timeout: (ms) => {
+      const controller = new AbortController();
+      trackedTimeout(() => controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), ms);
+      return controller.signal;
+    }
+  };
   const context = vm.createContext({
     window,
     document: window.document,
@@ -165,6 +174,7 @@ function bootSource(source, options = {}) {
     Blob: window.Blob,
     crypto: { subtle: { digest } },
     TextDecoder,
+    AbortSignal: trackedAbortSignal,
     Worker: FakeWorker,
     fetch: window.fetch,
     performance: window.performance,
@@ -184,6 +194,7 @@ function bootSource(source, options = {}) {
   });
   const api = vm.runInContext('globalThis.__cw || globalThis.ChessWraith', context);
   const stop = () => {
+    try { if (api.engine && typeof api.engine.destroy === 'function') api.engine.destroy(); } catch (error) { /* already stopped */ }
     for (const id of timers) { clearTimeout(id); clearInterval(id); }
     timers.clear();
     try { window.close(); } catch (error) { /* already closed */ }
