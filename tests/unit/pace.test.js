@@ -404,6 +404,20 @@ test('a FEN header keys no opening, even when White moves first', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(out.tree)), {}, 'but it is not an opening');
 });
 
+test('a comment that mentions 1... does not turn a game into a FEN game', () => {
+  const api = harness();
+  const games = [
+    game('hikaru', 'a', '1. e4 e5 {better than 1... c5} 2. Nf3 Nc6'),
+    game('hikaru', 'b', '1. e4 e5 {better than 1... c5} 2. Nf3 Nc6')
+  ];
+  const out = api.repertoireFromGames(games, 'hikaru');
+  assert.deepEqual(
+    Object.keys(out.tree).sort(),
+    ['', 'e4 e5'],
+    'the comment is not the movetext and the opening tree survives'
+  );
+});
+
 test('a glued e.p. note and a lowercase castle do not shift the tree', () => {
   const api = harness();
   const moves = api.openingMoves('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. o-o Nf6 5. exd6e.p.');

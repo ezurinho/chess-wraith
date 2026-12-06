@@ -200,6 +200,16 @@ function paceFromGames(games, timeClass, user) {
 // that carries the clocks carries the PGNs, so the account's repertoire can be
 // counted for free. Four first moves at 25% each is not a player; a 1400
 // account plays its main first move in most of its games.
+// The movetext without headers, comments or variations. A comment can mention
+// `1...` or a FEN string, so every rule that looks at the text must look here,
+// not at the raw PGN.
+function pgnBody(pgn) {
+  return pgn
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\([^)]*\)/g, ' ');
+}
+
 // One reader for PGN movetext. Headers, comments and variations carry no move;
 // a move number is not a move; `e.p.` is a note even when it is glued to the
 // capture; and a castle is the same move in three spellings. Both the first-move
@@ -207,10 +217,7 @@ function paceFromGames(games, timeClass, user) {
 // token is a move or where a ply starts.
 function pgnMoves(pgn) {
   if (typeof pgn !== 'string') return [];
-  return pgn
-    .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\{[^}]*\}/g, ' ')
-    .replace(/\([^)]*\)/g, ' ')
+  return pgnBody(pgn)
     .replace(/e\.p\.?/gi, ' ')
     .replace(/\d+\.(\.\.)?/g, ' ')
     .split(/\s+/)
@@ -224,8 +231,7 @@ function pgnMoves(pgn) {
 
 function firstMoveOf(pgn, side) {
   if (typeof pgn !== 'string') return null;
-  const body = pgn.replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\([^)]*\)/g, ' ');
-  const blackStarts = /^\s*1\.\.\./.test(body.trim());
+  const blackStarts = /^\s*1\.\.\./.test(pgnBody(pgn).trim());
   const tokens = pgnMoves(pgn);
   if (tokens.length === 0) return null;
   const index = side === 'b' ? (blackStarts ? 0 : 1) : blackStarts ? 1 : 0;
@@ -280,7 +286,10 @@ function repertoireFromGames(games, user) {
     // The FEN header is the only reliable mark: a custom position where White
     // moves first has no `1...` in its movetext, and checking only that form
     // stored the game's third move as a first move under the empty prefix.
-    const fromFen = /\[FEN\s+"/i.test(game.pgn) || /\b1\s*\.\s*\.\s*\./.test(game.pgn);
+    // The header is the real mark; the fallback is the first token of the
+    // movetext, never the raw PGN: a comment may mention `1...` in a normal game.
+    const fromFen = /\[FEN\s+"/i.test(game.pgn)
+      || /^\s*1\s*\.\s*\.\s*\./.test(pgnBody(game.pgn).trim());
     if (!fromFen) {
       const moves = openingMoves(game.pgn);
       const offset = side === 'w' ? 0 : 1;
