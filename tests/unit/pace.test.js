@@ -110,6 +110,24 @@ test('a PGN with one number per pair keeps the other side out of the pace', () =
   assert.notEqual(twice, pgn);
   assert.deepEqual(api.parseClockTimes(twice, 'w').sort((a, b) => a - b), [10000, 20000]);
   assert.deepEqual(api.parseClockTimes(twice, 'b').sort((a, b) => a - b), [15000, 25000]);
+  // `0.3]}` de un `[%eval]` parece un numero de jugada: leerlo como tal
+  // reiniciaba el turno y borraba los relojes del rival.
+  const annotated = pgn.replace(/\{(\[%clk [^}]+)\}/g, '{$1} {[%eval 0.3]} {[%emt 0:00:05]}');
+  assert.notEqual(annotated, pgn);
+  assert.deepEqual(api.parseClockTimes(annotated, 'w'), api.parseClockTimes(pgn, 'w'));
+  assert.deepEqual(api.parseClockTimes(annotated, 'b'), api.parseClockTimes(pgn, 'b'));
+  assert.equal(api.parseClockTimes(annotated, 'b').length, 2);
+});
+
+// El enroque escrito con ceros no empieza por pieza ni por columna, y sin
+// contarlo como jugada el reloj siguiente se quedaba del mismo lado.
+test('a zero-castle counts as the move that flips the clocks', () => {
+  const api = harness();
+  const pgn = '1. e4 {[%clk 0:10:00]} e5 {[%clk 0:09:55]} 2. Nf3 {[%clk 0:09:40]}'
+    + ' Nc6 {[%clk 0:09:30]} 3. Bc4 {[%clk 0:09:20]} Bc5 {[%clk 0:09:10]}'
+    + ' 4. 0-0 {[%clk 0:09:00]} Nf6 {[%clk 0:08:45]}';
+  assert.deepEqual(api.parseClockTimes(pgn, 'w'), [20000]);
+  assert.deepEqual(api.parseClockTimes(pgn, 'b'), [25000]);
 });
 
 // With an increment the clock goes back up by it after every move, so the raw

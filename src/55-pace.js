@@ -80,43 +80,44 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
   const last = { w: null, b: null };
   let turn = null;
   let moveNo = 0;
-  // Si desde el ultimo reloj ha aparecido una jugada, este reloj es del otro
-  // lado. Lo dice el propio PGN, no una suposicion.
-  let afterClock = false;
-  let moved = false;
+  // Que ha pasado desde el ultimo reloj: `null` si aun no hubo ninguno,
+  // `'none'` si el reloj no vino precedido de jugada y `'move'` si vino. Un
+  // reloj con `'move'` es del otro lado; con `'none'` es el mismo movimiento
+  // repetido y no cambia nada.
+  let sinceClock = null;
   for (const token of pgn.replace(/(\[%clk)\s+/g, '$1_').split(/\s+/)) {
     // `1.e4` is the same move as `1. e4`: some writers, and every hand-copied
     // PGN, print the number against the move. Anchoring this at `$` meant the
     // turn was never set for that game, every clock was dropped and the whole
     // archive came back with no pace at all.
-    const num = /^(\d+)\.(\.\.)?/.exec(token);
+    // El numero va seguido de la jugada o del final del token: `0.3]}` de un
+    // `[%eval]`, o `12.5` de cualquier comentario, no es una jugada.
+    const num = /^(\d+)\.(\.\.)?(?=[A-Za-z]|$)/.exec(token);
     if (num) {
       moveNo = Number(num[1]);
       turn = num[2] ? 'b' : 'w';
-      afterClock = false;
-      moved = false;
+      sinceClock = null;
       continue;
     }
     // `[%clk 0:03:00]` and `[%clk 3:00]`: the second form is minutes and
     // seconds, and it used to be dropped whole because the hour was required.
     const clk = /^\{?\[%clk_(\d+)(?::(\d+))?:(\d+(?:\.\d+)?)\]\}?$/.exec(token);
     if (!clk) {
-      // Una jugada empieza por pieza o por columna. Los comentarios, las
-      // anotaciones y el resultado no mueven el turno.
-      if (turn && /^[a-hKQRBNO]/.test(token)) moved = true;
+      // Una jugada empieza por pieza o por columna, o por un enroque escrito
+      // con ceros. Los comentarios, las anotaciones y el resultado no mueven el
+      // turno; `0.3]}` de un `[%eval]` tampoco.
+      if (turn && sinceClock !== null && /^(?:[a-hKQRBNO]|0-0)/.test(token)) {
+        sinceClock = 'move';
+      }
       continue;
     }
     if (!turn) continue;
     // `1. e4 {clk} e5 {clk}` imprime un numero por pareja: el segundo reloj
     // llega sin numero nuevo y se contaba como tiempo de las blancas, asi que
-    // la media del jugador mezclaba el pensar del rival. Si no hay jugada en
-    // medio es el mismo movimiento repetido y no cambia nada.
-    if (afterClock) {
-      if (!moved) continue;
-      turn = turn === 'w' ? 'b' : 'w';
-    }
-    afterClock = true;
-    moved = false;
+    // la media del jugador mezclaba el pensar del rival.
+    if (sinceClock === 'none') continue;
+    if (sinceClock === 'move') turn = turn === 'w' ? 'b' : 'w';
+    sinceClock = 'none';
     const minutes = clk[2] === undefined ? clk[1] : clk[2];
     const hours = clk[2] === undefined ? 0 : clk[1];
     const seconds = Number(hours) * 3600 + Number(minutes) * 60 + Number(clk[3]);
