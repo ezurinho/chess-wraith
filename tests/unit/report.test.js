@@ -168,3 +168,48 @@ test('a blank stored sample stays missing instead of becoming zero', () => {
     global.localStorage = previous;
   }
 });
+
+// The rest of the read rule: a field that is not there, a field that is not a
+// number, and a numeric string that should still count.
+test('a stored sample is read only when it is a number', () => {
+  const store = new Map();
+  const previous = global.localStorage;
+  global.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  };
+  const read = (value) => {
+    store.set(api.reportKey('probe'), value);
+    return api.readReport('probe');
+  };
+  try {
+    const missing = read(JSON.stringify({ result: 'win', moves: 20, samples: 1 }));
+    assert.equal(missing.myAcpl, null, 'a field that was never stored is not zero');
+    assert.equal(missing.oppAcpl, null);
+    assert.equal(missing.rating, null);
+    assert.equal(missing.delta, null);
+
+    const junk = read(JSON.stringify({
+      result: 'loss', moves: 20, myAcpl: 'nonsense', oppAcpl: {}, myPerf: true, oppPerf: [], rating: 'x', samples: 1
+    }));
+    assert.equal(junk.myAcpl, null, 'a word is not an ACPL');
+    assert.equal(junk.oppAcpl, null, 'an object is not an ACPL');
+    assert.equal(junk.myPerf, null, 'a boolean is not a performance');
+    assert.equal(junk.oppPerf, null, 'a list is not a performance');
+    assert.equal(junk.rating, null);
+
+    const numbers = read(JSON.stringify({
+      result: 'draw', moves: '40', myAcpl: '18.4', oppAcpl: 22, myPerf: 1750, oppPerf: '1600', rating: '133', delta: -40, samples: '3'
+    }));
+    assert.equal(numbers.myAcpl, 18, 'a numeric string rounds like a number');
+    assert.equal(numbers.oppAcpl, 22);
+    assert.equal(numbers.oppPerf, 1600);
+    assert.equal(numbers.rating, 133);
+    assert.equal(numbers.delta, -40, 'a negative delta survives');
+    assert.equal(numbers.moves, 40);
+    assert.equal(numbers.samples, 3);
+  } finally {
+    global.localStorage = previous;
+  }
+});

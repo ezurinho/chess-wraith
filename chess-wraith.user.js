@@ -4170,8 +4170,10 @@ function reportKey(user) {
 // dato: es una muestra ausente que se pintaria como partida perfecta. La regla
 // de `gameReport` (lo ausente no es cero) vale tambien al leer el disco.
 function reportNumberOrNull(value) {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'string' && value.trim() === '') return null;
+  // Solo numeros y cadenas numericas: `Number(true)` es 1 y `Number([])` es 0,
+  // asi que un booleano o una lista volverian a colarse como muestra.
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? Math.round(number) : null;
 }
