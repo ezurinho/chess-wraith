@@ -11,10 +11,12 @@
 // supposed to be. Inverting the band closes that loop: 293 cp is 133 again.
 function performanceFromAcpl(acpl) {
   // Number(null) is 0, and 0 would be a perfect game: a missing sample must
-  // stay missing.
-  if (acpl === null || acpl === undefined || acpl === '') return null;
-  const value = Number(acpl);
-  if (!Number.isFinite(value) || value < 0) return null;
+  // stay missing. A boolean or a list is not a sample either: `Number(true)`
+  // is 1 and `Number([])` is 0, which rated garbage at the ceiling.
+  const value = typeof acpl === 'number'
+    ? acpl
+    : typeof acpl === 'string' && acpl.trim() !== '' ? Number(acpl) : null;
+  if (value === null || !Number.isFinite(value) || value < 0) return null;
   // Below ~57 the band's upper branch is the one in force; above it, the
   // beginner branch (320 - 0.2e). The two pieces meet at the 1320 floor.
   const elo = value < 57.2 ? (96 - value) * 34 : (320 - value) / 0.2;
@@ -29,8 +31,10 @@ function cleanLosses(list) {
   if (!Array.isArray(list)) return [];
   return list
     // A null is a missing sample, not a zero: Number(null) is 0 and would
-    // quietly drag the average down.
-    .filter((value) => value !== null && value !== undefined && value !== '')
+    // quietly drag the average down. A boolean or a list is not a sample
+    // either: Number(true) is 1 and Number([]) is 0.
+    .filter((value) => typeof value === 'number'
+      || (typeof value === 'string' && value.trim() !== ''))
     .map((value) => Number(value))
     .filter((value) => Number.isFinite(value) && value >= 0)
     .map((value) => Math.min(600, Math.round(value)));

@@ -266,3 +266,20 @@ test('a stored history follows the same numeric rule as a report', () => {
     global.localStorage = previous;
   }
 });
+
+test('a boolean or a list is not a loss sample', () => {
+  // `Number(true)` is 1 and `Number([])` is 0: accepting them turns a garbage
+  // list into a perfect game, the same trap the stored-report reader avoids.
+  assert.equal(api.performanceFromAcpl(true), null);
+  assert.equal(api.performanceFromAcpl([]), null);
+  const report = api.gameReport({
+    result: 'win',
+    moves: 30,
+    myLosses: [true, true, true, true, true],
+    oppLosses: [[], [], [], [], []]
+  });
+  assert.equal(report.myAcpl, null, 'a boolean is not a centipawn loss');
+  assert.equal(report.myPerf, null);
+  assert.equal(report.oppAcpl, null);
+  assert.equal(report.oppPerf, null);
+});
