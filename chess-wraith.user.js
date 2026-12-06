@@ -4178,6 +4178,14 @@ function reportNumberOrNull(value) {
   return Number.isFinite(number) ? Math.round(number) : null;
 }
 
+// Un contador (movimientos, rating) solo puede ser positivo; uno que solo suma
+// (muestras, marca de tiempo) cae a cero. La misma regla de lectura para los
+// nueve campos numericos, no una para cinco y `Number()` para el resto.
+function reportPositive(value, fallback) {
+  const number = reportNumberOrNull(value);
+  return number !== null && number > 0 ? number : fallback;
+}
+
 function readReport(user) {
   try {
     const raw = localStorage.getItem(reportKey(user));
@@ -4186,15 +4194,15 @@ function readReport(user) {
     if (!parsed || typeof parsed !== 'object') return null;
     const report = {
       result: typeof parsed.result === 'string' ? parsed.result.slice(0, 12) : '',
-      moves: Number(parsed.moves) > 0 ? Math.round(Number(parsed.moves)) : null,
+      moves: reportPositive(parsed.moves, null),
       myAcpl: reportNumberOrNull(parsed.myAcpl),
       oppAcpl: reportNumberOrNull(parsed.oppAcpl),
       myPerf: reportNumberOrNull(parsed.myPerf),
       oppPerf: reportNumberOrNull(parsed.oppPerf),
-      rating: Number(parsed.rating) > 0 ? Math.round(Number(parsed.rating)) : null,
+      rating: reportPositive(parsed.rating, null),
       delta: reportNumberOrNull(parsed.delta),
-      samples: Number(parsed.samples) > 0 ? Math.round(Number(parsed.samples)) : 0,
-      at: Number(parsed.at) > 0 ? Math.round(Number(parsed.at)) : 0
+      samples: reportPositive(parsed.samples, 0),
+      at: reportPositive(parsed.at, 0)
     };
     return report.result ? report : null;
   } catch (error) {

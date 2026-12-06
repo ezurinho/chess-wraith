@@ -209,6 +209,14 @@ test('a stored sample is read only when it is a number', () => {
     assert.equal(numbers.delta, -40, 'a negative delta survives');
     assert.equal(numbers.moves, 40);
     assert.equal(numbers.samples, 3);
+
+    const counters = read(JSON.stringify({
+      result: 'win', moves: true, rating: [], samples: true, at: {}, myAcpl: 10
+    }));
+    assert.equal(counters.moves, null, 'a boolean is not a move count');
+    assert.equal(counters.rating, null, 'a list is not a rating');
+    assert.equal(counters.samples, 0, 'a boolean does not add samples');
+    assert.equal(counters.at, 0, 'an object is not a timestamp');
   } finally {
     global.localStorage = previous;
   }
