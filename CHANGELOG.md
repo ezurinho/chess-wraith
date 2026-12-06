@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.32 - 2026-12-06
+
+- Handle dependency updates by hand
+- Read stored report history with the report's own numeric rule
+- Key an opening from the FEN header, not only the movetext
+
 ## 1.101.31 - 2026-12-06
 
 - Write the report with the rule it is read with
