@@ -290,9 +290,17 @@ test('a stored result that looks like a formula is exported as text', () => {
   // neutralise it. A normal result is unchanged.
   const csv = api.reportCsv([
     { result: '=1+1', at: 1_700_000_000_000 },
-    { result: 'loss', at: 1_700_000_001_000 }
+    { result: '+cmd', at: 1_700_000_001_000 },
+    { result: '-cmd', at: 1_700_000_002_000 },
+    { result: '@SUM(A1)', at: 1_700_000_003_000 },
+    { result: '\t=1+1', at: 1_700_000_004_000 },
+    { result: 'loss', at: 1_700_000_005_000 }
   ]);
   const rows = csv.split('\r\n');
   assert.equal(rows[1].split(',')[1], "'=1+1");
-  assert.equal(rows[2].split(',')[1], 'loss');
+  assert.equal(rows[2].split(',')[1], "'+cmd");
+  assert.equal(rows[3].split(',')[1], "'-cmd");
+  assert.equal(rows[4].split(',')[1], "'@SUM(A1)");
+  assert.equal(rows[5].split(',')[1], "'\t=1+1");
+  assert.equal(rows[6].split(',')[1], 'loss');
 });

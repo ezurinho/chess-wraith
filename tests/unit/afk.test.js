@@ -162,6 +162,14 @@ test('a delay pair of blanks or booleans is not a delay window', () => {
   }
 });
 
+test('a stored delay is held inside a livable range', () => {
+  const base = { newGameLongMs: [5000, 9500], newGameLongChance: 0 };
+  assert.equal(api.nextGameDelay({ ...base, newGameDelayMs: [0, 0] }, () => 0.5), 250,
+    'zero would turn the timer into a rematch loop');
+  assert.equal(api.nextGameDelay({ ...base, newGameDelayMs: [1e12, 1e12] }, () => 0.5), 600000,
+    'an absurd pair must not stall the session for days');
+});
+
 test('a session stops on games even if the clock has not moved', () => {
   const limit = api.sessionLimit({ startedAt: 1000, games: 15, now: 5000, maxGames: 15, maxMs: 3600000 });
   assert.equal(limit.stop, true);

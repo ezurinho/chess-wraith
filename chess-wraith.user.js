@@ -4444,6 +4444,9 @@ function pickRematchButton(candidates, skipTexts) {
 // A pair from stored settings can be any two values; only two finite,
 // non-negative numbers are a delay window. `['x', 'y']` used to survive the
 // length check and make the whole delay NaN, and setTimeout(NaN) fires at once.
+const MIN_GAME_DELAY_MS = 250;
+const MAX_GAME_DELAY_MS = 10 * 60 * 1000;
+
 function delayRange(value, fallback) {
   if (!Array.isArray(value) || value.length !== 2) return fallback;
   const read = (n) => {
@@ -4456,7 +4459,10 @@ function delayRange(value, fallback) {
   // Number('') is 0 and Number(true) is 1: both made a corrupt pair look finite
   // and let setTimeout fire almost at once.
   if (pair.some((n) => n === null)) return fallback;
-  return [Math.min(pair[0], pair[1]), Math.max(pair[0], pair[1])];
+  // A stored 0 is a rematch loop and a stored 1e12 is a stalled session; keep
+  // the pause inside a range a person could have chosen.
+  const clamp = (ms) => Math.min(MAX_GAME_DELAY_MS, Math.max(MIN_GAME_DELAY_MS, ms));
+  return [clamp(Math.min(pair[0], pair[1])), clamp(Math.max(pair[0], pair[1]))];
 }
 
 function nextGameDelay(cfg, random = Math.random) {
