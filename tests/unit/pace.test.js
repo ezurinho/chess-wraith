@@ -92,6 +92,20 @@ test('a clock written as mm:ss is read like h:mm:ss', () => {
   assert.ok(api.parseClockTimes(short).length > 0);
 });
 
+// `1. e4 {clk} e5 {clk}` prints one number for the pair. The second clock
+// arrived with no new number and was booked to White, so the player's median
+// mixed in the opponent's thinking.
+test('a PGN with one number per pair keeps the other side out of the pace', () => {
+  const api = harness();
+  const pgn = '1. e4 {[%clk 0:10:00]} e5 {[%clk 0:09:55]} 2. Nf3 {[%clk 0:09:40]}'
+    + ' Nc6 {[%clk 0:09:30]} 3. Bb5 {[%clk 0:09:20]} a6 {[%clk 0:09:10]}'
+    + ' 4. Ba4 {[%clk 0:09:00]} Nf6 {[%clk 0:08:45]}'
+    + ' 5. b3 {[%clk 0:08:50]} b5 {[%clk 0:08:30]}';
+  // White: 9:20 -> 9:00 and 9:00 -> 8:50. Black: 9:10 -> 8:45 and 8:45 -> 8:30.
+  assert.deepEqual(api.parseClockTimes(pgn, 'w').sort((a, b) => a - b), [10000, 20000]);
+  assert.deepEqual(api.parseClockTimes(pgn, 'b').sort((a, b) => a - b), [15000, 25000]);
+});
+
 // With an increment the clock goes back up by it after every move, so the raw
 // difference is think time plus the increment: 3+10 made every sample 10 s slow.
 test('the increment is added back before the think time is measured', () => {

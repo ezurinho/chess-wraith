@@ -3279,6 +3279,9 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
   const last = { w: null, b: null };
   let turn = null;
   let moveNo = 0;
+  // Si desde el ultimo reloj no ha aparecido un numero de jugada, este reloj
+  // es del otro lado. Lo dice el propio PGN, no una suposicion.
+  let afterClock = false;
   for (const token of pgn.replace(/(\[%clk)\s+/g, '$1_').split(/\s+/)) {
     // `1.e4` is the same move as `1. e4`: some writers, and every hand-copied
     // PGN, print the number against the move. Anchoring this at `$` meant the
@@ -3288,12 +3291,18 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
     if (num) {
       moveNo = Number(num[1]);
       turn = num[2] ? 'b' : 'w';
+      afterClock = false;
       continue;
     }
     // `[%clk 0:03:00]` and `[%clk 3:00]`: the second form is minutes and
     // seconds, and it used to be dropped whole because the hour was required.
     const clk = /^\{?\[%clk_(\d+)(?::(\d+))?:(\d+(?:\.\d+)?)\]\}?$/.exec(token);
     if (!clk || !turn) continue;
+    // `1. e4 {clk} e5 {clk}` imprime un numero por pareja: el segundo reloj
+    // llega sin numero nuevo y se contaba como tiempo de las blancas, asi que
+    // la media del jugador mezclaba el pensar del rival.
+    if (afterClock) turn = turn === 'w' ? 'b' : 'w';
+    afterClock = true;
     const minutes = clk[2] === undefined ? clk[1] : clk[2];
     const hours = clk[2] === undefined ? 0 : clk[1];
     const seconds = Number(hours) * 3600 + Number(minutes) * 60 + Number(clk[3]);
