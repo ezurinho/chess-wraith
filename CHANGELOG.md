@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.101.29 - 2026-12-06
+
+- Do not guess a move, do not read a blank as a perfect game
+- Make the hygiene check read code, not comments
+- Pin the linter and check the hygiene rules
+- Let actionlint read the workflows too
+- Read each action reference once
+- Bound every job and stop leaving the token in the checkout
+
 ## 1.101.28 - 2026-12-06
 
 - Read `0.3]}` as an eval, not as a move number
