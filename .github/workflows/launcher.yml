@@ -1,0 +1,65 @@
+name: windows launcher
+
+# Manual: it adds the launcher and its checksum to the current release without
+# bumping the userscript version. The normal release workflow keeps working.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-launcher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          go version
+          version=$(node -p "require('./package.json').version")
+          sh launcher/build.sh "$version"
+          test -s dist/CHESS-WRAITH-Launcher.exe
+
+      - name: Smoke-test the launcher without opening a window
+        shell: pwsh
+        run: |
+          $status = Join-Path $env:RUNNER_TEMP "chess-launcher.json"
+          Remove-Item $status -Force -ErrorAction SilentlyContinue
+          $process = Start-Process -FilePath "dist/CHESS-WRAITH-Launcher.exe" `
+            -ArgumentList "--no-open", "--status-file", $status -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "the launcher exited $($process.ExitCode)"
+          }
+          $report = Get-Content $status -Raw | ConvertFrom-Json
+          if ($report.product -ne "Chess Wraith") { throw "wrong product" }
+          if (-not (Test-Path $report.script)) { throw "the userscript was not written" }
+          $wanted = (Get-FileHash "chess-wraith.user.js" -Algorithm SHA256).Hash
+          $written = (Get-FileHash $report.script -Algorithm SHA256).Hash
+          if ($wanted -ne $written) { throw "the embedded userscript does not match" }
+
+      - name: Attach the launcher and refreshed checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release view --json tagName --jq .tagName)
+          mkdir -p release-assets
+          gh release download "$tag" --dir release-assets --clobber
+          rm -f release-assets/SHA256SUMS.txt release-assets/CHESS-WRAITH-Launcher.exe
+          cp dist/CHESS-WRAITH-Launcher.exe release-assets/
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          gh release upload "$tag" \
+            release-assets/CHESS-WRAITH-Launcher.exe \
+            release-assets/SHA256SUMS.txt --clobber
+          cat release-assets/SHA256SUMS.txt

@@ -60,14 +60,18 @@ person could have produced. AUTO and AFK start with the page and stay on.
 
 ## Windows
 
-There is no `.exe`. CHESS WRAITH is a Tampermonkey userscript: it runs in the
-browser tab and installs from `chess-wraith.user.js`. A separate Windows binary
-would not have the page or the engine bridge it needs.
+The userscript is the product and runs inside the chess.com tab. An optional
+`CHESS-WRAITH-Launcher.exe` is a small native launcher, not a second bot: it
+writes the current userscript to `%LOCALAPPDATA%\Chess Wraith`, opens the
+Tampermonkey install page, then opens chess.com. Tampermonkey is still required,
+and the launcher never touches the game or installs anything silently.
+Download it from the [latest release](https://github.com/ezurinho/chess-wraith/releases/latest/download/CHESS-WRAITH-Launcher.exe)
+and verify it against `SHA256SUMS.txt`; it is unsigned, so SmartScreen may warn.
 
 ## Install
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) (or Violentmonkey).
-2. Open **[chess-wraith.user.js](https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js)** and confirm the install.
+2. Open **[chess-wraith.user.js](https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js)** and confirm the install, or run `CHESS-WRAITH-Launcher.exe` and confirm the same prompt.
 3. Open any game, bot match or analysis board on `https://www.chess.com`.
 4. The panel appears in the top-right corner with **AUTO** already on. The square **Stop** button pauses this tab; the AUTO chip (or `Alt+Shift+A`) resumes it.
 
@@ -100,8 +104,8 @@ the six themes.
 Every change is released: `npm run ship <x.y.z> "<title>"` prepares the version,
 runs the full check, commits, tags, pushes and publishes the release, then waits
 until jsDelivr serves the new tag. A failing check never reaches a tag. Each
-release carries `SHA256SUMS.txt` for the userscript, its meta file and
-`update.json`.
+release carries `SHA256SUMS.txt` for the userscript, its meta file, `update.json`
+and the optional Windows launcher.
 
 ### Upgrade and rollback
 

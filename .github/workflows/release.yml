@@ -52,6 +52,13 @@ jobs:
           node --check chess-wraith.user.js
           node tools/release.js check
 
+      - name: Build the Windows launcher
+        run: |
+          go version
+          version=$(node -p "require('./package.json').version")
+          sh launcher/build.sh "$version"
+          test -s dist/CHESS-WRAITH-Launcher.exe
+
       - name: Commit and tag
         run: |
           # The attribution guard accepts one canonical identity; never derive
@@ -67,6 +74,7 @@ jobs:
           fi
           node tests/unit/attribution.test.js
           sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
+          (cd dist && sha256sum CHESS-WRAITH-Launcher.exe >> ../SHA256SUMS.txt)
           git tag -a "v${{ inputs.version }}" -m "CHESS WRAITH ${{ inputs.version }}"
           git push origin HEAD:main
           git push origin "v${{ inputs.version }}"
@@ -81,4 +89,5 @@ jobs:
           gh release create "v${{ inputs.version }}" --verify-tag \
             --title "CHESS WRAITH — ${{ inputs.version }}" \
             --notes-file .release-notes.md \
-            chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
+            chess-wraith.user.js chess-wraith.meta.js update.json \
+            dist/CHESS-WRAITH-Launcher.exe SHA256SUMS.txt

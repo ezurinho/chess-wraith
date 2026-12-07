@@ -7,3 +7,7 @@ Thumbs.db
 # c8 output
 coverage/
 .nyc_output/
+
+# Launcher build inputs and output
+launcher/assets/userscript.js
+dist/
