@@ -58,6 +58,12 @@ person could have produced. AUTO and AFK start with the page and stay on.
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
 
+## Windows
+
+There is no `.exe`. CHESS WRAITH is a Tampermonkey userscript: it runs in the
+browser tab and installs from `chess-wraith.user.js`. A separate Windows binary
+would not have the page or the engine bridge it needs.
+
 ## Install
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) (or Violentmonkey).
