@@ -2,6 +2,10 @@
   "name": "chess-wraith",
   "version": "1.101.39",
   "private": true,
+  "overrides": {
+    "glob": "^15.0.2",
+    "minimatch": "^11.0.10"
+  },
   "description": "CHESS WRAITH \u2014 human-paced Chess.com userscript with local Stockfish",
   "scripts": {
     "build": "node tools/build.js",
