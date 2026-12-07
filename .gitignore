@@ -4,10 +4,22 @@ node_modules/
 Thumbs.db
 .release-notes.md
 
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local data and logs
+*.db
+*.sqlite
+*.sqlite3
+logs/
+
 # c8 output
 coverage/
 .nyc_output/
 
 # Launcher build inputs and output
 launcher/assets/userscript.js
+launcher/build/
 dist/
