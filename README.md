@@ -99,7 +99,21 @@ the six themes.
 
 Every change is released: `npm run ship <x.y.z> "<title>"` prepares the version,
 runs the full check, commits, tags, pushes and publishes the release, then waits
-until jsDelivr serves the new tag. A failing check never reaches a tag.
+until jsDelivr serves the new tag. A failing check never reaches a tag. Each
+release carries `SHA256SUMS.txt` for the userscript, its meta file and
+`update.json`.
+
+### Upgrade and rollback
+
+The panel checks `update.json` on boot, every six hours and when the tab returns.
+The manifest carries the version, size and SHA-256, so the panel shows
+`verified` only when the downloaded file matches the latest release. Install
+from the `UPDATE` pill and confirm the Tampermonkey prompt. To roll back, open
+the release history, install `chess-wraith.user.js` from the previous tag, and
+turn off Tampermonkey's update check for this script until a fixed version is
+out; otherwise the next check offers the bad build again. The maintainer does
+not move a published tag: revert the change, run the full check, and ship a new
+patch release.
 
 ## What it does
 

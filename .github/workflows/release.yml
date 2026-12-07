@@ -66,6 +66,7 @@ jobs:
             git commit -m "release: ${{ inputs.version }} [skip ci]"
           fi
           node tests/unit/attribution.test.js
+          sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
           git tag -a "v${{ inputs.version }}" -m "CHESS WRAITH ${{ inputs.version }}"
           git push origin HEAD:main
           git push origin "v${{ inputs.version }}"
@@ -80,4 +81,4 @@ jobs:
           gh release create "v${{ inputs.version }}" --verify-tag \
             --title "CHESS WRAITH — ${{ inputs.version }}" \
             --notes-file .release-notes.md \
-            chess-wraith.user.js chess-wraith.meta.js update.json
+            chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
