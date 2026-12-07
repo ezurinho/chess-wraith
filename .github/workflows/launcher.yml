@@ -58,7 +58,7 @@ jobs:
           gh release download "$tag" --dir release-assets --clobber
           rm -f release-assets/SHA256SUMS.txt release-assets/CHESS-WRAITH-Launcher.exe
           cp dist/CHESS-WRAITH-Launcher.exe release-assets/
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          (cd release-assets && sha256sum -- * > SHA256SUMS.txt)
           gh release upload "$tag" \
             release-assets/CHESS-WRAITH-Launcher.exe \
             release-assets/SHA256SUMS.txt --clobber
