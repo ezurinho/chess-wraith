@@ -34,6 +34,10 @@ npm run check
 
 `npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English and release checks, the unit tests and the syntax checks. It does not open a browser. `npm run test:browser` is the browser harness and needs a local Chrome or Chromium.
 
+## Remove it
+
+Remove the userscript in Tampermonkey, then delete `%LOCALAPPDATA%\Chess Wraith` if you used the launcher. Userscript settings stay in the site's local storage; clear site data for the site if you want those gone too.
+
 ## What it does
 
 - Reads the board, move list, clocks and ratings from the page chess.com already rendered, then runs Stockfish in the tab and shows the evaluation, best move and candidate lines.
