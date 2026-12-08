@@ -9,10 +9,7 @@ CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local
 
 **[1.101.42](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.42) · 2026-12-08**
 
-- Remove the duplicate offline state from the panel
-- Release 1.101.41
-- Keep engine retry state readable in the panel
-- Rewrite the README for the current release
+- Remove the duplicate offline state from the panel.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
