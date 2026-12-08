@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.41 - 2026-12-08
+
+- Keep one loss-per-move row in the report.
+- Put the engine retry state on one line and keep the full error in its tooltip.
+
 ## 1.101.40 - 2026-12-08
 
 - Show the pace summary in whole seconds.
