@@ -123,9 +123,15 @@ class WraithEngine {
       } catch (err) {
         this.onError && this.onError(err && err.message ? err.message : 'engine boot failed');
       }
+      // Boot already decided this is offline and scheduled its backoff. Waiting
+      // the full nine-second ready window only freezes the first move.
+      if (this.mode === 'offline' && !this.worker) return false;
     }
     const started = Date.now();
-    while (!this.ready && Date.now() - started < 9000) await sleep(90);
+    while (!this.ready && Date.now() - started < 9000) {
+      if (this.mode === 'offline' && !this.worker) return false;
+      await sleep(90);
+    }
     return this.ready;
   }
 

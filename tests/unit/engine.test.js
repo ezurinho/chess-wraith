@@ -466,6 +466,21 @@ test('an offline boot is retried on a backoff instead of staying dead', async ()
   engine.destroy();
 });
 
+test('a dead engine fails the first move promptly, not after nine seconds', async () => {
+  const { api } = harness({
+    nnueSkip: false,
+    fetchImpl: async () => { throw new TypeError('Failed to fetch'); }
+  });
+  const engine = new api.WraithEngine();
+  await assert.rejects(() => engine.boot());
+  const started = Date.now();
+  const ready = await engine.ensureReady();
+  const elapsed = Date.now() - started;
+  assert.equal(ready, false);
+  assert.ok(elapsed < 1500, `ensureReady waited ${elapsed} ms for an engine already offline`);
+  engine.destroy();
+});
+
 test('a stalled engine fetch times out and starts the retry backoff', async () => {
   let calls = 0;
   const { api, advance } = harness({

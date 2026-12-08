@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.43 - 2026-12-08
+
+- Fail the first move in under a second when the engine is already offline, instead of waiting nine seconds for a ready signal that cannot arrive.
+
 ## 1.101.42 - 2026-12-08
 
 - Remove the duplicate offline state from the panel.
