@@ -5810,6 +5810,7 @@ class WraithPanel {
       this.el.engine.textContent = v.engine;
       if (this.el.engineInfo) this.el.engineInfo.textContent = v.engine;
     }
+    this.el.engineTag.textContent = engineOffline ? 'offline' : v.status === 'thinking' ? 'thinking' : (v.engine || 'ready');
 
     if (top) {
       const cp = typeof top.whiteCp === 'number' ? top.whiteCp : 0;
@@ -5817,7 +5818,6 @@ class WraithPanel {
       this.el.eval.className = cp > 20 ? 'good' : cp < -20 ? 'bad' : '';
       this.el.best.textContent = v.analysis.bestSan || top.bestSan || '–';
       this.el.depth.textContent = `d${top.depth}`;
-      this.el.engineTag.textContent = engineOffline ? 'offline' : v.status === 'thinking' ? 'thinking' : (v.engine || 'ready');
       const box = this.el.lines;
       box.textContent = '';
       const take = Math.min(this.cfg.showLines, v.analysis.lines.length);
@@ -5837,7 +5837,6 @@ class WraithPanel {
       this.el.eval.className = '';
       this.el.best.textContent = '–';
       this.el.depth.textContent = '–';
-      this.el.engineTag.textContent = engineOffline ? 'offline' : v.status === 'thinking' ? 'thinking' : 'waiting';
       this.el.lines.textContent = '';
       const empty = document.createElement('div');
       empty.className = 'empty';
@@ -5946,8 +5945,6 @@ class WraithPanel {
       ? 'second tab · passive'
       : v.throttled
         ? 'tab hidden · timers batched'
-      : engineOffline
-        ? 'engine offline'
         : v.status === 'thinking'
           ? 'thinking'
           : autoOn
