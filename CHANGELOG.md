@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.42 - 2026-12-08
+
+- Remove the duplicate offline state from the panel.
+
 ## 1.101.41 - 2026-12-08
 
 - Keep one loss-per-move row in the report.
