@@ -151,14 +151,14 @@
 ## 1.101.14 - 2026-12-03
 
 - Show opening variety and guard authorship
-- Puntua la partida terminada por el color
-- Prueba el arranque y limpia ante una senal
+- Score the finished game by colour
+- Test startup and clean up after a signal
 - Endurece el banco de CDP y cubre el arranque
 - Comprueba el panel en un Chrome real, no solo en jsdom
-- Pasa la version despachada a la prueba del modo skip
+- Pass the dispatched version into the skip-mode test
 - Cierra el pin por los dos lados: un script cambiado vuelve a publicar
-- Fija en una prueba el modo skip: prepare deja las notas intactas
-- No reescribe las notas cuando no hay nada nuevo: skip devuelve antes de tocar el changelog y las notas, que releaseBullets dejaba en Maintenance release
+- Pin skip mode in a test: prepare leaves the notes untouched
+- Do not rewrite the notes when there is nothing new: skip returns before touching the changelog and notes that releaseBullets left at Maintenance release
 
 ## 1.101.13 - 2026-12-03
 
