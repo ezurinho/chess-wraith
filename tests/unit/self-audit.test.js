@@ -21,7 +21,7 @@ test('a varied human-looking run is reported as varied', () => {
   assert.equal(report.fixed, false);
   assert.ok(report.sdMs > 500);
   assert.ok(report.underSecond > 0);
-  assert.match(report.label, /^avg \d+\.\d+s \| sd \d+(\.\d+)?(?:s|ms) \| <1s \d+% \| varied$/);
+  assert.match(report.label, /^avg \d+s \| sd \d+(?:\.\d+)?(?:s|ms) \| <1s \d+% \| varied$/);
 });
 
 test('fixed delays are flagged only with enough moves', () => {

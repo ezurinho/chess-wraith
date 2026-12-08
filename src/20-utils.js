@@ -634,8 +634,8 @@ function fairPlayReport(delays) {
   const sd = Math.sqrt(variance);
   const underSecond = list.filter((ms) => ms < 1000).length / list.length;
   const fixed = list.length >= FAIR_PLAY_MIN_MOVES && avg > 300 && sd / avg < 0.05;
-  const avgText = avg >= 1000 ? `${(avg / 1000).toFixed(1)}s` : `${Math.round(avg)}ms`;
-  const sdText = sd >= 1000 ? `${(sd / 1000).toFixed(1)}s` : `${Math.round(sd)}ms`;
+  const avgText = avg >= 1000 ? `${Math.round(avg / 1000)}s` : `${Math.round(avg)}ms`;
+  const sdText = sd >= 1000 ? `${Math.round(sd / 1000)}s` : `${Math.round(sd)}ms`;
   return {
     moves: list.length,
     avgMs: Math.round(avg),

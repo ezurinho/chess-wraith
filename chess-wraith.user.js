@@ -808,8 +808,8 @@ function fairPlayReport(delays) {
   const sd = Math.sqrt(variance);
   const underSecond = list.filter((ms) => ms < 1000).length / list.length;
   const fixed = list.length >= FAIR_PLAY_MIN_MOVES && avg > 300 && sd / avg < 0.05;
-  const avgText = avg >= 1000 ? `${(avg / 1000).toFixed(1)}s` : `${Math.round(avg)}ms`;
-  const sdText = sd >= 1000 ? `${(sd / 1000).toFixed(1)}s` : `${Math.round(sd)}ms`;
+  const avgText = avg >= 1000 ? `${Math.round(avg / 1000)}s` : `${Math.round(avg)}ms`;
+  const sdText = sd >= 1000 ? `${Math.round(sd / 1000)}s` : `${Math.round(sd)}ms`;
   return {
     moves: list.length,
     avgMs: Math.round(avg),
@@ -8242,7 +8242,7 @@ function reportText() {
       ? `history ${state.events.map((item) => `${eventLabel(item.at, Date.now())} ${item.text}`).join(' | ')}`
       : 'history empty',
     `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds })}ms`,
-    `pace ${paceBaseline() ? (paceBaseline() / 1000).toFixed(1) + 's · ' + (state.paceProfile && state.paceProfile.medianMs ? 'acct' : 'learned') : 'default'}${state.paceProfile && state.paceProfile.session && state.paceProfile.session.peakHour != null ? ` · usual hour ${state.paceProfile.session.peakHour}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
+    `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (state.paceProfile && state.paceProfile.medianMs ? 'acct' : 'learned') : 'default'}${state.paceProfile && state.paceProfile.session && state.paceProfile.session.peakHour != null ? ` · usual hour ${state.paceProfile.session.peakHour}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} games)${state.probes ? ` · probe ${state.probes}` : ''}`
       : '',
