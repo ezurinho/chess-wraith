@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.40 - 2026-12-08
+
+- Show the pace summary in whole seconds.
+- Keep the self-audit contract on whole seconds.
+
+
 ## 1.101.39 - 2026-12-06
 
 - Time out a stalled engine download
