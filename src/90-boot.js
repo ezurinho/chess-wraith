@@ -2366,7 +2366,17 @@ engine.onReady = (mode) => {
 };
 
 engine.onError = (message) => {
-  state.warn = message;
+  // The footer is one line. A CDN URL in the raw error clipped it, so the
+  // panel keeps the state and the retry delay; the full error stays in the
+  // browser console for diagnosis.
+  const text = String(message || '');
+  const retry = /retrying in (\d+)s/i.exec(text);
+  if (/offline|boot failed/i.test(text)) {
+    state.warn = `engine offline${retry ? `; retrying in ${retry[1]}s` : ''}`;
+    console.warn('[ChessWraith] engine:', text);
+  } else {
+    state.warn = text;
+  }
   refreshPanel();
 };
 

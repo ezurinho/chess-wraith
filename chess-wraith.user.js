@@ -5201,7 +5201,6 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
           <div class="rows">
-            <div class="row"><span>Loss / move</span><b data-el="acpl">–</b></div>
             <div class="row"><span>Opponent</span><b data-el="opp">–</b></div>
             <div class="row"><span>Playing at</span><b data-el="target">–</b></div>
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
@@ -5800,6 +5799,9 @@ class WraithPanel {
 
   render(view = {}) {
     const v = view;
+    const warn = String(v.warn || '');
+    const engineOffline = /^engine offline/i.test(warn);
+    const retry = /retrying in (\d+)s/i.exec(warn);
     const top = v.analysis && v.analysis.lines && v.analysis.lines[0];
     const state = v.warn ? 'warn' : v.status === 'thinking' ? 'paused' : v.autoPlay ? 'running' : 'paused';
     this.panel.dataset.state = state;
@@ -5815,7 +5817,7 @@ class WraithPanel {
       this.el.eval.className = cp > 20 ? 'good' : cp < -20 ? 'bad' : '';
       this.el.best.textContent = v.analysis.bestSan || top.bestSan || '–';
       this.el.depth.textContent = `d${top.depth}`;
-      this.el.engineTag.textContent = v.status === 'thinking' ? 'thinking' : (v.engine || 'ready');
+      this.el.engineTag.textContent = engineOffline ? 'offline' : v.status === 'thinking' ? 'thinking' : (v.engine || 'ready');
       const box = this.el.lines;
       box.textContent = '';
       const take = Math.min(this.cfg.showLines, v.analysis.lines.length);
@@ -5835,11 +5837,13 @@ class WraithPanel {
       this.el.eval.className = '';
       this.el.best.textContent = '–';
       this.el.depth.textContent = '–';
-      this.el.engineTag.textContent = v.status === 'thinking' ? 'thinking' : 'waiting';
+      this.el.engineTag.textContent = engineOffline ? 'offline' : v.status === 'thinking' ? 'thinking' : 'waiting';
       this.el.lines.textContent = '';
       const empty = document.createElement('div');
       empty.className = 'empty';
-      empty.textContent = v.status === 'thinking' ? 'thinking…' : 'waiting for a board…';
+      empty.textContent = engineOffline
+        ? `waiting for the engine${retry ? ` · retry ${retry[1]}s` : ''}`
+        : v.status === 'thinking' ? 'thinking…' : 'waiting for a board…';
       this.el.lines.appendChild(empty);
     }
 
@@ -5847,7 +5851,6 @@ class WraithPanel {
     const band = Number(v.band) || 0;
     const acpl = v.acpl > 0 ? Math.round(v.acpl) : null;
     const boost = Number(v.slackBoost) || 0;
-    this.el.acpl.textContent = acpl === null ? '–' : `${acpl} cp${band ? ` · band ${band}` : ''}`;
     this.el.acpl2.textContent = acpl === null ? '–' : `${acpl} cp`;
     this.el.bandCap.textContent = band ? `${band} cp` : '–';
     this.el.bandFill.style.setProperty('--band', String(band && acpl !== null ? clamp(acpl / band, 0, 1) : 0));
@@ -5925,7 +5928,8 @@ class WraithPanel {
     this.el.styleChip.textContent = v.styleLabel || LEGIT.label;
     this.el.clock.textContent = Number.isFinite(v.clock) ? `${Math.round(v.clock)}s` : '—';
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
-    this.el.warn.textContent = v.warn || '';
+    this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
+    this.el.warn.title = warn;
     const events = Array.isArray(v.events) ? v.events.slice(-2) : [];
     this.el.history.hidden = events.length === 0;
     this.el.history.title = events.map((item) => `${eventLabel(item.at, Date.now())} ${item.text}`).join('\n');
@@ -5942,11 +5946,13 @@ class WraithPanel {
       ? 'second tab · passive'
       : v.throttled
         ? 'tab hidden · timers batched'
-      : v.status === 'thinking'
-        ? 'thinking'
-        : autoOn
-          ? (v.ply ? 'AUTO · playing' : 'AUTO · waiting')
-          : 'AUTO paused · press AUTO';
+      : engineOffline
+        ? 'engine offline'
+        : v.status === 'thinking'
+          ? 'thinking'
+          : autoOn
+            ? (v.ply ? 'AUTO · playing' : 'AUTO · waiting')
+            : 'AUTO paused · press AUTO';
     this.el.build.textContent = v.version || VERSION;
     this.el.installed.textContent = v.version || VERSION;
     const latest = String(v.updateLatest || '');
@@ -8408,7 +8414,17 @@ engine.onReady = (mode) => {
 };
 
 engine.onError = (message) => {
-  state.warn = message;
+  // The footer is one line. A CDN URL in the raw error clipped it, so the
+  // panel keeps the state and the retry delay; the full error stays in the
+  // browser console for diagnosis.
+  const text = String(message || '');
+  const retry = /retrying in (\d+)s/i.exec(text);
+  if (/offline|boot failed/i.test(text)) {
+    state.warn = `engine offline${retry ? `; retrying in ${retry[1]}s` : ''}`;
+    console.warn('[ChessWraith] engine:', text);
+  } else {
+    state.warn = text;
+  }
   refreshPanel();
 };
 
