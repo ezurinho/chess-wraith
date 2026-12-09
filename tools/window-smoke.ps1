@@ -33,6 +33,19 @@ public class SmokeWin {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+
+    public static IntPtr FindButton(IntPtr parent, string label) {
+        IntPtr found = IntPtr.Zero;
+        EnumChildWindows(parent, (hwnd, lparam) => {
+            var text = new StringBuilder(128);
+            GetWindowText(hwnd, text, text.Capacity);
+            if (text.ToString() == label) { found = hwnd; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
 
     public static List<IntPtr> Windows() {
         var list = new List<IntPtr>();
@@ -77,6 +90,19 @@ function Get-WindowInfo {
         }
     }
     return $items
+}
+
+function Click-Button([IntPtr]$dialog, [string]$label) {
+    $deadline = (Get-Date).AddSeconds(10)
+    while ((Get-Date) -lt $deadline) {
+        $button = [SmokeWin]::FindButton($dialog, $label)
+        if ($button -ne [IntPtr]::Zero) {
+            [void][SmokeWin]::SendMessage($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero)
+            return
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    throw "the dialog has no $label button"
 }
 
 function Wait-Window([string]$pattern, [IntPtr]$differentFrom, [datetime]$deadline) {
@@ -170,14 +196,14 @@ try {
         Write-Output "window smoke: pass"
     } else {
         # Accept the instruction dialog, then capture the confirmation step.
-        [void][SmokeWin]::PostMessage($first.Hwnd, 0x0111, [IntPtr]1, [IntPtr]::Zero)
+        Click-Button $first.Hwnd "OK"
         $second = Wait-Window $WindowTitle $first.Hwnd $deadline
         if (-not $second) { throw "the confirmation dialog did not appear after OK" }
         $script:SecondWindow = $second
         $secondReport = Save-Window $second $SecondOut
 
         # Cancel the confirmation: the launcher must exit without opening anything.
-        [void][SmokeWin]::PostMessage($second.Hwnd, 0x0111, [IntPtr]2, [IntPtr]::Zero)
+        Click-Button $second.Hwnd "Cancel"
         if (-not $started.WaitForExit(15000)) {
             Stop-Tree $started.Id
             throw "the launcher did not exit after Cancel"
