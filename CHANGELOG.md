@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.48 - 2026-12-09
+
+- Show the rating check age in hours and days
+
 ## 1.101.47 - 2026-12-09
 
 - Say one move in the copied report
