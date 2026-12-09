@@ -1,9 +1,9 @@
 'use strict';
 
 // The Windows launcher embeds launcher/assets/userscript.js with go:embed.
-// A stale copy there builds an exe that carries an older script than the one
-// the release publishes, so the build has to refresh it and --check has to see
-// the drift.
+// The copy is generated, not committed: a clean checkout has none, and the
+// launcher build writes it from the userscript. When it is present, a stale
+// copy still has to fail the check.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,12 +15,30 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const copy = path.join(ROOT, 'launcher', 'assets', 'userscript.js');
 const script = path.join(ROOT, 'chess-wraith.user.js');
 
+function build() {
+  const result = spawnSync(process.execPath, ['tools/build.js'], {
+    cwd: ROOT,
+    encoding: 'utf8'
+  });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+test('build --check accepts a checkout without the generated launcher copy', () => {
+  if (fs.existsSync(copy)) fs.rmSync(copy);
+  const result = spawnSync(process.execPath, ['tools/build.js', '--check'], {
+    cwd: ROOT,
+    encoding: 'utf8'
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('the launcher copy matches the userscript it embeds', () => {
-  assert.ok(fs.existsSync(copy), 'the launcher copy is missing');
+  if (!fs.existsSync(copy)) build();
   assert.equal(fs.readFileSync(copy, 'utf8'), fs.readFileSync(script, 'utf8'));
 });
 
 test('build --check refuses a stale launcher copy', () => {
+  if (!fs.existsSync(copy)) build();
   const original = fs.readFileSync(copy, 'utf8');
   fs.writeFileSync(copy, `${original}\n// stale\n`);
   try {

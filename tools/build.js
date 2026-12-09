@@ -97,7 +97,9 @@ function main() {
       console.error('update.json is stale: run `npm run build`');
       process.exit(1);
     }
-    if (currentLauncher !== next) {
+    // The copy is generated during the launcher build; a clean checkout has
+    // none. When it is present, a mismatch is still a failed check.
+    if (currentLauncher && currentLauncher !== next) {
       console.error('launcher/assets/userscript.js is stale: run `npm run build`');
       process.exit(1);
     }
