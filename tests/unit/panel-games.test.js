@@ -1,0 +1,28 @@
+// A fresh session has played no game. The row used to say 1, because
+// `Number(v.games) || 1` turns a real zero into the fallback.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { bootSource } = require('./harness');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
+const FRAGMENTS = [
+  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
+  '45-overlay.js',
+  '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js', '65-afk.js', '70-input.js',
+  '80-panel.js', '90-boot.js'
+];
+
+test('a fresh session says zero games, not one', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({ games: 0 });
+    assert.equal(api.panel.el.games.textContent, '0');
+  } finally {
+    stop();
+  }
+});

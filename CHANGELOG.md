@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.46 - 2026-12-09
+
+- A fresh session shows `Games 0`, not `Games 1`: the row no longer turns a
+  real zero into its fallback value.
+
 ## 1.101.45 - 2026-12-09
 
 - Build the launcher copy during packaging instead of committing it.
