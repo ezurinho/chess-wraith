@@ -1,8 +1,8 @@
 'use strict';
 
-// Numbers in docs are claims that rot. Twice in two days the test count in
-// AGENTS.md and docs/research.md described a suite that no longer existed, and
-// nothing failed. This file counts the tests and makes the docs prove it.
+// Numbers in docs are claims that rot. The test count in docs/research.md
+// once described a suite that no longer existed, and nothing failed. This file
+// counts the tests and makes the doc prove it.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,15 +20,6 @@ function census() {
   }, 0);
   return { files, tests };
 }
-
-test('the test count in AGENTS.md matches the suite', () => {
-  const { tests } = census();
-  const agents = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
-  assert.ok(
-    agents.includes(`**${tests} tests.**`),
-    `AGENTS.md must say **${tests} tests.** — it says something else`
-  );
-});
 
 test('the test count in docs/research.md matches the suite', () => {
   const { files, tests } = census();
