@@ -19,7 +19,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.event.release.tag_name }}"
-          if (-not $tag) { $tag = gh release view --json tagName --jq .tagName }
+          if (-not $tag) { $tag = gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName }
           if (-not $tag) { throw "no published release found" }
           $version = $tag.TrimStart("v")
           $asset = "CHESS-WRAITH-Launcher.exe"
