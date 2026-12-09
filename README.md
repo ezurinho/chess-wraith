@@ -28,6 +28,10 @@ The optional `CHESS-WRAITH-Launcher.exe` writes the current userscript to `%LOCA
 
 The first run downloads the engine once and the browser caches the engine file. The panel still needs chess.com while the tab is open; only the update check needs its manifest endpoint.
 
+## Launcher options
+
+`CHESS-WRAITH-Launcher.exe --help` prints the options. `--no-open` writes the userscript without a dialog or a browser. `--status-file <path>` writes a JSON report with the launcher version and result, and creates the folder if it does not exist.
+
 ## Run from source
 
 ```bash
