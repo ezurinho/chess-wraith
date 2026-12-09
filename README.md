@@ -9,11 +9,7 @@ CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local
 
 **[1.101.45](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.45) · 2026-12-09**
 
-- Update the test counts for the extra launcher check
-- Build the launcher copy instead of committing it
-- Commit the launcher copy the build check reads
-- Refresh the launcher's userscript copy on build
-- test: check the README contract against the panel and releases
+- Build the launcher copy during packaging instead of committing it.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
