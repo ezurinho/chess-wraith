@@ -5436,6 +5436,17 @@ class WraithPanel {
       on(el, 'change', () => {
         this.cfg[key] = clampInt(el.value, Number(el.min), Number(el.max), this.cfg[key]);
         el.value = String(this.cfg[key]);
+        // The two delay bounds are one range: moving one past the other must
+        // move the other too, or the saved pair is invalid until the reload.
+        if (this.cfg.maxThinkMs < this.cfg.minThinkMs) {
+          if (key === 'minThinkMs') {
+            this.cfg.maxThinkMs = this.cfg.minThinkMs;
+            if (this.el.maxt) this.el.maxt.value = String(this.cfg.maxThinkMs);
+          } else if (key === 'maxThinkMs') {
+            this.cfg.minThinkMs = this.cfg.maxThinkMs;
+            if (this.el.mint) this.el.mint.value = String(this.cfg.minThinkMs);
+          }
+        }
         if (affectsSearch) this.handlers.settingsChanged(this.cfg);
         else this.handlers.settingsApplied(this.cfg);
       });
