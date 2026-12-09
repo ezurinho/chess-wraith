@@ -78,8 +78,11 @@ if ($SelfTest) {
     Write-Output "self-test: pass"
 }
 
-$stdout = Join-Path $PWD "window-smoke.out.txt"
-$stderr = Join-Path $PWD "window-smoke.err.txt"
+$outPath = Join-Path $PWD $Out
+$outDir = Split-Path $outPath -Parent
+if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Force $outDir | Out-Null }
+$stdout = Join-Path $outDir "window-smoke.out.txt"
+$stderr = Join-Path $outDir "window-smoke.err.txt"
 $started = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru `
     -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 Write-Output "started: pid $($started.Id)"
@@ -116,7 +119,7 @@ try {
     if (-not $printed) {
         Write-Output "PrintWindow returned false; the bitmap may be blank"
     }
-    $bitmap.Save((Join-Path $PWD $Out), [System.Drawing.Imaging.ImageFormat]::Png)
+    $bitmap.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
 
     $data = $bitmap.LockBits(
         (New-Object System.Drawing.Rectangle 0, 0, $bitmap.Width, $bitmap.Height),
@@ -146,7 +149,7 @@ try {
         top_colour_share = [math]::Round($share, 4)
         screenshot = $Out
     }
-    $report | ConvertTo-Json | Set-Content -Encoding utf8 "window-smoke.json"
+    $report | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $outDir "window-smoke.json")
     Write-Output ($report | ConvertTo-Json -Compress)
 
     if ($colors.Count -lt 8) { throw "screenshot has only $($colors.Count) colours; the window did not draw" }
@@ -157,4 +160,7 @@ try {
         if ($window -and $window.ProcessId) { Stop-Tree $window.ProcessId }
         Stop-Tree $started.Id
     }
+    $global:LASTEXITCODE = 0
 }
+
+exit 0
