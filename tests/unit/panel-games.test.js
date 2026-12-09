@@ -26,3 +26,17 @@ test('a fresh session says zero games, not one', () => {
     stop();
   }
 });
+
+test('a rating checked hours ago says hours, not 125m', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({
+      accountRating: 1200,
+      ratingAt: Date.now() - 125 * 60_000
+    });
+    assert.match(api.panel.el.rating.title, /checked 2h ago/);
+    assert.doesNotMatch(api.panel.el.rating.title, /\d{3,}m ago/);
+  } finally {
+    stop();
+  }
+});

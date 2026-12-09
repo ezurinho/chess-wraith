@@ -980,7 +980,7 @@ class WraithPanel {
           : 'anonymous';
     this.el.rating.title = v.accountRating
       ? v.ratingAt
-        ? `measured from the public profile · checked ${Math.max(0, Math.round((Date.now() - v.ratingAt) / 60000))}m ago`
+        ? `measured from the public profile · checked ${formatAge(Date.now() - v.ratingAt)}`
         : 'the public rating of the signed-in account'
       : v.boardRating
         ? 'read from your player row on this page; the public profile has no rating for this time class yet'
