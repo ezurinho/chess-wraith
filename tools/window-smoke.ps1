@@ -118,7 +118,7 @@ function Wait-Window([string]$pattern, [IntPtr]$differentFrom, [datetime]$deadli
 }
 
 function Save-Window($window, [string]$path) {
-    Write-Output "window: '$($window.Title)' class '$($window.Class)' $($window.Width)x$($window.Height)"
+    Write-Host "window: '$($window.Title)' class '$($window.Class)' $($window.Width)x$($window.Height)"
     $bitmap = New-Object System.Drawing.Bitmap($window.Width, $window.Height)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $hdc = $graphics.GetHdc()
@@ -159,7 +159,7 @@ function Save-Window($window, [string]$path) {
         top_colour_share = [math]::Round($share, 4)
         screenshot = $path
     }
-    Write-Output ($report | ConvertTo-Json -Compress)
+    Write-Host ($report | ConvertTo-Json -Compress)
     if ($colors.Count -lt 8) { throw "screenshot $path has only $($colors.Count) colours; the window did not draw" }
     if ($share -gt 0.995) { throw "one colour covers $([math]::Round($share * 100, 2))% of $path" }
     return $report
