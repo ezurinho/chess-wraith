@@ -18,6 +18,9 @@ const ROOT = path.resolve(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'chess-wraith.user.js');
 const META = path.join(ROOT, 'chess-wraith.meta.js');
 const MANIFEST = path.join(ROOT, 'update.json');
+// The launcher embeds this copy with go:embed. It must carry the same bytes as
+// the published userscript, or a direct `go build` ships the old script.
+const LAUNCHER = path.join(ROOT, 'launcher', 'assets', 'userscript.js');
 const HEADER = '00-header.js';
 
 const MODULES = [
@@ -79,6 +82,7 @@ function main() {
   const current = fs.existsSync(SCRIPT) ? normalize(fs.readFileSync(SCRIPT, 'utf8')) : '';
   const currentMeta = fs.existsSync(META) ? normalize(fs.readFileSync(META, 'utf8')) : '';
   const currentManifest = fs.existsSync(MANIFEST) ? normalize(fs.readFileSync(MANIFEST, 'utf8')) : '';
+  const currentLauncher = fs.existsSync(LAUNCHER) ? normalize(fs.readFileSync(LAUNCHER, 'utf8')) : '';
 
   if (check) {
     if (current !== next) {
@@ -93,6 +97,10 @@ function main() {
       console.error('update.json is stale: run `npm run build`');
       process.exit(1);
     }
+    if (currentLauncher !== next) {
+      console.error('launcher/assets/userscript.js is stale: run `npm run build`');
+      process.exit(1);
+    }
     console.log(`bundle ok · ${Buffer.byteLength(next, 'utf8')} bytes · ${MODULES.length + 1} fragments`);
     return;
   }
@@ -100,6 +108,8 @@ function main() {
   fs.writeFileSync(SCRIPT, next);
   fs.writeFileSync(META, meta);
   fs.writeFileSync(MANIFEST, update);
+  fs.mkdirSync(path.dirname(LAUNCHER), { recursive: true });
+  fs.writeFileSync(LAUNCHER, next);
   console.log(`wrote chess-wraith.user.js (${Buffer.byteLength(next, 'utf8')} bytes)`);
 }
 
