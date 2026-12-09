@@ -31,6 +31,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Build, lint, tests, README and versions
         run: npm run check
+      - name: Prepare the launcher asset
+        run: cp chess-wraith.user.js launcher/assets/userscript.js
       - name: Launcher tests
         working-directory: launcher
         run: go test ./...
