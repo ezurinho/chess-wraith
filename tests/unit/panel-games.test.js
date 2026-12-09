@@ -27,6 +27,18 @@ test('a fresh session says zero games, not one', () => {
   }
 });
 
+test('a fresh session with no time cap does not say limit reached', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({ games: 0, restMs: 0, sessionMaxMs: 0 });
+    assert.equal(api.panel.el.rest.textContent, 'no limit');
+    api.panel.render({ restMs: 0, sessionMaxMs: 60_000 });
+    assert.equal(api.panel.el.rest.textContent, 'limit reached');
+  } finally {
+    stop();
+  }
+});
+
 test('a rating checked hours ago says hours, not 125m', () => {
   const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
   try {

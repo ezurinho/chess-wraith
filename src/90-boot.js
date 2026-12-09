@@ -1138,6 +1138,7 @@ function statusView() {
     reportHistory: state.reportHistory,
     reportSummary: reportSummary(state.reportHistory),
     sessionMs: Date.now() - state.sessionStart,
+    sessionMaxMs: cfg.sessionMaxMs,
     restMs: Math.max(0, cfg.sessionMaxMs - (Date.now() - state.sessionStart)),
     games: state.gamesPlayed,
     version: VERSION

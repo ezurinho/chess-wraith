@@ -964,7 +964,9 @@ class WraithPanel {
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
     this.el.games.textContent = String(Number(v.games) || 0);
-    this.el.rest.textContent = Number(v.restMs) > 0 ? clockText(v.restMs) : 'limit reached';
+    this.el.rest.textContent = Number(v.sessionMaxMs) > 0
+      ? (Number(v.restMs) > 0 ? clockText(v.restMs) : 'limit reached')
+      : 'no limit';
     this.el.sessionLen.textContent = clockText(v.sessionMs);
     const tally = v.results || {};
     const played = (tally.win || 0) + (tally.loss || 0) + (tally.draw || 0);
