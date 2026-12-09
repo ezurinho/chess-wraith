@@ -165,7 +165,7 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
-    form: games.slice(-12).map((item) => ({
+    form: games.slice(-REPORT_HISTORY_LIMIT).map((item) => ({
       result: item.result,
       acpl: Number.isFinite(item.myAcpl) ? item.myAcpl : null,
       moves: Number.isFinite(item.moves) ? item.moves : null
