@@ -177,6 +177,12 @@ $outDir = Split-Path $outPath -Parent
 if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Force $outDir | Out-Null }
 $stdout = Join-Path $outDir "window-smoke.out.txt"
 $stderr = Join-Path $outDir "window-smoke.err.txt"
+$watched = @("chrome", "msedge", "firefox", "Discord")
+function Watched-Ids {
+    @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $watched -contains $_.ProcessName } |
+        ForEach-Object { $_.Id })
+}
+$beforeBrowsers = Watched-Ids
 $started = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru `
     -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 Write-Output "started: pid $($started.Id)"
@@ -209,6 +215,11 @@ try {
             throw "the launcher did not exit after Cancel"
         }
         if ($started.ExitCode -ne 0) { throw "the launcher exited $($started.ExitCode) after Cancel" }
+        $newBrowsers = @(Watched-Ids | Where-Object { $beforeBrowsers -notcontains $_ })
+        if ($newBrowsers.Count -gt 0) {
+            throw "Cancel started a browser or Discord process: $($newBrowsers -join ', ')"
+        }
+        Write-Output "processes: no new browser or Discord process"
         if ($StatusFile) {
             $statusPath = Join-Path $PWD $StatusFile
             if (-not (Test-Path $statusPath)) { throw "the launcher wrote no status file" }
