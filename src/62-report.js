@@ -74,21 +74,21 @@ function reportKey(user) {
   return `${STORAGE_KEY}:report:${name || 'anonymous'}`;
 }
 
-// Un campo guardado puede venir vacio. `Number('')` es 0, y un 0 ahi no es un
-// dato: es una muestra ausente que se pintaria como partida perfecta. La regla
-// de `gameReport` (lo ausente no es cero) vale tambien al leer el disco.
+// A stored field can come back empty. `Number('')` is 0, and a 0 there is not
+// data: it is a missing sample that would paint as a perfect game. The rule of
+// `gameReport` (what is absent is not zero) holds when reading the disk too.
 function reportNumberOrNull(value) {
-  // Solo numeros y cadenas numericas: `Number(true)` es 1 y `Number([])` es 0,
-  // asi que un booleano o una lista volverian a colarse como muestra.
+  // Numbers and numeric strings only: `Number(true)` is 1 and `Number([])` is
+  // 0, so a boolean or a list would slip in as a sample again.
   if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null;
   if (typeof value !== 'string' || value.trim() === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? Math.round(number) : null;
 }
 
-// Un contador (movimientos, rating) solo puede ser positivo; uno que solo suma
-// (muestras, marca de tiempo) cae a cero. La misma regla de lectura para los
-// nueve campos numericos, no una para cinco y `Number()` para el resto.
+// A counter (moves, rating) can only be positive; one that only adds up
+// (samples, timestamp) falls to zero. One read rule for the nine numeric
+// fields, not one for five and `Number()` for the rest.
 function reportPositive(value, fallback) {
   const number = reportNumberOrNull(value);
   return number !== null && number > 0 ? number : fallback;

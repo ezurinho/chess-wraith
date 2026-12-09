@@ -275,12 +275,12 @@ function writeNotes(version, bullets) {
 }
 
 function prepare(requested) {
-  // Un release nace de un arbol limpio: si el fix esta sin commitear, el diff
-  // contra el tag no lo ve y el tag publica la version anterior.
+  // A release is born from a clean tree: if the fix is not committed, the diff
+  // against the tag does not see it and the tag publishes the previous version.
   if (git(['status', '--porcelain'])) {
     throw new Error('release: commit or stash the working tree before prepare');
   }
-  // El archivo publicado tiene que ser el build exacto de src/.
+  // The published file must be the exact build of src/.
   execFileSync(process.execPath, [path.join(ROOT, 'tools', 'build.js'), '--check'], {
     cwd: ROOT,
     stdio: 'pipe'

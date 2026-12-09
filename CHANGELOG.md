@@ -172,10 +172,10 @@
 - Show opening variety and guard authorship
 - Score the finished game by colour
 - Test startup and clean up after a signal
-- Endurece el banco de CDP y cubre el arranque
-- Comprueba el panel en un Chrome real, no solo en jsdom
+- Harden the CDP bench and cover startup
+- Check the panel in a real Chrome, not only in jsdom
 - Pass the dispatched version into the skip-mode test
-- Cierra el pin por los dos lados: un script cambiado vuelve a publicar
+- Close the pin on both sides: a changed script publishes again
 - Pin skip mode in a test: prepare leaves the notes untouched
 - Do not rewrite the notes when there is nothing new: skip returns before touching the changelog and notes that releaseBullets left at Maintenance release
 
@@ -194,8 +194,8 @@ No verdict without an account.
   the code counts.
 - Three assertions keep a signed-out tab and a guest at `null`, and the engine
   tests keep one request shape; the full check passes (264 tests).
-- Deja una sola forma de peticion en las pruebas del motor, sin el alias ruleRequest.
-- Comparte una sola forma de peticion en las pruebas del motor, con cada caso nombrando solo lo que cambia.
+- Keep one request shape in the engine tests, without the ruleRequest alias.
+- Share one request shape in the engine tests, with each case naming only what changes.
 
 ## 1.101.12 - 2026-12-02
 

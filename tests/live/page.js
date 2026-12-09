@@ -130,8 +130,8 @@ function createPage(cdp, sessionId, origin, exception) {
       }, sessionId);
     },
 
-    // El mismo arrastre pero sin soltar: la prueba lee lo que el panel
-    // muestra mientras el boton sigue apretado y releaseAt lo termina.
+    // The same drag without releasing: the test reads what the panel shows
+    // while the button is still down, and releaseAt ends it.
     async dragHold(x1, y1, x2, y2) {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 }, sessionId);
       await cdp.send('Input.dispatchMouseEvent', {

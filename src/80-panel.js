@@ -601,8 +601,8 @@ class WraithPanel {
     this.#savePosition();
   }
 
-  // El tamano se muestra mientras se estira y desaparece al soltar: es una
-  // pista, no un dato permanente que tape una tarjeta.
+  // The size shows while it is being dragged and disappears on release: it is a
+  // hint, not a permanent value that covers a card.
   #showSize(width, height, ms) {
     const hint = this.el.sizeHint;
     if (!hint) return;
@@ -611,8 +611,8 @@ class WraithPanel {
     hint.textContent = label;
     hint.hidden = false;
     hint.setAttribute('data-open', 'true');
-    // El asa ya es un separador; anunciar el tamano actual evita que el
-    // lector de pantalla diga solo "Resize the panel" mientras se arrastra.
+    // The handle is already a separator; announcing the current size stops a
+    // screen reader from saying only "Resize the panel" while it is dragged.
     const handle = this.el.resize;
     if (handle) {
       handle.setAttribute('aria-valuenow', String(Math.round(width)));
@@ -625,8 +625,8 @@ class WraithPanel {
   #hideSize() {
     if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
     this.sizeHintTimer = null;
-    // El asa se limpia antes de mirar la pista: si la pista faltara, el
-    // tamano anunciado viejo quedaria pegado al separador.
+    // The handle is cleared before the hint is read: if the hint were missing,
+    // the old announced size would stay on the separator.
     const handle = this.el.resize;
     if (handle) {
       handle.removeAttribute('aria-valuenow');
@@ -648,8 +648,8 @@ class WraithPanel {
     return size;
   }
 
-  // La pantalla manda al pintar, pero no borra el tamano elegido: al encoger
-  // la ventana el panel se ajusta, y al volver recupera el tamano guardado.
+  // The screen rules the paint but does not erase the chosen size: when the
+  // window shrinks the panel fits, and when it returns the saved size is back.
   #previewSize(width, height) {
     const size = panelSizeFor(width, height, window.innerWidth, window.innerHeight);
     if (size.width === null || size.height === null) return null;
@@ -670,9 +670,9 @@ class WraithPanel {
     this.cfg.panelH = null;
   }
 
-  // La esquina se arrastra con el puntero y se doble-clic para volver al
-  // tamano automatico. El tamano se guarda con el resto de los ajustes, y el
-  // borde de la pantalla manda: nunca queda mas grande que la ventana.
+  // The corner is dragged with the pointer and double-clicked to return to the
+  // automatic size. The size is saved with the rest of the settings, and the
+  // screen edge rules: it never ends up larger than the window.
   #resize() {
     const handle = this.el.resize;
     if (!handle) return;
