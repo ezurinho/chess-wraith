@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.49 - 2026-12-09
+
+- The launcher asks before it opens the install page; Cancel leaves the
+  userscript installed and opens nothing.
+
 ## 1.101.48 - 2026-12-09
 
 - Show the rating check age in hours and days
