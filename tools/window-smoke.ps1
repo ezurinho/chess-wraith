@@ -3,7 +3,10 @@ param(
     [string]$Arguments = "",
     [string]$WindowTitle = "",
     [string]$Out = "window-smoke.png",
+    [string]$SecondOut = "window-smoke-2.png",
+    [string]$StatusFile = "",
     [int]$TimeoutSeconds = 90,
+    [switch]$DialogSequence,
     [switch]$SelfTest,
     [string]$SelfTestArguments = "--self-test",
     [switch]$KeepRunning
@@ -23,11 +26,13 @@ public class SmokeWin {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lparam);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
 
     public static List<IntPtr> Windows() {
         var list = new List<IntPtr>();
@@ -36,6 +41,9 @@ public class SmokeWin {
     }
 }
 "@
+
+$script:WindowInfo = $null
+$script:SecondWindow = $null
 
 function Stop-Tree([int]$ProcessId) {
     if ($ProcessId -le 0) { return }
@@ -71,54 +79,30 @@ function Get-WindowInfo {
     return $items
 }
 
-if ($SelfTest) {
-    Write-Output "self-test: $Exe $SelfTestArguments"
-    $test = Start-Process -FilePath $Exe -ArgumentList $SelfTestArguments -Wait -PassThru -NoNewWindow
-    if ($test.ExitCode -ne 0) { throw "self-test failed with exit code $($test.ExitCode)" }
-    Write-Output "self-test: pass"
-}
-
-$outPath = Join-Path $PWD $Out
-$outDir = Split-Path $outPath -Parent
-if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Force $outDir | Out-Null }
-$stdout = Join-Path $outDir "window-smoke.out.txt"
-$stderr = Join-Path $outDir "window-smoke.err.txt"
-$started = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru `
-    -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-Write-Output "started: pid $($started.Id)"
-
-try {
-    $window = $null
-    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+function Wait-Window([string]$pattern, [IntPtr]$differentFrom, [datetime]$deadline) {
     while ((Get-Date) -lt $deadline) {
         $all = Get-WindowInfo
-        if ($WindowTitle) {
-            $window = $all | Where-Object { $_.Title -match $WindowTitle } | Select-Object -First 1
-        } else {
-            $window = $all | Where-Object { $_.ProcessId -eq $started.Id } | Select-Object -First 1
-        }
-        if ($window) { break }
-        if ($started.HasExited) {
-            $out = if (Test-Path $stdout) { (Get-Content $stdout -Raw) } else { "" }
-            $err = if (Test-Path $stderr) { (Get-Content $stderr -Raw) } else { "" }
-            throw "the process exited with code $($started.ExitCode) before it showed a window`n$out`n$err"
-        }
-        Start-Sleep -Milliseconds 500
+        $match = $all | Where-Object {
+            $_.Title -match $pattern -and (-not $differentFrom -or $_.Hwnd -ne $differentFrom)
+        } | Select-Object -First 1
+        if ($match) { return $match }
+        Start-Sleep -Milliseconds 400
     }
-    if (-not $window) {
-        throw "no window matched within $TimeoutSeconds seconds (title pattern: '$WindowTitle', pid $($started.Id))"
-    }
-    Write-Output "window: '$($window.Title)' class '$($window.Class)' $($window.Width)x$($window.Height)"
+    return $null
+}
 
+function Save-Window($window, [string]$path) {
+    Write-Output "window: '$($window.Title)' class '$($window.Class)' $($window.Width)x$($window.Height)"
     $bitmap = New-Object System.Drawing.Bitmap($window.Width, $window.Height)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $hdc = $graphics.GetHdc()
     $printed = [SmokeWin]::PrintWindow($window.Hwnd, $hdc, 2)
     $graphics.ReleaseHdc($hdc)
     $graphics.Dispose()
-    if (-not $printed) {
-        Write-Output "PrintWindow returned false; the bitmap may be blank"
-    }
+    if (-not $printed) { Write-Output "PrintWindow returned false; the bitmap may be blank" }
+    $outPath = Join-Path $PWD $path
+    $outDir = Split-Path $outPath -Parent
+    if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Force $outDir | Out-Null }
     $bitmap.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
 
     $data = $bitmap.LockBits(
@@ -147,17 +131,78 @@ try {
         height = $window.Height
         unique_colours = $colors.Count
         top_colour_share = [math]::Round($share, 4)
-        screenshot = $Out
+        screenshot = $path
     }
-    $report | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $outDir "window-smoke.json")
     Write-Output ($report | ConvertTo-Json -Compress)
+    if ($colors.Count -lt 8) { throw "screenshot $path has only $($colors.Count) colours; the window did not draw" }
+    if ($share -gt 0.995) { throw "one colour covers $([math]::Round($share * 100, 2))% of $path" }
+    return $report
+}
 
-    if ($colors.Count -lt 8) { throw "screenshot has only $($colors.Count) colours; the window did not draw" }
-    if ($share -gt 0.995) { throw "one colour covers $([math]::Round($share * 100, 2))% of the screenshot" }
-    Write-Output "window smoke: pass"
+if ($SelfTest) {
+    Write-Output "self-test: $Exe $SelfTestArguments"
+    $test = Start-Process -FilePath $Exe -ArgumentList $SelfTestArguments -Wait -PassThru -NoNewWindow
+    if ($test.ExitCode -ne 0) { throw "self-test failed with exit code $($test.ExitCode)" }
+    Write-Output "self-test: pass"
+}
+
+$outPath = Join-Path $PWD $Out
+$outDir = Split-Path $outPath -Parent
+if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Force $outDir | Out-Null }
+$stdout = Join-Path $outDir "window-smoke.out.txt"
+$stderr = Join-Path $outDir "window-smoke.err.txt"
+$started = Start-Process -FilePath $Exe -ArgumentList $Arguments -PassThru `
+    -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+Write-Output "started: pid $($started.Id)"
+
+try {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $first = Wait-Window $WindowTitle ([IntPtr]::Zero) $deadline
+    if (-not $first) {
+        $out = if (Test-Path $stdout) { (Get-Content $stdout -Raw) } else { "" }
+        $err = if (Test-Path $stderr) { (Get-Content $stderr -Raw) } else { "" }
+        throw "no window matched within $TimeoutSeconds seconds (title: '$WindowTitle')`n$out`n$err"
+    }
+    $firstReport = Save-Window $first $Out
+
+    if (-not $DialogSequence) {
+        $firstReport | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $outDir "window-smoke.json")
+        Write-Output "window smoke: pass"
+    } else {
+        # Accept the instruction dialog, then capture the confirmation step.
+        [void][SmokeWin]::PostMessage($first.Hwnd, 0x0111, [IntPtr]1, [IntPtr]::Zero)
+        $second = Wait-Window $WindowTitle $first.Hwnd $deadline
+        if (-not $second) { throw "the confirmation dialog did not appear after OK" }
+        $script:SecondWindow = $second
+        $secondReport = Save-Window $second $SecondOut
+
+        # Cancel the confirmation: the launcher must exit without opening anything.
+        [void][SmokeWin]::PostMessage($second.Hwnd, 0x0111, [IntPtr]2, [IntPtr]::Zero)
+        if (-not $started.WaitForExit(15000)) {
+            Stop-Tree $started.Id
+            throw "the launcher did not exit after Cancel"
+        }
+        if ($started.ExitCode -ne 0) { throw "the launcher exited $($started.ExitCode) after Cancel" }
+        if ($StatusFile) {
+            $statusPath = Join-Path $PWD $StatusFile
+            if (-not (Test-Path $statusPath)) { throw "the launcher wrote no status file" }
+            $status = Get-Content $statusPath -Raw | ConvertFrom-Json
+            if ($status.opened -ne $false) { throw "the launcher reported opened=$($status.opened) after Cancel" }
+            Write-Output "status: opened=false"
+        }
+        $report = [pscustomobject]@{
+            first = $firstReport
+            second = $secondReport
+            cancelled = $true
+            opened = $false
+        }
+        $report | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $outDir "window-smoke.json")
+        Write-Output "dialog sequence: pass"
+    }
 } finally {
     if (-not $KeepRunning) {
-        if ($window -and $window.ProcessId) { Stop-Tree $window.ProcessId }
+        if ($script:SecondWindow -and $script:SecondWindow.ProcessId) { Stop-Tree $script:SecondWindow.ProcessId }
+        if ($first -and $first.ProcessId) { Stop-Tree $first.ProcessId }
         Stop-Tree $started.Id
     }
     $global:LASTEXITCODE = 0

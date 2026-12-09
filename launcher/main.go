@@ -66,13 +66,15 @@ func main() {
 	}
 	if !*noOpen {
 		message(product, instructions(path))
-		if mode == "discord" {
-			report.Opened = openURL("discord://") == nil
-		} else {
-			report.Opened = openURL(fileURL(path)) == nil
-			time.Sleep(1500 * time.Millisecond)
-			if openURL(targetURL) == nil {
-				report.Opened = true
+		if confirm(product, "Open the install page now?\n\nCancel keeps the script installed and opens nothing.") {
+			if mode == "discord" {
+				report.Opened = openURL("discord://") == nil
+			} else {
+				report.Opened = openURL(fileURL(path)) == nil
+				time.Sleep(1500 * time.Millisecond)
+				if openURL(targetURL) == nil {
+					report.Opened = true
+				}
 			}
 		}
 	}

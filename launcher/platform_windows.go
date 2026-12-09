@@ -28,6 +28,9 @@ const (
 	gmemMoveable  = 0x0002
 	mbOK          = 0x00000000
 	mbIconInfo    = 0x00000040
+	mbOkCancel    = 0x00000001
+	mbIconQuestion = 0x00000020
+	idOk          = 1
 )
 
 func message(title, text string) {
@@ -35,6 +38,14 @@ func message(title, text string) {
 	caption, _ := syscall.UTF16PtrFromString(title)
 	messageBoxW.Call(0, uintptr(unsafe.Pointer(body)),
 		uintptr(unsafe.Pointer(caption)), mbOK|mbIconInfo)
+}
+
+func confirm(title, text string) bool {
+	body, _ := syscall.UTF16PtrFromString(text)
+	caption, _ := syscall.UTF16PtrFromString(title)
+	result, _, _ := messageBoxW.Call(0, uintptr(unsafe.Pointer(body)),
+		uintptr(unsafe.Pointer(caption)), mbOkCancel|mbIconQuestion)
+	return result == idOk
 }
 
 func openURL(target string) error {

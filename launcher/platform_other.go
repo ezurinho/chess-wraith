@@ -12,6 +12,11 @@ func message(title, text string) {
 	fmt.Printf("%s\n\n%s\n", title, text)
 }
 
+func confirm(title, text string) bool {
+	fmt.Printf("%s\n\n%s\n", title, text)
+	return false
+}
+
 func openURL(target string) error {
 	return exec.Command("xdg-open", target).Start()
 }

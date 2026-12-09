@@ -18,21 +18,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download the launcher
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build the launcher
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Force smoke | Out-Null
-          gh release download --pattern "CHESS-WRAITH-Launcher.exe" --dir smoke
-          if (-not (Test-Path "smoke/CHESS-WRAITH-Launcher.exe")) {
-            throw "CHESS-WRAITH-Launcher.exe was not downloaded"
-          }
-      - name: Start the launcher and capture its dialog
+          set -euo pipefail
+          go version
+          version=$(node -p "require('./package.json').version")
+          sh launcher/build.sh "$version"
+          test -s "dist/CHESS-WRAITH-Launcher.exe"
+
+      - name: Capture the instruction and confirmation dialogs
         shell: pwsh
         run: |
-          ./tools/window-smoke.ps1 -Exe "smoke/CHESS-WRAITH-Launcher.exe" `
-            -WindowTitle "Chess Wraith" -Out "smoke/window-smoke.png" -TimeoutSeconds 60
+          ./tools/window-smoke.ps1 -Exe "dist/CHESS-WRAITH-Launcher.exe" -WindowTitle "Chess Wraith" `
+            -Arguments "--status-file smoke/status.json" -StatusFile "smoke/status.json" `
+            -DialogSequence -Out "smoke/window-smoke.png" -SecondOut "smoke/window-smoke-2.png" `
+            -TimeoutSeconds 60
+
       - name: Keep the screenshot
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -40,7 +42,9 @@ jobs:
           name: chess-wraith-window
           path: |
             smoke/window-smoke.png
+            smoke/window-smoke-2.png
             smoke/window-smoke.json
+            smoke/status.json
             smoke/window-smoke.out.txt
             smoke/window-smoke.err.txt
           if-no-files-found: warn
