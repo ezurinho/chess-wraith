@@ -123,6 +123,10 @@ func instructions(path string) string {
 func finish(report status, statusFile string) {
 	if statusFile != "" {
 		data, _ := json.MarshalIndent(report, "", "  ")
+		if err := os.MkdirAll(filepath.Dir(statusFile), 0o755); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		if err := os.WriteFile(statusFile, data, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
