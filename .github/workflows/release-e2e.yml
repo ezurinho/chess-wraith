@@ -26,7 +26,7 @@ jobs:
           $product = "Chess Wraith"
           $temp = Join-Path $env:RUNNER_TEMP "chess-wraith-release-e2e"
           Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force "$temp\assets", "$temp\app", "$temp\profile" | Out-Null
+          New-Item -ItemType Directory -Force "$temp\assets", "$temp\app", "$temp\profile", "$temp\logs" | Out-Null
           gh release download $tag --repo "${{ github.repository }}" `
             --pattern $asset --pattern "SHA256SUMS.txt" --dir "$temp\assets"
           $line = Get-Content "$temp\assets\SHA256SUMS.txt" |
