@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.44 - 2026-12-09
+
+- Check the English gate on the whole tree, not on two files: five Spanish changelog bullets and sixty Spanish comments had passed it, and the copy is translated.
+
 ## 1.101.43 - 2026-12-08
 
 - Fail the first move in under a second when the engine is already offline, instead of waiting nine seconds for a ready signal that cannot arrive.

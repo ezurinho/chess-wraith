@@ -2,14 +2,14 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.43-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.43) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.44-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.44) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.43](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.43) · 2026-12-08**
+**[1.101.44](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.44) · 2026-12-09**
 
-- Fail the first move in under a second when the engine is already offline, instead of waiting nine seconds for a ready signal that cannot arrive.
+- Check the English gate on the whole tree, not on two files: five Spanish changelog bullets and sixty Spanish comments had passed it, and the copy is translated.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
