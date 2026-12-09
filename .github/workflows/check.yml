@@ -31,6 +31,9 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Build, lint, tests, README and versions
         run: npm run check
+      - name: Launcher tests
+        working-directory: launcher
+        run: go test ./...
       # The unit report measures src/ fragments; this measures the built file
       # users actually paste, which is lower (72.5% lines today).
       - name: Coverage of the published userscript
