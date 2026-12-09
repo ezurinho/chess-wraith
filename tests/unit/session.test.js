@@ -503,3 +503,14 @@ test('the repertoire is read for the side that is on move, and only when it exis
     stop();
   }
 });
+test('a one-move game is not "1 moves" in the copied report', () => {
+  const { api, stop } = boot(RATED);
+  try {
+    api.state.lastReport = { result: 'win', moves: 1 };
+    const text = api.report();
+    assert.match(text, /1 move\b/);
+    assert.doesNotMatch(text, /1 moves/);
+  } finally {
+    stop();
+  }
+});
