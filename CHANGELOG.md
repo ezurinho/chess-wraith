@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.101.47 - 2026-12-09
+
+- Say one move in the copied report
+- Show zero games in a fresh session
+- Update the test counts for the extra launcher check
+- Build the launcher copy instead of committing it
+- Commit the launcher copy the build check reads
+- Refresh the launcher's userscript copy on build
+- test: check the README contract against the panel and releases
+
 ## 1.101.46 - 2026-12-09
 
 - A fresh session shows `Games 0`, not `Games 1`: the row no longer turns a
