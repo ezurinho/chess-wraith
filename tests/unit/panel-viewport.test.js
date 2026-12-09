@@ -37,9 +37,9 @@ test('a temporary window shrink does not overwrite the saved corner', () => {
     assert.equal(api.panel.panel.style.left, '500px');
     assert.equal(api.panel.panel.style.top, '90px');
 
-    // 700 px wide leaves 700 - 322 - 8 = 370 px for the panel.
+    // 700 px wide leaves 700 - 360 - 8 = 332 px for the panel.
     setViewport(window, 700, 800);
-    assert.equal(api.panel.panel.style.left, '370px', 'the panel stays on screen');
+    assert.equal(api.panel.panel.style.left, '332px', 'the panel stays on screen');
 
     setViewport(window, 1024, 800);
     assert.equal(api.panel.panel.style.left, '500px', 'the chosen corner comes back');

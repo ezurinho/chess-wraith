@@ -27,7 +27,7 @@ const PANEL_CSS = `
   --font-ui:ui-sans-serif,-apple-system,'Segoe UI',system-ui,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   position:fixed;top:16px;right:16px;z-index:2147483000;
-  display:flex;flex-direction:column;width:322px;max-width:calc(100vw - 32px);
+  display:flex;flex-direction:column;width:360px;max-width:calc(100vw - 32px);
   max-height:calc(100vh - 32px);overflow:hidden;
   color:var(--ink);
   background:var(--bg-lo);
@@ -235,6 +235,101 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .band-bar i{display:block;height:100%;transform:scaleX(var(--band,0));transform-origin:left center;background:var(--acc);transition:transform .3s}
 .band-f{display:flex;justify-content:space-between;font:600 8px/1 var(--font-mono);color:var(--dim)}
 .band-f b{color:var(--ink-2);font-weight:600}
+
+/* Flat refresh: one accent, solid surfaces, no shadow. The panel is a tool,
+   not a card on a marketing page. Text is larger and the spacing is even. */
+.panel{
+  --acc:#4cc98a;--acc-2:#4cc98a;
+  --line:#293a31;--line-strong:#3b5447;
+  --ink:#f2f7f4;--ink-2:#d5e5db;--dim:#9aada1;--dim-2:#9aada1;
+  --card:#151d18;--bg-hi:#151d18;--bg-lo:#0d1411;
+  width:360px;border-radius:12px;
+  background:var(--bg-lo);border:1px solid var(--line-strong);
+  box-shadow:none;font:13px/1.5 var(--font-ui);
+}
+.panel[data-theme="carbon"]{--acc:#4cc98a;--acc-2:#4cc98a;--bg-hi:#151d18;--bg-lo:#0d1411}
+.panel[data-theme="aurora"]{--acc:#2dd4bf;--acc-2:#2dd4bf;--bg-hi:#0f1d1c;--bg-lo:#0a1514}
+.panel[data-theme="sunset"]{--acc:#f59e6b;--acc-2:#f59e6b;--bg-hi:#221512;--bg-lo:#160d0b}
+.panel[data-theme="ice"]{--acc:#67c9e8;--acc-2:#67c9e8;--bg-hi:#0f1b23;--bg-lo:#0a1319}
+.panel[data-theme="violet"]{--acc:#b79bf0;--acc-2:#b79bf0;--bg-hi:#1a1424;--bg-lo:#120d1a}
+.panel[data-theme="rgb"]{--acc:#e8818b;--acc-2:#e8818b;--bg-hi:#1c1418;--bg-lo:#130d10}
+.head{padding:14px 14px 11px;gap:10px}
+.head::after{left:14px;right:14px}
+.mark{width:30px;height:30px;border-radius:8px}
+.title{font-size:14px;letter-spacing:.08em}
+.sub{font-size:10px;letter-spacing:.05em;margin-top:3px}
+.iconbtn{width:26px;height:26px;border-radius:6px}
+.chips{padding:0 14px 12px;gap:7px}
+.chip{padding:6px 10px;border-radius:6px;font-size:10px;letter-spacing:.05em}
+.pace{font-size:9px}
+.rail{padding:12px 8px;gap:4px}
+.rail-btn{width:34px;height:34px;border-radius:8px}
+.rail-btn svg{width:17px;height:17px}
+.rail-glide{left:8px;top:12px;width:34px;height:34px;border-radius:8px;box-shadow:none}
+.rail[data-index="1"] .rail-glide{transform:translateY(38px)}
+.rail[data-index="2"] .rail-glide{transform:translateY(76px)}
+.rail[data-index="3"] .rail-glide{transform:translateY(114px)}
+.rail-btn::after{font-size:9px;letter-spacing:.06em;border-radius:6px}
+.views{padding:14px 14px 16px}
+.view-head{margin:0 0 12px;padding-bottom:8px}
+.view-head span{font-size:10px;letter-spacing:.08em}
+.view-head b{font-size:9px}
+.hero{padding:10px 2px 14px}
+.stat b{font-size:32px}
+.stat b.mid{font-size:24px}
+.stat span{font-size:9px;letter-spacing:.1em;margin-top:7px}
+.card{padding:12px 12px 13px;margin-bottom:11px;border-radius:10px;box-shadow:none}
+.card:hover{box-shadow:none}
+.card-h{gap:4px 8px;margin-bottom:10px}
+.card-t{font-size:10px;letter-spacing:.1em}
+.card-s{font-size:9.5px}
+.card-age{font-size:9px}
+.line{font-size:12px;gap:8px}
+.line b{min-width:46px}
+.empty{font-size:11.5px}
+.row{font-size:12px;padding:5px 0;gap:12px}
+.row b{font-size:12px}
+.set{padding:6px 0}
+.set-lbl{font-size:11.5px}
+.set-lbl i{font-size:9.5px}
+.num{width:66px;padding:5px 7px;border-radius:6px;font-size:12px}
+.sw{width:38px;height:20px}
+.sw::after{width:14px;height:14px;top:2px;left:2px}
+.sw[aria-checked="true"]::after{transform:translateX(18px)}
+.themes{gap:8px;margin:4px 0 12px}
+.theme{height:26px;border-radius:6px}
+.seg{gap:6px;margin-bottom:10px}
+.seg button{padding:8px 4px;border-radius:6px;font-size:10px;letter-spacing:.04em}
+.card-actions .act{padding:8px 10px;border-radius:6px;font-size:10px;letter-spacing:.05em}
+.band{padding:10px 11px;border-radius:8px;background:var(--card)}
+.band-h{font-size:9px;letter-spacing:.08em}
+.band-h b{font-size:13px}
+.band-f{font-size:9px}
+.band-bar{height:6px;border-radius:0;background:#23332a}
+.foot{padding:9px 14px;font-size:9px;letter-spacing:.04em}
+.history{padding:8px 14px 0;font-size:10px}
+.upd{font-size:9px;letter-spacing:.05em;animation:none}
+.kbd{font-size:9px;padding:2px 5px;border-radius:4px}
+.info-row{font-size:11.5px;padding:5px 0;gap:12px}
+.foot .warnline{font-size:9px}
+.size-hint{font-size:10px}
+
+/* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
+   game and two panels can be compared without guessing the scale. */
+.chart-cap{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px 42px;
+  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+.chart-wrap{display:grid;grid-template-columns:34px minmax(0,1fr);gap:7px;align-items:stretch}
+.chart-y{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;
+  font:600 9px/1 var(--font-mono);color:var(--dim-2);text-align:right;font-variant-numeric:tabular-nums}
+.chart{display:flex;align-items:flex-end;gap:4px;height:88px;padding:8px 0 0;margin:0;
+  border-bottom:1px solid var(--line-strong)}
+.bar{flex:1 1 0;min-width:3px;border-radius:2px 2px 0 0;background:var(--dim-2);opacity:1}
+.bar.win{background:var(--acc)}
+.bar.loss{background:var(--bad)}
+.bar.draw{background:var(--warn)}
+.bar.empty{height:2px;background:var(--line-strong)}
+.chart-x{display:flex;justify-content:space-between;margin:5px 0 7px 41px;
+  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
 `;
 
 const ICON = {
@@ -402,8 +497,13 @@ const PANEL_HTML = `
       <div class="view v-stats">
         <div class="view-head"><span>Stats</span><b>last 20 games</b></div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Form</span><span class="card-s" data-el="statsForm">no games yet</span></div>
-          <div class="chart" data-el="chart" aria-hidden="true"></div>
+          <div class="card-h"><span class="card-t">Loss per move</span><span class="card-s" data-el="statsForm">no games yet</span></div>
+          <div class="chart-cap"><span>centipawns, lower is better</span><span>last 20</span></div>
+          <div class="chart-wrap">
+            <div class="chart-y" aria-hidden="true"><span>100</span><span>50</span><span>0</span></div>
+            <div class="chart" data-el="chart" role="img" aria-label="No games yet"></div>
+          </div>
+          <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
           <div class="rows">
             <div class="row"><span>Games</span><b data-el="statsGames">–</b></div>
             <div class="row"><span>Record</span><b data-el="statsRecord">–</b></div>
@@ -567,7 +667,7 @@ class WraithPanel {
 
   #positionLimits() {
     // offsetWidth is 0 before layout; the CSS width is the honest fallback.
-    const width = this.panel.offsetWidth || 322;
+    const width = this.panel.offsetWidth || 360;
     return {
       maxLeft: Math.max(8, window.innerWidth - width - 8),
       maxTop: Math.max(8, window.innerHeight - 44),
@@ -1078,7 +1178,7 @@ class WraithPanel {
     const newer = versionNewer(latest, v.version || VERSION);
     this.el.update.hidden = !newer;
     if (newer) {
-      // Only the number: the header has 322 px and the word plus a version
+      // Only the number: the header has 360 px and the word plus a version
       // ellipsised the title to "CHESS WRA…".
       this.el.update.querySelector('span').textContent = latest;
       this.el.update.title = v.updateVerified
@@ -1137,14 +1237,18 @@ class WraithPanel {
       this.chartKey = formKey;
       const chart = this.el.chart;
       chart.textContent = '';
+      this.el.chart.setAttribute('aria-label', has
+        ? `Loss per move for ${sum.games} games, oldest to newest. Lower is better.`
+        : 'No games yet.');
       for (const game of (has ? sum.form : [])) {
         const bar = document.createElement('i');
         const shape = ['win', 'loss', 'draw'].includes(game.result) ? game.result : 'empty';
         bar.className = `bar ${shape}`;
-        // A lower loss is a taller bar: the eye reads the good games as peaks.
+        // The scale is fixed at 0-100 centipawns: a taller bar is a worse game,
+        // and the axis in the panel says so. Missing samples stay short.
         bar.style.height = Number.isFinite(game.acpl)
-          ? `${Math.max(8, Math.min(100, 100 - game.acpl / 2))}%`
-          : '6%';
+          ? `${Math.max(3, Math.min(100, game.acpl))}%`
+          : '3%';
         const parts = [game.result];
         if (game.moves) parts.push(`${game.moves} moves`);
         if (Number.isFinite(game.acpl)) parts.push(`${game.acpl} cp/move`);
