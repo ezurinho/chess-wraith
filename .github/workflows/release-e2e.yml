@@ -44,6 +44,9 @@ jobs:
             $code = $LASTEXITCODE
           } finally { Pop-Location }
           if ($code -ne 0) { throw "$asset exited $code" }
+          for ($attempt = 0; $attempt -lt 60 -and -not (Test-Path $status); $attempt++) {
+            Start-Sleep -Milliseconds 500
+          }
           if (-not (Test-Path $status)) { throw "the launcher did not write its status file" }
           $report = Get-Content $status -Raw | ConvertFrom-Json
           if ($report.product -ne $product) { throw "status product is '$($report.product)', expected '$product'" }
