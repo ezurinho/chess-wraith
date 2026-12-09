@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.101.50 - 2026-12-09
+
+- Report a failed URL handler
+- Give the launcher test its embedded asset
+- Run the launcher test in the check job
+- Create the status folder before writing the report
+- Prove Cancel starts no browser
+
 ## 1.101.49 - 2026-12-09
 
 - The launcher asks before it opens the install page; Cancel leaves the
