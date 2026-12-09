@@ -13,15 +13,42 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - name: Run the published launcher in an empty folder
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.event.release.tag_name }}"
-          if (-not $tag) { $tag = "v" + ((Get-Content package.json -Raw | ConvertFrom-Json).version) }
+          if (-not $tag) { $tag = gh release view --json tagName --jq .tagName }
+          if (-not $tag) { throw "no published release found" }
           $version = $tag.TrimStart("v")
-          ./tools/release-e2e.ps1 -Version $version
+          $asset = "CHESS-WRAITH-Launcher.exe"
+          $product = "Chess Wraith"
+          $temp = Join-Path $env:RUNNER_TEMP "chess-wraith-release-e2e"
+          Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$temp\assets", "$temp\app", "$temp\profile" | Out-Null
+          gh release download $tag --repo "${{ github.repository }}" `
+            --pattern $asset --pattern "SHA256SUMS.txt" --dir "$temp\assets"
+          $line = Get-Content "$temp\assets\SHA256SUMS.txt" |
+            Where-Object { $_ -match "^([0-9a-fA-F]{64})\s+\*?$([regex]::Escape($asset))$" }
+          if (-not $line) { throw "SHA256SUMS.txt does not list $asset" }
+          $expected = ([regex]::Match($line, "^([0-9a-fA-F]{64})")).Groups[1].Value.ToLower()
+          $actual = (Get-FileHash "$temp\assets\$asset" -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "$asset does not match SHA256SUMS.txt" }
+          Copy-Item "$temp\assets\$asset" "$temp\app\$asset"
+          $env:LOCALAPPDATA = "$temp\profile"
+          $status = "$temp\logs\status.json"
+          Push-Location "$temp\app"
+          try {
+            & ".\$asset" --no-open --status-file $status
+            $code = $LASTEXITCODE
+          } finally { Pop-Location }
+          if ($code -ne 0) { throw "$asset exited $code" }
+          if (-not (Test-Path $status)) { throw "the launcher did not write its status file" }
+          $report = Get-Content $status -Raw | ConvertFrom-Json
+          if ($report.product -ne $product) { throw "status product is '$($report.product)', expected '$product'" }
+          if ($report.version -ne $version) { throw "status version is '$($report.version)', expected '$version'" }
+          if (-not $report.changed) { throw "the first run did not install the userscript" }
+          if (-not (Test-Path $report.script)) { throw "the reported userscript is missing: $($report.script)" }
+          if ((Get-Item $report.script).Length -lt 100) { throw "the installed userscript is empty" }
+          Write-Output "release-e2e: $asset $version ran from an empty folder and installed $($report.script)"
