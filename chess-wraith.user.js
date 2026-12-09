@@ -826,15 +826,15 @@ function sanKey(san) {
   return String(san || '').replace(/[+#]+$/, '');
 }
 
-// El panel se estira como una ventana: un arrastre en la esquina cambia el
-// tamano, con un minimo usable y el borde de la pantalla como maximo. La cuenta
-// vive aqui, sin DOM, para que las pruebas unitarias fijen los limites y la
-// recarga solo tenga que volver a pedirla.
+// The panel resizes like a window: a drag on the corner changes the size, with
+// a usable minimum and the screen edge as the maximum. The arithmetic lives
+// here, without a DOM, so unit tests pin the limits and a reload only has to
+// ask for them again.
 const PANEL_MIN_W = 260;
 const PANEL_MIN_H = 180;
-const PANEL_MARGINS = 32; // 16 px a cada lado de la ventana
-const PANEL_KEY_STEP = 8; // flecha sola
-const PANEL_KEY_STEP_BIG = 24; // flecha con Shift
+const PANEL_MARGINS = 32; // 16 px on each side of the window
+const PANEL_KEY_STEP = 8; // arrow alone
+const PANEL_KEY_STEP_BIG = 24; // arrow with Shift
 
 function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   const vw = Math.max(0, Math.floor(Number(viewportWidth) || 0));
@@ -857,8 +857,8 @@ function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   };
 }
 
-// La esquina muestra su tamano mientras se estira, como una ventana: la
-// etiqueta es ASCII y vive aqui para probarla sin abrir Chrome.
+// The corner shows its size while it is stretched, like a window: the label is
+// ASCII and lives here so it can be tested without opening Chrome.
 function panelSizeLabel(width, height) {
   const round = (value) => {
     const n = Number(value);
@@ -877,9 +877,9 @@ function saveSettings(cfg, user) {
   }
 }
 
-// La esquina tambien se mueve con el teclado: flechas 8 px, con Shift 24 y
-// Home vuelve al tamano automatico. La aritmetica vive aqui para probarla
-// sin abrir Chrome; el borde de la pantalla se respeta igual que al arrastrar.
+// The corner also moves with the keyboard: arrows 8 px, Shift 24 and Home
+// returns to the automatic size. The arithmetic lives here so it can be tested
+// without opening Chrome; the screen edge is respected as it is when dragging.
 function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeight) {
   if (key === 'Home') return { reset: true, width: null, height: null };
   const step = shiftKey ? PANEL_KEY_STEP_BIG : PANEL_KEY_STEP;
@@ -1471,9 +1471,9 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
       return true;
     });
 
-    // Una SAN canonica desambigua con columna o fila. Si dos movimientos
-    // legales encajan, la entrada no es esa SAN: elegir el primero jugaria una
-    // jugada que nadie pidio, asi que se rechaza.
+    // A canonical SAN disambiguates with a file or a rank. If two legal moves
+    // fit, the input is not that SAN: choosing the first would play a move
+    // nobody asked for, so it is rejected.
     return candidates.length === 1 ? candidates[0] : null;
   }
 
@@ -3296,18 +3296,18 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
   const last = { w: null, b: null };
   let turn = null;
   let moveNo = 0;
-  // Que ha pasado desde el ultimo reloj: `null` si aun no hubo ninguno,
-  // `'none'` si el reloj no vino precedido de jugada y `'move'` si vino. Un
-  // reloj con `'move'` es del otro lado; con `'none'` es el mismo movimiento
-  // repetido y no cambia nada.
+  // What happened since the last clock: `null` when there was none yet,
+  // `'none'` when the clock did not follow a move and `'move'` when it did. A
+  // clock with `'move'` belongs to the other side; with `'none'` it is the same
+  // move repeated and changes nothing.
   let sinceClock = null;
   for (const token of pgn.replace(/(\[%clk)\s+/g, '$1_').split(/\s+/)) {
     // `1.e4` is the same move as `1. e4`: some writers, and every hand-copied
     // PGN, print the number against the move. Anchoring this at `$` meant the
     // turn was never set for that game, every clock was dropped and the whole
     // archive came back with no pace at all.
-    // El numero va seguido de la jugada o del final del token: `0.3]}` de un
-    // `[%eval]`, o `12.5` de cualquier comentario, no es una jugada.
+    // The number is followed by the move or by the end of the token: `0.3]}`
+    // from an `[%eval]`, or `12.5` from any comment, is not a move.
     const num = /^(\d+)\.(\.\.)?(?=[A-Za-z]|$)/.exec(token);
     if (num) {
       moveNo = Number(num[1]);
@@ -3319,18 +3319,18 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
     // seconds, and it used to be dropped whole because the hour was required.
     const clk = /^\{?\[%clk_(\d+)(?::(\d+))?:(\d+(?:\.\d+)?)\]\}?$/.exec(token);
     if (!clk) {
-      // Una jugada empieza por pieza o por columna, o por un enroque escrito
-      // con ceros. Los comentarios, las anotaciones y el resultado no mueven el
-      // turno; `0.3]}` de un `[%eval]` tampoco.
+      // A move starts with a piece or a file, or with castling written with
+      // zeros. Comments, annotations and the result do not change the turn;
+      // `0.3]}` from an `[%eval]` does not either.
       if (turn && sinceClock !== null && /^(?:[a-hKQRBNO]|0-0)/.test(token)) {
         sinceClock = 'move';
       }
       continue;
     }
     if (!turn) continue;
-    // `1. e4 {clk} e5 {clk}` imprime un numero por pareja: el segundo reloj
-    // llega sin numero nuevo y se contaba como tiempo de las blancas, asi que
-    // la media del jugador mezclaba el pensar del rival.
+    // `1. e4 {clk} e5 {clk}` prints one number per pair: the second clock
+    // arrives with no new number and was counted as White's time, so the
+    // player's average mixed in the opponent's thinking.
     if (sinceClock === 'none') continue;
     if (sinceClock === 'move') turn = turn === 'w' ? 'b' : 'w';
     sinceClock = 'none';
@@ -4220,21 +4220,21 @@ function reportKey(user) {
   return `${STORAGE_KEY}:report:${name || 'anonymous'}`;
 }
 
-// Un campo guardado puede venir vacio. `Number('')` es 0, y un 0 ahi no es un
-// dato: es una muestra ausente que se pintaria como partida perfecta. La regla
-// de `gameReport` (lo ausente no es cero) vale tambien al leer el disco.
+// A stored field can be empty. `Number('')` is 0, and a 0 there is not a
+// measurement: it is a missing sample that would paint as a perfect game. The
+// `gameReport` rule (missing is not zero) applies when reading from disk too.
 function reportNumberOrNull(value) {
-  // Solo numeros y cadenas numericas: `Number(true)` es 1 y `Number([])` es 0,
-  // asi que un booleano o una lista volverian a colarse como muestra.
+  // Numbers and numeric strings only: `Number(true)` is 1 and `Number([])` is
+  // 0, so a boolean or a list would slip back in as a sample.
   if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value) : null;
   if (typeof value !== 'string' || value.trim() === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? Math.round(number) : null;
 }
 
-// Un contador (movimientos, rating) solo puede ser positivo; uno que solo suma
-// (muestras, marca de tiempo) cae a cero. La misma regla de lectura para los
-// nueve campos numericos, no una para cinco y `Number()` para el resto.
+// A counter (moves, rating) can only be positive; a value that only adds up
+// (samples, timestamp) falls to zero. The same read rule for the nine numeric
+// fields, not one for five and `Number()` for the rest.
 function reportPositive(value, fallback) {
   const number = reportNumberOrNull(value);
   return number !== null && number > 0 ? number : fallback;
@@ -5494,8 +5494,8 @@ class WraithPanel {
     this.#savePosition();
   }
 
-  // El tamano se muestra mientras se estira y desaparece al soltar: es una
-  // pista, no un dato permanente que tape una tarjeta.
+  // The size shows while the corner is stretched and disappears on release:
+  // it is a hint, not a permanent value that covers a card.
   #showSize(width, height, ms) {
     const hint = this.el.sizeHint;
     if (!hint) return;
@@ -5504,8 +5504,8 @@ class WraithPanel {
     hint.textContent = label;
     hint.hidden = false;
     hint.setAttribute('data-open', 'true');
-    // El asa ya es un separador; anunciar el tamano actual evita que el
-    // lector de pantalla diga solo "Resize the panel" mientras se arrastra.
+    // The handle is already a separator; announcing the current size stops the
+    // screen reader from saying only "Resize the panel" while dragging.
     const handle = this.el.resize;
     if (handle) {
       handle.setAttribute('aria-valuenow', String(Math.round(width)));
@@ -5518,8 +5518,8 @@ class WraithPanel {
   #hideSize() {
     if (this.sizeHintTimer) clearTimeout(this.sizeHintTimer);
     this.sizeHintTimer = null;
-    // El asa se limpia antes de mirar la pista: si la pista faltara, el
-    // tamano anunciado viejo quedaria pegado al separador.
+    // The handle is cleared before the hint is read: if the hint were missing,
+    // the old announced size would stay on the separator.
     const handle = this.el.resize;
     if (handle) {
       handle.removeAttribute('aria-valuenow');
@@ -5541,8 +5541,8 @@ class WraithPanel {
     return size;
   }
 
-  // La pantalla manda al pintar, pero no borra el tamano elegido: al encoger
-  // la ventana el panel se ajusta, y al volver recupera el tamano guardado.
+  // The screen rules the paint but does not erase the chosen size: when the
+  // window shrinks the panel fits, and when it grows back the saved size returns.
   #previewSize(width, height) {
     const size = panelSizeFor(width, height, window.innerWidth, window.innerHeight);
     if (size.width === null || size.height === null) return null;
@@ -5563,9 +5563,9 @@ class WraithPanel {
     this.cfg.panelH = null;
   }
 
-  // La esquina se arrastra con el puntero y se doble-clic para volver al
-  // tamano automatico. El tamano se guarda con el resto de los ajustes, y el
-  // borde de la pantalla manda: nunca queda mas grande que la ventana.
+  // The corner drags with the pointer and double-click returns to the
+  // automatic size. The size is saved with the rest of the settings, and the
+  // screen edge rules: it is never larger than the window.
   #resize() {
     const handle = this.el.resize;
     if (!handle) return;
@@ -5621,9 +5621,9 @@ class WraithPanel {
       if (Number.isFinite(this.cfg.panelX)) this.#placePanel(this.cfg.panelX, this.cfg.panelY);
       this.#savePosition();
     });
-    // La misma esquina con teclado: flechas 8 px, con Shift 24, y Home al
-    // tamano automatico. Sin foco en el tirador el panel solo se redimensiona
-    // con el puntero.
+    // The same corner from the keyboard: arrows 8 px, Shift 24, and Home to
+    // the automatic size. Without focus on the handle the panel only resizes
+    // with the pointer.
     handle.addEventListener('keydown', (e) => {
       const arrow = /^Arrow(Left|Right|Up|Down)$/.test(e.key);
       if (!arrow && e.key !== 'Home') return;

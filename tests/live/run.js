@@ -365,17 +365,17 @@ check('a size larger than the screen is fit on boot and stays usable', async (pa
     const rect = ChessWraith.panel.el.resize.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   })()`);
-  // El panel clamped puede ser mas alto que la ventana y su esquina quedar
-  // fuera de la pantalla: se dispara el doble clic sobre el tirador, que es
-  // lo que se prueba aqui (el arrastre ya probo el puntero).
+  // The clamped panel can be taller than the window and its corner can sit
+  // off screen: this fires the double-click on the handle, which is what the
+  // check covers (the drag already proved the pointer).
   await page.evaluate(`ChessWraith.panel.el.resize.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
   assert.equal((await page.saved()).panelW, null, 'double-click fits it again');
 });
 
 check('the resize handle works from the keyboard', async (page) => {
   await page.navigate();
-  // La entrada del panel dura .42 s: teclear durante el scale mide un ancho
-  // animado y el paso de 8 px saldria de un valor falso.
+  // The panel entry lasts .42 s: typing during the scale measures an animated
+  // width and the 8 px step would come from a false value.
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
   const before = await page.evaluate(`(() => {
     ChessWraith.panel.el.resize.focus();
@@ -418,8 +418,8 @@ check('the resize handle works from the keyboard', async (page) => {
 });
 
 check('the resize handle shows the live size and hides it on release', async (page) => {
-  // Como una ventana: el tamano aparece mientras se arrastra la esquina y se
-  // va al soltar, sin tapar una tarjeta.
+  // Like a window: the size appears while the corner is dragged and leaves on
+  // release, without covering a card.
   await page.navigate();
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 650))');
   const spot = await page.evaluate(`(() => {
@@ -458,7 +458,7 @@ check('the resize handle shows the live size and hides it on release', async (pa
   assert.ok(released.width >= spot.width, 'the panel kept the new width');
   assert.deepEqual(await page.panelSizeStored(), [released.width, released.height], 'and saved it');
 
-  // El teclado muestra el mismo aviso y lo apaga solo.
+  // The keyboard shows the same hint and clears it on its own.
   await page.evaluate('ChessWraith.panel.el.resize.focus()');
   await page.key('ArrowRight', 'ArrowRight', 39);
   const afterKey = await read();
@@ -472,8 +472,8 @@ check('the resize handle shows the live size and hides it on release', async (pa
 });
 
 check('a cancelled resize clears the readout and the announced size', async (page) => {
-  // Un arrastre cancelado (pointercancel) borra la pista y deja el asa sin el
-  // tamano anunciado: el tamano se lee mientras se estira, no al soltar.
+  // A cancelled drag (pointercancel) clears the hint and leaves the handle with
+  // no announced size: the size is read while stretching, not on release.
   await page.navigate();
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 650))');
   const spot = await page.evaluate(`(() => {
@@ -517,14 +517,14 @@ check('a cancelled resize clears the readout and the announced size', async (pag
 });
 
 check('a smaller screen clamps the panel and a bigger one brings it back', async (page) => {
-  // El tamano guardado es de una pantalla mas grande: al reducir la ventana,
-  // el panel tiene que caber en la nueva, y al volver, recuperar su tamano.
+  // The saved size is from a larger screen: when the window shrinks the panel
+  // has to fit the new one, and when it grows back it recovers its size.
   await page.navigate();
   const seeded = await page.seedPanelSize(420, 360);
   assert.ok(seeded > 0, 'a settings object was seeded');
   await page.navigate();
-  // La entrada del panel se anima con un scale de .42 s: medir el rectangulo
-  // antes de que termine lee 0.97 del tamano real.
+  // The panel entry animates with a .42 s scale: measuring the rectangle before
+  // it ends reads 0.97 of the real size.
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
   const start = await page.evaluate(`(() => ({
     width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
@@ -539,10 +539,10 @@ check('a smaller screen clamps the panel and a bigger one brings it back', async
   assert.equal(start.width, 420, 'and rendered at the saved width');
   assert.equal(start.height, 360, 'both directions');
 
-  // El navegador de este arnes acepta Emulation.setDeviceMetricsOverride: la
-  // pantalla se encoge de verdad, el navegador emite el resize y el mismo
-  // listener del panel que corre en una ventana real hace el clamp. Si un Chrome
-  // lo rechazara, page.viewport cae al tamano simulado y lo dice.
+  // This harness browser accepts Emulation.setDeviceMetricsOverride: the screen
+  // really shrinks, the browser emits resize and the same panel listener that
+  // runs in a real window clamps. If a Chrome rejected it, page.viewport falls
+  // back to the simulated size and says so.
   const shrink = await page.viewport(360, 300);
   const small = await page.evaluate(`(() => ({
     width: Math.round(ChessWraith.panel.panel.getBoundingClientRect().width),
@@ -573,9 +573,9 @@ check('a smaller screen clamps the panel and a bigger one brings it back', async
 });
 
 check('the screen shrink previews the saved size and keeps it for the growth', async (page) => {
-  // El tamano elegido es una preferencia, no un valor derivado: al encogerse la
-  // pantalla el panel se pinta encogido, y al volver la ventana el tamano
-  // guardado sigue siendo el elegido.
+  // The chosen size is a preference, not a derived value: when the screen
+  // shrinks the panel paints smaller, and when the window returns the saved
+  // size is still the chosen one.
   await page.navigate();
   const seeded = await page.seedPanelSize(420, 360);
   assert.ok(seeded > 0, 'a settings object was seeded');
@@ -915,8 +915,8 @@ async function main() {
         for (const line of String((error && error.message) || error).split('\n')) {
           console.log(`  ${line}`);
         }
-        // Una prueba que falla no debe dejar su viewport para las siguientes.
-        try { await page.resetViewport(); } catch (reset) { /* el fallo de arriba es el reporte */ }
+        // A failing check must not leave its viewport for the next one.
+        try { await page.resetViewport(); } catch (reset) { /* the failure above is the report */ }
       }
     }
 

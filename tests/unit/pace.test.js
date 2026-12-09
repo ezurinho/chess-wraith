@@ -104,14 +104,14 @@ test('a PGN with one number per pair keeps the other side out of the pace', () =
   // White: 9:20 -> 9:00 and 9:00 -> 8:50. Black: 9:10 -> 8:45 and 8:45 -> 8:30.
   assert.deepEqual(api.parseClockTimes(pgn, 'w').sort((a, b) => a - b), [10000, 20000]);
   assert.deepEqual(api.parseClockTimes(pgn, 'b').sort((a, b) => a - b), [15000, 25000]);
-  // Un segundo reloj del mismo movimiento no es una jugada: si se tomara por
-  // tal, el resto de la partida cambiaria de lado y los numeros serian falsos.
+  // A second clock for the same move is not a move: taken as one, the rest of
+  // the game would switch sides and the numbers would be false.
   const twice = pgn.replace('{[%clk 0:09:00]}', '{[%clk 0:09:00]} {[%clk 0:08:59]}');
   assert.notEqual(twice, pgn);
   assert.deepEqual(api.parseClockTimes(twice, 'w').sort((a, b) => a - b), [10000, 20000]);
   assert.deepEqual(api.parseClockTimes(twice, 'b').sort((a, b) => a - b), [15000, 25000]);
-  // `0.3]}` de un `[%eval]` parece un numero de jugada: leerlo como tal
-  // reiniciaba el turno y borraba los relojes del rival.
+  // `0.3]}` from an `[%eval]` looks like a move number: reading it as one reset
+  // the turn and erased the opponent's clocks.
   const annotated = pgn.replace(/\{(\[%clk [^}]+)\}/g, '{$1} {[%eval 0.3]} {[%emt 0:00:05]}');
   assert.notEqual(annotated, pgn);
   assert.deepEqual(api.parseClockTimes(annotated, 'w'), api.parseClockTimes(pgn, 'w'));
@@ -119,8 +119,8 @@ test('a PGN with one number per pair keeps the other side out of the pace', () =
   assert.equal(api.parseClockTimes(annotated, 'b').length, 2);
 });
 
-// El enroque escrito con ceros no empieza por pieza ni por columna, y sin
-// contarlo como jugada el reloj siguiente se quedaba del mismo lado.
+  // Castling written with zeros starts with neither a piece nor a file, and
+  // without counting it as a move the next clock stayed on the same side.
 test('a zero-castle counts as the move that flips the clocks', () => {
   const api = harness();
   const pgn = '1. e4 {[%clk 0:10:00]} e5 {[%clk 0:09:55]} 2. Nf3 {[%clk 0:09:40]}'

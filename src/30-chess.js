@@ -577,9 +577,9 @@
       return true;
     });
 
-    // Una SAN canonica desambigua con columna o fila. Si dos movimientos
-    // legales encajan, la entrada no es esa SAN: elegir el primero jugaria una
-    // jugada que nadie pidio, asi que se rechaza.
+    // A canonical SAN disambiguates with a file or a rank. If two legal moves
+    // fit, the input is not that SAN: choosing the first would play a move
+    // nobody asked for, so it is rejected.
     return candidates.length === 1 ? candidates[0] : null;
   }
 

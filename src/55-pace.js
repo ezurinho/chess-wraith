@@ -80,18 +80,18 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
   const last = { w: null, b: null };
   let turn = null;
   let moveNo = 0;
-  // Que ha pasado desde el ultimo reloj: `null` si aun no hubo ninguno,
-  // `'none'` si el reloj no vino precedido de jugada y `'move'` si vino. Un
-  // reloj con `'move'` es del otro lado; con `'none'` es el mismo movimiento
-  // repetido y no cambia nada.
+  // What happened since the last clock: `null` when there was none yet,
+  // `'none'` when the clock did not follow a move and `'move'` when it did. A
+  // clock with `'move'` belongs to the other side; with `'none'` it is the same
+  // move repeated and changes nothing.
   let sinceClock = null;
   for (const token of pgn.replace(/(\[%clk)\s+/g, '$1_').split(/\s+/)) {
     // `1.e4` is the same move as `1. e4`: some writers, and every hand-copied
     // PGN, print the number against the move. Anchoring this at `$` meant the
     // turn was never set for that game, every clock was dropped and the whole
     // archive came back with no pace at all.
-    // El numero va seguido de la jugada o del final del token: `0.3]}` de un
-    // `[%eval]`, o `12.5` de cualquier comentario, no es una jugada.
+    // The number is followed by the move or by the end of the token: `0.3]}`
+    // from an `[%eval]`, or `12.5` from any comment, is not a move.
     const num = /^(\d+)\.(\.\.)?(?=[A-Za-z]|$)/.exec(token);
     if (num) {
       moveNo = Number(num[1]);
@@ -103,18 +103,18 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
     // seconds, and it used to be dropped whole because the hour was required.
     const clk = /^\{?\[%clk_(\d+)(?::(\d+))?:(\d+(?:\.\d+)?)\]\}?$/.exec(token);
     if (!clk) {
-      // Una jugada empieza por pieza o por columna, o por un enroque escrito
-      // con ceros. Los comentarios, las anotaciones y el resultado no mueven el
-      // turno; `0.3]}` de un `[%eval]` tampoco.
+      // A move starts with a piece or a file, or with castling written with
+      // zeros. Comments, annotations and the result do not change the turn;
+      // `0.3]}` from an `[%eval]` does not either.
       if (turn && sinceClock !== null && /^(?:[a-hKQRBNO]|0-0)/.test(token)) {
         sinceClock = 'move';
       }
       continue;
     }
     if (!turn) continue;
-    // `1. e4 {clk} e5 {clk}` imprime un numero por pareja: el segundo reloj
-    // llega sin numero nuevo y se contaba como tiempo de las blancas, asi que
-    // la media del jugador mezclaba el pensar del rival.
+    // `1. e4 {clk} e5 {clk}` prints one number per pair: the second clock
+    // arrives with no new number and was counted as White's time, so the
+    // player's average mixed in the opponent's thinking.
     if (sinceClock === 'none') continue;
     if (sinceClock === 'move') turn = turn === 'w' ? 'b' : 'w';
     sinceClock = 'none';

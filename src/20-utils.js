@@ -652,15 +652,15 @@ function sanKey(san) {
   return String(san || '').replace(/[+#]+$/, '');
 }
 
-// El panel se estira como una ventana: un arrastre en la esquina cambia el
-// tamano, con un minimo usable y el borde de la pantalla como maximo. La cuenta
-// vive aqui, sin DOM, para que las pruebas unitarias fijen los limites y la
-// recarga solo tenga que volver a pedirla.
+// The panel resizes like a window: a drag on the corner changes the size, with
+// a usable minimum and the screen edge as the maximum. The arithmetic lives
+// here, without a DOM, so unit tests pin the limits and a reload only has to
+// ask for them again.
 const PANEL_MIN_W = 260;
 const PANEL_MIN_H = 180;
-const PANEL_MARGINS = 32; // 16 px a cada lado de la ventana
-const PANEL_KEY_STEP = 8; // flecha sola
-const PANEL_KEY_STEP_BIG = 24; // flecha con Shift
+const PANEL_MARGINS = 32; // 16 px on each side of the window
+const PANEL_KEY_STEP = 8; // arrow alone
+const PANEL_KEY_STEP_BIG = 24; // arrow with Shift
 
 function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   const vw = Math.max(0, Math.floor(Number(viewportWidth) || 0));
@@ -683,8 +683,8 @@ function panelSizeFor(width, height, viewportWidth, viewportHeight) {
   };
 }
 
-// La esquina muestra su tamano mientras se estira, como una ventana: la
-// etiqueta es ASCII y vive aqui para probarla sin abrir Chrome.
+// The corner shows its size while it is stretched, like a window: the label is
+// ASCII and lives here so it can be tested without opening Chrome.
 function panelSizeLabel(width, height) {
   const round = (value) => {
     const n = Number(value);
@@ -703,9 +703,9 @@ function saveSettings(cfg, user) {
   }
 }
 
-// La esquina tambien se mueve con el teclado: flechas 8 px, con Shift 24 y
-// Home vuelve al tamano automatico. La aritmetica vive aqui para probarla
-// sin abrir Chrome; el borde de la pantalla se respeta igual que al arrastrar.
+// The corner also moves with the keyboard: arrows 8 px, Shift 24 and Home
+// returns to the automatic size. The arithmetic lives here so it can be tested
+// without opening Chrome; the screen edge is respected as it is when dragging.
 function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeight) {
   if (key === 'Home') return { reset: true, width: null, height: null };
   const step = shiftKey ? PANEL_KEY_STEP_BIG : PANEL_KEY_STEP;
