@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.101.51 - 2026-12-09
+
+- Keep the delay range valid when one bound moves
+- Translate the remaining Spanish comments
+- Match the screenshot sample to the board
+- Refresh the panel screenshots for the flat UI
+- Flatten the panel and keep the chosen corner through a resize
+- Drop the test-count check for the removed agent file
+- Wait for the detached launcher report
+- Create the status folder before the launcher runs
+- Name the repository in the source-free lookup
+- Run the release check without a checkout
+- Count completed games, not the current game number
+- Run the published launcher in an empty folder
+- Say no limit when the session has no time cap
+- Check the README against the launcher help
+
 ## 1.101.50 - 2026-12-09
 
 - Report a failed URL handler

@@ -2,18 +2,27 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.50-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.50) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.51-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.51) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.50](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.50) · 2026-12-09**
+**[1.101.51](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.51) · 2026-12-09**
 
-- Report a failed URL handler
-- Give the launcher test its embedded asset
-- Run the launcher test in the check job
-- Create the status folder before writing the report
-- Prove Cancel starts no browser
+- Keep the delay range valid when one bound moves
+- Translate the remaining Spanish comments
+- Match the screenshot sample to the board
+- Refresh the panel screenshots for the flat UI
+- Flatten the panel and keep the chosen corner through a resize
+- Drop the test-count check for the removed agent file
+- Wait for the detached launcher report
+- Create the status folder before the launcher runs
+- Name the repository in the source-free lookup
+- Run the release check without a checkout
+- Count completed games, not the current game number
+- Run the published launcher in an empty folder
+- Say no limit when the session has no time cap
+- Check the README against the launcher help
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
