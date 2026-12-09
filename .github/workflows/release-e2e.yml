@@ -1,0 +1,27 @@
+name: Release end-to-end
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  release-e2e:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the published launcher in an empty folder
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          if (-not $tag) { $tag = "v" + ((Get-Content package.json -Raw | ConvertFrom-Json).version) }
+          $version = $tag.TrimStart("v")
+          ./tools/release-e2e.ps1 -Version $version
