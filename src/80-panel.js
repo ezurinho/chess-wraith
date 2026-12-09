@@ -963,7 +963,9 @@ class WraithPanel {
     this.el.account.textContent = v.account || 'anonymous';
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
-    this.el.games.textContent = String(Number(v.games) || 0);
+    // Session state is one-based (the current game), while this row counts
+    // games already played. The first game must read zero, not one.
+    this.el.games.textContent = String(Math.max(0, (Number(v.games) || 0) - 1));
     this.el.rest.textContent = Number(v.sessionMaxMs) > 0
       ? (Number(v.restMs) > 0 ? clockText(v.restMs) : 'limit reached')
       : 'no limit';

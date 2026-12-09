@@ -22,6 +22,12 @@ test('a fresh session says zero games, not one', () => {
   try {
     api.panel.render({ games: 0 });
     assert.equal(api.panel.el.games.textContent, '0');
+    // The session state uses a one-based current game number. The panel shows
+    // completed games, so the first game must still read zero.
+    api.panel.render({ games: 1 });
+    assert.equal(api.panel.el.games.textContent, '0');
+    api.panel.render({ games: 2 });
+    assert.equal(api.panel.el.games.textContent, '1');
   } finally {
     stop();
   }
