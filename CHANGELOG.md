@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.45 - 2026-12-09
+
+- Build the launcher copy during packaging instead of committing it.
+
 ## 1.101.44 - 2026-12-09
 
 - Rebuild the launcher's embedded copy on every build; a stale copy now fails the build check.

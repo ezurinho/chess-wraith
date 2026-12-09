@@ -2,14 +2,18 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.44-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.44) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.45-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.45) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.44](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.44) · 2026-12-09**
+**[1.101.45](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.45) · 2026-12-09**
 
-- Rebuild the launcher's embedded copy on every build; a stale copy now fails the build check.
+- Update the test counts for the extra launcher check
+- Build the launcher copy instead of committing it
+- Commit the launcher copy the build check reads
+- Refresh the launcher's userscript copy on build
+- test: check the README contract against the panel and releases
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
