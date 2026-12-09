@@ -53,7 +53,7 @@ func openURL(target string) error {
 	// the file:// install page use the user's default browser.
 	cmd := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", target)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return cmd.Start()
+	return cmd.Run()
 }
 
 func copyText(text string) error {

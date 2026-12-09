@@ -18,7 +18,7 @@ func confirm(title, text string) bool {
 }
 
 func openURL(target string) error {
-	return exec.Command("xdg-open", target).Start()
+	return exec.Command("xdg-open", target).Run()
 }
 
 func copyText(string) error {
