@@ -677,12 +677,12 @@
       turnSource = 'clock';
     }
 
-    const castling = {
-      K: grid[0][4] === 'K' && grid[0][7] === 'R',
-      Q: grid[0][4] === 'K' && grid[0][0] === 'R',
-      k: grid[7][4] === 'k' && grid[7][7] === 'r',
-      q: grid[7][4] === 'k' && grid[7][0] === 'r'
-    };
+    // A bare board cannot say whether a king or a rook has moved. The pieces
+    // can be back on their home squares after a king walk, and the right is
+    // gone. Reading the squares as a right gave the search a FEN with KQkq and
+    // offered e1g1 in a saved game that could not castle: chess.com refuses
+    // that move, so the guess cost the turn. Only a move list proves a right.
+    const castling = { K: false, Q: false, k: false, q: false };
 
     const fullmove = typeof hints.plyCount === 'number' && hints.plyCount >= 0
       ? Math.floor(hints.plyCount / 2) + 1

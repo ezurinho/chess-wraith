@@ -31,6 +31,30 @@ test('the running clock is evidence and wins over the guess', () => {
   assert.equal(snapshot.turnCertain, true);
 });
 
+// A saved game page shows the board without its move list. The king can walk
+// out and come back, and the pieces then sit on their home squares again. That
+// is not evidence of a castling right: the game took it away when the king
+// moved. Reading the squares as a right gave the search a FEN with KQkq and
+// offered e1g1, a move chess.com refuses. The board alone has no rights.
+test('a saved game that lost the right to castle does not get it back from the board', () => {
+  // 1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. Ke2 Ke7 5. Ke1 Ke8. Both kings moved and
+  // both came back; the bishops and knights that moved left f1/g1 and f8/g8
+  // empty, so the castle squares look ready.
+  const saved = Chess.replaySanMoves(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'Ke2', 'Ke7', 'Ke1', 'Ke8']);
+  const truth = Chess.buildFen(saved.state);
+  assert.equal(truth.split(' ')[2], '-', 'the game itself has no castling right');
+
+  // Only the board and the ply count: the saved game page has no move list.
+  const snapshot = new Chess.ChessStateTracker().updateFromDomSnapshot(saved.state.grid, { plyCount: 10 });
+  assert.deepEqual(snapshot.castling, { K: false, Q: false, k: false, q: false });
+  assert.equal(snapshot.fen.split(' ')[2], '-', 'the FEN the engine reads claims no right');
+
+  const castles = Chess.generateLegalMoves(snapshot)
+    .map((move) => Chess.moveToUci(move))
+    .filter((uci) => /^e[18][gc][18]$/.test(uci));
+  assert.deepEqual(castles, [], 'the engine must not be offered a castle the game does not have');
+});
+
 test('a move list gives an exact turn and a full uci history', () => {
   const { state } = midgame();
   const snapshot = new Chess.ChessStateTracker().updateFromDomSnapshot(state.grid, {
