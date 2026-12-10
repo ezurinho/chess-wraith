@@ -170,7 +170,7 @@
         if (!p) continue;
         if (typeof p !== 'string' || p.length !== 1 || !'pnbrqkPNBRQK'.includes(p)) return false;
         total++;
-        const color = p === p.toUpperCase() ? 'w' : 'b';
+        const color = pieceColor(p);
         pieces[color]++;
         if (p.toLowerCase() === 'p') {
           if (r === 0 || r === 7) return false;
