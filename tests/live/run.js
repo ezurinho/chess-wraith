@@ -39,7 +39,21 @@ const VERBOSE = process.argv.includes('--verbose');
 // The last exception the page threw: a boot error would otherwise only be a
 // console line the runner cannot read.
 let lastPageException = '';
-const CHECK_TIMEOUT_MS = 45000;
+// A hung check fails the suite; it must not hold the gate. The limit is short
+// on purpose: every check drives a local page, so a check that needs more than
+// this is stuck, not slow. WRAITH_CHECK_TIMEOUT_MS overrides it for a slow
+// machine, never to zero.
+const DEFAULT_CHECK_TIMEOUT_MS = 15000;
+
+function checkTimeoutMs() {
+  const raw = process.env.WRAITH_CHECK_TIMEOUT_MS;
+  if (raw === undefined || raw === '') return DEFAULT_CHECK_TIMEOUT_MS;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`WRAITH_CHECK_TIMEOUT_MS must be a positive whole number, got ${raw}`);
+  }
+  return value;
+}
 
 const step = (message) => {
   if (VERBOSE) console.log(`· ${message}`);
@@ -850,7 +864,15 @@ async function main() {
     stdio: 'inherit'
   });
 
+  let checkTimeout = 0;
+  try {
+    checkTimeout = checkTimeoutMs();
+  } catch (error) {
+    console.error(error.message);
+    return 2;
+  }
   step(`chrome ${binary}`);
+  step(`per-check timeout ${checkTimeout} ms`);
   const server = await serve();
   step(`fixture http://127.0.0.1:${server.port}`);
   let browser = null;
@@ -907,7 +929,7 @@ async function main() {
 
     for (const item of CHECKS) {
       try {
-        await withTimeout(item.fn(page), CHECK_TIMEOUT_MS, item.name);
+        await withTimeout(item.fn(page), checkTimeout, item.name);
         console.log(`ok ${item.name}`);
       } catch (error) {
         failed += 1;
@@ -921,6 +943,7 @@ async function main() {
     }
 
     console.log(`\n${CHECKS.length - failed}/${CHECKS.length} browser checks passed`);
+    if (failed) console.log(`Limit: ${checkTimeout} ms per check.`);
     console.log(`Chrome: ${binary}`);
     return failed ? 1 : 0;
   } finally {
