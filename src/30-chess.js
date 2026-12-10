@@ -151,20 +151,37 @@
     return `${placement} ${state.turn === 'b' ? 'b' : 'w'} ${castlingStr || '-'} ${state.ep || '-'} ${state.halfmove ?? 0} ${state.fullmove ?? 1}`;
   }
 
+  // A misread square adds a piece that cannot exist. Two kings were the only
+  // rule here, so a snapshot with a pawn on the back rank or ten white pawns
+  // passed as a real board and the engine searched it. Count what a position
+  // cannot hold.
   function isValidBoardSnapshot(grid) {
+    if (!Array.isArray(grid) || grid.length !== 8) return false;
     let wk = 0;
     let bk = 0;
     let total = 0;
+    const pawns = { w: 0, b: 0 };
+    const pieces = { w: 0, b: 0 };
     for (let r = 0; r < 8; r++) {
+      const row = grid[r];
+      if (!Array.isArray(row) || row.length !== 8) return false;
       for (let f = 0; f < 8; f++) {
-        const p = grid[r][f];
+        const p = row[f];
         if (!p) continue;
+        if (typeof p !== 'string' || p.length !== 1 || !'pnbrqkPNBRQK'.includes(p)) return false;
         total++;
+        const color = p === p.toUpperCase() ? 'w' : 'b';
+        pieces[color]++;
+        if (p.toLowerCase() === 'p') {
+          if (r === 0 || r === 7) return false;
+          pawns[color]++;
+          if (pawns[color] > 8) return false;
+        }
         if (p === 'K') wk++;
         if (p === 'k') bk++;
       }
     }
-    return wk === 1 && bk === 1 && total >= 2 && total <= 32;
+    return wk === 1 && bk === 1 && total >= 2 && total <= 32 && pieces.w <= 16 && pieces.b <= 16;
   }
 
   function findKing(grid, color) {
