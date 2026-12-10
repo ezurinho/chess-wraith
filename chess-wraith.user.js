@@ -1758,7 +1758,7 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
     if (!line || !line.startsWith('info ')) return null;
     // A line that ends in a bare "pv" still carries a depth and a score, and
     // the old test dropped it because it asked for a trailing space.
-    if (!/ (?:pv|score)(?: |$)/.test(line)) return null;
+    if (!/ (?:pv|score|wdl)(?: |$)/.test(line)) return null;
     const tokens = line.trim().split(/\s+/);
     const result = {
       depth: 0,
@@ -1808,7 +1808,10 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
       }
     }
 
-    if (result.pv.length === 0 && result.scoreCp === null && result.mateIn === null) return null;
+    // A Win-Draw-Loss line carries a result even when the engine sent no score
+    // and no moves yet. Dropping it hid the first evaluation of a position.
+    if (result.pv.length === 0 && result.scoreCp === null && result.mateIn === null
+        && result.wdl === null) return null;
     return result;
   }
 
