@@ -49,7 +49,7 @@ npm run build
 npm run check
 ```
 
-`npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English and release checks, the unit tests and the syntax checks. It does not open a browser. `npm run test:browser` is the browser harness and needs a local Chrome or Chromium.
+`npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English and release checks, the unit tests, the syntax checks and the browser harness. The browser part needs a local Chrome or Chromium; without one it stops with "No Chrome found" and the gate fails. `npm run test:browser` runs only that part.
 
 ## Remove it
 
