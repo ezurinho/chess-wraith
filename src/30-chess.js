@@ -1042,7 +1042,9 @@
     if (whiteMate !== null && whiteMate !== undefined) {
       return whiteMate > 0 ? `+M${whiteMate}` : `-M${Math.abs(whiteMate)}`;
     }
-    if (whiteCp === null || whiteCp === undefined) return '0.0';
+    // No score is not a score of zero. The panel shows its own dash when this
+    // is empty; "0.0" claimed an equal position the engine never gave.
+    if (whiteCp === null || whiteCp === undefined) return '';
     const pawns = whiteCp / 100;
     const sign = pawns > 0 ? '+' : '';
     return `${sign}${pawns.toFixed(2)}`;
