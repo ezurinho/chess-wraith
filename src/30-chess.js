@@ -862,7 +862,9 @@
 
   function parseUciInfoLine(line) {
     if (!line || !line.startsWith('info ')) return null;
-    if (!line.includes(' pv ') && !line.includes(' score ')) return null;
+    // A line that ends in a bare "pv" still carries a depth and a score, and
+    // the old test dropped it because it asked for a trailing space.
+    if (!/ (?:pv|score)(?: |$)/.test(line)) return null;
     const tokens = line.trim().split(/\s+/);
     const result = {
       depth: 0,
