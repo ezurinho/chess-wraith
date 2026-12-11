@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.101.59 - 2026-12-11
+## 1.101.60 - 2026-12-11
+
+- Show the recent ACPL trend in the post-game panel and test the render.
+
+## 1.101.60 - 2026-12-11
 
 - Show a recent-form centipawn trend in the post-game report
 

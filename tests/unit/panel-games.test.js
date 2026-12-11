@@ -58,3 +58,30 @@ test('a rating checked hours ago says hours, not 125m', () => {
     stop();
   }
 });
+
+test('the post-game panel shows the recent ACPL trend or a dash', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({
+      reportSummary: {
+        games: 4, wins: 2, losses: 1, draws: 1, winRate: 50,
+        acpl: 20, oppAcpl: 30, perf: 2200, best: 10, trend: 50,
+        form: [
+          { result: 'loss', acpl: 90 }, { result: 'loss', acpl: 80 },
+          { result: 'win', acpl: 40 }, { result: 'draw', acpl: 30 }
+        ]
+      }
+    });
+    assert.equal(api.panel.el.statsTrend.textContent, '50 cp better');
+    api.panel.render({
+      reportSummary: {
+        games: 3, wins: 1, losses: 2, draws: 0, winRate: 33,
+        acpl: 60, oppAcpl: 50, perf: null, best: 40, trend: null,
+        form: [{ result: 'loss', acpl: 70 }]
+      }
+    });
+    assert.equal(api.panel.el.statsTrend.textContent, '–');
+  } finally {
+    stop();
+  }
+});
