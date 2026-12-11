@@ -98,10 +98,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # `prepare` above already wrote .release-notes.md from the changelog;
-          # regenerating it here would truncate the file before gh reads it.
-          test -s .release-notes.md
           TAG="v${{ inputs.version }}"
+          if [ ! -s .release-notes.md ]; then
+            # A skip retry does not rewrite the published notes. Reuse the
+            # release body that is already live for the same tag.
+            gh release view "$TAG" --json body --jq .body > .release-notes.md
+          fi
+          test -s .release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             # A retry refreshes the assets and notes of the same release.
             gh release upload "$TAG" --clobber \
