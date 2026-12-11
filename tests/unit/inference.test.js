@@ -55,6 +55,66 @@ test('a saved game that lost the right to castle does not get it back from the b
   assert.deepEqual(castles, [], 'the engine must not be offered a castle the game does not have');
 });
 
+// A rook can leave its corner and come back. The move list proves which right
+// survived, even when the pieces sit on their home squares again. The FEN field
+// must name only the rights that are left.
+const ROOK_TRIP_CASES = [
+  {
+    name: 'white a1 rook out and back',
+    moves: ['e4', 'e5', 'Nc3', 'Nc6', 'Bc4', 'Bc5', 'Nf3', 'h6', 'Rb1', 'h5', 'Ra1', 'Nf6'],
+    castling: 'Kkq'
+  },
+  {
+    name: 'black h8 rook out and back',
+    moves: ['e4', 'h5', 'Nf3', 'Rh6', 'Bc4', 'Rh8', 'Nc3', 'Nf6'],
+    castling: 'KQq'
+  },
+  {
+    name: 'all four rooks out and back',
+    moves: ['a4', 'h5', 'Ra3', 'Rh6', 'Ra1', 'Rh8', 'h4', 'a5', 'Rh3', 'Ra6', 'Rh1', 'Ra8'],
+    castling: '-'
+  }
+];
+
+for (const saved of ROOK_TRIP_CASES) {
+  test(`a saved game with the ${saved.name} keeps only the rights the moves prove`, () => {
+    const { state } = Chess.replaySanMoves(saved.moves);
+    const snapshot = new Chess.ChessStateTracker().updateFromDomSnapshot(state.grid, {
+      sanMoves: saved.moves,
+      plyCount: saved.moves.length
+    });
+    assert.equal(snapshot.fen.split(' ')[2], saved.castling);
+  });
+}
+
+// The board can come back to a placement this tracker already holds after a
+// rook trip that no poll saw. The old shortcut kept the rights from the first
+// read, so the search could offer a castle the game had already taken away.
+// Without a move list the board proves nothing, so no right survives.
+test('a placement seen again after unseen plies drops every right', () => {
+  const before = Chess.replaySanMoves(['e4', 'e5', 'Nc3', 'Nc6', 'Bc4', 'Bc5']);
+  const after = Chess.replaySanMoves([
+    'e4', 'e5', 'Nc3', 'Nc6', 'Bc4', 'Bc5', 'Rb1', 'Rb8', 'Ra1', 'Ra8'
+  ]);
+  assert.equal(before.state.placement, after.state.placement, 'the board looks the same');
+  assert.equal(Chess.buildFen(after.state).split(' ')[2], 'Kk', 'the moves kept the kingside rights');
+
+  const tracker = new Chess.ChessStateTracker();
+  const first = tracker.updateFromDomSnapshot(before.state.grid, {
+    sanMoves: ['e4', 'e5', 'Nc3', 'Nc6', 'Bc4', 'Bc5'],
+    plyCount: 6
+  });
+  assert.equal(first.fen.split(' ')[2], 'KQkq');
+
+  const next = tracker.updateFromDomSnapshot(after.state.grid, { plyCount: 10 });
+  assert.deepEqual(next.castling, { K: false, Q: false, k: false, q: false });
+  assert.equal(next.fen.split(' ')[2], '-');
+  const castles = Chess.generateLegalMoves(next)
+    .map((move) => Chess.moveToUci(move))
+    .filter((uci) => /^e[18][gc][18]$/.test(uci));
+  assert.deepEqual(castles, []);
+});
+
 test('a move list gives an exact turn and a full uci history', () => {
   const { state } = midgame();
   const snapshot = new Chess.ChessStateTracker().updateFromDomSnapshot(state.grid, {

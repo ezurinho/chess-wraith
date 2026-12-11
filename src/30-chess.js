@@ -800,6 +800,23 @@
       // Same board placement as current
       if (this.currentState && this.currentState.placement === placement) {
         let changed = false;
+        const seenPlies = Array.isArray(this.uciMoves) ? this.uciMoves.length : null;
+        // A rook can leave its corner and come back between two board reads.
+        // The placement then looks the same while the right is gone. The board
+        // alone cannot prove a right, so an unseen or undone ply drops them
+        // all. Keep them only when the move count matches what this tracker saw.
+        const staled = seenPlies !== null
+          && typeof hints.plyCount === 'number'
+          && hints.plyCount !== seenPlies;
+        if (staled && this.currentState.castling) {
+          this.currentState = {
+            ...this.currentState,
+            castling: { K: false, Q: false, k: false, q: false }
+          };
+          this.uciMoves = null;
+          this.turnSource = 'ply';
+          changed = true;
+        }
         if ((hints.turnOverride === 'w' || hints.turnOverride === 'b') && this.currentState.turn !== hints.turnOverride) {
           this.currentState = { ...this.currentState, turn: hints.turnOverride };
           this.uciMoves = null;
