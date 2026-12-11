@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.54 - 2026-12-11
+
+- Keep the panel and its cards flat
+
 ## 1.101.53 - 2026-12-11
 
 - Ship the userscript without a launcher
