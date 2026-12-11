@@ -4972,7 +4972,7 @@ const PANEL_CSS = `
   color:var(--ink);
   background:var(--bg-lo);
   border:1px solid var(--line-strong);border-radius:13px;
-  box-shadow:0 18px 36px -24px rgba(0,0,0,.85);
+  box-shadow:none;
   font:12px/1.4 var(--font-mono);-webkit-font-smoothing:antialiased;user-select:none;
   animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both;
 }
@@ -5079,9 +5079,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .card{position:relative;margin-bottom:9px;padding:9px 10px 10px;border-radius:10px;
   background:var(--card);border:1px solid var(--line);
-  transition:border-color .2s,box-shadow .25s,transform .18s}
+  transition:border-color .2s,transform .18s}
 .card:last-child{margin-bottom:2px}
-.card:hover{border-color:var(--line-strong);box-shadow:0 10px 22px -18px rgba(0,0,0,.9)}
+.card:hover{border-color:var(--line-strong);box-shadow:none}
 .card::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:99px;
   background:var(--acc);opacity:.85}
 .card-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-bottom:7px}
