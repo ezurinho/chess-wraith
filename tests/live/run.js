@@ -266,7 +266,7 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
   // to grow in both directions without touching the screen edge.
-  await page.viewport(1600, 1200);
+  await page.viewport(1600, 1240);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
