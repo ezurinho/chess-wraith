@@ -2,14 +2,14 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.57-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.57) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.58-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.58) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.57](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.57) · 2026-12-11**
+**[1.101.58](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.58) · 2026-12-11**
 
-- Reject malformed clock text and make release retries safe
+- Ignore a PGN clock with 60 or more seconds instead of inventing think time
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

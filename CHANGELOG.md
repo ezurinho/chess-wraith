@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.58 - 2026-12-11
+
+- Ignore a PGN clock with 60 or more seconds instead of inventing think time
+
 ## 1.101.57 - 2026-12-11
 
 - Reject malformed clock text and make release retries safe

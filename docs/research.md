@@ -967,7 +967,7 @@ Sources: [563087](https://greasyfork.org/en/scripts/563087-chess-com-complete-mo
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 44 files | 348 tests in 44 files (7 of them boot the whole script) |
+| Tests | 44 files | 349 tests in 44 files (7 of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against

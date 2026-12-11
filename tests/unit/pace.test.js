@@ -58,6 +58,17 @@ test('clock deltas are measured per side and every move below the opening is cou
   assert.deepEqual(times, expected);
 });
 
+test('a clock with impossible seconds adds no false think time', () => {
+  const api = harness();
+  const pgn = '1. e4 {[%clk 0:10:00]} e5 {[%clk 0:10:00]}'
+    + ' 2. Nf3 {[%clk 0:09:00]} Nc6 {[%clk 0:09:00]}'
+    + ' 3. Bb5 {[%clk 0:08:00]} a6 {[%clk 0:08:00]}'
+    + ' 4. Ba4 {[%clk 0:08:75]} Nf6 {[%clk 0:07:00]}';
+
+  // 8:75 is not 9:15. The malformed White clock must not create a 55 s move.
+  assert.deepEqual(JSON.parse(JSON.stringify(api.parseClockTimes(pgn))), [60000]);
+});
+
 // Premoves take zero seconds and a lost connection takes minutes: neither is a
 // think time, and both would be dragged into the median if the filters were gone.
 const PGN_NOISE = [

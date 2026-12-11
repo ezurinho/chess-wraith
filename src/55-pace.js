@@ -112,6 +112,9 @@ function parseClockTimes(pgn, side, stallCapS = PACE_STALL_CAP_DEFAULT_S, increm
       continue;
     }
     if (!turn) continue;
+    // A clock with 60 or more seconds is malformed. Read as 8:75, it looked
+    // like 9:15 and added a false think time to the player.
+    if (Number(clk[3]) >= 60 || (clk[2] !== undefined && Number(clk[2]) >= 60)) continue;
     // `1. e4 {clk} e5 {clk}` prints one number per pair: the second clock
     // arrives with no new number and was counted as White's time, so the
     // player's average mixed in the opponent's thinking.
