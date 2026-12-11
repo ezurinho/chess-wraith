@@ -512,6 +512,7 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
           </div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
@@ -1229,6 +1230,9 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
+      ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
+      : '–';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : 'no games yet';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.58
+// @version      1.101.59
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.58';
+const VERSION = '1.101.59';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.58/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.59/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -4355,6 +4355,12 @@ function reportSummary(list) {
   const losses = games.filter((item) => item.result === 'loss').length;
   const draws = games.filter((item) => item.result === 'draw').length;
   const acpls = known('myAcpl');
+  // Recent form: the newer half against the older half. A positive number
+  // means the player loses fewer centipawns now, so it is an improvement.
+  const half = Math.floor(acpls.length / 2);
+  const trend = acpls.length >= 4 && half > 0
+    ? Math.round(meanOf(acpls.slice(0, half)) - meanOf(acpls.slice(half)))
+    : null;
   return {
     games: games.length,
     wins,
@@ -4365,6 +4371,7 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    trend,
     form: games.slice(-REPORT_HISTORY_LIMIT).map((item) => ({
       result: item.result,
       acpl: Number.isFinite(item.myAcpl) ? item.myAcpl : null,
@@ -5465,6 +5472,7 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
           </div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
@@ -6182,6 +6190,9 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
+      ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
+      : '–';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : 'no games yet';

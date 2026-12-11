@@ -155,6 +155,12 @@ function reportSummary(list) {
   const losses = games.filter((item) => item.result === 'loss').length;
   const draws = games.filter((item) => item.result === 'draw').length;
   const acpls = known('myAcpl');
+  // Recent form: the newer half against the older half. A positive number
+  // means the player loses fewer centipawns now, so it is an improvement.
+  const half = Math.floor(acpls.length / 2);
+  const trend = acpls.length >= 4 && half > 0
+    ? Math.round(meanOf(acpls.slice(0, half)) - meanOf(acpls.slice(half)))
+    : null;
   return {
     games: games.length,
     wins,
@@ -165,6 +171,7 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    trend,
     form: games.slice(-REPORT_HISTORY_LIMIT).map((item) => ({
       result: item.result,
       acpl: Number.isFinite(item.myAcpl) ? item.myAcpl : null,

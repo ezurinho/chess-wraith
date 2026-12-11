@@ -137,6 +137,15 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(sum.perf, 2200, '(2400+2000)/2');
   assert.equal(sum.best, 10);
   assert.equal(sum.form.length, 4);
+
+test('the report shows whether the recent games lose fewer centipawns', () => {
+  const list = [
+    { result: 'loss', myAcpl: 90 }, { result: 'loss', myAcpl: 80 },
+    { result: 'win', myAcpl: 40 }, { result: 'draw', myAcpl: 30 }
+  ];
+  assert.equal(api.reportSummary(list).trend, 50);
+  assert.equal(api.reportSummary(list.slice(0, 2)).trend, null);
+});
   const empty = api.reportSummary([]);
   assert.equal(empty.games, 0);
   assert.equal(empty.winRate, null);

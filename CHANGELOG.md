@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.59 - 2026-12-11
+
+- Show a recent-form centipawn trend in the post-game report
+
 ## 1.101.58 - 2026-12-11
 
 - Ignore a PGN clock with 60 or more seconds instead of inventing think time
