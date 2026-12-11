@@ -1,0 +1,3 @@
+db26e59d24bfa965b698d4e5dea85f7f9e0feda7a604e8e12e1dbd61a087a10b  chess-wraith.user.js
+6f3ca944dff418d6816e9ed2f1117c8616d47a45788e767b170a16fb1c5bb12c  chess-wraith.meta.js
+176ae7b621dd252f3968d614c0f4109aff38f5083bedc2e612641779a5c8718a  update.json
