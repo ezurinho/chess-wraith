@@ -220,3 +220,11 @@ test('a clock field with 60 or more seconds is not a time', () => {
   assert.equal(api.parseClockTextSeconds('12:59.9'), 779.9);
   assert.equal(api.parseClockTextSeconds('1:02:03'), 3723);
 });
+
+test('a clock field with a sign or a fractional minute is not a time', () => {
+  const { api } = mount('');
+  assert.equal(api.parseClockTextSeconds('-1'), null);
+  assert.equal(api.parseClockTextSeconds('1.5:30'), null);
+  assert.equal(api.parseClockTextSeconds('0:5x'), null);
+  assert.equal(api.parseClockTextSeconds('0:05.5'), 5.5);
+});

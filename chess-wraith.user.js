@@ -2237,25 +2237,28 @@ function readActiveClockTurn(flipped) {
 
 function parseClockTextSeconds(raw) {
   if (!raw) return null;
-  const parts = raw.replace(/\s+/g, '').trim().split(':');
+  const text = String(raw).replace(/\s+/g, '').trim();
+  if (!text) return null;
+  const parts = text.split(':');
+  const whole = (value) => /^\d+$/.test(value);
+  const seconds = (value) => /^\d+(?:\.\d+)?$/.test(value);
   if (parts.length === 1) {
-    const val = Number.parseFloat(parts[0]);
-    return Number.isFinite(val) ? val : null;
+    if (!seconds(parts[0])) return null;
+    return Number(parts[0]);
   }
   if (parts.length === 2) {
-    const mins = Number.parseInt(parts[0], 10);
-    const secs = Number.parseFloat(parts[1]);
-    if (Number.isNaN(mins) || mins < 0 || mins > 59) return null;
-    if (!Number.isFinite(secs) || secs < 0 || secs >= 60) return null;
+    if (!whole(parts[0]) || !seconds(parts[1])) return null;
+    const mins = Number(parts[0]);
+    const secs = Number(parts[1]);
+    if (mins > 59 || secs >= 60) return null;
     return mins * 60 + secs;
   }
   if (parts.length === 3) {
-    const hrs = Number.parseInt(parts[0], 10);
-    const mins = Number.parseInt(parts[1], 10);
-    const secs = Number.parseFloat(parts[2]);
-    if (Number.isNaN(hrs) || hrs < 0) return null;
-    if (Number.isNaN(mins) || mins < 0 || mins > 59) return null;
-    if (!Number.isFinite(secs) || secs < 0 || secs >= 60) return null;
+    if (!whole(parts[0]) || !whole(parts[1]) || !seconds(parts[2])) return null;
+    const hrs = Number(parts[0]);
+    const mins = Number(parts[1]);
+    const secs = Number(parts[2]);
+    if (mins > 59 || secs >= 60) return null;
     return hrs * 3600 + mins * 60 + secs;
   }
   return null;

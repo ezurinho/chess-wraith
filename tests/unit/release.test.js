@@ -32,6 +32,18 @@ test('the release workflow publishes the notes prepare wrote', () => {
   assert.match(workflow, /--notes-file \.release-notes\.md/);
 });
 
+test('a release retry reuses the tag and refreshes the release', () => {
+  assert.match(workflow, /rev-parse -q --verify "refs\/tags\/\$TAG"/,
+    'the workflow must accept an existing tag on a retry');
+  assert.match(workflow, /git rev-list -n 1 "\$TAG"/,
+    'an existing tag must point at the same commit');
+  assert.match(workflow, /gh release view "\$TAG"/);
+  assert.match(workflow, /gh release upload "\$TAG"[\s\S]*--clobber/,
+    'a retry must replace the published assets');
+  assert.match(workflow, /gh release edit "\$TAG"[\s\S]*--notes-file/,
+    'a retry must refresh the notes');
+});
+
 test('release check passes on the current tree', () => {
   const run = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'release.js'), 'check'], {
     cwd: ROOT,

@@ -67,9 +67,19 @@ jobs:
           fi
           node tests/unit/attribution.test.js
           sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
-          git tag -a "v${{ inputs.version }}" -m "CHESS WRAITH ${{ inputs.version }}"
+          TAG="v${{ inputs.version }}"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            # A retry after the tag exists is safe only when it points to this
+            # exact commit. A tag on another commit is a different release.
+            test "$(git rev-list -n 1 "$TAG")" = "$(git rev-parse HEAD)" || {
+              echo "tag $TAG points at another commit; refusing to reuse it"
+              exit 1
+            }
+          else
+            git tag -a "$TAG" -m "CHESS WRAITH ${{ inputs.version }}"
+          fi
           git push origin HEAD:main
-          git push origin "v${{ inputs.version }}"
+          git push origin "$TAG"
 
       - name: Publish the release
         env:
@@ -78,8 +88,18 @@ jobs:
           # `prepare` above already wrote .release-notes.md from the changelog;
           # regenerating it here would truncate the file before gh reads it.
           test -s .release-notes.md
-          gh release create "v${{ inputs.version }}" --verify-tag \
-            --title "CHESS WRAITH — ${{ inputs.version }}" \
-            --notes-file .release-notes.md \
-            chess-wraith.user.js chess-wraith.meta.js update.json \
-            SHA256SUMS.txt
+          TAG="v${{ inputs.version }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A retry refreshes the assets and notes of the same release.
+            gh release upload "$TAG" --clobber \
+              chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
+            gh release edit "$TAG" \
+              --title "CHESS WRAITH — ${{ inputs.version }}" \
+              --notes-file .release-notes.md
+          else
+            gh release create "$TAG" --verify-tag \
+              --title "CHESS WRAITH — ${{ inputs.version }}" \
+              --notes-file .release-notes.md \
+              chess-wraith.user.js chess-wraith.meta.js update.json \
+              SHA256SUMS.txt
+          fi
