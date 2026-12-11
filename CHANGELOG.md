@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.56 - 2026-12-11
+
+- Reject a clock field with 60 or more seconds instead of inventing time
+
 ## 1.101.55 - 2026-12-11
 
 - Keep the move history when another widget on the page carries `data-ply`

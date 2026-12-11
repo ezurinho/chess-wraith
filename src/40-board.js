@@ -229,14 +229,17 @@ function parseClockTextSeconds(raw) {
   if (parts.length === 2) {
     const mins = Number.parseInt(parts[0], 10);
     const secs = Number.parseFloat(parts[1]);
-    if (Number.isNaN(mins) || !Number.isFinite(secs)) return null;
+    if (Number.isNaN(mins) || mins < 0 || mins > 59) return null;
+    if (!Number.isFinite(secs) || secs < 0 || secs >= 60) return null;
     return mins * 60 + secs;
   }
   if (parts.length === 3) {
     const hrs = Number.parseInt(parts[0], 10);
     const mins = Number.parseInt(parts[1], 10);
     const secs = Number.parseFloat(parts[2]);
-    if (Number.isNaN(hrs) || Number.isNaN(mins) || !Number.isFinite(secs)) return null;
+    if (Number.isNaN(hrs) || hrs < 0) return null;
+    if (Number.isNaN(mins) || mins < 0 || mins > 59) return null;
+    if (!Number.isFinite(secs) || secs < 0 || secs >= 60) return null;
     return hrs * 3600 + mins * 60 + secs;
   }
   return null;

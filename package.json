@@ -1,6 +1,6 @@
 {
   "name": "chess-wraith",
-  "version": "1.101.55",
+  "version": "1.101.56",
   "private": true,
   "overrides": {
     "glob": "^15.0.2",

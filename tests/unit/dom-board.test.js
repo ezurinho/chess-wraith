@@ -24,7 +24,7 @@ function mount(html) {
   };
   const api = loadFragments(
     ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js'],
-    '{ readGridFromBoard, readSanMoveList, readMoveNodes, scanBoard, readOpponentRating, readMyRating, Chess }',
+    '{ readGridFromBoard, readSanMoveList, readMoveNodes, scanBoard, readOpponentRating, readMyRating, parseClockTextSeconds, Chess }',
     {
       window,
       document: window.document,
@@ -208,4 +208,15 @@ test('a page that hides the ratings reports unknown instead of a guess', () => {
   const { api } = mount(html);
   assert.equal(api.readOpponentRating('w', false), null, 'the clock is not a rating');
   assert.equal(api.readOpponentRating('b', false), null);
+});
+
+
+test('a clock field with 60 or more seconds is not a time', () => {
+  const { api } = mount('');
+  assert.equal(api.parseClockTextSeconds('12:75'), null);
+  assert.equal(api.parseClockTextSeconds('0:60'), null);
+  assert.equal(api.parseClockTextSeconds('1:60:00'), null);
+  assert.equal(api.parseClockTextSeconds('1:73:00'), null);
+  assert.equal(api.parseClockTextSeconds('12:59.9'), 779.9);
+  assert.equal(api.parseClockTextSeconds('1:02:03'), 3723);
 });
