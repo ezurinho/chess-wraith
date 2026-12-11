@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.57 - 2026-12-11
+
+- Reject malformed clock text and make release retries safe
+
 ## 1.101.56 - 2026-12-11
 
 - Reject a clock field with 60 or more seconds instead of inventing time
