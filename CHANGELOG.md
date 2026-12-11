@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.101.52 - 2026-12-11
+
+- Drop stale castling rights when the board returns unseen
+- Stop a saved game from inventing castling rights
+- Fail a hung browser check with its name
+- Open the browser in the gate
+- Show no score as a dash, not 0.0
+- Keep a Win-Draw-Loss line without a score
+- Keep a UCI line that ends in a bare pv
+- Use the existing colour helper in the guard
+- Refuse a board that holds an impossible position
+- Show all 20 games in the loss chart
+- Refresh the panel with flat surfaces and a real loss chart
+
 ## 1.101.51 - 2026-12-09
 
 - Keep the delay range valid when one bound moves
