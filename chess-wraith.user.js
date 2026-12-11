@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.54
+// @version      1.101.55
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.54';
+const VERSION = '1.101.55';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.54/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.55/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -2153,7 +2153,11 @@ function sanFromNodeText(text, figurine) {
 // second shape carries no reliable ply attribute, so DOM order is the ply.
 // Both are read here once per scan; callers pass the result to the helpers.
 function readMoveNodes() {
-  const tagged = Array.from(document.querySelectorAll('[data-ply]'));
+  // A live page carries data-ply on other widgets too (review steps, promo
+  // hints). Reading every match made one stray high ply look like a hole and
+  // the whole history was refused. Only nodes inside the move list count.
+  const tagged = Array.from(document.querySelectorAll('[data-ply]'))
+    .filter((node) => node.closest(MOVE_LIST_SELECTOR));
   if (tagged.length > 0) {
     return tagged.map((node) => {
       const ply = Number.parseInt(node.getAttribute('data-ply'), 10);

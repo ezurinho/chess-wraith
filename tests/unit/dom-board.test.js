@@ -189,6 +189,18 @@ test('a paragraph that merely contains a number is not a rating', () => {
   assert.equal(api.readOpponentRating('w', false), null, 'a game count is not a rating');
 });
 
+test('an unrelated data-ply outside the move list does not erase the history', () => {
+  const html = [
+    '<wc-simple-move-list>',
+    '  <div class="node" data-ply="1"><span class="node-san">e4</span></div>',
+    '  <div class="node" data-ply="2"><span class="node-san">e5</span></div>',
+    '</wc-simple-move-list>',
+    '<div class="review-step" data-ply="9">Review step 9</div>'
+  ].join('');
+  const { api } = mount(html);
+  assert.equal(JSON.stringify(api.readSanMoveList()), JSON.stringify(['e4', 'e5']));
+});
+
 test('a page that hides the ratings reports unknown instead of a guess', () => {
   const html = boardHtml() +
     '<div class="board-layout-top"><div class="player-top"><div class="clock-component clock-top"><div class="clock-time-monospace">6:51</div></div></div></div>' +

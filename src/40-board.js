@@ -137,7 +137,11 @@ function sanFromNodeText(text, figurine) {
 // second shape carries no reliable ply attribute, so DOM order is the ply.
 // Both are read here once per scan; callers pass the result to the helpers.
 function readMoveNodes() {
-  const tagged = Array.from(document.querySelectorAll('[data-ply]'));
+  // A live page carries data-ply on other widgets too (review steps, promo
+  // hints). Reading every match made one stray high ply look like a hole and
+  // the whole history was refused. Only nodes inside the move list count.
+  const tagged = Array.from(document.querySelectorAll('[data-ply]'))
+    .filter((node) => node.closest(MOVE_LIST_SELECTOR));
   if (tagged.length > 0) {
     return tagged.map((node) => {
       const ply = Number.parseInt(node.getAttribute('data-ply'), 10);
