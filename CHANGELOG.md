@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.53 - 2026-12-11
+
+- Ship the userscript without a launcher
+- Show the build credit in the panel
+
 ## 1.101.52 - 2026-12-11
 
 - Drop stale castling rights when the board returns unseen

@@ -2,24 +2,15 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.52-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.52) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.53-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.53) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.52](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.52) · 2026-12-11**
+**[1.101.53](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.53) · 2026-12-11**
 
-- Drop stale castling rights when the board returns unseen
-- Stop a saved game from inventing castling rights
-- Fail a hung browser check with its name
-- Open the browser in the gate
-- Show no score as a dash, not 0.0
-- Keep a Win-Draw-Loss line without a score
-- Keep a UCI line that ends in a bare pv
-- Use the existing colour helper in the guard
-- Refuse a board that holds an impossible position
-- Show all 20 games in the loss chart
-- Refresh the panel with flat surfaces and a real loss chart
+- Ship the userscript without a launcher
+- Show the build credit in the panel
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -30,13 +21,9 @@ CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local
 2. Open [chess-wraith.user.js](https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js) and confirm the install.
 3. Open a game, bot match or analysis board on `https://www.chess.com`. The panel appears in the top-right corner with AUTO on.
 
-The optional `CHESS-WRAITH-Launcher.exe` writes the current userscript to `%LOCALAPPDATA%\Chess Wraith`, then asks before it opens the install page and chess.com. Tampermonkey is still required. The release also carries `chess-wraith.meta.js`, `update.json` and `SHA256SUMS.txt`; verify them before running anything. The launcher is unsigned, so SmartScreen may warn.
+The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json` and `SHA256SUMS.txt`. There is no `.exe` to install: Tampermonkey updates the script from the meta file. Verify the files with `SHA256SUMS.txt` before you install them.
 
 The first run downloads the engine once and the browser caches the engine file. The panel still needs chess.com while the tab is open; only the update check needs its manifest endpoint.
-
-## Launcher options
-
-`CHESS-WRAITH-Launcher.exe --help` prints the options. `--no-open` writes the userscript without a dialog or a browser. `--status-file <path>` writes a JSON report with the launcher version and result, and creates the folder if it does not exist.
 
 ## Run from source
 
@@ -50,7 +37,7 @@ npm run check
 
 ## Remove it
 
-Remove the userscript in Tampermonkey, then delete `%LOCALAPPDATA%\Chess Wraith` if you used the launcher. Userscript settings stay in the site's local storage; clear site data for the site if you want those gone too.
+Remove the userscript in Tampermonkey. Userscript settings stay in the site's local storage; clear site data for the site if you want those gone too.
 
 ## What it does
 

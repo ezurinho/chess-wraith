@@ -280,6 +280,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stat span{font-size:9px;letter-spacing:.1em;margin-top:7px}
 .card{padding:12px 12px 13px;margin-bottom:11px;border-radius:10px;box-shadow:none}
 .card:hover{box-shadow:none}
+.made{padding:0 11px 9px;text-align:right;font:600 8.5px/1.2 var(--font-ui);letter-spacing:.04em;color:var(--dim-2)}
 .card-h{gap:4px 8px;margin-bottom:10px}
 .card-t{font-size:10px;letter-spacing:.1em}
 .card-s{font-size:9.5px}
@@ -521,6 +522,7 @@ const PANEL_HTML = `
   </div>
   <div class="history" data-el="history" hidden></div>
   <div class="foot"><span data-el="foot">waiting</span><span class="warnline" data-el="warn"></span></div>
+  <div class="made">made by ezur</div>
   <span class="size-hint" data-el="sizeHint" role="status" aria-live="polite" aria-label="Panel size while resizing" hidden></span>
   <div class="resize" data-el="resize" role="separator" aria-orientation="horizontal" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" aria-label="Resize the panel. Drag the corner, use the arrow keys, or double-click to fit it again." title="Drag or use the arrow keys to resize. Home or double-click resets the size."></div>
 </div>

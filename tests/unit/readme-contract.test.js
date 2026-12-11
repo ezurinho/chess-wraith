@@ -1,9 +1,9 @@
 'use strict';
 
-// The README names npm scripts, release files, one Windows folder and the panel
-// corner. Each of those is a promise the repo has to keep: a renamed script or a
-// release file that stops being built leaves the install steps broken with no
-// other test noticing.
+// The README names npm scripts, release files and the panel corner. Each of
+// those is a promise the repo has to keep: a renamed script or a release file
+// that stops being built leaves the install steps broken with no other test
+// noticing.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,19 +34,15 @@ test('every release file the README names is produced by the release workflow', 
     assert.ok(exists(file), `README names ${file} but the repo has no such file`);
   }
   const workflow = read('.github/workflows/release.yml');
-  for (const file of [...files, 'CHESS-WRAITH-Launcher.exe', 'SHA256SUMS.txt']) {
+  for (const file of [...files, 'SHA256SUMS.txt']) {
     assert.ok(workflow.includes(file), `release.yml no longer ships ${file}`);
   }
-  // The exe is built from launcher/main.go, so the source must stay in place.
-  assert.ok(exists('launcher/main.go'), 'the launcher source is gone');
+  assert.ok(!workflow.includes('Launcher.exe'), 'release.yml still ships a launcher');
 });
 
-test('the documented launcher folder matches the launcher product name', () => {
-  const main = read('launcher/main.go');
-  const product = main.match(/product\s*=\s*"([^"]+)"/);
-  assert.ok(product, 'launcher/main.go has no product name');
-  const folder = `%LOCALAPPDATA%\\${product[1]}`;
-  assert.ok(README.includes(folder), `README must name the launcher folder ${folder}`);
+test('the panel credits the build', () => {
+  const panel = read('src/80-panel.js');
+  assert.match(panel, /made by ezur/, 'the panel has no build credit');
 });
 
 test('the documented panel corner matches the panel CSS', () => {
