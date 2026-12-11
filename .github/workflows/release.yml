@@ -47,8 +47,13 @@ jobs:
       - run: npm run test:browser
 
       - name: Prepare the version
+        id: prepare
         run: |
-          node tools/release.js prepare "${{ inputs.version }}"
+          OUTPUT="$(node tools/release.js prepare "${{ inputs.version }}")"
+          printf '%s\n' "$OUTPUT"
+          MODE="$(printf '%s\n' "$OUTPUT" | sed -n 's/^MODE=//p' | tail -1)"
+          test -n "$MODE"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           node --check chess-wraith.user.js
           node tools/release.js check
 
@@ -69,12 +74,20 @@ jobs:
           sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
           TAG="v${{ inputs.version }}"
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            # A retry after the tag exists is safe only when it points to this
-            # exact commit. A tag on another commit is a different release.
-            test "$(git rev-list -n 1 "$TAG")" = "$(git rev-parse HEAD)" || {
-              echo "tag $TAG points at another commit; refusing to reuse it"
-              exit 1
-            }
+            # A skip retry may run from a newer docs-only or tooling commit.
+            # The tag still has to be an ancestor of HEAD; a tag from another
+            # line is a different release.
+            if [ "${{ steps.prepare.outputs.mode }}" = "skip" ]; then
+              git merge-base --is-ancestor "$TAG" HEAD || {
+                echo "tag $TAG is not in this history; refusing to reuse it"
+                exit 1
+              }
+            else
+              test "$(git rev-list -n 1 "$TAG")" = "$(git rev-parse HEAD)" || {
+                echo "tag $TAG points at another commit; refusing to reuse it"
+                exit 1
+              }
+            fi
           else
             git tag -a "$TAG" -m "CHESS WRAITH ${{ inputs.version }}"
           fi

@@ -10,6 +10,20 @@ const api = loadFragments(
 );
 
 const line = (uci, cp, mate = null) => ({ bestUci: uci, scoreCp: cp, mateIn: mate, evalText: '' });
+function withSeed(seed, run) {
+  const original = Math.random;
+  let state = seed >>> 0;
+  Math.random = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  try {
+    return run();
+  } finally {
+    Math.random = original;
+  }
+}
+
 const baseCfg = {
   humanSlackCp: 70,
   minThinkMs: 700,
@@ -154,17 +168,19 @@ test('the rare rethink can exceed the window, but only when allowed', () => {
 });
 
 test('an account baseline keeps every move inside a band around its own rhythm', () => {
-  const wide = { ...baseCfg, minThinkMs: 400, maxThinkMs: 5000 };
-  const picks = [];
-  for (let i = 0; i < 200; i++) {
-    picks.push(api.computeDelay(wide, { plyCount: 20, legalMoveCount: 30, baselineMs: 2000 }));
-  }
-  picks.sort((a, b) => a - b);
-  const mid = picks[Math.floor(picks.length / 2)];
-  // Centred on the account: the jitter is drawn around the baseline, so the
-  // median of a session stays on it instead of drifting with the drawn window.
-  assert.ok(mid >= 1800 && mid <= 2200, `median off the baseline: ${mid}`);
-  assert.ok(picks[0] >= 900, `too fast for the account: ${picks[0]}`);
+  withSeed(0x5eed, () => {
+    const wide = { ...baseCfg, minThinkMs: 400, maxThinkMs: 5000 };
+    const picks = [];
+    for (let i = 0; i < 200; i++) {
+      picks.push(api.computeDelay(wide, { plyCount: 20, legalMoveCount: 30, baselineMs: 2000 }));
+    }
+    picks.sort((a, b) => a - b);
+    const mid = picks[Math.floor(picks.length / 2)];
+    // Centred on the account: the jitter is drawn around the baseline, so the
+    // median of a session stays on it instead of drifting with the drawn window.
+    assert.ok(mid >= 1800 && mid <= 2200, `median off the baseline: ${mid}`);
+    assert.ok(picks[0] >= 900, `too fast for the account: ${picks[0]}`);
+  });
 });
 
 test('a slow opponent sets a floor, a fast one does not', () => {

@@ -252,6 +252,19 @@ function addChangelog(version, bullets) {
   writeFile(FILES.changelog, updated);
 }
 
+function changelogBullets(version) {
+  var text = readFile(FILES.changelog);
+  var start = text.indexOf('## ' + version + ' ');
+  if (start < 0) return ['- Maintenance release.'];
+  var lines = text.slice(start).split('\n').slice(1);
+  var bullets = [];
+  for (var i = 0; i < lines.length; i++) {
+    if (/^## /.test(lines[i])) break;
+    if (/^- /.test(lines[i])) bullets.push(lines[i].trim());
+  }
+  return bullets.length ? bullets : ['- Maintenance release.'];
+}
+
 function writeNotes(version, bullets) {
   var lines = [
     '# CHESS WRAITH ' + version,
@@ -308,6 +321,9 @@ function prepare(requested) {
   // published record of a release, and a docs-only push must not rewrite them
   // with "Maintenance release." (releaseBullets drops docs, chore and ci).
   if (mode === 'skip') {
+    // A retry of an already published tag still needs the notes file for the
+    // workflow's final check. The changelog section is the published record.
+    writeNotes(next, changelogBullets(next));
     console.log('MODE=' + mode);
     console.log('VERSION=' + next);
     console.log('TAG=v' + next);
