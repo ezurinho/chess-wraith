@@ -101,8 +101,12 @@ jobs:
           TAG="v${{ inputs.version }}"
           if [ ! -s .release-notes.md ]; then
             # A skip retry does not rewrite the published notes. Reuse the
-            # release body that is already live for the same tag.
-            gh release view "$TAG" --json body --jq .body > .release-notes.md
+            # release body when it exists; otherwise use the changelog
+            # section, which is the source the first publish uses too.
+            if ! gh release view "$TAG" --json body --jq .body > .release-notes.md 2>/dev/null; then
+              VERSION="${TAG#v}"
+              awk "/^## ${VERSION} /{flag=1; next} /^## /{if (flag) exit} flag" CHANGELOG.md > .release-notes.md
+            fi
           fi
           test -s .release-notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
