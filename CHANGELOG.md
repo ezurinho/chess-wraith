@@ -1,9 +1,5 @@
 # Changelog
 
-## 1.101.68 - 2026-12-12
-
-- Order the opening list by loss per move, so the biggest opening leak comes first. An opening without an ACPL sample stays last. A unit test checks the order.
-
 ## 1.101.67 - 2026-12-12
 
 - Label the last move from its centipawn loss
