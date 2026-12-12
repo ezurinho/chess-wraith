@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.72 - 2026-12-12
+
+- Show the best opening for each colour
+
 ## 1.101.71 - 2026-12-12
 
 - The Stats view shows the record and score for White and Black. A draw counts
