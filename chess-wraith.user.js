@@ -4331,6 +4331,20 @@ function reportSideRows(list) {
   return rows;
 }
 
+// Current and best win streak, oldest game first. A draw or a loss ends the
+// run. The archive is already ordered, so no separate date sort can disagree.
+function reportStreak(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  let current = 0;
+  let best = 0;
+  for (const item of games) {
+    if (item.result === 'win') current += 1;
+    else current = 0;
+    if (current > best) best = current;
+  }
+  return { current, best, games: games.length };
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -5614,6 +5628,8 @@ const PANEL_HTML = `
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
+            <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
+            <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -6386,6 +6402,11 @@ class WraithPanel {
     this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
       ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
       : '–';
+    const streak = reportStreak(filterReports(history, color, opening));
+    this.el.statsStreak.textContent = has ? String(streak.current) : '–';
+    this.el.statsStreak.title = 'Wins in a row at the newest end of this filter.';
+    this.el.statsBestStreak.textContent = has ? String(streak.best) : '–';
+    this.el.statsBestStreak.title = 'Longest run of wins in this filter.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

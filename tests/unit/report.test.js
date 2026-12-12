@@ -6,8 +6,18 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
+
+test('the archive reports the current and best win streak', () => {
+  const list = [
+    { result: 'win' }, { result: 'win' }, { result: 'loss' },
+    { result: 'win' }, { result: 'win' }, { result: 'win' }, { result: 'draw' }
+  ];
+  assert.deepEqual(api.reportStreak(list), { current: 0, best: 3, games: 7 });
+  assert.deepEqual(api.reportStreak(list.slice(0, 2)), { current: 2, best: 2, games: 2 });
+  assert.deepEqual(api.reportStreak([]), { current: 0, best: 0, games: 0 });
+});
 
 test('a better game is a higher performance, monotonically', () => {
   const scores = [2, 5, 10, 20, 40, 80, 160].map((acpl) => api.performanceFromAcpl(acpl));

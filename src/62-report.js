@@ -114,6 +114,20 @@ function reportSideRows(list) {
   return rows;
 }
 
+// Current and best win streak, oldest game first. A draw or a loss ends the
+// run. The archive is already ordered, so no separate date sort can disagree.
+function reportStreak(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  let current = 0;
+  let best = 0;
+  for (const item of games) {
+    if (item.result === 'win') current += 1;
+    else current = 0;
+    if (current > best) best = current;
+  }
+  return { current, best, games: games.length };
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
