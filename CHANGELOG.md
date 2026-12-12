@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.70 - 2026-12-12
+
+- Show the average move time and the clock in stats
+- Announce the opening sort in the panel
+
 ## 1.101.69 - 2026-12-12
 
 - Show the opening score by result
