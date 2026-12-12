@@ -334,8 +334,23 @@ test('the opening table groups games, wins and loss per move', () => {
     { result: 'win', opening: 'unknown', myAcpl: 20 }
   ]);
   assert.deepEqual(rows, [
-    { opening: 'e4', games: 2, winRate: 50, acpl: 60 },
-    { opening: 'd4', games: 1, winRate: 0, acpl: null }
+    { opening: 'e4', games: 2, wins: 1, draws: 0, losses: 1, winRate: 50, score: 50, acpl: 60 },
+    { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null }
   ]);
   assert.deepEqual(api.reportOpeningRows([]), []);
+});
+
+test('the opening score counts a draw as half a point and sorts the best first', () => {
+  const rows = api.reportOpeningRows([
+    { result: 'loss', opening: 'e4', myAcpl: 40 },
+    { result: 'loss', opening: 'e4', myAcpl: 50 },
+    { result: 'win', opening: 'd4', myAcpl: 70 },
+    { result: 'draw', opening: 'd4', myAcpl: 60 },
+    { result: 'win', opening: 'c4', myAcpl: 80 }
+  ], 'score');
+  assert.deepEqual(rows.map((row) => [row.opening, row.score]), [['c4', 100], ['d4', 75], ['e4', 0]]);
+  assert.deepEqual(
+    { wins: rows[1].wins, draws: rows[1].draws, losses: rows[1].losses },
+    { wins: 1, draws: 1, losses: 0 }
+  );
 });

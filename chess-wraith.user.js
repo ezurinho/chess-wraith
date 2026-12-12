@@ -4307,32 +4307,42 @@ function reportOpenings(list) {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
-// One row per opening, newest archive first. The win rate and the loss per
+// One row per opening, newest archive first. The record, score and loss per
 // move are computed from the same games, so the table cannot disagree with
 // the filters above it. An opening the reader has not played is not a row.
-// The rows are ordered as leaks: the opening that loses the most centipawns
-// per move comes first. A row without an ACPL sample stays last.
-function reportOpeningRows(list) {
+// Leaks order puts the largest loss per move first; score order puts the best
+// result first. A draw is half a point, the same rule as a tournament table.
+function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
     && item.opening && item.opening !== 'unknown');
   const byOpening = new Map();
   for (const item of games) {
-    const row = byOpening.get(item.opening) || { opening: item.opening, games: 0, wins: 0, acpl: [] };
+    const row = byOpening.get(item.opening)
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [] };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
     byOpening.set(item.opening, row);
   }
-  return [...byOpening.values()]
-    .map((row) => ({
-      opening: row.opening,
-      games: row.games,
-      winRate: Math.round((row.wins / row.games) * 100),
-      acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
-    }))
-    .sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
+  const rows = [...byOpening.values()].map((row) => ({
+    opening: row.opening,
+    games: row.games,
+    wins: row.wins,
+    draws: row.draws,
+    losses: row.losses,
+    winRate: Math.round((row.wins / row.games) * 100),
+    score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
+    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+  }));
+  if (sort === 'score') {
+    return rows.sort((a, b) => b.score - a.score
       || b.games - a.games || a.opening.localeCompare(b.opening));
+  }
+  return rows.sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
+    || b.games - a.games || a.opening.localeCompare(b.opening));
 }
 
 function reportKey(user) {
@@ -5357,7 +5367,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
 .opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
-.opening-cap{margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+.opening-sort:hover,.opening-sort:focus-visible{color:var(--acc-2);border-color:var(--line-strong)}
 .opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
@@ -5566,7 +5578,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
           </div>
-          <div class="opening-cap">Biggest leaks · loss per move</div>
+          <div class="opening-cap"><span data-el="openingCap">Biggest leaks · loss per move</span><button class="opening-sort" type="button" data-el="openingSort" data-mode="leaks" aria-pressed="false" title="Switch between loss per move and score, where a draw is half a point">by score</button></div>
           <div class="opening-list" data-el="statsOpenings" aria-label="Openings by loss per move, worst first"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
@@ -5660,6 +5672,13 @@ class WraithPanel {
     const refilter = () => this.render(this.lastView);
     on(this.el.statsColor, 'change', refilter);
     on(this.el.statsOpening, 'change', refilter);
+    on(this.el.openingSort, 'click', () => {
+      const score = this.el.openingSort.dataset.mode !== 'score';
+      this.el.openingSort.dataset.mode = score ? 'score' : 'leaks';
+      this.el.openingSort.setAttribute('aria-pressed', String(score));
+      this.el.openingSort.textContent = score ? 'by leaks' : 'by score';
+      this.render(this.lastView);
+    });
     on(this.el.copyFen, 'click', () => {
       if (this.handlers.copyFen) this.handlers.copyFen();
     });
@@ -6328,12 +6347,20 @@ class WraithPanel {
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
 
-    // Opening leaks: games, win rate and loss per move, worst loss first.
-    // The table reads the whole archive, so the two selects above can narrow
-    // the chart without hiding what the other openings did.
+    // Opening table: record, score and loss per move. The button switches
+    // between the two questions: which opening leaks most, and which one
+    // scores best. The table reads the whole archive, so the two selects above
+    // can narrow the chart without hiding what the other openings did.
     const openingBox = this.el.statsOpenings;
     if (openingBox) {
-      const rows = history ? reportOpeningRows(history) : [];
+      const byScore = Boolean(this.el.openingSort && this.el.openingSort.dataset.mode === 'score');
+      if (this.el.openingCap) {
+        this.el.openingCap.textContent = byScore ? 'Opening score · best first' : 'Biggest leaks · loss per move';
+      }
+      openingBox.setAttribute('aria-label', byScore
+        ? 'Openings by score, best first. A draw is half a point.'
+        : 'Openings by loss per move, worst first.');
+      const rows = history ? reportOpeningRows(history, byScore ? 'score' : 'leaks') : [];
       const nodes = [];
       for (const row of rows.slice(0, 4)) {
         const line = document.createElement('div');
@@ -6341,9 +6368,11 @@ class WraithPanel {
         const name = document.createElement('span');
         name.textContent = row.opening;
         const rate = document.createElement('b');
-        rate.textContent = `${row.winRate}% won`;
+        rate.textContent = byScore ? `${row.score}% score` : `${row.winRate}% won`;
         const sample = document.createElement('i');
-        sample.textContent = `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+        sample.textContent = byScore
+          ? `${row.wins}W ${row.draws}D ${row.losses}L`
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
         line.append(name, rate, sample);
         nodes.push(line);
       }

@@ -46,6 +46,7 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Can play the suggested move with a delay and input path measured from the account's own games. AUTO and AFK are separate controls; Stop pauses the tab.
 - Labels your last move from the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
 - Orders the openings you play by loss per move. The worst leak comes first, so the next study session has a target.
+- Shows the win, draw and loss record for each opening. One button switches the same table to score, best first.
 - Keeps settings, rating anchor and game history per signed-in account.
 
 ## What it does not do

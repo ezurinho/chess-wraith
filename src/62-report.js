@@ -90,32 +90,42 @@ function reportOpenings(list) {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
-// One row per opening, newest archive first. The win rate and the loss per
+// One row per opening, newest archive first. The record, score and loss per
 // move are computed from the same games, so the table cannot disagree with
 // the filters above it. An opening the reader has not played is not a row.
-// The rows are ordered as leaks: the opening that loses the most centipawns
-// per move comes first. A row without an ACPL sample stays last.
-function reportOpeningRows(list) {
+// Leaks order puts the largest loss per move first; score order puts the best
+// result first. A draw is half a point, the same rule as a tournament table.
+function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
     && item.opening && item.opening !== 'unknown');
   const byOpening = new Map();
   for (const item of games) {
-    const row = byOpening.get(item.opening) || { opening: item.opening, games: 0, wins: 0, acpl: [] };
+    const row = byOpening.get(item.opening)
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [] };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
     byOpening.set(item.opening, row);
   }
-  return [...byOpening.values()]
-    .map((row) => ({
-      opening: row.opening,
-      games: row.games,
-      winRate: Math.round((row.wins / row.games) * 100),
-      acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
-    }))
-    .sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
+  const rows = [...byOpening.values()].map((row) => ({
+    opening: row.opening,
+    games: row.games,
+    wins: row.wins,
+    draws: row.draws,
+    losses: row.losses,
+    winRate: Math.round((row.wins / row.games) * 100),
+    score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
+    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+  }));
+  if (sort === 'score') {
+    return rows.sort((a, b) => b.score - a.score
       || b.games - a.games || a.opening.localeCompare(b.opening));
+  }
+  return rows.sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
+    || b.games - a.games || a.opening.localeCompare(b.opening));
 }
 
 function reportKey(user) {
