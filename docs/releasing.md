@@ -81,3 +81,18 @@ That token change is not part of this round. The workflow keeps using
 
 There is no `.exe` for this repo. The tag must point at the release commit.
 Run `npm run release:check` and `sha256sum -c SHA256SUMS.txt` after download.
+
+## Release ownership
+
+Only `ezurinho` creates a release. Run this step from a local shell with the
+owner token. A workflow may build files and attach them to a release that
+already exists. A workflow must not create a release with `GITHUB_TOKEN`,
+because that author is `github-actions[bot]`.
+
+```bash
+gh release create vX.Y.Z --verify-tag --title "PRODUCT X.Y.Z" \
+  --notes-file RELEASE_NOTES.txt
+```
+
+Then upload the checked assets with `gh release upload`. Verify the author and
+every file before you announce the release.

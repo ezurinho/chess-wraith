@@ -24,12 +24,16 @@ test('the bump rewrites both lockfile version fields', () => {
     'the release commit must stage the lockfile');
 });
 
-test('the release workflow publishes the notes prepare wrote', () => {
+test('the release workflow never creates a release as the bot', () => {
+  const docs = fs.readFileSync(path.join(ROOT, 'docs', 'releasing.md'), 'utf8');
   assert.doesNotMatch(workflow, /release\.js notes/,
     'the workflow must not call a release.js command that does not exist');
   assert.match(workflow, /test -s \.release-notes\.md/);
-  assert.match(workflow, /gh release create/);
   assert.match(workflow, /--notes-file \.release-notes\.md/);
+  assert.doesNotMatch(workflow, /gh release create/,
+    'the workflow token must not create a release');
+  assert.match(workflow, /create it locally with ezurinho/);
+  assert.match(docs, /Only `ezurinho` creates a release/);
 });
 
 test('a release retry reuses the tag and refreshes the release', () => {

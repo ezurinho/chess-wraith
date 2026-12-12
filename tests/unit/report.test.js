@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -17,6 +17,24 @@ test('the archive reports the current and best win streak', () => {
   assert.deepEqual(api.reportStreak(list), { current: 0, best: 3, games: 7 });
   assert.deepEqual(api.reportStreak(list.slice(0, 2)), { current: 2, best: 2, games: 2 });
   assert.deepEqual(api.reportStreak([]), { current: 0, best: 0, games: 0 });
+});
+
+test('the archive finds the best local weekday and ignores empty days', () => {
+  const monday = Date.UTC(2026, 0, 5, 12);
+  const tuesday = Date.UTC(2026, 0, 6, 12);
+  const list = [
+    { result: 'win', at: monday },
+    { result: 'draw', at: monday + 3600e3 },
+    { result: 'win', at: tuesday },
+    { result: 'loss', at: tuesday + 3600e3 },
+    { result: 'win', at: NaN }
+  ];
+  const best = api.reportBestWeekday(list);
+  assert.ok(best);
+  assert.equal(best.games, 2);
+  assert.equal(best.score, 75);
+  assert.equal(best.label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(monday).getDay()]);
+  assert.equal(api.reportBestWeekday([]), null);
 });
 
 test('a better game is a higher performance, monotonically', () => {

@@ -117,9 +117,6 @@ jobs:
               --title "CHESS WRAITH — ${{ inputs.version }}" \
               --notes-file .release-notes.md
           else
-            gh release create "$TAG" --verify-tag \
-              --title "CHESS WRAITH — ${{ inputs.version }}" \
-              --notes-file .release-notes.md \
-              chess-wraith.user.js chess-wraith.meta.js update.json \
-              SHA256SUMS.txt
+            echo "::error::release $TAG is missing; create it locally with ezurinho"
+            exit 1
           fi

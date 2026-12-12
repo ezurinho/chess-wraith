@@ -1,3 +1,8 @@
+## 1.101.75 - 2026-12-12
+
+- Show the best weekday in the Stats view.
+- The release workflow no longer creates a release as a bot.
+
 # Changelog
 
 ## 1.101.74 - 2026-12-12

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.74
+// @version      1.101.75
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.74';
+const VERSION = '1.101.75';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.74/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.75/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -4345,6 +4345,27 @@ function reportStreak(list) {
   return { current, best, games: games.length };
 }
 
+// The best score by local weekday. A draw is half a point, and a day with no
+// games is not a sample. Ties go to the day with more games.
+function reportBestWeekday(list) {
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const rows = names.map((label, day) => ({ day, label, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
+  for (const item of Array.isArray(list) ? list : []) {
+    const at = Number(item && item.at);
+    if (!item || !item.result || !Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) continue;
+    const row = rows[date.getDay()];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of rows) row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  return rows.filter((row) => row.games > 0)
+    .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -5630,6 +5651,7 @@ const PANEL_HTML = `
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
+            <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -6407,6 +6429,9 @@ class WraithPanel {
     this.el.statsStreak.title = 'Wins in a row at the newest end of this filter.';
     this.el.statsBestStreak.textContent = has ? String(streak.best) : '–';
     this.el.statsBestStreak.title = 'Longest run of wins in this filter.';
+    const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
+    this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
+    this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

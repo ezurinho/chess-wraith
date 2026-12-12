@@ -48,6 +48,8 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(api.panel.el.statsTrend.textContent, '50 cp better');
     assert.equal(api.panel.el.statsStreak.textContent, '0');
     assert.equal(api.panel.el.statsBestStreak.textContent, '1');
+    assert.match(api.panel.el.statsWeekday.textContent, /^[A-Z][a-z]{2} \d+% · \d+ games?$/);
+    assert.equal(api.panel.el.statsWeekday.title.includes('Local weekday'), true);
     assert.equal(api.panel.el.statsOpenings.querySelectorAll('.opening-row').length, 2);
     assert.match(api.panel.el.statsOpenings.textContent, /e4/);
     assert.match(api.panel.el.statsOpenings.textContent, /d4/);
