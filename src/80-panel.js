@@ -317,6 +317,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
+.opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
+.opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
+.opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .stats-filter{display:flex;gap:6px;padding:0 0 7px}
 .stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
 .stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
@@ -521,6 +525,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
           </div>
+          <div class="opening-list" data-el="statsOpenings" aria-label="Record by opening"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
           </div>
@@ -1267,6 +1272,34 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+
+    // Opening record: games, win rate and loss per move, newest archive first.
+    // The table reads the whole archive, so the two selects above can narrow
+    // the chart without hiding what the other openings did.
+    const openingBox = this.el.statsOpenings;
+    if (openingBox) {
+      const rows = history ? reportOpeningRows(history) : [];
+      const nodes = [];
+      for (const row of rows.slice(0, 4)) {
+        const line = document.createElement('div');
+        line.className = 'opening-row';
+        const name = document.createElement('span');
+        name.textContent = row.opening;
+        const rate = document.createElement('b');
+        rate.textContent = `${row.winRate}% won`;
+        const sample = document.createElement('i');
+        sample.textContent = `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+        line.append(name, rate, sample);
+        nodes.push(line);
+      }
+      if (!nodes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'no opening data';
+        nodes.push(empty);
+      }
+      openingBox.replaceChildren(...nodes);
+    }
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
     if (this.chartKey !== formKey) {

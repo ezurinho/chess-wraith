@@ -46,6 +46,9 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(window.document.getElementById('board').className, 'board');
     assert.equal(api.panel.el.statsGames.textContent, '4');
     assert.equal(api.panel.el.statsTrend.textContent, '50 cp better');
+    assert.equal(api.panel.el.statsOpenings.querySelectorAll('.opening-row').length, 2);
+    assert.match(api.panel.el.statsOpenings.textContent, /e4/);
+    assert.match(api.panel.el.statsOpenings.textContent, /d4/);
   } finally {
     stop();
   }

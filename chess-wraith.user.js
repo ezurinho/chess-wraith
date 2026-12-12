@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.62
+// @version      1.101.63
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.62';
+const VERSION = '1.101.63';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.62/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.63/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -4290,6 +4290,31 @@ function reportOpenings(list) {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
+// One row per opening, newest archive first. The win rate and the loss per
+// move are computed from the same games, so the table cannot disagree with
+// the filters above it. An opening the reader has not played is not a row.
+function reportOpeningRows(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item
+    && item.result && typeof item.opening === 'string'
+    && item.opening && item.opening !== 'unknown');
+  const byOpening = new Map();
+  for (const item of games) {
+    const row = byOpening.get(item.opening) || { opening: item.opening, games: 0, wins: 0, acpl: [] };
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
+    byOpening.set(item.opening, row);
+  }
+  return [...byOpening.values()]
+    .map((row) => ({
+      opening: row.opening,
+      games: row.games,
+      winRate: Math.round((row.wins / row.games) * 100),
+      acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+    }))
+    .sort((a, b) => b.games - a.games || a.opening.localeCompare(b.opening));
+}
+
 function reportKey(user) {
   const name = normalizeAccountName(user);
   return `${STORAGE_KEY}:report:${name || 'anonymous'}`;
@@ -5310,6 +5335,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
+.opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
+.opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
+.opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .stats-filter{display:flex;gap:6px;padding:0 0 7px}
 .stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
 .stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
@@ -5514,6 +5543,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
           </div>
+          <div class="opening-list" data-el="statsOpenings" aria-label="Record by opening"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
           </div>
@@ -6260,6 +6290,34 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+
+    // Opening record: games, win rate and loss per move, newest archive first.
+    // The table reads the whole archive, so the two selects above can narrow
+    // the chart without hiding what the other openings did.
+    const openingBox = this.el.statsOpenings;
+    if (openingBox) {
+      const rows = history ? reportOpeningRows(history) : [];
+      const nodes = [];
+      for (const row of rows.slice(0, 4)) {
+        const line = document.createElement('div');
+        line.className = 'opening-row';
+        const name = document.createElement('span');
+        name.textContent = row.opening;
+        const rate = document.createElement('b');
+        rate.textContent = `${row.winRate}% won`;
+        const sample = document.createElement('i');
+        sample.textContent = `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+        line.append(name, rate, sample);
+        nodes.push(line);
+      }
+      if (!nodes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'no opening data';
+        nodes.push(empty);
+      }
+      openingBox.replaceChildren(...nodes);
+    }
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
     if (this.chartKey !== formKey) {

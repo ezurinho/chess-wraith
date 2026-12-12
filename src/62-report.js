@@ -90,6 +90,31 @@ function reportOpenings(list) {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
+// One row per opening, newest archive first. The win rate and the loss per
+// move are computed from the same games, so the table cannot disagree with
+// the filters above it. An opening the reader has not played is not a row.
+function reportOpeningRows(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item
+    && item.result && typeof item.opening === 'string'
+    && item.opening && item.opening !== 'unknown');
+  const byOpening = new Map();
+  for (const item of games) {
+    const row = byOpening.get(item.opening) || { opening: item.opening, games: 0, wins: 0, acpl: [] };
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
+    byOpening.set(item.opening, row);
+  }
+  return [...byOpening.values()]
+    .map((row) => ({
+      opening: row.opening,
+      games: row.games,
+      winRate: Math.round((row.wins / row.games) * 100),
+      acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+    }))
+    .sort((a, b) => b.games - a.games || a.opening.localeCompare(b.opening));
+}
+
 function reportKey(user) {
   const name = normalizeAccountName(user);
   return `${STORAGE_KEY}:report:${name || 'anonymous'}`;

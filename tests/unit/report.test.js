@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, readReport, reportKey, readReportHistory, reportHistoryKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, readReport, reportKey, readReportHistory, reportHistoryKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -312,4 +312,18 @@ test('a stored result that looks like a formula is exported as text', () => {
   assert.equal(rows[4].split(',')[1], "'@SUM(A1)");
   assert.equal(rows[5].split(',')[1], "'\t=1+1");
   assert.equal(rows[6].split(',')[1], 'loss');
+});
+
+test('the opening table groups games, wins and loss per move', () => {
+  const rows = api.reportOpeningRows([
+    { result: 'win', opening: 'e4', myAcpl: 40 },
+    { result: 'loss', opening: 'e4', myAcpl: 80 },
+    { result: 'draw', opening: 'd4', myAcpl: null },
+    { result: 'win', opening: 'unknown', myAcpl: 20 }
+  ]);
+  assert.deepEqual(rows, [
+    { opening: 'e4', games: 2, winRate: 50, acpl: 60 },
+    { opening: 'd4', games: 1, winRate: 0, acpl: null }
+  ]);
+  assert.deepEqual(api.reportOpeningRows([]), []);
 });
