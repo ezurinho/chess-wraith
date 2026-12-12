@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.73 - 2026-12-12
+
+- Update the userscript manifest
+- Show the current and best win streak
+
 ## 1.101.72 - 2026-12-12
 
 - Show the best opening for each colour
