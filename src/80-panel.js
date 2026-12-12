@@ -1315,29 +1315,27 @@ class WraithPanel {
     // chart shows the filtered games, while this row says how the archive
     // splits before the filter.
     const sideBox = this.el.statsSides;
-    if (sideBox) {
-      const rows = history ? reportSideRows(history) : [];
-      const nodes = [];
-      for (const row of rows) {
-        const line = document.createElement('div');
-        line.className = `side-row ${row.color}`;
-        const name = document.createElement('span');
-        name.textContent = row.color;
-        const record = document.createElement('b');
-        record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
-        const score = document.createElement('i');
-        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
-        line.append(name, record, score);
-        nodes.push(line);
-      }
-      if (!nodes.length) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = 'no side data';
-        nodes.push(empty);
-      }
-      sideBox.replaceChildren(...nodes);
+    const sideRows = history ? reportSideRows(history) : [];
+    const sideNodes = [];
+    for (const row of sideRows) {
+      const line = document.createElement('div');
+      line.className = `side-row ${row.color}`;
+      const name = document.createElement('span');
+      name.textContent = row.color;
+      const record = document.createElement('b');
+      record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
+      const score = document.createElement('i');
+      score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
+      line.append(name, record, score);
+      sideNodes.push(line);
     }
+    if (!sideNodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no side data';
+      sideNodes.push(empty);
+    }
+    sideBox.replaceChildren(...sideNodes);
     // Opening table: record, score and loss per move. The button switches
     // between the two questions: which opening leaks most, and which one
     // scores best. The table reads the whole archive, so the two selects above

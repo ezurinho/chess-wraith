@@ -63,6 +63,19 @@ test('the stats card shows the record for each side', () => {
     assert.match(api.panel.el.statsSides.textContent, /white0W 0D 2L0% score · 2 games/);
     assert.match(api.panel.el.statsSides.textContent, /black1W 1D 0L75% score · 2 games/);
     assert.equal(api.panel.el.statsSides.getAttribute('aria-label'), 'Record by side');
+
+    api.state.reportHistory = [{ result: 'win', color: 'white', moves: 30, myAcpl: 20, opening: 'e4', at: 5 }];
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsSides.querySelectorAll('.side-row').length, 1);
+    assert.match(api.panel.el.statsSides.textContent, /white1W 0D 0L100% score · 1 game/);
+
+    api.state.reportHistory = [];
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsSides.textContent, 'no side data');
+
+    api.state.reportHistory = null;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsSides.textContent, 'no side data');
   } finally {
     stop();
   }

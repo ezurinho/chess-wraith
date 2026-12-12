@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -271,6 +271,13 @@ test('a stored history follows the same numeric rule as a report', () => {
     const summary = api.reportSummary(list);
     assert.equal(summary.acpl, 18, 'only the numeric sample is averaged');
     assert.equal(summary.perf, 1750);
+    assert.match(api.reportHistoryKey(null), /:anonymous$/, 'a missing account has one key');
+    store.set(api.reportHistoryKey('someone'), '{"games":[]}');
+    assert.deepEqual(api.readReportHistory('someone'), [], 'an object is not a history');
+    store.set(api.reportHistoryKey('someone'), 'not json');
+    assert.deepEqual(api.readReportHistory('someone'), [], 'broken JSON is an empty history');
+    api.saveReportHistory('someone', []);
+    assert.equal(store.has(api.reportHistoryKey('someone')), false, 'an empty list clears the key');
   } finally {
     global.localStorage = previous;
   }
@@ -312,6 +319,10 @@ test('a stored result that looks like a formula is exported as text', () => {
   assert.equal(rows[4].split(',')[1], "'@SUM(A1)");
   assert.equal(rows[5].split(',')[1], "'\t=1+1");
   assert.equal(rows[6].split(',')[1], 'loss');
+  const blank = api.reportCsv([{ result: 'draw' }]).split('\r\n')[1].split(',');
+  assert.equal(blank[0], '', 'a missing timestamp is empty, not 1970');
+  assert.equal(blank[2], '', 'a missing count is empty, not zero');
+  assert.match(api.reportCsv(null), /^at,result,moves,my_acpl/, 'a missing list still exports the header');
 });
 
 test('the opening leaks list puts the largest loss per move first', () => {
@@ -353,6 +364,9 @@ test('the side table counts a draw as half a point on each side', () => {
     { color: 'black', games: 2, wins: 1, draws: 1, losses: 0, score: 75 }
   ]);
   assert.deepEqual(api.reportSideRows([]), [], 'an empty archive has no side rows');
+  assert.deepEqual(api.reportSideRows([{ result: 'draw', color: 'white' }]), [
+    { color: 'white', games: 1, wins: 0, draws: 1, losses: 0, score: 50 }
+  ], 'a side with no games is not a row');
 });
 
 test('the opening score counts a draw as half a point and sorts the best first', () => {
