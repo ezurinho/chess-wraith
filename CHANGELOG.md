@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.68 - 2026-12-12
+
+- let the release prepare write the changelog entry
+- Refresh the update manifest for the opening leaks
+- Order opening leaks by loss per move
+
 ## 1.101.67 - 2026-12-12
 
 - Label the last move from its centipawn loss
