@@ -4310,6 +4310,8 @@ function reportOpenings(list) {
 // One row per opening, newest archive first. The win rate and the loss per
 // move are computed from the same games, so the table cannot disagree with
 // the filters above it. An opening the reader has not played is not a row.
+// The rows are ordered as leaks: the opening that loses the most centipawns
+// per move comes first. A row without an ACPL sample stays last.
 function reportOpeningRows(list) {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -4329,7 +4331,8 @@ function reportOpeningRows(list) {
       winRate: Math.round((row.wins / row.games) * 100),
       acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
     }))
-    .sort((a, b) => b.games - a.games || a.opening.localeCompare(b.opening));
+    .sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
+      || b.games - a.games || a.opening.localeCompare(b.opening));
 }
 
 function reportKey(user) {
@@ -5354,6 +5357,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
 .opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
+.opening-cap{margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
 .opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
@@ -5562,7 +5566,8 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
           </div>
-          <div class="opening-list" data-el="statsOpenings" aria-label="Record by opening"></div>
+          <div class="opening-cap">Biggest leaks · loss per move</div>
+          <div class="opening-list" data-el="statsOpenings" aria-label="Openings by loss per move, worst first"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
           </div>
@@ -6323,7 +6328,7 @@ class WraithPanel {
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
 
-    // Opening record: games, win rate and loss per move, newest archive first.
+    // Opening leaks: games, win rate and loss per move, worst loss first.
     // The table reads the whole archive, so the two selects above can narrow
     // the chart without hiding what the other openings did.
     const openingBox = this.el.statsOpenings;

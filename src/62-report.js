@@ -93,6 +93,8 @@ function reportOpenings(list) {
 // One row per opening, newest archive first. The win rate and the loss per
 // move are computed from the same games, so the table cannot disagree with
 // the filters above it. An opening the reader has not played is not a row.
+// The rows are ordered as leaks: the opening that loses the most centipawns
+// per move comes first. A row without an ACPL sample stays last.
 function reportOpeningRows(list) {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -112,7 +114,8 @@ function reportOpeningRows(list) {
       winRate: Math.round((row.wins / row.games) * 100),
       acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
     }))
-    .sort((a, b) => b.games - a.games || a.opening.localeCompare(b.opening));
+    .sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
+      || b.games - a.games || a.opening.localeCompare(b.opening));
 }
 
 function reportKey(user) {

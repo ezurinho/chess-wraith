@@ -314,6 +314,18 @@ test('a stored result that looks like a formula is exported as text', () => {
   assert.equal(rows[6].split(',')[1], 'loss');
 });
 
+test('the opening leaks list puts the largest loss per move first', () => {
+  const rows = api.reportOpeningRows([
+    { result: 'win', opening: 'c4', myAcpl: 18 },
+    { result: 'loss', opening: 'e4', myAcpl: 96 },
+    { result: 'draw', opening: 'd4', myAcpl: null },
+    { result: 'loss', opening: 'e4', myAcpl: 84 }
+  ]);
+  assert.deepEqual(rows.map((row) => row.opening), ['e4', 'c4', 'd4']);
+  assert.equal(rows[0].acpl, 90);
+  assert.equal(rows[2].acpl, null, 'a missing sample stays last, not at zero');
+});
+
 test('the opening table groups games, wins and loss per move', () => {
   const rows = api.reportOpeningRows([
     { result: 'win', opening: 'e4', myAcpl: 40 },
