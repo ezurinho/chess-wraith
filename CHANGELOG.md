@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.67 - 2026-12-12
+
+- Label the last move from its centipawn loss
+
 ## 1.101.66 - 2026-12-11
 
 - Filter the post-game ACPL trend by side and opening, and test the panel on a Chess.com DOM fixture.

@@ -2,15 +2,14 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.66-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.66) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.67-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.67) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.66](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.66) · 2026-12-11**
+**[1.101.67](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.67) · 2026-12-12**
 
-- Filter the post-game ACPL trend by side and opening, and test the panel on a Chess.com DOM fixture.
-- Show the recent ACPL trend in the post-game panel and test the render.
+- Label the last move from its centipawn loss
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
