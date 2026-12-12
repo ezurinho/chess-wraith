@@ -840,6 +840,38 @@ check('a finished game page is scored by the colour it names', async (page) => {
   assert.equal(info.draw, before.draw);
 });
 
+check('the ACPL trend and its filters work in a real Chrome page', async (page) => {
+  await page.navigate();
+  const history = [
+    { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', at: 1 },
+    { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', at: 2 },
+    { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', at: 3 },
+    { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', at: 4 }
+  ];
+  await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
+  await page.navigate();
+  const trend = await page.evaluate(`(() => ({
+    games: ChessWraith.panel.el.statsGames.textContent,
+    trend: ChessWraith.panel.el.statsTrend.textContent,
+    form: ChessWraith.panel.el.statsForm.textContent
+  }))()`);
+  assert.equal(trend.games, '4');
+  assert.equal(trend.trend, '50 cp better');
+  assert.match(trend.form, /4 games/);
+
+  const filtered = await page.evaluate(`(() => {
+    const select = ChessWraith.panel.el.statsColor;
+    select.value = 'black';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return {
+      games: ChessWraith.panel.el.statsGames.textContent,
+      trend: ChessWraith.panel.el.statsTrend.textContent
+    };
+  })()`);
+  assert.equal(filtered.games, '2');
+  assert.equal(filtered.trend, '–');
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

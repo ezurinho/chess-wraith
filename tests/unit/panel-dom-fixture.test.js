@@ -39,7 +39,7 @@ function choose(window, el, value) {
   el.dispatchEvent(new window.Event('change', { bubbles: true }));
 }
 
-test('the mounted panel draws the ACPL trend from the captured page DOM', () => {
+test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', () => {
   const { window, api, stop } = boot();
   try {
     assert.equal(api.panel.host.isConnected, true, 'the panel is mounted in the page');
