@@ -1,12 +1,9 @@
 # Changelog
 
-## 1.101.60 - 2026-12-11
+## 1.101.61 - 2026-12-11
 
+- Filter the post-game ACPL trend by side and opening, and test the panel on a Chess.com DOM fixture.
 - Show the recent ACPL trend in the post-game panel and test the render.
-
-## 1.101.60 - 2026-12-11
-
-- Show a recent-form centipawn trend in the post-game report
 
 ## 1.101.58 - 2026-12-11
 

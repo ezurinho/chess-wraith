@@ -1,0 +1,46 @@
+<!--
+  The Chess.com board and player rows the panel reads after a game.
+  The class names match the live page: player-component, user-tagline-rating,
+  wc-chess-board. The pieces are the start position because the proof is the
+  panel, not a stored game. A real page adds clocks, menus and a game-over
+  dialog; none of them changes the panel contract under test.
+-->
+
+<div class="board-layout-component">
+  <div class="player-component player-top">
+    <div class="user-tagline-component">
+      <span class="user-tagline-username">rival</span>
+      <span class="user-tagline-rating">(1410)</span>
+    </div>
+    <div class="clock-component clock-top">10:00</div>
+  </div>
+
+  <wc-chess-board id="board" class="board">
+    <div class="piece br square-18"></div><div class="piece bn square-28"></div>
+    <div class="piece bb square-38"></div><div class="piece bq square-48"></div>
+    <div class="piece bk square-58"></div><div class="piece bb square-68"></div>
+    <div class="piece bn square-78"></div><div class="piece br square-88"></div>
+    <div class="piece bp square-17"></div><div class="piece bp square-27"></div>
+    <div class="piece bp square-37"></div><div class="piece bp square-47"></div>
+    <div class="piece bp square-57"></div><div class="piece bp square-67"></div>
+    <div class="piece bp square-77"></div><div class="piece bp square-87"></div>
+    <div class="piece wp square-12"></div><div class="piece wp square-22"></div>
+    <div class="piece wp square-32"></div><div class="piece wp square-42"></div>
+    <div class="piece wp square-52"></div><div class="piece wp square-62"></div>
+    <div class="piece wp square-72"></div><div class="piece wp square-82"></div>
+    <div class="piece wr square-11"></div><div class="piece wn square-21"></div>
+    <div class="piece wb square-31"></div><div class="piece wq square-41"></div>
+    <div class="piece wk square-51"></div><div class="piece wb square-61"></div>
+    <div class="piece wn square-71"></div><div class="piece wr square-81"></div>
+  </wc-chess-board>
+
+  <div class="player-component player-bottom">
+    <div class="user-tagline-component">
+      <span class="user-tagline-username">tester</span>
+      <span class="user-tagline-rating">(1320)</span>
+    </div>
+    <div class="clock-component clock-bottom">10:00</div>
+  </div>
+
+  <div id="user-username-component">tester</div>
+</div>

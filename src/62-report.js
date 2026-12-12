@@ -65,8 +65,29 @@ function gameReport(input) {
     // a delta against an unknown rating is a made-up number.
     delta: myPerf !== null && rating !== null ? myPerf - rating : null,
     samples: mine.length,
+    color: o.color === 'black' ? 'black' : o.color === 'white' ? 'white' : 'unknown',
+    opening: reportLabel(o.opening, 'unknown', 24),
     at: reportPositive(o.at, Date.now())
   };
+}
+
+// Filter the stored history without hiding why it is empty: a side or opening
+// with no game is a real answer, not a broken panel.
+function filterReports(list, color, opening) {
+  const side = color === 'white' || color === 'black' ? color : 'all';
+  const line = typeof opening === 'string' && opening && opening !== 'all' ? opening : 'all';
+  return (Array.isArray(list) ? list : []).filter((item) => item && item.result
+    && (side === 'all' || item.color === side)
+    && (line === 'all' || item.opening === line));
+}
+
+// The openings present in the archive, sorted for a small select. Unknown is
+// kept separate because it is a missing label, not an opening named unknown.
+function reportOpenings(list) {
+  const values = (Array.isArray(list) ? list : [])
+    .map((item) => item && item.result ? item.opening : null)
+    .filter((value) => typeof value === 'string' && value && value !== 'unknown');
+  return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
 function reportKey(user) {
@@ -94,6 +115,14 @@ function reportPositive(value, fallback) {
   return number !== null && number > 0 ? number : fallback;
 }
 
+// A label from storage is text, not markup and not a number. Keep it short so
+// one corrupt row cannot stretch the select across the panel.
+function reportLabel(value, fallback, max) {
+  if (typeof value !== 'string') return fallback;
+  const text = value.trim().slice(0, max);
+  return text || fallback;
+}
+
 function readReport(user) {
   try {
     const raw = localStorage.getItem(reportKey(user));
@@ -110,6 +139,8 @@ function readReport(user) {
       rating: reportPositive(parsed.rating, null),
       delta: reportNumberOrNull(parsed.delta),
       samples: reportPositive(parsed.samples, 0),
+      color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
+      opening: reportLabel(parsed.opening, 'unknown', 24),
       at: reportPositive(parsed.at, 0)
     };
     return report.result ? report : null;
@@ -247,6 +278,8 @@ function readReportHistory(user) {
         rating: reportPositive(item.rating, null),
         delta: reportNumberOrNull(item.delta),
         samples: reportPositive(item.samples, 0),
+        color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
+        opening: reportLabel(item.opening, 'unknown', 24),
         at: reportPositive(item.at, 0)
       }));
   } catch (error) {

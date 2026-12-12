@@ -317,6 +317,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
+.stats-filter{display:flex;gap:6px;padding:0 0 7px}
+.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
 .chart-cap{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px 42px;
   font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
 .chart-wrap{display:grid;grid-template-columns:34px minmax(0,1fr);gap:7px;align-items:stretch}
@@ -499,6 +502,10 @@ const PANEL_HTML = `
         <div class="view-head"><span>Stats</span><b>last 20 games</b></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Loss per move</span><span class="card-s" data-el="statsForm">no games yet</span></div>
+          <div class="stats-filter">
+            <label>Side<select data-el="statsColor"><option value="all">all</option><option value="white">white</option><option value="black">black</option></select></label>
+            <label>Opening<select data-el="statsOpening"><option value="all">all</option></select></label>
+          </div>
           <div class="chart-cap"><span>centipawns, lower is better</span><span>last 20</span></div>
           <div class="chart-wrap">
             <div class="chart-y" aria-hidden="true"><span>100</span><span>50</span><span>0</span></div>
@@ -603,6 +610,9 @@ class WraithPanel {
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
     });
+    const refilter = () => this.render(this.lastView);
+    on(this.el.statsColor, 'change', refilter);
+    on(this.el.statsOpening, 'change', refilter);
     on(this.el.copyFen, 'click', () => {
       if (this.handlers.copyFen) this.handlers.copyFen();
     });
@@ -1222,8 +1232,29 @@ class WraithPanel {
       ? `${rep.rating}${Number.isFinite(rep.delta) ? ` · ${rep.delta >= 0 ? '+' : ''}${rep.delta}` : ''}`
       : '–';
     // Stats: the last twenty games, drawn from the same entries the card uses.
-    const sum = v.reportSummary;
+    // The two selects filter that archive; an empty result says so instead of
+    // looking like an account that has never played.
+    this.lastView = v;
+    const history = Array.isArray(v.reportHistory) ? v.reportHistory : null;
+    const openings = history ? reportOpenings(history) : [];
+    const openingKey = openings.join('\u0000');
+    if (this.el.statsOpening && this.openingKey !== openingKey) {
+      this.openingKey = openingKey;
+      const keep = this.el.statsOpening.value;
+      this.el.statsOpening.textContent = '';
+      for (const value of ['all', ...openings]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        this.el.statsOpening.appendChild(option);
+      }
+      this.el.statsOpening.value = openings.includes(keep) ? keep : 'all';
+    }
+    const color = this.el.statsColor ? this.el.statsColor.value : 'all';
+    const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
+    const sum = history ? reportSummary(filterReports(history, color, opening)) : v.reportSummary;
     const has = Boolean(sum && sum.games);
+    const noMatch = Boolean(history && history.length && !has);
     this.el.statsGames.textContent = has ? String(sum.games) : '–';
     this.el.statsRecord.textContent = has ? `${sum.wins}W · ${sum.losses}L · ${sum.draws}D · ${sum.winRate}%` : '–';
     this.el.statsAcpl.textContent = has && Number.isFinite(sum.acpl) ? `${sum.acpl} cp` : '–';
@@ -1235,7 +1266,7 @@ class WraithPanel {
       : '–';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
-      : 'no games yet';
+      : noMatch ? 'no games match' : 'no games yet';
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
     if (this.chartKey !== formKey) {

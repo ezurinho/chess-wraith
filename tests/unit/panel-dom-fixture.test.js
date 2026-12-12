@@ -1,0 +1,93 @@
+// The Stats card must work on the page, not only on a plain object. This test
+// mounts the userscript on the Chess.com board markup the panel reads
+// (player-component, user-tagline-rating, wc-chess-board) and then drives the
+// real Side and Opening selects.
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { bootSource } = require('./harness');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const FRAGMENTS = [
+  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
+  '45-overlay.js',
+  '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js', '65-afk.js', '70-input.js',
+  '80-panel.js', '90-boot.js'
+];
+const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'chesscom-post-game.html'), 'utf8');
+const KEY = 'chess-wraith-settings-v1:games:tester';
+
+const history = [
+  { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', at: 1 },
+  { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', at: 2 },
+  { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', at: 3 },
+  { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', at: 4 }
+];
+
+function boot() {
+  return bootSource(FRAGMENTS.map((name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8')).join('\n'), {
+    html,
+    seed: (store) => store.setItem(KEY, JSON.stringify(history))
+  });
+}
+
+function choose(window, el, value) {
+  el.value = value;
+  el.dispatchEvent(new window.Event('change', { bubbles: true }));
+}
+
+test('the mounted panel draws the ACPL trend from the captured page DOM', () => {
+  const { window, api, stop } = boot();
+  try {
+    assert.equal(api.panel.host.isConnected, true, 'the panel is mounted in the page');
+    assert.equal(window.document.getElementById('board').className, 'board');
+    assert.equal(api.panel.el.statsGames.textContent, '4');
+    assert.equal(api.panel.el.statsTrend.textContent, '50 cp better');
+  } finally {
+    stop();
+  }
+});
+
+test('the Side and Opening selects filter the mounted panel and show an empty state', () => {
+  const { window, api, stop } = boot();
+  try {
+    choose(window, api.panel.el.statsColor, 'black');
+    assert.equal(api.panel.el.statsGames.textContent, '2');
+    assert.equal(api.panel.el.statsTrend.textContent, '–', 'two games are not a trend');
+
+    choose(window, api.panel.el.statsColor, 'white');
+    assert.equal(api.panel.el.statsGames.textContent, '2');
+
+    choose(window, api.panel.el.statsColor, 'all');
+    choose(window, api.panel.el.statsOpening, 'e4');
+    assert.equal(api.panel.el.statsGames.textContent, '2');
+    assert.equal(api.panel.el.statsTrend.textContent, '–');
+
+    choose(window, api.panel.el.statsColor, 'black');
+    assert.equal(api.panel.el.statsGames.textContent, '–');
+    assert.equal(api.panel.el.statsTrend.textContent, '–');
+    assert.equal(api.panel.el.statsForm.textContent, 'no games match');
+  } finally {
+    stop();
+  }
+});
+
+test('a new game adds its side and opening to the selects', () => {
+  const { window, api, stop } = boot();
+  try {
+    api.panel.render({
+      reportHistory: [
+        ...history,
+        { result: 'win', moves: 30, myAcpl: 20, color: 'white', opening: 'c4', at: 5 }
+      ]
+    });
+    const values = [...api.panel.el.statsOpening.options].map((option) => option.value);
+    assert.deepEqual(values, ['all', 'c4', 'd4', 'e4']);
+    assert.equal(api.panel.el.statsGames.textContent, '5');
+  } finally {
+    stop();
+  }
+});

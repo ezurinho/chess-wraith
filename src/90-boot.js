@@ -1965,6 +1965,8 @@ function runScan() {
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
           rating: anchoredRating(),
+          color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
+          opening: openingPrefix(snapshot)[0] || 'unknown',
           at: Date.now()
         });
         state.reportHistory = pushReport(state.reportHistory, state.lastReport);
