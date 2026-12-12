@@ -540,6 +540,7 @@ const PANEL_HTML = `
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
+            <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -1320,6 +1321,10 @@ class WraithPanel {
     const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
+    const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
+    this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
+      ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
+    this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

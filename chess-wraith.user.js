@@ -4345,6 +4345,22 @@ function reportStreak(list) {
   return { current, best, games: games.length };
 }
 
+// Score in the game after a loss, oldest game first. A draw is half a point.
+// The first game has no previous game, so it is not a sample.
+function reportAfterLoss(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const row = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  for (let index = 1; index < games.length; index += 1) {
+    if (games[index - 1].result !== 'loss') continue;
+    row.games += 1;
+    if (games[index].result === 'win') row.wins += 1;
+    else if (games[index].result === 'draw') row.draws += 1;
+    else if (games[index].result === 'loss') row.losses += 1;
+  }
+  row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  return row;
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
@@ -5652,6 +5668,7 @@ const PANEL_HTML = `
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
+            <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -6432,6 +6449,10 @@ class WraithPanel {
     const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
+    const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
+    this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
+      ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
+    this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

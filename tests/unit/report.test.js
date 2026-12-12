@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -17,6 +17,22 @@ test('the archive reports the current and best win streak', () => {
   assert.deepEqual(api.reportStreak(list), { current: 0, best: 3, games: 7 });
   assert.deepEqual(api.reportStreak(list.slice(0, 2)), { current: 2, best: 2, games: 2 });
   assert.deepEqual(api.reportStreak([]), { current: 0, best: 0, games: 0 });
+});
+
+test('the score after a loss only counts the next game', () => {
+  const list = [
+    { result: 'win' }, { result: 'loss' }, { result: 'win' },
+    { result: 'loss' }, { result: 'draw' }, { result: 'loss' }, { result: 'loss' }
+  ];
+  assert.deepEqual(api.reportAfterLoss(list), {
+    games: 3, wins: 1, draws: 1, losses: 1, score: 50
+  });
+  assert.deepEqual(api.reportAfterLoss([{ result: 'loss' }]), {
+    games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  });
+  assert.deepEqual(api.reportAfterLoss(null), {
+    games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  });
 });
 
 test('the archive finds the best local weekday and ignores empty days', () => {

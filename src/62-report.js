@@ -128,6 +128,22 @@ function reportStreak(list) {
   return { current, best, games: games.length };
 }
 
+// Score in the game after a loss, oldest game first. A draw is half a point.
+// The first game has no previous game, so it is not a sample.
+function reportAfterLoss(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const row = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  for (let index = 1; index < games.length; index += 1) {
+    if (games[index - 1].result !== 'loss') continue;
+    row.games += 1;
+    if (games[index].result === 'win') row.wins += 1;
+    else if (games[index].result === 'draw') row.draws += 1;
+    else if (games[index].result === 'loss') row.losses += 1;
+  }
+  row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  return row;
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
