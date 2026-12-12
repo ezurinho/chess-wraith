@@ -1,3 +1,9 @@
+# Changelog
+
+## 1.101.76 - 2026-12-12
+
+- Show the score after a loss, with its sample size.
+
 ## 1.101.75 - 2026-12-12
 
 - Show the best weekday in the Stats view.
