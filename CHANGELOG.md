@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.74 - 2026-12-12
+
+- Record the 1.101.73 asset hashes
+
 ## 1.101.73 - 2026-12-12
 
 - Update the userscript manifest
