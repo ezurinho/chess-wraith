@@ -35,6 +35,13 @@ test('the archive finds the best local weekday and ignores empty days', () => {
   assert.equal(best.score, 75);
   assert.equal(best.label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(monday).getDay()]);
   assert.equal(api.reportBestWeekday([]), null);
+  assert.equal(api.reportBestWeekday(null), null);
+  assert.equal(api.reportBestWeekday([
+    null, {}, { result: 'win' }, { result: 'draw', at: NaN },
+    { result: 'win', at: Infinity }, { result: 'loss', at: monday },
+    { result: 'win', at: monday + 60e3 }, { result: 'draw', at: monday + 120e3 },
+    { result: 'unknown', at: monday + 180e3 }
+  ]).label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(monday).getDay()]);
 });
 
 test('a better game is a higher performance, monotonically', () => {
