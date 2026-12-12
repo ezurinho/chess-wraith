@@ -56,3 +56,5 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - It does not guarantee a rating, a win or undetected play.
 
 Using automation on chess.com can get the account banned. Use an account you are willing to lose.
+
+Releases before round 47 were published by GitHub Actions. From round 47, ezurinho publishes each release.
