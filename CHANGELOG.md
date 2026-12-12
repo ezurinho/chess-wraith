@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.69 - 2026-12-12
+
+- Show the opening score by result
+
 ## 1.101.68 - 2026-12-12
 
 - let the release prepare write the changelog entry
