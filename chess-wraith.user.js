@@ -339,6 +339,23 @@ function foreignMoveSeen(opts) {
   return !o.matchedOurGrid;
 }
 
+// The last move is labelled from the centipawns it lost. The names follow the
+// Chess.com game review words, but the measure is the engine loss this script
+// already records: 0-10 clean, 11-25 good, 26-50 inaccuracy, 51-100 mistake.
+// Above 100 is a blunder. It says "clean", not "best": the script did not
+// compare the move with the engine's top choice here.
+function moveQuality(loss) {
+  if (loss === null || loss === undefined || typeof loss === 'boolean') return null;
+  if (typeof loss === 'string' && loss.trim() === '') return null;
+  const cp = Number(loss);
+  if (!Number.isFinite(cp) || cp < 0) return null;
+  if (cp <= 10) return { label: 'clean', tone: 'good' };
+  if (cp <= 25) return { label: 'good', tone: 'good' };
+  if (cp <= 50) return { label: 'inaccuracy', tone: 'warn' };
+  if (cp <= 100) return { label: 'mistake', tone: 'bad' };
+  return { label: 'blunder', tone: 'bad' };
+}
+
 // Material is the honest phase signal: the piece count is what the position is
 // made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {
@@ -5182,6 +5199,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .row b{font:600 11px/1.45 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .row b.good{color:var(--acc)}
 .row b.warn{color:var(--ink-warn)}
+.row b.bad{color:var(--ink-bad)}
 .row b .score{color:var(--dim);font-weight:500}
 
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
@@ -5423,6 +5441,7 @@ const PANEL_HTML = `
             <div class="row"><span>Playing at</span><b data-el="target">–</b></div>
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
+            <div class="row"><span>Your last</span><b data-el="lastQuality" title="Centipawns lost on your last move">–</b></div>
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
@@ -6109,6 +6128,19 @@ class WraithPanel {
     this.el.account.textContent = v.account || 'anonymous';
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
+    const last = v.lastLoss;
+    const quality = moveQuality(last);
+    if (quality) {
+      const cp = Math.round(Number(last));
+      this.el.lastQuality.textContent = `${quality.label} · ${cp} cp`;
+      this.el.lastQuality.className = quality.tone;
+      this.el.lastQuality.setAttribute('aria-label',
+        `Your last move: ${quality.label}, ${cp} centipawns lost`);
+    } else {
+      this.el.lastQuality.textContent = '–';
+      this.el.lastQuality.className = '';
+      this.el.lastQuality.removeAttribute('aria-label');
+    }
     // Session state is one-based (the current game), while this row counts
     // games already played. The first game must read zero, not one.
     this.el.games.textContent = String(Math.max(0, (Number(v.games) || 0) - 1));
@@ -7461,6 +7493,7 @@ function statusView() {
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
     acpl: state.myAcpl,
+    lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
     elo: state.effectiveElo,
     eloSource: state.eloSource,
     accountRating: accountRatingNow(),
@@ -7548,6 +7581,7 @@ function pushMyLoss(cp) {
   if (state.myCpLosses.length > 20) state.myCpLosses.shift();
   state.myAcpl = state.myCpLosses.reduce((a, b) => a + b, 0) / state.myCpLosses.length;
   applyAcplGuard();
+  refreshPanel();
 }
 
 // The loss of a move is measured where the literature measures it: the eval of

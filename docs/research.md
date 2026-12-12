@@ -958,6 +958,19 @@ Sources: [563087](https://greasyfork.org/en/scripts/563087-chess-com-complete-mo
 [Game Review](https://support.chess.com/en/articles/8584089-how-does-game-review-work),
 [fair play](https://www.chess.com/cheating).
 
+## 2c. The last-move label
+
+Chess.com Game Review names moves from Best to Blunder. Its current classifier
+uses expected points, not raw centipawns: 0.02 to 0.05 lost is Good, 0.05 to
+0.10 is Inaccuracy, 0.10 to 0.20 is Mistake and 0.20 or more is Blunder. This
+script does not model win probability for every move, so the panel does not copy
+those cutoffs or call a move "best". It uses the centipawn loss it already
+measures: 0-10 clean, 11-25 good, 26-50 inaccuracy, 51-100 mistake, above 100
+blunder. The label is a reading of the engine loss, not a Chess.com rating.
+
+Sources: [move classifications](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc),
+[Game Review](https://support.chess.com/en/articles/8584089-how-does-game-review-work).
+
 ## 3. How this compares with nitro-wraith
 
 | | `nitro-wraith` | `chess-wraith` |
@@ -967,7 +980,7 @@ Sources: [563087](https://greasyfork.org/en/scripts/563087-chess-com-complete-mo
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 45 files | 355 tests in 45 files (8 of them boot the whole script) |
+| Tests | 46 files | 359 tests in 46 files (8 of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against

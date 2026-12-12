@@ -146,6 +146,29 @@ test('the copy FEN button copies the position and says what happened', async () 
   }
 });
 
+test('the live card shows the last move quality from the measured loss', () => {
+  const { api, stop } = boot();
+  try {
+    api.state.myCpLosses = [8, 33];
+    assert.equal(api.statusView().lastLoss, 33, 'the newest loss reaches the view');
+    api.panel.render({ lastLoss: 33 });
+    assert.equal(api.panel.el.lastQuality.textContent, 'inaccuracy · 33 cp');
+    assert.equal(api.panel.el.lastQuality.className, 'warn');
+    assert.match(api.panel.el.lastQuality.getAttribute('aria-label'), /inaccuracy, 33 centipawns/);
+
+    api.panel.render({ lastLoss: 80 });
+    assert.equal(api.panel.el.lastQuality.textContent, 'mistake · 80 cp');
+    assert.equal(api.panel.el.lastQuality.className, 'bad');
+
+    api.panel.render({ lastLoss: null });
+    assert.equal(api.panel.el.lastQuality.textContent, '–');
+    assert.equal(api.panel.el.lastQuality.className, '');
+    assert.equal(api.panel.el.lastQuality.hasAttribute('aria-label'), false);
+  } finally {
+    stop();
+  }
+});
+
 test('Alt+Shift+T cycles the theme without opening Tune', () => {
   const { window, api, stop } = boot((store) => {
     store.setItem(KEY, JSON.stringify({ panelTab: 'live' }));

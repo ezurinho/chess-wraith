@@ -1103,6 +1103,7 @@ function statusView() {
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
     acpl: state.myAcpl,
+    lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
     elo: state.effectiveElo,
     eloSource: state.eloSource,
     accountRating: accountRatingNow(),
@@ -1190,6 +1191,7 @@ function pushMyLoss(cp) {
   if (state.myCpLosses.length > 20) state.myCpLosses.shift();
   state.myAcpl = state.myCpLosses.reduce((a, b) => a + b, 0) / state.myCpLosses.length;
   applyAcplGuard();
+  refreshPanel();
 }
 
 // The loss of a move is measured where the literature measures it: the eval of

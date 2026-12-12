@@ -165,6 +165,23 @@ function foreignMoveSeen(opts) {
   return !o.matchedOurGrid;
 }
 
+// The last move is labelled from the centipawns it lost. The names follow the
+// Chess.com game review words, but the measure is the engine loss this script
+// already records: 0-10 clean, 11-25 good, 26-50 inaccuracy, 51-100 mistake.
+// Above 100 is a blunder. It says "clean", not "best": the script did not
+// compare the move with the engine's top choice here.
+function moveQuality(loss) {
+  if (loss === null || loss === undefined || typeof loss === 'boolean') return null;
+  if (typeof loss === 'string' && loss.trim() === '') return null;
+  const cp = Number(loss);
+  if (!Number.isFinite(cp) || cp < 0) return null;
+  if (cp <= 10) return { label: 'clean', tone: 'good' };
+  if (cp <= 25) return { label: 'good', tone: 'good' };
+  if (cp <= 50) return { label: 'inaccuracy', tone: 'warn' };
+  if (cp <= 100) return { label: 'mistake', tone: 'bad' };
+  return { label: 'blunder', tone: 'bad' };
+}
+
 // Material is the honest phase signal: the piece count is what the position is
 // made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {

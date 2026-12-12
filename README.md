@@ -43,6 +43,7 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 
 - Reads the board, move list, clocks and ratings from the page chess.com already rendered, then runs Stockfish in the tab and shows the evaluation, best move and candidate lines.
 - Can play the suggested move with a delay and input path measured from the account's own games. AUTO and AFK are separate controls; Stop pauses the tab.
+- Labels your last move from the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
 - Keeps settings, rating anchor and game history per signed-in account.
 
 ## What it does not do
