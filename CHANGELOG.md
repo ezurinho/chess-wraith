@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.101.71 - 2026-12-12
+
+- The Stats view shows the record and score for White and Black. A draw counts
+  as half a point, the same rule as the opening table.
+- Add `docs/releasing.md`. It explains why a workflow release shows a bot and
+  how to publish as `ezurinho` with the GitHub CLI.
+
+
 ## 1.101.70 - 2026-12-12
 
 - Show the average move time and the clock in stats

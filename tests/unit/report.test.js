@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, readReport, reportKey, readReportHistory, reportHistoryKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -338,6 +338,21 @@ test('the opening table groups games, wins and loss per move', () => {
     { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null }
   ]);
   assert.deepEqual(api.reportOpeningRows([]), []);
+});
+
+test('the side table counts a draw as half a point on each side', () => {
+  const rows = api.reportSideRows([
+    { result: 'win', color: 'white' },
+    { result: 'loss', color: 'white' },
+    { result: 'draw', color: 'black' },
+    { result: 'win', color: 'black' },
+    { result: 'win', color: 'unknown' }
+  ]);
+  assert.deepEqual(rows, [
+    { color: 'white', games: 2, wins: 1, draws: 0, losses: 1, score: 50 },
+    { color: 'black', games: 2, wins: 1, draws: 1, losses: 0, score: 75 }
+  ]);
+  assert.deepEqual(api.reportSideRows([]), [], 'an empty archive has no side rows');
 });
 
 test('the opening score counts a draw as half a point and sorts the best first', () => {

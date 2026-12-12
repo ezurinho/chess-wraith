@@ -95,6 +95,25 @@ function reportOpenings(list) {
 // the filters above it. An opening the reader has not played is not a row.
 // Leaks order puts the largest loss per move first; score order puts the best
 // result first. A draw is half a point, the same rule as a tournament table.
+function reportSideRows(list) {
+  const rows = [];
+  for (const color of ['white', 'black']) {
+    const games = filterReports(list, color, 'all');
+    if (!games.length) continue;
+    const wins = games.filter((item) => item.result === 'win').length;
+    const draws = games.filter((item) => item.result === 'draw').length;
+    rows.push({
+      color,
+      games: games.length,
+      wins,
+      draws,
+      losses: games.length - wins - draws,
+      score: Math.round(((wins + draws * 0.5) / games.length) * 100)
+    });
+  }
+  return rows;
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'

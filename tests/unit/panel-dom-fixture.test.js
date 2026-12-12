@@ -55,6 +55,19 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
   }
 });
 
+test('the stats card shows the record for each side', () => {
+  const { api, stop } = boot();
+  try {
+    const rows = api.panel.el.statsSides.querySelectorAll('.side-row');
+    assert.equal(rows.length, 2);
+    assert.match(api.panel.el.statsSides.textContent, /white0W 0D 2L0% score · 2 games/);
+    assert.match(api.panel.el.statsSides.textContent, /black1W 1D 0L75% score · 2 games/);
+    assert.equal(api.panel.el.statsSides.getAttribute('aria-label'), 'Record by side');
+  } finally {
+    stop();
+  }
+});
+
 test('the stats card shows the move average and the clock left', () => {
   const { api, stop } = boot();
   try {

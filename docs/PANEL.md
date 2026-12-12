@@ -9,7 +9,7 @@ the first and last, and the last view is remembered across reloads.
 | Live | Evaluation and best move, the target band, the engine lines with depth and the session/account cards. |
 | Tune | Target Elo, depth, think time, delay window, slack and line count, plus the six theme swatches. |
 | Info | Build and engine, keep-alive, openings, the last game, update state and the key map. |
-| Stats | The last 20 games, with a button that copies them as CSV. |
+| Stats | The last 20 games, a record for each side, the opening table and a button that copies the games as CSV. |
 
 ## Themes
 

@@ -4312,6 +4312,25 @@ function reportOpenings(list) {
 // the filters above it. An opening the reader has not played is not a row.
 // Leaks order puts the largest loss per move first; score order puts the best
 // result first. A draw is half a point, the same rule as a tournament table.
+function reportSideRows(list) {
+  const rows = [];
+  for (const color of ['white', 'black']) {
+    const games = filterReports(list, color, 'all');
+    if (!games.length) continue;
+    const wins = games.filter((item) => item.result === 'win').length;
+    const draws = games.filter((item) => item.result === 'draw').length;
+    rows.push({
+      color,
+      games: games.length,
+      wins,
+      draws,
+      losses: games.length - wins - draws,
+      score: Math.round(((wins + draws * 0.5) / games.length) * 100)
+    });
+  }
+  return rows;
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -5373,6 +5392,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
+.side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.side-row b{font:600 11px/1.4 var(--font-mono);color:var(--ink-2)}
+.side-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .stats-filter{display:flex;gap:6px;padding:0 0 7px}
 .stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
 .stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
@@ -5569,6 +5593,7 @@ const PANEL_HTML = `
             <div class="chart" data-el="chart" role="img" aria-label="No games yet"></div>
           </div>
           <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
+          <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
           <div class="rows">
             <div class="row"><span>Games</span><b data-el="statsGames">–</b></div>
             <div class="row"><span>Record</span><b data-el="statsRecord">–</b></div>
@@ -6353,6 +6378,33 @@ class WraithPanel {
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
 
+    // Two compact cards, one per side. They keep the side filter honest: the
+    // chart shows the filtered games, while this row says how the archive
+    // splits before the filter.
+    const sideBox = this.el.statsSides;
+    if (sideBox) {
+      const rows = history ? reportSideRows(history) : [];
+      const nodes = [];
+      for (const row of rows) {
+        const line = document.createElement('div');
+        line.className = `side-row ${row.color}`;
+        const name = document.createElement('span');
+        name.textContent = row.color;
+        const record = document.createElement('b');
+        record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
+        const score = document.createElement('i');
+        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
+        line.append(name, record, score);
+        nodes.push(line);
+      }
+      if (!nodes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'no side data';
+        nodes.push(empty);
+      }
+      sideBox.replaceChildren(...nodes);
+    }
     // Opening table: record, score and loss per move. The button switches
     // between the two questions: which opening leaks most, and which one
     // scores best. The table reads the whole archive, so the two selects above

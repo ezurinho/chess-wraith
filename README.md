@@ -46,6 +46,7 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Labels your last move from the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
 - Orders the openings you play by loss per move. The worst leak comes first, so the next study session has a target.
 - Shows the win, draw and loss record for each opening. One button switches the same table to score, best first.
+- Shows the record and score for White and Black, so a side that leaks games is easy to see.
 - Keeps settings, rating anchor and game history per signed-in account.
 
 ## What it does not do
