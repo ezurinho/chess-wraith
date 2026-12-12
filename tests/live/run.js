@@ -853,11 +853,16 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   const trend = await page.evaluate(`(() => ({
     games: ChessWraith.panel.el.statsGames.textContent,
     trend: ChessWraith.panel.el.statsTrend.textContent,
-    form: ChessWraith.panel.el.statsForm.textContent
+    form: ChessWraith.panel.el.statsForm.textContent,
+    openings: [...ChessWraith.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+      .map((row) => row.textContent)
   }))()`);
   assert.equal(trend.games, '4');
   assert.equal(trend.trend, '50 cp better');
   assert.match(trend.form, /4 games/);
+  assert.equal(trend.openings.length, 2);
+  assert.ok(trend.openings.some((row) => /e4.*0% won.*2 games/.test(row)));
+  assert.ok(trend.openings.some((row) => /d4.*50% won.*2 games/.test(row)));
 
   const filtered = await page.evaluate(`(() => {
     const select = ChessWraith.panel.el.statsColor;
