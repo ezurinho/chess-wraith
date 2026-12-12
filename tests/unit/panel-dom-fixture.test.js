@@ -66,6 +66,7 @@ test('the opening button switches from leaks to score and back', () => {
     assert.equal(api.panel.el.openingSort.dataset.mode, 'score');
     assert.equal(api.panel.el.openingSort.getAttribute('aria-pressed'), 'true');
     assert.match(api.panel.el.openingCap.textContent, /Opening score/);
+    assert.match(box.getAttribute('aria-label'), /Openings by score/);
     assert.match(box.textContent, /75% score/);
     assert.match(box.textContent, /1W 1D 0L/);
     assert.equal(box.firstElementChild.textContent.includes('d4'), true, 'd4 scores best first');
@@ -73,6 +74,7 @@ test('the opening button switches from leaks to score and back', () => {
     api.panel.el.openingSort.click();
     assert.equal(api.panel.el.openingSort.dataset.mode, 'leaks');
     assert.match(api.panel.el.openingCap.textContent, /loss per move/);
+    assert.match(box.getAttribute('aria-label'), /Openings by loss per move/);
     assert.match(box.textContent, /0% won/);
   } finally {
     stop();
