@@ -529,6 +529,8 @@ const PANEL_HTML = `
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
+            <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
+            <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
           <div class="opening-cap"><span data-el="openingCap">Biggest leaks · loss per move</span><button class="opening-sort" type="button" data-el="openingSort" data-mode="leaks" aria-pressed="false" title="Switch between loss per move and score, where a draw is half a point">by score</button></div>
           <div class="opening-list" data-el="statsOpenings" aria-label="Openings by loss per move, worst first"></div>
@@ -1292,6 +1294,10 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';
+    this.el.statsMove.title = 'Average wait between turns over the last 40 moves.';
+    this.el.statsClock.textContent = Number.isFinite(v.clock) ? clockText(v.clock * 1000) : '–';
+    this.el.statsClock.title = 'Clock left on the board for your side.';
     this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
       ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
       : '–';

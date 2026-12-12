@@ -55,6 +55,27 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
   }
 });
 
+test('the stats card shows the move average and the clock left', () => {
+  const { api, stop } = boot();
+  try {
+    api.state.delayHistory = [3000, 5000];
+    api.state.clockSeconds = 180;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsMove.textContent, '4.0s');
+    assert.match(api.panel.el.statsMove.title, /last 40 moves/);
+    assert.equal(api.panel.el.statsClock.textContent, '3:00');
+    assert.match(api.panel.el.statsClock.title, /Clock left/);
+
+    api.state.delayHistory = [];
+    api.state.clockSeconds = null;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsMove.textContent, '–');
+    assert.equal(api.panel.el.statsClock.textContent, '–');
+  } finally {
+    stop();
+  }
+});
+
 test('the opening button switches from leaks to score and back', () => {
   const { api, stop } = boot();
   try {

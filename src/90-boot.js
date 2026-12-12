@@ -1124,6 +1124,9 @@ function statusView() {
     paceSource: paceAnchor().source,
     paceError: state.paceError,
     tempo: median(state.tempoSamples),
+    avgMoveMs: state.delayHistory.length
+      ? Math.round(state.delayHistory.reduce((sum, ms) => sum + ms, 0) / state.delayHistory.length)
+      : null,
     band: acplBand(state.effectiveElo || cfg.targetElo),
     slackBoost: state.slackBoost,
     passiveTab: state.passiveTab,
