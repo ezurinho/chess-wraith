@@ -147,6 +147,16 @@ function reportOpeningRows(list, sort = 'leaks') {
     || b.games - a.games || a.opening.localeCompare(b.opening));
 }
 
+// The best-scoring opening for each side. It reads the same rows as the table,
+// so a filter or a stored game cannot make the two answers disagree.
+function reportBestOpeningBySide(list) {
+  const best = (color) => {
+    const rows = reportOpeningRows(filterReports(list, color, 'all'), 'score');
+    return rows.length ? rows[0] : null;
+  };
+  return { white: best('white'), black: best('black') };
+}
+
 function reportKey(user) {
   const name = normalizeAccountName(user);
   return `${STORAGE_KEY}:report:${name || 'anonymous'}`;

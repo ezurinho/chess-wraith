@@ -50,6 +50,10 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.match(api.panel.el.statsOpenings.textContent, /e4/);
     assert.match(api.panel.el.statsOpenings.textContent, /d4/);
     assert.match(api.panel.el.openingCap.textContent, /loss per move/);
+    assert.match(api.panel.el.statsOpeningColors.textContent, /white opening/);
+    assert.match(api.panel.el.statsOpeningColors.textContent, /e4 0% score/);
+    assert.match(api.panel.el.statsOpeningColors.textContent, /black opening/);
+    assert.match(api.panel.el.statsOpeningColors.textContent, /d4 75% score/);
   } finally {
     stop();
   }

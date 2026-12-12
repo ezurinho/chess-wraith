@@ -326,6 +326,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
+.opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 .side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
 .side-row b{font:600 11px/1.4 var(--font-mono);color:var(--ink-2)}
@@ -527,6 +528,7 @@ const PANEL_HTML = `
           </div>
           <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
           <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
+          <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
           <div class="rows">
             <div class="row"><span>Games</span><b data-el="statsGames">–</b></div>
             <div class="row"><span>Record</span><b data-el="statsRecord">–</b></div>
@@ -1336,6 +1338,31 @@ class WraithPanel {
       sideNodes.push(empty);
     }
     sideBox.replaceChildren(...sideNodes);
+    // Best opening for each side: a white idea and a black idea can differ, and
+    // the record beside them says how much evidence supports each line.
+    const colorBox = this.el.statsOpeningColors;
+    if (colorBox) {
+      const bestBySide = history
+        ? reportBestOpeningBySide(history)
+        : { white: null, black: null };
+      const colorNodes = [];
+      for (const color of ['white', 'black']) {
+        const row = bestBySide[color];
+        const line = document.createElement('div');
+        line.className = 'opening-row';
+        const name = document.createElement('span');
+        name.textContent = `${color} opening`;
+        const score = document.createElement('b');
+        score.textContent = row ? `${row.opening} ${row.score}% score` : 'none yet';
+        const sample = document.createElement('i');
+        sample.textContent = row
+          ? `${row.wins}W ${row.draws}D ${row.losses}L · ${row.games} game${row.games === 1 ? '' : 's'}`
+          : 'no opening data';
+        line.append(name, score, sample);
+        colorNodes.push(line);
+      }
+      colorBox.replaceChildren(...colorNodes);
+    }
     // Opening table: record, score and loss per move. The button switches
     // between the two questions: which opening leaks most, and which one
     // scores best. The table reads the whole archive, so the two selects above

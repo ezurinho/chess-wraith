@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('a better game is a higher performance, monotonically', () => {
@@ -349,6 +349,26 @@ test('the opening table groups games, wins and loss per move', () => {
     { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null }
   ]);
   assert.deepEqual(api.reportOpeningRows([]), []);
+});
+
+test('the best opening is chosen inside each colour', () => {
+  const best = api.reportBestOpeningBySide([
+    { result: 'win', color: 'white', opening: 'e4' },
+    { result: 'loss', color: 'white', opening: 'e4' },
+    { result: 'win', color: 'white', opening: 'd4' },
+    { result: 'win', color: 'black', opening: 'c5' },
+    { result: 'loss', color: 'black', opening: 'e5' }
+  ]);
+  assert.equal(best.white.opening, 'd4', 'white keeps the line with the best score');
+  assert.equal(best.white.score, 100);
+  assert.equal(best.black.opening, 'c5');
+  assert.equal(best.black.score, 100);
+  assert.deepEqual(api.reportBestOpeningBySide([]), { white: null, black: null });
+  assert.deepEqual(
+    api.reportBestOpeningBySide([{ result: 'win', color: 'white', opening: 'unknown' }]),
+    { white: null, black: null },
+    'an unknown label is not an opening'
+  );
 });
 
 test('the side table counts a draw as half a point on each side', () => {
