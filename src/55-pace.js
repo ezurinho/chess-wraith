@@ -58,6 +58,38 @@ function paceAnchorFor(opts) {
   return { ms: null, classScoped: false, source: 'none' };
 }
 
+// A profile read in one time class says nothing about another: a blitz median
+// of 1.6 s would pace a 1-minute game 2.3x too slow while the bullet archive is
+// still loading. Only the profile whose class matches the clock on the board is
+// allowed to anchor the delay or fill the panel.
+function paceProfileFor(profile, cls) {
+  if (!profile || !cls) return null;
+  return profile.cls === cls ? profile : null;
+}
+
+// When the profile was measured, in words. The cache lives six hours, and a
+// number read at boot looked exactly like one measured five hours ago.
+function paceAgeText(at, now) {
+  const stamp = Number(at);
+  const current = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  if (!Number.isFinite(stamp) || stamp <= 0) return '';
+  const minutes = Math.max(0, Math.floor((current - stamp) / 60000));
+  let value = -minutes;
+  let unit = 'minute';
+  if (minutes >= 24 * 60) {
+    value = -Math.floor(minutes / (24 * 60));
+    unit = 'day';
+  } else if (minutes >= 60) {
+    value = -Math.floor(minutes / 60);
+    unit = 'hour';
+  }
+  try {
+    return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(value, unit);
+  } catch {
+    return `${minutes} min ago`;
+  }
+}
+
 // The cap that throws away a disconnect has to follow the class: 150 s is a
 // stall in a 1-minute game and an ordinary think in a 10-minute one, so rapid
 // lost its slow moves and the median came out faster than the player.

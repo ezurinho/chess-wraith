@@ -1144,6 +1144,7 @@ class WraithPanel {
     this.el.bandFill.style.setProperty('--band', String(band && acpl !== null ? clamp(acpl / band, 0, 1) : 0));
     this.el.account.textContent = v.account || 'anonymous';
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
+    this.el.pace.title = v.paceAge ? `pace read ${v.paceAge}` : '';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
     const last = v.lastLoss;
     const quality = moveQuality(last);

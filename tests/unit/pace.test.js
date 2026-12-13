@@ -8,7 +8,7 @@ const { loadFragments } = require('./helpers');
 function harness(store, fetcher) {
   return loadFragments(
     ['10-config.js', '20-utils.js', '55-pace.js'],
-    '{ incrementFromPgn, parseClockTimes, paceFromGames, firstMoveOf, firstMoveUci, openingMoves, paceProfileKey, persistPaceProfile, readPaceProfile, pgnPlayerSide, repertoireFromGames, state, syncPaceProfile, syncRepertoire }',
+    '{ incrementFromPgn, parseClockTimes, paceFromGames, firstMoveOf, firstMoveUci, openingMoves, paceProfileKey, paceProfileFor, paceAgeText, persistPaceProfile, readPaceProfile, pgnPlayerSide, repertoireFromGames, state, syncPaceProfile, syncRepertoire }',
     {
       fetch: fetcher || (() => { throw new Error('unexpected fetch'); }),
       localStorage: {
@@ -526,6 +526,26 @@ test('a cached archive is not kept forever', async () => {
     Date.now = realNow;
   }
   assert.ok(calls.length > first, 'after the window the archive is read again');
+});
+
+test('a pace profile from another time class is not the anchor', () => {
+  const api = harness();
+  const blitz = { cls: 'blitz', medianMs: 1600 };
+  assert.equal(api.paceProfileFor(blitz, 'blitz'), blitz);
+  // A bullet game must not be paced by the blitz median while its own archive
+  // is still loading: the class default is the honest value there.
+  assert.equal(api.paceProfileFor(blitz, 'bullet'), null);
+  assert.equal(api.paceProfileFor(null, 'blitz'), null);
+  assert.equal(api.paceProfileFor(blitz, ''), null);
+});
+
+test('the age of the pace read is said in words', () => {
+  const api = harness();
+  const now = Date.UTC(2026, 11, 13, 12, 0, 0);
+  assert.equal(api.paceAgeText(now - 3 * 3600e3, now), '3 hours ago');
+  assert.equal(api.paceAgeText(now - 2 * 86400e3, now), '2 days ago');
+  assert.equal(api.paceAgeText(now - 90e3, now), '1 minute ago');
+  assert.equal(api.paceAgeText(0, now), '');
 });
 
 test('castling written with zeros and an e.p. note do not shift the tree', () => {

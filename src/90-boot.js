@@ -475,12 +475,14 @@ function readPaceSamples() {
 // `ply` lets a phase answer first: the account's own opening is faster than its
 // middlegame, and one median for both is a rhythm nobody has.
 function paceBaseline(ply) {
-  const phases = state.paceProfile && state.paceProfile.phases;
+  const profile = paceProfileFor(state.paceProfile,
+    timeClassFromSeconds(state.clockPeak || state.clockSeconds));
+  const phases = profile && profile.phases;
   if (phases && Number.isFinite(ply)) {
     const own = Number(ply < 16 ? phases.opening : ply < 60 ? phases.middle : phases.end);
     if (Number.isFinite(own) && own > 200) return own;
   }
-  const published = state.paceProfile && Number(state.paceProfile.medianMs);
+  const published = profile && Number(profile.medianMs);
   if (Number.isFinite(published) && published > 200) return published;
   const samples = readPaceSamples();
   return samples.length >= 6 ? median(samples) : null;
@@ -490,10 +492,12 @@ function paceBaseline(ply) {
 // class, the median this browser has learned, or the class default for a profile
 // that has neither. The first and third are already class-specific numbers.
 function paceAnchor() {
+  const cls = timeClassFromSeconds(state.clockPeak || state.clockSeconds);
+  const profile = paceProfileFor(state.paceProfile, cls);
   return paceAnchorFor({
-    publishedMs: Number(state.paceProfile && state.paceProfile.medianMs) || 0,
+    publishedMs: Number(profile && profile.medianMs) || 0,
     learnedMs: paceBaseline(plyOf(state.snapshot)),
-    cls: timeClassFromSeconds(state.clockPeak || state.clockSeconds)
+    cls
   });
 }
 
@@ -1086,6 +1090,8 @@ function noteEvent(text) {
 function statusView() {
   const snap = state.snapshot;
   const side = mySide(snap ? snap.flipped : false);
+  const paceProfile = paceProfileFor(state.paceProfile,
+    timeClassFromSeconds(state.clockPeak || state.clockSeconds));
   return {
     engine: engine.mode,
     analysis: state.analysis,
@@ -1120,8 +1126,9 @@ function statusView() {
     fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
     pace: paceAnchor().ms,
-    paceSamples: state.paceProfile ? state.paceProfile.samples || 0 : readPaceSamples().length,
+    paceSamples: paceProfile ? paceProfile.samples || 0 : readPaceSamples().length,
     paceSource: paceAnchor().source,
+    paceAge: paceAgeText(paceProfile && paceProfile.at, Date.now()),
     paceError: state.paceError,
     tempo: median(state.tempoSamples),
     avgMoveMs: state.delayHistory.length
@@ -2196,6 +2203,8 @@ function reportText() {
       ? String(state.opponentRating)
       : 'unknown';
   const form = state.formOffset > 0 ? `+${state.formOffset}` : String(state.formOffset || 0);
+  const pace = paceProfileFor(state.paceProfile,
+    timeClassFromSeconds(state.clockPeak || state.clockSeconds));
   const opening = openingFor();
   const lines = [
     `chess-wraith ${VERSION}`,
@@ -2208,7 +2217,7 @@ function reportText() {
       ? `history ${state.events.map((item) => `${eventLabel(item.at, Date.now())} ${item.text}`).join(' | ')}`
       : 'history empty',
     `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds })}ms`,
-    `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (state.paceProfile && state.paceProfile.medianMs ? 'acct' : 'learned') : 'default'}${state.paceProfile && state.paceProfile.session && state.paceProfile.session.peakHour != null ? ` · usual hour ${state.paceProfile.session.peakHour}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
+    `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (pace && pace.medianMs ? 'acct' : 'learned') : 'default'}${pace && pace.session && pace.session.peakHour != null ? ` · usual hour ${pace.session.peakHour}` : ''}${pace && pace.at ? ` · read ${paceAgeText(pace.at, Date.now())}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} ${opening.games === 1 ? 'game' : 'games'})${state.probes ? ` · probe ${state.probes}` : ''}`
       : '',

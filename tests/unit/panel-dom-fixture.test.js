@@ -141,6 +141,34 @@ test('the opening button switches from leaks to score and back', () => {
   }
 });
 
+test('the pace anchor keeps its time class and shows how old the read is', () => {
+  const { api, stop } = boot();
+  try {
+    api.state.clockPeak = 300;
+    api.state.clockSeconds = 300;
+    api.state.paceProfile = {
+      cls: 'blitz',
+      at: Date.now() - 3 * 3600e3,
+      medianMs: 1600,
+      samples: 12,
+      phases: { opening: 900, middle: 1600, end: 2200 }
+    };
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.pace.textContent, '2s · acct');
+    assert.equal(api.panel.el.pace.title, 'pace read 3 hours ago');
+
+    // 60 s is a bullet clock. The blitz median above is not evidence for it,
+    // so the anchor falls back to the bullet default and the age goes away.
+    api.state.clockPeak = 60;
+    api.state.clockSeconds = 60;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.pace.textContent, '1s · class');
+    assert.equal(api.panel.el.pace.title, '');
+  } finally {
+    stop();
+  }
+});
+
 test('the Side and Opening selects filter the mounted panel and show an empty state', () => {
   const { window, api, stop } = boot();
   try {
