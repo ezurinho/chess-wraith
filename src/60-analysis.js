@@ -59,20 +59,16 @@ function levelPlayTarget(accountElo, cfg) {
 // The engine's tenth-best move is still a master's tenth-best move: below its
 // floor, re-weighting its own list cannot reach the account's loss rate. The
 // moves that are missing get improvised instead, at a rate that closes the gap
-// between what the search offers and the target: p = (target - 8) / 400. The cap
-// is 0.85, not a half: measured on 1.65.2, an improvised move cost 286 cp at a
-// 133 account but only half the moves were improvised, so the game averaged 118
-// at a 293 band. A 133 misses most moves, not half of them.
+// between what the search offers and the target: an improvised move costs about
+// 300 cp, so p = target / 300. The cap is 0.85, not a half: measured on 1.65.2,
+// an improvised move cost 286 cp at a 133 account but only half the moves were
+// improvised, so the game averaged 118 at a 293 band. A 133 misses most moves,
+// not half of them.
 function improvisationChance(target) {
   const t = Number(target) || 0;
   if (!(t > 0)) return 0;
-  // The rate is what makes the band reachable at all, so it is derived from the
-  // band: an improvised move costs roughly 300 cp and p * 300 has to reach the
-  // band. Below the old curve nothing changes (a 133 account still draws 0.71);
-  // above it, the rate stops promising what the game never pays - at a 1320
-  // account the old curve asked for 13% and a whole game went by without one,
-  // measuring 2 cp/move against a 60 cp band.
-  return clamp(Math.max((t - 8) / 400, t / 300), 0, 0.85);
+  // p * 300 has to reach the band; the cap holds the weakest accounts at 85%.
+  return clamp(t / 300, 0, 0.85);
 }
 
 // A uniform draw over the legal moves is not a beginner, it is a random number

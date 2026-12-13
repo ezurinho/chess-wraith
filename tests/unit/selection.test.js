@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '60-analysis.js'],
-  `{ chooseMove, computeDelay, styleProfile, effectiveElo, eloToSkill, fatigueFactor, sideScore, clamp, clampInt, median, pushBounded, depthForAccount, openingProbeTarget, LEGIT }`
+  `{ chooseMove, computeDelay, styleProfile, effectiveElo, eloToSkill, fatigueFactor, sideScore, clamp, clampInt, median, pushBounded, depthForAccount, openingProbeTarget, improvisationChance, LEGIT }`
 );
 
 const line = (uci, cp, mate = null) => ({ bestUci: uci, scoreCp: cp, mateIn: mate, evalText: '' });
@@ -46,6 +46,15 @@ test('a 1320 account does not improvise most moves from a narrow engine list', (
   assert.equal(notNow.improvised, undefined, '0.5 is above the ~0.18 rate');
   const now = api.chooseMove(lines, cfg, { accountElo: 1320, rng: () => 0.1, improvise });
   assert.equal(now.improvised, true, 'the rate is still above 0.1');
+});
+
+test('a weak account improvises most moves, a near-floor account fewer', () => {
+  // An improvised move costs about 300 cp, so the rate is band / 300. The cap
+  // keeps the weakest accounts at 0.85; target/300 replaced the older curve
+  // that asked a 60 band for 13% and a whole game went by without one.
+  assert.equal(api.improvisationChance(293), 0.85);
+  assert.equal(api.improvisationChance(60), 0.2);
+  assert.equal(api.improvisationChance(0), 0);
 });
 
 test('there is one way to play and there is no switch out of it', () => {
