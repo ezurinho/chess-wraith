@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.101.81 - 2026-12-13
+
+- Add a Spread card with six loss bands, the median and the middle half of the saved games.
+- Put the score, the loss per move and the game count on one flat summary strip.
+- Filter the saved games once per paint and keep unchanged sections in place: the test render fell from 19.7 ms to 14.3 ms.
+- Announce the setup check rows with `aria-expanded` on the button.
+- Add `docs/RESEARCH-R52.md` with the three sources for this round.
+
 ## 1.101.80 - 2026-12-13
 
 - Add a rating pace line from the newest rated games, with the next 25 point mark and a three game floor.
