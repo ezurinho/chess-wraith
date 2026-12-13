@@ -2,18 +2,14 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.81-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.81) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.82-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.82) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.81](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.81) · 2026-12-13**
+**[1.101.82](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.82) · 2026-12-13**
 
-- Add a Spread card with six loss bands, the median and the middle half of the saved games.
-- Put the score, the loss per move and the game count on one flat summary strip.
-- Filter the saved games once per paint and keep unchanged sections in place: the test render fell from 19.7 ms to 14.3 ms.
-- Announce the setup check rows with `aria-expanded` on the button.
-- Add `docs/RESEARCH-R52.md` with the three sources for this round.
+- Show the build version in the header, beside the engine, so the panel always names the running build. The flat cards, rail, update pill and `made by ezur` credit stay as they are.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

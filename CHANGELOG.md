@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.82 - 2026-12-13
+
+- Show the build version in the header, beside the engine, so the panel always names the running build. The flat cards, rail, update pill and `made by ezur` credit stay as they are.
+
 ## 1.101.81 - 2026-12-13
 
 - Add a Spread card with six loss bands, the median and the middle half of the saved games.
