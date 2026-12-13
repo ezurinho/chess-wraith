@@ -45,6 +45,22 @@ test('a fresh session with no time cap does not say limit reached', () => {
   }
 });
 
+test('the session score adds the win share once a game has ended', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({ results: { win: 3, loss: 1, draw: 0 } });
+    assert.equal(api.panel.el.sessionScore.textContent, '3-1-0 · 75%');
+    assert.match(api.panel.el.sessionScore.title, /3W 1L 0D \(75% won\)/);
+    api.panel.render({ results: { win: 1, loss: 1, draw: 2 } });
+    assert.equal(api.panel.el.sessionScore.textContent, '1-1-2 · 25%', 'draws count as games played');
+    api.panel.render({ results: { win: 0, loss: 0, draw: 0 }, games: 1 });
+    assert.equal(api.panel.el.sessionScore.textContent, '', 'no game yet, no score');
+    assert.equal(api.panel.el.sessionScore.title, '');
+  } finally {
+    stop();
+  }
+});
+
 test('a rating checked hours ago says hours, not 125m', () => {
   const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
   try {

@@ -973,6 +973,10 @@ function stopForSessionLimit(limit) {
   state.sessionStart = Date.now();
   state.gamesPlayed = 1;
   state.results = { win: 0, loss: 0, draw: 0 };
+  // The game number is part of the score, not of the clock: a new run starts at
+  // game 1, and a stale number would skip the result of game N once this run
+  // reached it.
+  state.resultGame = 0;
   refreshPanel();
 }
 
@@ -2317,6 +2321,8 @@ function resumeAuto() {
     clearSession();
     state.sessionStart = Date.now();
     state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.resultGame = 0;
     saveSession();
   }
   saveSettings(cfg);

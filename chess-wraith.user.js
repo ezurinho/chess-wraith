@@ -459,11 +459,17 @@ function resumeSession(stored, now, maxMs) {
   const games = Math.max(1, Math.round(Number(stored && stored.games) || 1));
   // The last game the score already counted. Without it a reload with the
   // game-over dialog still on screen counted that game a second time.
-  const scored = Math.max(0, Math.round(Number(stored && stored.resultGame) || 0));
+  const storedResults = normalizeResults(stored && stored.results);
+  const scoredTotal = storedResults.win + storedResults.loss + storedResults.draw;
+  // A corrupt or half-written record cannot name a game that the stored score
+  // does not contain: the old number survived a stopped run and made the next
+  // game with that number silent. Cap it to the games and results it proves.
+  const scored = Math.min(games, scoredTotal,
+    Math.max(0, Math.round(Number(stored && stored.resultGame) || 0)));
   if (!startedAt || startedAt > at + 60000 || at - startedAt > ttl) {
     return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null), resultGame: 0 };
   }
-  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results), resultGame: scored };
+  return { startedAt, games, resumed: true, results: storedResults, resultGame: scored };
 }
 
 // A store that is blocked or full loses the settings and the night card on the
@@ -6440,8 +6446,15 @@ class WraithPanel {
     this.el.sessionLen.textContent = clockText(v.sessionMs);
     const tally = v.results || {};
     const played = (tally.win || 0) + (tally.loss || 0) + (tally.draw || 0);
-    // Only after a game has ended: "0-0-0" next to the clock is noise.
-    this.el.sessionScore.textContent = played > 0 ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0}` : '';
+    // Only after a game has ended: "0-0-0" next to the clock is noise. The
+    // win share is the one number a night's score is really asking for.
+    const winPct = played > 0 ? Math.round(((tally.win || 0) * 100) / played) : 0;
+    this.el.sessionScore.textContent = played > 0
+      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%`
+      : '';
+    this.el.sessionScore.title = played > 0
+      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
+      : '';
     this.el.guard.textContent = boost > 0 ? `+${boost} cp` : 'off';
     this.el.rating.textContent = v.accountRating
       ? `${v.accountRating} ${v.ratingClass || ''}`.trim()
@@ -7739,6 +7752,10 @@ function stopForSessionLimit(limit) {
   state.sessionStart = Date.now();
   state.gamesPlayed = 1;
   state.results = { win: 0, loss: 0, draw: 0 };
+  // The game number is part of the score, not of the clock: a new run starts at
+  // game 1, and a stale number would skip the result of game N once this run
+  // reached it.
+  state.resultGame = 0;
   refreshPanel();
 }
 
@@ -9083,6 +9100,8 @@ function resumeAuto() {
     clearSession();
     state.sessionStart = Date.now();
     state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.resultGame = 0;
     saveSession();
   }
   saveSettings(cfg);

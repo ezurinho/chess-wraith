@@ -285,11 +285,17 @@ function resumeSession(stored, now, maxMs) {
   const games = Math.max(1, Math.round(Number(stored && stored.games) || 1));
   // The last game the score already counted. Without it a reload with the
   // game-over dialog still on screen counted that game a second time.
-  const scored = Math.max(0, Math.round(Number(stored && stored.resultGame) || 0));
+  const storedResults = normalizeResults(stored && stored.results);
+  const scoredTotal = storedResults.win + storedResults.loss + storedResults.draw;
+  // A corrupt or half-written record cannot name a game that the stored score
+  // does not contain: the old number survived a stopped run and made the next
+  // game with that number silent. Cap it to the games and results it proves.
+  const scored = Math.min(games, scoredTotal,
+    Math.max(0, Math.round(Number(stored && stored.resultGame) || 0)));
   if (!startedAt || startedAt > at + 60000 || at - startedAt > ttl) {
     return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null), resultGame: 0 };
   }
-  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results), resultGame: scored };
+  return { startedAt, games, resumed: true, results: storedResults, resultGame: scored };
 }
 
 // A store that is blocked or full loses the settings and the night card on the

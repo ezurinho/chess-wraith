@@ -1168,8 +1168,15 @@ class WraithPanel {
     this.el.sessionLen.textContent = clockText(v.sessionMs);
     const tally = v.results || {};
     const played = (tally.win || 0) + (tally.loss || 0) + (tally.draw || 0);
-    // Only after a game has ended: "0-0-0" next to the clock is noise.
-    this.el.sessionScore.textContent = played > 0 ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0}` : '';
+    // Only after a game has ended: "0-0-0" next to the clock is noise. The
+    // win share is the one number a night's score is really asking for.
+    const winPct = played > 0 ? Math.round(((tally.win || 0) * 100) / played) : 0;
+    this.el.sessionScore.textContent = played > 0
+      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%`
+      : '';
+    this.el.sessionScore.title = played > 0
+      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
+      : '';
     this.el.guard.textContent = boost > 0 ? `+${boost} cp` : 'off';
     this.el.rating.textContent = v.accountRating
       ? `${v.accountRating} ${v.ratingClass || ''}`.trim()

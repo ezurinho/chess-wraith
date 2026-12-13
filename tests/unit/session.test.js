@@ -149,6 +149,45 @@ test('a reload keeps the game the score already counted', () => {
   assert.equal(resumeSession(null, now, 3 * 3600 * 1000).resultGame, 0, 'a new session scored nothing yet');
 });
 
+test('a corrupt stored score cannot silence a game with that number', () => {
+  const { resumeSession } = require('./helpers').loadFragments(
+    ['20-utils.js'],
+    '{ resumeSession }'
+  );
+  const now = Date.now();
+  const clamped = resumeSession({
+    startedAt: now - 60000,
+    games: 3,
+    results: { win: 1, loss: 0, draw: 0 },
+    resultGame: 99
+  }, now, 3 * 3600 * 1000);
+  assert.equal(clamped.resultGame, 1, 'one stored result, not the 99th game');
+  const consistent = resumeSession({
+    startedAt: now - 60000,
+    games: 7,
+    results: { win: 4, loss: 3, draw: 0 },
+    resultGame: 7
+  }, now, 3 * 3600 * 1000);
+  assert.equal(consistent.resultGame, 7, 'a real record keeps its game');
+});
+
+test('a run resumed after a stop starts a clean score', () => {
+  const { api, stop } = boot(PAGE);
+  try {
+    api.state.gamesPlayed = 7;
+    api.state.resultGame = 7;
+    api.state.results = { win: 4, loss: 3, draw: 0 };
+    api.cfg.sessionStopped = true;
+    api.cfg.autoPlayOnLoad = false;
+    api.resumeAuto();
+    assert.equal(api.state.resultGame, 0, 'the new run has scored nothing');
+    assert.deepEqual({ ...api.state.results }, { win: 0, loss: 0, draw: 0 }, 'and its score starts at zero');
+    assert.equal(api.state.gamesPlayed, 1, 'game one, not the old number');
+  } finally {
+    stop();
+  }
+});
+
 test('a reload on the game over dialog does not count that game twice', async () => {
   const startedAt = Date.now() - 10 * 60 * 1000;
   const html = MIDGAME +
