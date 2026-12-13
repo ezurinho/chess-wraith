@@ -4244,6 +4244,29 @@ function meanOf(list) {
   return list.reduce((total, value) => total + value, 0) / list.length;
 }
 
+// A result is one of three words, and local storage is not this file's to
+// trust: a row with any other string counted as a played game with no win,
+// draw or loss, so the win rate and every hourly score fell with a game that
+// never happened. Every reader below passes its rows through this rule.
+const REPORT_RESULTS = ['win', 'loss', 'draw'];
+
+function reportResult(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return REPORT_RESULTS.includes(text) ? text : '';
+}
+
+function reportGames(list) {
+  const out = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const result = reportResult(item && item.result);
+    if (!result) continue;
+    // A stored "Win" is the same game as "win"; copy only the row that needs
+    // it, so a normal list keeps its identity.
+    out.push(item.result === result ? item : { ...item, result });
+  }
+  return out;
+}
+
 function cleanLosses(list) {
   if (!Array.isArray(list)) return [];
   return list
@@ -4271,7 +4294,7 @@ function gameReport(input) {
   const oppPerf = performanceFromAcpl(oppAcpl);
   const rating = reportPositive(o.rating, null);
   return {
-    result: typeof o.result === 'string' ? o.result.slice(0, 12) : '',
+    result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
     myAcpl,
     oppAcpl,
@@ -4293,7 +4316,8 @@ function gameReport(input) {
 function filterReports(list, color, opening) {
   const side = color === 'white' || color === 'black' ? color : 'all';
   const line = typeof opening === 'string' && opening && opening !== 'all' ? opening : 'all';
-  return (Array.isArray(list) ? list : []).filter((item) => item && item.result
+  return (Array.isArray(list) ? list : []).filter((item) => item
+    && reportResult(item.result)
     && (side === 'all' || item.color === side)
     && (line === 'all' || item.opening === line));
 }
@@ -4302,7 +4326,7 @@ function filterReports(list, color, opening) {
 // kept separate because it is a missing label, not an opening named unknown.
 function reportOpenings(list) {
   const values = (Array.isArray(list) ? list : [])
-    .map((item) => item && item.result ? item.opening : null)
+    .map((item) => item && reportResult(item.result) ? item.opening : null)
     .filter((value) => typeof value === 'string' && value && value !== 'unknown');
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
@@ -4334,7 +4358,7 @@ function reportSideRows(list) {
 // Current and best win streak, oldest game first. A draw or a loss ends the
 // run. The archive is already ordered, so no separate date sort can disagree.
 function reportStreak(list) {
-  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const games = reportGames(list);
   let current = 0;
   let best = 0;
   for (const item of games) {
@@ -4348,7 +4372,7 @@ function reportStreak(list) {
 // Score in the game after a loss, oldest game first. A draw is half a point.
 // The first game has no previous game, so it is not a sample.
 function reportAfterLoss(list) {
-  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const games = reportGames(list);
   const row = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
   for (let index = 1; index < games.length; index += 1) {
     if (games[index - 1].result !== 'loss') continue;
@@ -4366,9 +4390,9 @@ function reportAfterLoss(list) {
 function reportBestWeekday(list) {
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const rows = names.map((label, day) => ({ day, label, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
-  for (const item of Array.isArray(list) ? list : []) {
-    const at = Number(item && item.at);
-    if (!item || !item.result || !Number.isFinite(at)) continue;
+  for (const item of reportGames(list)) {
+    const at = Number(item.at);
+    if (!Number.isFinite(at)) continue;
     const date = new Date(at);
     if (!Number.isFinite(date.getTime())) continue;
     const row = rows[date.getDay()];
@@ -4382,29 +4406,47 @@ function reportBestWeekday(list) {
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
-function reportBestHour(list) {
+// One row per local hour. A game with no readable timestamp is not an hour:
+// the old loop counted it in no bucket, so the count and the total disagreed.
+function reportHourRows(list) {
   const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
-  for (const item of Array.isArray(list) ? list : []) {
-    const at = Number(item && item.at);
-    if (!item || !item.result || !Number.isFinite(at)) continue;
+  for (const item of reportGames(list)) {
+    const at = Number(item.at);
+    if (!Number.isFinite(at)) continue;
     const date = new Date(at);
     if (!Number.isFinite(date.getTime())) continue;
     const row = rows[date.getHours()];
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
-    else if (item.result === 'loss') row.losses += 1;
+    else row.losses += 1;
   }
   for (const row of rows) {
     row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
   }
-  return rows.filter((row) => row.games > 0)
+  return rows;
+}
+
+// An hour with one game is not a habit. The panel prints the sample next to
+// the score, and a 100% or a 0% from a single game says nothing about the
+// account; the pace profile already needs three games for its usual hour.
+const REPORT_HOUR_MIN_GAMES = 2;
+
+function reportBestHour(list) {
+  return reportHourRows(list)
+    .filter((row) => row.games >= REPORT_HOUR_MIN_GAMES)
     .sort((a, b) => b.score - a.score || b.games - a.games || a.hour - b.hour)[0] || null;
+}
+
+function reportWorstHour(list) {
+  return reportHourRows(list)
+    .filter((row) => row.games >= REPORT_HOUR_MIN_GAMES)
+    .sort((a, b) => a.score - b.score || b.games - a.games || a.hour - b.hour)[0] || null;
 }
 
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
-    && item.result && typeof item.opening === 'string'
+    && reportResult(item.result) && typeof item.opening === 'string'
     && item.opening && item.opening !== 'unknown');
   const byOpening = new Map();
   for (const item of games) {
@@ -4485,7 +4527,7 @@ function readReport(user) {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
     const report = {
-      result: typeof parsed.result === 'string' ? parsed.result.slice(0, 12) : '',
+      result: reportResult(parsed.result),
       moves: reportPositive(parsed.moves, null),
       myAcpl: reportNumberOrNull(parsed.myAcpl),
       oppAcpl: reportNumberOrNull(parsed.oppAcpl),
@@ -4520,8 +4562,8 @@ const REPORT_HISTORY_LIMIT = 20;
 
 function pushReport(list, report, limit = REPORT_HISTORY_LIMIT) {
   const cap = Math.max(1, Math.round(Number(limit) || REPORT_HISTORY_LIMIT));
-  const kept = Array.isArray(list) ? list.filter((item) => item && item.result) : [];
-  if (!report || !report.result) return kept.slice(-cap);
+  const kept = reportGames(list);
+  if (!report || !reportResult(report.result)) return kept.slice(-cap);
   // One entry per game: the same result re-scanned must not double the night.
   const at = Number(report.at) || 0;
   const moves = Number(report.moves) || 0;
@@ -4534,7 +4576,7 @@ function pushReport(list, report, limit = REPORT_HISTORY_LIMIT) {
 // a missing sample. The bars use the same list, so the summary and the chart
 // cannot disagree.
 function reportSummary(list) {
-  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const games = reportGames(list);
   const known = (key) => games.map((item) => item[key]).filter((value) => Number.isFinite(value));
   const average = (values) => (values.length ? Math.round(meanOf(values)) : null);
   const wins = games.filter((item) => item.result === 'win').length;
@@ -4588,6 +4630,9 @@ function reportCsv(list) {
     }
   };
   const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
+  // The export keeps every stored row, even a result the statistics ignore:
+  // it is a copy of the archive, and the cell guard below keeps a text result
+  // from running as a formula.
   for (const item of Array.isArray(list) ? list : []) {
     if (!item || !item.result) continue;
     rows.push([
@@ -4643,10 +4688,10 @@ function readReportHistory(user) {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((item) => item && typeof item.result === 'string' && item.result)
+      .filter((item) => item && reportResult(item.result))
       .slice(-REPORT_HISTORY_LIMIT)
       .map((item) => ({
-        result: item.result.slice(0, 12),
+        result: reportResult(item.result),
         // The same read rule as `readReport`: an empty string, a boolean or a
         // list is a missing sample, not a zero. `Number('')` is 0, and a stored
         // night was painted as perfect in the averages.
@@ -5721,6 +5766,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
+            <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
@@ -6524,7 +6570,12 @@ class WraithPanel {
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
-    this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
+    this.el.statsHour.title = 'Local hour with the best score in this filter, from hours with at least two games. A draw is half a point.';
+    const worstHour = history ? reportWorstHour(filterReports(history, color, opening)) : null;
+    this.el.statsWorstHour.textContent = worstHour
+      ? `${String(worstHour.hour).padStart(2, '0')}:00 · ${worstHour.score}% · ${worstHour.games} game${worstHour.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsWorstHour.title = 'Local hour with the lowest score in this filter, from hours with at least two games. A draw is half a point.';
     const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';

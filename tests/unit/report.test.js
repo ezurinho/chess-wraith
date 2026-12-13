@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -58,6 +58,47 @@ test('the archive finds the best local weekday and ignores empty days', () => {
     { result: 'win', at: monday + 60e3 }, { result: 'draw', at: monday + 120e3 },
     { result: 'unknown', at: monday + 180e3 }
   ]).label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(monday).getDay()]);
+});
+
+test('an hour needs two games before it is the best or the worst', () => {
+  const at = (hour, day) => new Date(2026, 0, day, hour, 0).getTime();
+  // One win says nothing about 03:00: the old row called it a perfect hour.
+  assert.equal(api.reportBestHour([{ result: 'win', at: at(3, 1) }]), null);
+  assert.equal(api.reportWorstHour([{ result: 'win', at: at(3, 1) }]), null);
+  const list = [
+    { result: 'win', at: at(3, 1) },
+    { result: 'win', at: at(20, 2) },
+    { result: 'draw', at: at(20, 3) }
+  ];
+  assert.equal(api.reportBestHour(list).hour, 20);
+  assert.equal(api.reportWorstHour(list).hour, 20);
+});
+
+test('the worst hour is the lowest score of the hours with a sample', () => {
+  const at = (hour, day) => new Date(2026, 0, day, hour, 0).getTime();
+  const list = [
+    { result: 'win', at: at(9, 1) }, { result: 'win', at: at(9, 2) },
+    { result: 'loss', at: at(21, 3) }, { result: 'loss', at: at(21, 4) },
+    { result: 'draw', at: at(21, 5) }
+  ];
+  const worst = api.reportWorstHour(list);
+  assert.equal(worst.hour, 21);
+  assert.equal(worst.score, 17, 'two losses and a draw are a third of a point');
+  assert.equal(worst.games, 3);
+  assert.equal(api.reportBestHour(list).hour, 9);
+});
+
+// A stored result is one of three words. Any other string counted as a game
+// with no win, draw or loss: the win rate fell with a row that never happened.
+test('a stored result that is not win, loss or draw is not a game', () => {
+  const rows = [{ result: 'aborted' }, { result: 'Win' }, { result: 'win' }];
+  assert.equal(api.filterReports(rows, 'all', 'all').length, 2);
+  const summary = api.reportSummary(rows);
+  assert.equal(summary.games, 2, 'the unknown row is not in the denominator');
+  assert.equal(summary.winRate, 100);
+  assert.equal(api.reportStreak(rows).games, 2);
+  assert.equal(api.gameReport({ result: 'resigned' }).result, '');
+  assert.equal(api.gameReport({ result: 'Draw' }).result, 'draw');
 });
 
 test('a better game is a higher performance, monotonically', () => {
@@ -277,6 +318,9 @@ test('a stored sample is read only when it is a number', () => {
     assert.equal(numbers.moves, 40);
     assert.equal(numbers.samples, 3);
 
+    store.set(api.reportKey('probe'), JSON.stringify({ result: 'aborted', moves: 20 }));
+    assert.equal(api.readReport('probe'), null, 'an unknown result is not a report');
+
     const counters = read(JSON.stringify({
       result: 'win', moves: true, rating: [], samples: true, at: {}, myAcpl: 10
     }));
@@ -303,10 +347,11 @@ test('a stored history follows the same numeric rule as a report', () => {
   try {
     store.set(api.reportHistoryKey('someone'), JSON.stringify([
       { result: 'win', moves: 30, myAcpl: '', oppAcpl: '   ', myPerf: true, oppPerf: [], rating: 133, delta: '', samples: true, at: 1700000000000 },
-      { result: 'loss', moves: '40', myAcpl: '18.4', oppAcpl: 22, myPerf: 1750, rating: '133', samples: '3', at: '1700000000000' }
+      { result: 'loss', moves: '40', myAcpl: '18.4', oppAcpl: 22, myPerf: 1750, rating: '133', samples: '3', at: '1700000000000' },
+      { result: 'aborted', moves: 12, at: 1700000000000 }
     ]));
     const list = api.readReportHistory('someone');
-    assert.equal(list.length, 2);
+    assert.equal(list.length, 2, 'an unknown result is not a stored game');
     assert.equal(list[0].myAcpl, null, 'a blank stored sample is not a perfect game');
     assert.equal(list[0].oppAcpl, null);
     assert.equal(list[0].myPerf, null, 'a boolean is not a performance');

@@ -51,4 +51,6 @@ test('the best hour uses the local hour and a draw is half a point', () => {
   assert.equal(best.score, 100);
   assert.equal(best.games, 2);
   assert.equal(api.reportBestHour([]), null);
+  assert.equal(api.reportBestHour([{ result: 'win', at: at(3, 1) }]), null,
+    'one game is not an hour');
 });
