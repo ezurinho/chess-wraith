@@ -1,9 +1,13 @@
+# Changelog
+
+## 1.101.79 - 2026-12-13
+
+- Draw the saved rating path in Stats: start, peak, current and change. Games without a rating are skipped.
+
 ## 1.101.78 — 2026-12-13
 
 - Draw a flat score-by-time-window chart in Stats, with the best four-hour window and its sample size.
 - Fix the stale test count in the repository research notes.
-
-# Changelog
 
 ## 1.101.77 — 2026-12-13
 
@@ -18,8 +22,6 @@
 
 - Show the best weekday in the Stats view.
 - The release workflow no longer creates a release as a bot.
-
-# Changelog
 
 ## 1.101.74 - 2026-12-12
 
