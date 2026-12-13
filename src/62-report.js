@@ -165,6 +165,26 @@ function reportBestWeekday(list) {
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
+function reportBestHour(list) {
+  const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
+  for (const item of Array.isArray(list) ? list : []) {
+    const at = Number(item && item.at);
+    if (!item || !item.result || !Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) continue;
+    const row = rows[date.getHours()];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  return rows.filter((row) => row.games > 0)
+    .sort((a, b) => b.score - a.score || b.games - a.games || a.hour - b.hour)[0] || null;
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -367,6 +387,31 @@ function reportCsv(list) {
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
+
+// Read-only setup check. Every value comes from the same panel snapshot the
+// user already sees; it does not open a page, call the engine or touch storage.
+function doctorRows(v = {}) {
+  const version = String(v.version || '').trim() || 'unknown';
+  const latest = String(v.updateLatest || '').trim();
+  const newer = latest ? versionNewer(latest, version) : false;
+  const board = Number(v.ply) > 0;
+  const account = String(v.account || '').trim();
+  const warn = String(v.warn || '').trim();
+  const updateError = String(v.updateError || '').trim();
+  const ratingError = String(v.ratingError || '').trim();
+  let missing = 'Nothing. The panel can read a board and a game.';
+  if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
+  else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
+  else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
+  return [
+    { label: 'Installed', value: version },
+    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
+    { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
+    { label: 'Account', value: account || 'Not signed in · board still works' },
+    { label: 'Data needed', value: missing },
+    { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
+  ];
 }
 
 function reportHistoryKey(user) {

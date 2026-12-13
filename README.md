@@ -20,6 +20,8 @@ CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local
 2. Open [chess-wraith.user.js](https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js) and confirm the install.
 3. Open a game, bot match or analysis board on `https://www.chess.com`. The panel appears in the top-right corner with AUTO on.
 
+To check the install on your own screen, follow [docs/VERIFY.md](docs/VERIFY.md). It lists the version, board and account lines the panel must show.
+
 The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json` and `SHA256SUMS.txt`. There is no `.exe` to install: Tampermonkey updates the script from the meta file. Verify the files with `SHA256SUMS.txt` before you install them.
 
 The first run downloads the engine once and the browser caches the engine file. The panel still needs chess.com while the tab is open; only the update check needs its manifest endpoint.

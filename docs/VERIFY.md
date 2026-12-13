@@ -1,0 +1,13 @@
+# Verify CHESS WRAITH
+
+1. Install the userscript and open `https://www.chess.com/play/online`.
+2. Open the panel, then Info, then **check my setup**.
+3. The first line must show the version you installed.
+4. **Browser** must say `Connected` and a move count above zero.
+5. **Account** must show your name. If it says `Not signed in`, sign in on Chess.com.
+6. **Data needed** must say `Nothing.` If it asks for a board, open a game. If it reports the engine offline, reload the tab.
+7. **Last error** must say `None recorded`. Any other text is the error you should send.
+
+The only step with your real account is to open one online game and make one move. The panel must show White or Black to move after that move.
+
+If the panel does not appear, check that Tampermonkey allows scripts on `chess.com`. If the version is old, open the Info card and press **check now**.

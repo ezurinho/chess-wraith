@@ -473,6 +473,13 @@ const PANEL_HTML = `
       <div class="view v-info">
         <div class="view-head"><span>Info</span><b>one tab, no server</b></div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Setup check</span><span class="card-s">read only</span></div>
+          <div class="rows" data-el="doctorRows" hidden></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="doctorBtn">check my setup</button>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Build</span><span class="card-s" data-el="build">–</span></div>
           <div class="info-row"><span>Engine</span><b data-el="engineInfo">–</b></div>
           <div class="info-row"><span>Keep-alive</span><b data-el="kaInfo">off</b></div>
@@ -540,6 +547,7 @@ const PANEL_HTML = `
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
+            <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
@@ -619,8 +627,26 @@ class WraithPanel {
     if (this.host.isConnected) this.host.remove();
   }
 
+  paintDoctor() {
+    const box = this.el.doctorRows;
+    if (!box) return;
+    box.textContent = '';
+    for (const row of doctorRows(this.lastView || {})) {
+      const line = document.createElement('div');
+      line.className = 'row';
+      const label = document.createElement('span');
+      label.textContent = row.label;
+      const value = document.createElement('b');
+      value.textContent = row.value;
+      line.append(label, value);
+      box.appendChild(line);
+    }
+    box.hidden = false;
+  }
+
   #wire() {
     const on = (el, type, fn) => el && el.addEventListener(type, fn);
+    on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.auto, 'click', () => this.handlers.resumeAuto());
     on(this.el.stop, 'click', () => this.handlers.stop());
     on(this.el.afk, 'click', () => this.handlers.toggleAfk());
@@ -1321,6 +1347,11 @@ class WraithPanel {
     const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
+    const hour = history ? reportBestHour(filterReports(history, color, opening)) : null;
+    this.el.statsHour.textContent = hour
+      ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
     const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';

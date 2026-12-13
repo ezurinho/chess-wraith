@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.77 — 2026-12-13
+
+- Add a read-only setup check in the Info view. It shows the build, board, account, missing data and last error.
+- Add the best local hour in Stats, with its score and sample size.
+
 ## 1.101.76 - 2026-12-12
 
 - Show the score after a loss, with its sample size.

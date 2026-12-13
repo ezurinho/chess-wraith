@@ -4382,6 +4382,26 @@ function reportBestWeekday(list) {
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
+function reportBestHour(list) {
+  const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
+  for (const item of Array.isArray(list) ? list : []) {
+    const at = Number(item && item.at);
+    if (!item || !item.result || !Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) continue;
+    const row = rows[date.getHours()];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  return rows.filter((row) => row.games > 0)
+    .sort((a, b) => b.score - a.score || b.games - a.games || a.hour - b.hour)[0] || null;
+}
+
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
     && item.result && typeof item.opening === 'string'
@@ -4584,6 +4604,31 @@ function reportCsv(list) {
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
+
+// Read-only setup check. Every value comes from the same panel snapshot the
+// user already sees; it does not open a page, call the engine or touch storage.
+function doctorRows(v = {}) {
+  const version = String(v.version || '').trim() || 'unknown';
+  const latest = String(v.updateLatest || '').trim();
+  const newer = latest ? versionNewer(latest, version) : false;
+  const board = Number(v.ply) > 0;
+  const account = String(v.account || '').trim();
+  const warn = String(v.warn || '').trim();
+  const updateError = String(v.updateError || '').trim();
+  const ratingError = String(v.ratingError || '').trim();
+  let missing = 'Nothing. The panel can read a board and a game.';
+  if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
+  else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
+  else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
+  return [
+    { label: 'Installed', value: version },
+    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
+    { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
+    { label: 'Account', value: account || 'Not signed in · board still works' },
+    { label: 'Data needed', value: missing },
+    { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
+  ];
 }
 
 function reportHistoryKey(user) {
@@ -5601,6 +5646,13 @@ const PANEL_HTML = `
       <div class="view v-info">
         <div class="view-head"><span>Info</span><b>one tab, no server</b></div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Setup check</span><span class="card-s">read only</span></div>
+          <div class="rows" data-el="doctorRows" hidden></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="doctorBtn">check my setup</button>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Build</span><span class="card-s" data-el="build">–</span></div>
           <div class="info-row"><span>Engine</span><b data-el="engineInfo">–</b></div>
           <div class="info-row"><span>Keep-alive</span><b data-el="kaInfo">off</b></div>
@@ -5668,6 +5720,7 @@ const PANEL_HTML = `
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
+            <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
@@ -5747,8 +5800,26 @@ class WraithPanel {
     if (this.host.isConnected) this.host.remove();
   }
 
+  paintDoctor() {
+    const box = this.el.doctorRows;
+    if (!box) return;
+    box.textContent = '';
+    for (const row of doctorRows(this.lastView || {})) {
+      const line = document.createElement('div');
+      line.className = 'row';
+      const label = document.createElement('span');
+      label.textContent = row.label;
+      const value = document.createElement('b');
+      value.textContent = row.value;
+      line.append(label, value);
+      box.appendChild(line);
+    }
+    box.hidden = false;
+  }
+
   #wire() {
     const on = (el, type, fn) => el && el.addEventListener(type, fn);
+    on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.auto, 'click', () => this.handlers.resumeAuto());
     on(this.el.stop, 'click', () => this.handlers.stop());
     on(this.el.afk, 'click', () => this.handlers.toggleAfk());
@@ -6449,6 +6520,11 @@ class WraithPanel {
     const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
+    const hour = history ? reportBestHour(filterReports(history, color, opening)) : null;
+    this.el.statsHour.textContent = hour
+      ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
     const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
