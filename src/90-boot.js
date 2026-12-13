@@ -2323,10 +2323,22 @@ async function copyPgn() {
   const snap = state.snapshot;
   const mine = snap ? mySide(snap.flipped) : 'w';
   const user = currentAccount() === 'anonymous' ? '' : currentAccount();
+  const color = mine === 'b' ? 'black' : 'white';
+  const moves = snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : 0;
+  const result = pgnResultFor(state.lastReport, {
+    gameOver: state.gameOverSeen, moves, color, now: Date.now()
+  });
+  // A known result also proves the stored card belongs to this game, so its
+  // end time and rating travel with it; a live game keeps today's copy time.
+  const known = result !== '*' && state.lastReport ? state.lastReport : null;
+  const elo = known && Number.isFinite(known.rating) ? known.rating : null;
   const text = pgnFromUci(snap && snap.uciMoves, {
     white: mine === 'w' ? user : '',
     black: mine === 'b' ? user : '',
-    at: Date.now(),
+    at: known && known.at ? known.at : Date.now(),
+    result,
+    whiteElo: mine === 'w' ? elo : null,
+    blackElo: mine === 'b' ? elo : null
   });
   await copyConfirmed(text, {
     label: 'chess-wraith PGN',

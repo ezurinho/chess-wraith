@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, pgnFromUci, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the form score counts the same last-ten slice as the letters', () => {
@@ -182,6 +182,35 @@ test('a replayed game exports as PGN with numbered SAN and a dated header', () =
   assert.equal(api.pgnFromUci([]), '');
   assert.equal(api.pgnFromUci(null), '');
   assert.equal(api.pgnFromUci(['e2e4', 'zzzz']), '');
+});
+
+test('only the finished game on the board labels the PGN result', () => {
+  const now = 1_800_000_000_000;
+  const report = { result: 'win', moves: 30, color: 'white', at: now - 60_000, rating: 1334 };
+  const opts = { gameOver: true, moves: 30, color: 'white', now };
+  assert.equal(api.pgnResultFor(report, opts), '1-0');
+  assert.equal(api.pgnResultFor(report, { ...opts, gameOver: false }), '*', 'a live game has no verdict yet');
+  assert.equal(api.pgnResultFor(null, opts), '*');
+  assert.equal(api.pgnResultFor(report, { ...opts, moves: 28 }), '*', 'another game length is a stale card');
+  assert.equal(api.pgnResultFor(report, { ...opts, color: 'black' }), '*', 'the stored side has to agree');
+  assert.equal(api.pgnResultFor(report, { ...opts, now: now + 31 * 60 * 1000 }), '*', 'an old card is not this game');
+  assert.equal(api.pgnResultFor({ ...report, result: 'WIN' }, opts), '1-0', 'stored case is normalized');
+  assert.equal(api.pgnResultFor({ ...report, result: 'loss', color: 'black' }, { ...opts, color: 'black' }), '1-0', 'a black loss is a white win');
+  assert.equal(api.pgnResultFor({ ...report, result: 'win', color: 'black' }, { ...opts, color: 'black' }), '0-1');
+  assert.equal(api.pgnResultFor({ ...report, result: 'loss', color: 'white' }, opts), '0-1');
+  assert.equal(api.pgnResultFor({ ...report, result: 'draw' }, opts), '1/2-1/2');
+  assert.equal(api.pgnResultFor({ ...report, result: 'maybe' }, opts), '*');
+});
+
+test('the PGN carries the known result and the account rating', () => {
+  const pgn = api.pgnFromUci(['e2e4', 'e7e5'], {
+    white: 'ezurinho', black: 'rival', result: '1-0', whiteElo: '1334', blackElo: 0
+  });
+  assert.match(pgn, /\[Result "1-0"\]/);
+  assert.match(pgn, /\[WhiteElo "1334"\]/);
+  assert.doesNotMatch(pgn, /\[BlackElo/);
+  assert.match(pgn, /1\. e4 e5 1-0\n$/);
+  assert.equal(api.pgnFromUci(['e2e4'], { whiteElo: 'x' }).includes('WhiteElo'), false);
 });
 
 test('the stats CSV keeps one row per game and leaves missing samples empty', () => {

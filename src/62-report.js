@@ -466,6 +466,29 @@ function reportCsv(list) {
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }
 
+// The result of the game the move list belongs to, written the way PGN expects.
+// A stored report is not proof by itself: when a verdict never painted, the card
+// still holds the previous game. Its ply count, our side and a recent stamp all
+// have to agree with the board before its result is allowed to label this one.
+const PGN_REPORT_MAX_AGE_MS = 30 * 60 * 1000;
+function pgnResultFor(report, opts = {}) {
+  if (opts.gameOver !== true) return '*';
+  const result = report && reportResult(report.result);
+  if (!result) return '*';
+  const color = report.color === 'black' ? 'black' : report.color === 'white' ? 'white' : '';
+  if (!color || color !== opts.color) return '*';
+  const moves = Number(opts.moves);
+  if (!(moves > 0) || Number(report.moves) !== moves) return '*';
+  const at = Number(report.at);
+  const now = Number(opts.now);
+  if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(now)) return '*';
+  if (now - at > PGN_REPORT_MAX_AGE_MS) return '*';
+  if (result === 'draw') return '1/2-1/2';
+  const weAreWhite = color === 'white';
+  if (result === 'win') return weAreWhite ? '1-0' : '0-1';
+  return weAreWhite ? '0-1' : '1-0';
+}
+
 // The game so far, as PGN: the format another engine or a review board reads.
 // Only a replayed move list can be exported; a board read mid-game has no
 // history, and inventing one would export a game the account did not play.
@@ -484,6 +507,17 @@ function pgnFromUci(uciMoves, opts = {}) {
   const pad = (value) => String(value).padStart(2, '0');
   const date = `${when.getUTCFullYear()}.${pad(when.getUTCMonth() + 1)}.${pad(when.getUTCDate())}`;
   const result = ['1-0', '0-1', '1/2-1/2', '*'].includes(opts.result) ? opts.result : '*';
+  // Supplemental tags follow the seven-tag roster. A rating only goes on the
+  // side the panel actually measured; the other player's rating is not known.
+  const eloTag = (name, value) => {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0
+      ? `[${name} "${Math.round(number)}"]` : null;
+  };
+  const ratings = [
+    eloTag('WhiteElo', opts.whiteElo),
+    eloTag('BlackElo', opts.blackElo)
+  ].filter(Boolean);
   const headers = [
     '[Event "Chess Wraith"]',
     '[Site "Chess.com"]',
@@ -491,7 +525,8 @@ function pgnFromUci(uciMoves, opts = {}) {
     '[Round "-"]',
     `[White "${tag(opts.white) || '?'}"]`,
     `[Black "${tag(opts.black) || '?'}"]`,
-    `[Result "${result}"]`
+    `[Result "${result}"]`,
+    ...ratings
   ].join('\n');
   const tokens = [];
   san.forEach((move, index) => {
