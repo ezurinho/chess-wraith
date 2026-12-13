@@ -4685,6 +4685,17 @@ function reportFormLine(list, count = 10) {
     .join(' ');
 }
 
+// Points from the same slice the form line shows: a win is one, a draw half.
+// A list with no scored game is not zero points, it is no line.
+function reportFormScore(list, count = 10) {
+  const cap = Math.max(1, Math.round(Number(count) || 10));
+  const games = reportGames(list).slice(-cap);
+  if (!games.length) return null;
+  const points = games.reduce((sum, item) => sum
+    + (item.result === 'win' ? 1 : item.result === 'draw' ? 0.5 : 0), 0);
+  return { points, games: games.length };
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.
@@ -5069,6 +5080,20 @@ function resultCounts(job) {
 
 function hasGameOverModal() {
   return isGameOverDom();
+}
+
+// The result dialog can paint a beat before its verdict. One read and "seen"
+// lost that game; waiting forever parks AUTO on a page that never names a side.
+// A few scans is a couple of seconds, then the run moves on without a score.
+const RESULT_READ_TRIES = 5;
+
+function resultReadDecision(result, tries, alreadyScored, limit = RESULT_READ_TRIES) {
+  const attempts = Math.max(0, Math.round(Number(tries) || 0));
+  const cap = Math.max(1, Math.round(Number(limit) || RESULT_READ_TRIES));
+  if (result) return { seen: true, score: alreadyScored !== true, retry: false };
+  if (alreadyScored === true) return { seen: true, score: false, retry: false };
+  if (attempts >= cap) return { seen: true, score: false, retry: false };
+  return { seen: false, score: false, retry: true };
 }
 
 // Near-silent audio: Chrome treats a tab that is playing audio as active, so the
@@ -6687,10 +6712,12 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+    const recent = has && history ? filterReports(history, color, opening) : [];
+    const form = reportFormScore(recent);
     this.el.statsFormLine.textContent = has && history
-      ? reportFormLine(filterReports(history, color, opening)) || '–'
+      ? [reportFormLine(recent), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
       : '–';
-    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw.';
+    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -7024,6 +7051,7 @@ const state = {
   opponentRating: null,
   boardRating: null,
   gameOverSeen: false,
+  gameOverTries: 0,
   results: { win: 0, loss: 0, draw: 0 },
   resultGame: 0,
   rematchTried: false,
@@ -7863,6 +7891,7 @@ function onNewGame() {
   resolveElo();
   saveSession();
   state.gameOverSeen = false;
+  state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
   state.improvisedPicks = 0;
@@ -8783,11 +8812,23 @@ function runScan() {
   if (scanned.gameOver) {
     state.snapshot = snapshot;
     if (!state.gameOverSeen) {
+      // The dialog can paint before its verdict. One read and "seen" lost the
+      // game; a few scans let the text arrive without parking AUTO forever on
+      // a dialog that never names a side.
+      const result = readGameResult(mySide(snapshot.flipped));
+      const alreadyScored = Number(state.gamesPlayed) > 0
+        && Number(state.resultGame) === Number(state.gamesPlayed);
+      const decision = resultReadDecision(result, state.gameOverTries, alreadyScored);
+      if (decision.retry) {
+        state.gameOverTries += 1;
+        state.warn = 'game over · reading the result';
+        refreshPanel();
+        return;
+      }
       state.gameOverSeen = true;
       // One result per game: a lingering dialog that is scanned twice must not
       // count twice, so the game number that produced a result is remembered.
-      const result = readGameResult(mySide(snapshot.flipped));
-      if (resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
+      if (decision.score && resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
         state.resultGame = state.gamesPlayed;
         state.results[result] += 1;
         saveSession();
@@ -9144,6 +9185,7 @@ function resumeAuto() {
     state.gamesPlayed = 1;
     state.results = { win: 0, loss: 0, draw: 0 };
     state.resultGame = 0;
+    state.gameOverTries = 0;
     saveSession();
   }
   saveSettings(cfg);

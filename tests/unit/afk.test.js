@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '65-afk.js'],
-  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resumeSession, rematchCooldownMs, REMATCH_PRIORITY, REMATCH_RETRY_MS, REMATCH_COOLDOWNS, Chess, CONFIG }`
+  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resultReadDecision, RESULT_READ_TRIES, resumeSession, rematchCooldownMs, REMATCH_PRIORITY, REMATCH_RETRY_MS, REMATCH_COOLDOWNS, Chess, CONFIG }`
 );
 
 test('the session cap is a hard stop, not a rollover', () => {
@@ -252,6 +252,22 @@ test('a dialog that outlives its game is not counted for the next one', () => {
   assert.equal(api.resultCounts({ ...base, ply: 24, result: null }), false, 'no result, nothing to count');
   assert.equal(api.resultCounts({ ...base, ply: 24, gamesPlayed: 0 }), false, 'no game played');
 });
+test('a dialog that paints before its verdict is read again', () => {
+  // The modal can be readable a few hundred milliseconds before the text that
+  // names the winner. The old scan marked the game seen on the first look and
+  // the result was never scored.
+  assert.deepEqual(api.resultReadDecision(null, 0, false), { seen: false, score: false, retry: true });
+  assert.deepEqual(api.resultReadDecision(null, api.RESULT_READ_TRIES - 1, false),
+    { seen: false, score: false, retry: true });
+  assert.deepEqual(api.resultReadDecision(null, api.RESULT_READ_TRIES, false),
+    { seen: true, score: false, retry: false }, 'a dialog that never names a side lets AUTO move on');
+  assert.deepEqual(api.resultReadDecision('win', 0, false), { seen: true, score: true, retry: false });
+  assert.deepEqual(api.resultReadDecision('win', 0, true), { seen: true, score: false, retry: false });
+  assert.deepEqual(api.resultReadDecision(null, 0, true), { seen: true, score: false, retry: false });
+  assert.equal(api.resultReadDecision('loss', 0, false, 0).score, true, 'the limit never blocks a known result');
+  assert.equal(api.resultReadDecision(null, 'x', false).retry, true, 'junk counters start at zero');
+});
+
 test('a finished game page names the colour, not the player', () => {
   // Real text from chess.com, /game/live/168072860134: White LeonLiur, Black
   // am3058, result 0-1, header "Black Won by checkmate".

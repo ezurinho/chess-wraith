@@ -252,6 +252,20 @@ function hasGameOverModal() {
   return isGameOverDom();
 }
 
+// The result dialog can paint a beat before its verdict. One read and "seen"
+// lost that game; waiting forever parks AUTO on a page that never names a side.
+// A few scans is a couple of seconds, then the run moves on without a score.
+const RESULT_READ_TRIES = 5;
+
+function resultReadDecision(result, tries, alreadyScored, limit = RESULT_READ_TRIES) {
+  const attempts = Math.max(0, Math.round(Number(tries) || 0));
+  const cap = Math.max(1, Math.round(Number(limit) || RESULT_READ_TRIES));
+  if (result) return { seen: true, score: alreadyScored !== true, retry: false };
+  if (alreadyScored === true) return { seen: true, score: false, retry: false };
+  if (attempts >= cap) return { seen: true, score: false, retry: false };
+  return { seen: false, score: false, retry: true };
+}
+
 // Near-silent audio: Chrome treats a tab that is playing audio as active, so the
 // timers behind the auto-play loop are not clamped to once per minute. It is not
 // a guarantee — a muted tab or a blocked AudioContext stops working — and the

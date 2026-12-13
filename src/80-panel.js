@@ -1374,10 +1374,12 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+    const recent = has && history ? filterReports(history, color, opening) : [];
+    const form = reportFormScore(recent);
     this.el.statsFormLine.textContent = has && history
-      ? reportFormLine(filterReports(history, color, opening)) || '–'
+      ? [reportFormLine(recent), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
       : '–';
-    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw.';
+    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

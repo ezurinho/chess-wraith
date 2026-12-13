@@ -205,6 +205,7 @@ const state = {
   opponentRating: null,
   boardRating: null,
   gameOverSeen: false,
+  gameOverTries: 0,
   results: { win: 0, loss: 0, draw: 0 },
   resultGame: 0,
   rematchTried: false,
@@ -1044,6 +1045,7 @@ function onNewGame() {
   resolveElo();
   saveSession();
   state.gameOverSeen = false;
+  state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
   state.improvisedPicks = 0;
@@ -1964,11 +1966,23 @@ function runScan() {
   if (scanned.gameOver) {
     state.snapshot = snapshot;
     if (!state.gameOverSeen) {
+      // The dialog can paint before its verdict. One read and "seen" lost the
+      // game; a few scans let the text arrive without parking AUTO forever on
+      // a dialog that never names a side.
+      const result = readGameResult(mySide(snapshot.flipped));
+      const alreadyScored = Number(state.gamesPlayed) > 0
+        && Number(state.resultGame) === Number(state.gamesPlayed);
+      const decision = resultReadDecision(result, state.gameOverTries, alreadyScored);
+      if (decision.retry) {
+        state.gameOverTries += 1;
+        state.warn = 'game over · reading the result';
+        refreshPanel();
+        return;
+      }
       state.gameOverSeen = true;
       // One result per game: a lingering dialog that is scanned twice must not
       // count twice, so the game number that produced a result is remembered.
-      const result = readGameResult(mySide(snapshot.flipped));
-      if (resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
+      if (decision.score && resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
         state.resultGame = state.gamesPlayed;
         state.results[result] += 1;
         saveSession();
@@ -2325,6 +2339,7 @@ function resumeAuto() {
     state.gamesPlayed = 1;
     state.results = { win: 0, loss: 0, draw: 0 };
     state.resultGame = 0;
+    state.gameOverTries = 0;
     saveSession();
   }
   saveSettings(cfg);

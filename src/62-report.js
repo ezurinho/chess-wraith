@@ -401,6 +401,17 @@ function reportFormLine(list, count = 10) {
     .join(' ');
 }
 
+// Points from the same slice the form line shows: a win is one, a draw half.
+// A list with no scored game is not zero points, it is no line.
+function reportFormScore(list, count = 10) {
+  const cap = Math.max(1, Math.round(Number(count) || 10));
+  const games = reportGames(list).slice(-cap);
+  if (!games.length) return null;
+  const points = games.reduce((sum, item) => sum
+    + (item.result === 'win' ? 1 : item.result === 'draw' ? 0.5 : 0), 0);
+  return { points, games: games.length };
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.

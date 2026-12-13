@@ -6,8 +6,21 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
+
+test('the form score counts the same last-ten slice as the letters', () => {
+  const games = [
+    { result: 'win' }, { result: 'loss' }, { result: 'draw' },
+    { result: 'win' }, { result: 'win' }
+  ];
+  assert.deepEqual(api.reportFormScore(games), { points: 3.5, games: 5 });
+  assert.deepEqual(api.reportFormScore(games, 2), { points: 2, games: 2 });
+  assert.equal(api.reportFormScore([]), null);
+  assert.equal(api.reportFormScore([{ result: 'maybe' }, null]), null);
+  const many = Array.from({ length: 14 }, (_, index) => ({ result: index % 2 ? 'loss' : 'win' }));
+  assert.deepEqual(api.reportFormScore(many), { points: 5, games: 10 }, 'ten games, five wins');
+});
 
 test('the archive reports the current and best win streak', () => {
   const list = [
