@@ -146,6 +146,34 @@ test('the copy FEN button copies the position and says what happened', async () 
   }
 });
 
+test('the copy PGN button exports the played moves, not a bare board', async () => {
+  const { window, api, stop } = boot();
+  try {
+    let copied = '';
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => { copied = text; } },
+    });
+    const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    api.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 0, uciMoves: null };
+    api.panel.el.copyPgn.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(api.state.warn, /no move list to copy yet/);
+    assert.equal(copied, '');
+    api.state.snapshot.uciMoves = ['e2e4', 'e7e5'];
+    api.panel.el.copyPgn.dispatchEvent(new window.Event('click', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(copied, /^\[Event "Chess Wraith"\]/);
+    assert.match(copied, /\n\n1\. e4 e5 \*\n$/);
+    assert.match(api.state.warn, /PGN copied/);
+    // The engine handshake keeps the confirmation, like the other copy actions.
+    api.engine.onReady('ready');
+    assert.match(api.state.warn, /PGN copied/);
+  } finally {
+    stop();
+  }
+});
+
 test('the live card shows the last move quality from the measured loss', () => {
   const { api, stop } = boot();
   try {

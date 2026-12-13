@@ -105,6 +105,15 @@ test('the move list is read from .node rows, figurines included', () => {
   // The values come from another realm: compare the JSON, not the prototypes.
   assert.equal(JSON.stringify(api.readSanMoveList(entries)), JSON.stringify(['e4', 'e5', 'Nf3']));
 });
+test('a single rating with no row class is not guessed as the opponent', () => {
+  // `top` is set for a single node so the board geometry can use it. When the
+  // class and the layout both say nothing, returning that node put the only
+  // rating in the rival row and anchored the engine to it.
+  const { api } = mount('<div class="player-component"><span class="user-tagline-rating">(133)</span></div>');
+  assert.equal(api.readOpponentRating('w', false), null);
+  assert.equal(api.readMyRating('w', false), null);
+});
+
 // A mid-game board plus its move list is the shape the scan loop actually sees;
 // the tracker, the list parser and the grid reader have to agree on it.
 test('a mid-game scan reports ply, SAN history and whose clock runs', () => {

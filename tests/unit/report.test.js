@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, pgnFromUci, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the form score counts the same last-ten slice as the letters', () => {
@@ -167,6 +167,21 @@ test('the form line shows the last results, oldest to newest', () => {
   assert.equal(api.reportFormLine([{ result: 'win' }, { result: 'nope' }]), 'W');
   assert.equal(api.reportFormLine([]), '');
   assert.equal(api.reportFormLine(null), '');
+});
+
+test('a replayed game exports as PGN with numbered SAN and a dated header', () => {
+  const pgn = api.pgnFromUci(['e2e4', 'e7e5', 'g1f3'], {
+    white: 'ezurinho', black: 'rival', at: Date.UTC(2026, 11, 13, 12, 0, 0)
+  });
+  assert.match(pgn, /^\[Event "Chess Wraith"\]\n/);
+  assert.match(pgn, /\[Date "2026\.12\.13"\]/);
+  assert.match(pgn, /\[White "ezurinho"\]/);
+  assert.match(pgn, /\[Black "rival"\]/);
+  assert.match(pgn, /\[Result "\*"\]\n\n1\. e4 e5 2\. Nf3 \*\n$/);
+  // A mid-game board has no move list, and an illegal move is not a game.
+  assert.equal(api.pgnFromUci([]), '');
+  assert.equal(api.pgnFromUci(null), '');
+  assert.equal(api.pgnFromUci(['e2e4', 'zzzz']), '');
 });
 
 test('the stats CSV keeps one row per game and leaves missing samples empty', () => {

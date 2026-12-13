@@ -789,6 +789,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyFen,
+    copyPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -2315,6 +2316,25 @@ async function copyFen() {
   });
 }
 
+// The moves, not the position: a PGN replays the game in another engine or a
+// review board. A board read from the middle has no move list, so the copy says
+// so instead of exporting a fragment that starts as if it were the game.
+async function copyPgn() {
+  const snap = state.snapshot;
+  const mine = snap ? mySide(snap.flipped) : 'w';
+  const user = currentAccount() === 'anonymous' ? '' : currentAccount();
+  const text = pgnFromUci(snap && snap.uciMoves, {
+    white: mine === 'w' ? user : '',
+    black: mine === 'b' ? user : '',
+    at: Date.now(),
+  });
+  await copyConfirmed(text, {
+    label: 'chess-wraith PGN',
+    done: 'PGN copied',
+    empty: 'no move list to copy yet',
+  });
+}
+
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
 // mode off: Stop is the one pause, and it lives on the header's square button.
 function resumeAuto() {
@@ -2379,6 +2399,7 @@ const panel = new WraithPanel(cfg, {
   copyReport,
   copyStats,
   copyFen,
+  copyPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -2390,7 +2411,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no position to copy yet|FEN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

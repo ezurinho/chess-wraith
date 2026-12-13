@@ -406,6 +406,7 @@ const PANEL_HTML = `
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
+            <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
         </div>
         <div class="card">
@@ -676,6 +677,9 @@ class WraithPanel {
     });
     on(this.el.copyFen, 'click', () => {
       if (this.handlers.copyFen) this.handlers.copyFen();
+    });
+    on(this.el.copyPgn, 'click', () => {
+      if (this.handlers.copyPgn) this.handlers.copyPgn();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 

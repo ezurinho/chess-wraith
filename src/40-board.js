@@ -364,6 +364,10 @@ function readBoardRatings() {
       const isTop = r.top + r.height / 2 < rect.top + rect.height / 2;
       return isTop ? { top: only.rating, bottom: null } : { top: null, bottom: only.rating };
     }
+    // No row class and no layout: the side is unknown. The fallback above set
+    // `top` only so the geometry could use it, and returning it when the
+    // geometry cannot decide attributed the only rating to the opponent.
+    if (!only || !only.band) return { top: null, bottom: null };
   }
   return { top: top ? top.rating : null, bottom: bottom ? bottom.rating : null };
 }

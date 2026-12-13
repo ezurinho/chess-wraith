@@ -2428,6 +2428,10 @@ function readBoardRatings() {
       const isTop = r.top + r.height / 2 < rect.top + rect.height / 2;
       return isTop ? { top: only.rating, bottom: null } : { top: null, bottom: only.rating };
     }
+    // No row class and no layout: the side is unknown. The fallback above set
+    // `top` only so the geometry could use it, and returning it when the
+    // geometry cannot decide attributed the only rating to the opponent.
+    if (!only || !only.band) return { top: null, bottom: null };
   }
   return { top: top ? top.rating : null, bottom: bottom ? bottom.rating : null };
 }
@@ -4783,6 +4787,53 @@ function reportCsv(list) {
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }
 
+// The game so far, as PGN: the format another engine or a review board reads.
+// Only a replayed move list can be exported; a board read mid-game has no
+// history, and inventing one would export a game the account did not play.
+function pgnFromUci(uciMoves, opts = {}) {
+  if (!Array.isArray(uciMoves) || uciMoves.length === 0) return '';
+  if (typeof Chess === 'undefined' || typeof Chess.pvToSan !== 'function') return '';
+  const san = Chess.pvToSan(Chess.START_FEN, uciMoves) || [];
+  // `pvToSan` stops at an illegal move and leaves the raw UCI in the list; a
+  // SAN move and a UCI string are never the same text.
+  if (san.length !== uciMoves.length
+    || san.some((move, index) => move === uciMoves[index])) return '';
+  const tag = (value) => String(value || '').replace(/["\\]/g, '').trim().slice(0, 40);
+  const at = Number(opts.at);
+  const when = Number.isFinite(at) && at > 0 && Number.isFinite(new Date(at).getTime())
+    ? new Date(at) : new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  const date = `${when.getUTCFullYear()}.${pad(when.getUTCMonth() + 1)}.${pad(when.getUTCDate())}`;
+  const result = ['1-0', '0-1', '1/2-1/2', '*'].includes(opts.result) ? opts.result : '*';
+  const headers = [
+    '[Event "Chess Wraith"]',
+    '[Site "Chess.com"]',
+    `[Date "${date}"]`,
+    '[Round "-"]',
+    `[White "${tag(opts.white) || '?'}"]`,
+    `[Black "${tag(opts.black) || '?'}"]`,
+    `[Result "${result}"]`
+  ].join('\n');
+  const tokens = [];
+  san.forEach((move, index) => {
+    if (index % 2 === 0) tokens.push(`${index / 2 + 1}.`);
+    tokens.push(move);
+  });
+  tokens.push(result);
+  const lines = [];
+  let line = '';
+  for (const token of tokens) {
+    if (line && line.length + token.length + 1 > 79) {
+      lines.push(line);
+      line = token;
+    } else {
+      line = line ? `${line} ${token}` : token;
+    }
+  }
+  if (line) lines.push(line);
+  return `${headers}\n\n${lines.join('\n')}\n`;
+}
+
 // Read-only setup check. Every value comes from the same panel snapshot the
 // user already sees; it does not open a page, call the engine or touch storage.
 // The setup check must say whether the engine has a replayed move list or only
@@ -5788,6 +5839,7 @@ const PANEL_HTML = `
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
+            <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
         </div>
         <div class="card">
@@ -6058,6 +6110,9 @@ class WraithPanel {
     });
     on(this.el.copyFen, 'click', () => {
       if (this.handlers.copyFen) this.handlers.copyFen();
+    });
+    on(this.el.copyPgn, 'click', () => {
+      if (this.handlers.copyPgn) this.handlers.copyPgn();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
@@ -7690,6 +7745,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyFen,
+    copyPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -9216,6 +9272,25 @@ async function copyFen() {
   });
 }
 
+// The moves, not the position: a PGN replays the game in another engine or a
+// review board. A board read from the middle has no move list, so the copy says
+// so instead of exporting a fragment that starts as if it were the game.
+async function copyPgn() {
+  const snap = state.snapshot;
+  const mine = snap ? mySide(snap.flipped) : 'w';
+  const user = currentAccount() === 'anonymous' ? '' : currentAccount();
+  const text = pgnFromUci(snap && snap.uciMoves, {
+    white: mine === 'w' ? user : '',
+    black: mine === 'b' ? user : '',
+    at: Date.now(),
+  });
+  await copyConfirmed(text, {
+    label: 'chess-wraith PGN',
+    done: 'PGN copied',
+    empty: 'no move list to copy yet',
+  });
+}
+
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
 // mode off: Stop is the one pause, and it lives on the header's square button.
 function resumeAuto() {
@@ -9280,6 +9355,7 @@ const panel = new WraithPanel(cfg, {
   copyReport,
   copyStats,
   copyFen,
+  copyPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -9291,7 +9367,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no position to copy yet|FEN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };
