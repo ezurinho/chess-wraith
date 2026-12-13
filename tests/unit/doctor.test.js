@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  '{ doctorRows, reportBestHour }'
+  '{ doctorRows, reportBestHour, reportHourWindows }'
 );
 
 test('the setup check explains a missing board and account', () => {
@@ -37,6 +37,23 @@ test('the setup check says when the installed build is current', () => {
   const value = api.doctorRows({ version: '1.101.77', updateLatest: '1.101.77' })
     .find((row) => row.label === 'Newer release').value;
   assert.equal(value, 'No · 1.101.77 is the latest');
+});
+
+test('the day chart groups games into six four-hour windows', () => {
+  const at = (hour, day) => new Date(2026, 0, day, hour, 0).getTime();
+  const windows = api.reportHourWindows([
+    { result: 'win', at: at(18, 1) },
+    { result: 'draw', at: at(19, 2) },
+    { result: 'loss', at: at(9, 3) },
+    { result: 'win', at: 'bad' },
+  ]);
+  assert.equal(windows.length, 6);
+  assert.deepEqual(windows.map((row) => row.label), ['00–03', '04–07', '08–11', '12–15', '16–19', '20–23']);
+  assert.equal(windows[4].games, 2);
+  assert.equal(windows[4].score, 75);
+  assert.equal(windows[2].score, 0);
+  assert.equal(windows[0].games, 0);
+  assert.equal(api.reportHourWindows([]).every((row) => row.games === 0), true);
 });
 
 test('the best hour uses the local hour and a draw is half a point', () => {

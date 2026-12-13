@@ -165,6 +165,39 @@ function reportBestWeekday(list) {
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
+// Six flat windows for the Stats chart. The best hour answers one question;
+// this row shows the rest of the day and how many games support each window.
+function reportHourWindows(list) {
+  const windows = Array.from({ length: 6 }, (_, index) => {
+    const start = index * 4;
+    return {
+      start,
+      end: start + 3,
+      label: `${String(start).padStart(2, '0')}–${String(start + 3).padStart(2, '0')}`,
+      games: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      score: 0
+    };
+  });
+  for (const item of Array.isArray(list) ? list : []) {
+    const at = Number(item && item.at);
+    if (!item || !item.result || !Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) continue;
+    const row = windows[Math.floor(date.getHours() / 4)];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of windows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  return windows;
+}
+
 function reportBestHour(list) {
   const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
   for (const item of Array.isArray(list) ? list : []) {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.77
+// @version      1.101.78
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.77';
+const VERSION = '1.101.78';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.77/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.78/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -4382,6 +4382,39 @@ function reportBestWeekday(list) {
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
+// Six flat windows for the Stats chart. The best hour answers one question;
+// this row shows the rest of the day and how many games support each window.
+function reportHourWindows(list) {
+  const windows = Array.from({ length: 6 }, (_, index) => {
+    const start = index * 4;
+    return {
+      start,
+      end: start + 3,
+      label: `${String(start).padStart(2, '0')}–${String(start + 3).padStart(2, '0')}`,
+      games: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      score: 0
+    };
+  });
+  for (const item of Array.isArray(list) ? list : []) {
+    const at = Number(item && item.at);
+    if (!item || !item.result || !Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) continue;
+    const row = windows[Math.floor(date.getHours() / 4)];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of windows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  return windows;
+}
+
 function reportBestHour(list) {
   const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
   for (const item of Array.isArray(list) ? list : []) {
@@ -5498,6 +5531,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.hour-cap{margin-left:0}
+.hour-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;align-items:end;height:42px;margin:0 0 8px;padding:0 2px;border-bottom:1px solid var(--line)}
+.hour-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px;min-width:0}
+.hour-cell i{display:block;width:100%;max-width:32px;background:var(--acc);border-radius:1px 1px 0 0;min-height:1px}
+.hour-cell.empty i{background:var(--line-strong)}
+.hour-cell span{font:600 8px/1 var(--font-mono);color:var(--dim-2);white-space:nowrap;letter-spacing:-.02em}
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
@@ -5707,6 +5746,8 @@ const PANEL_HTML = `
             <div class="chart" data-el="chart" role="img" aria-label="No games yet"></div>
           </div>
           <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
+          <div class="chart-cap hour-cap"><span>score by time window</span><span>local</span></div>
+          <div class="hour-strip" data-el="hourStrip" role="img" aria-label="No games yet"></div>
           <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
           <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
           <div class="rows">
@@ -6525,6 +6566,30 @@ class WraithPanel {
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
     this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
+    // The day chart uses the same filtered history as the ACPL chart. Empty
+    // windows keep their slot, so the shape of the day stays readable.
+    const hourBox = this.el.hourStrip;
+    if (hourBox) {
+      const rows = history ? reportHourWindows(filterReports(history, color, opening)) : [];
+      const played = rows.filter((row) => row.games > 0);
+      const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+      hourBox.setAttribute('aria-label', best
+        ? `Score by four-hour window. Best ${best.label}: ${best.score}% in ${best.games} game${best.games === 1 ? '' : 's'}.`
+        : 'No games yet');
+      const nodes = rows.map((row) => {
+        const cell = document.createElement('div');
+        cell.className = `hour-cell${row.games ? '' : ' empty'}`;
+        cell.title = `${row.label} · ${row.games ? `${row.score}% · ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
+        const bar = document.createElement('i');
+        bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.28)) : 1}px`;
+        const label = document.createElement('span');
+        label.textContent = row.label;
+        cell.append(bar, label);
+        cell.setAttribute('aria-hidden', 'true');
+        return cell;
+      });
+      hourBox.replaceChildren(...nodes);
+    }
     const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
