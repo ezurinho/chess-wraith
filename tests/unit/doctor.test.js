@@ -33,6 +33,16 @@ test('the setup check reports a newer release, a board and the last error', () =
   assert.match(value('Last error'), /engine offline/);
 });
 
+test('the setup check says whether the move list is replayed or guessed', () => {
+  const value = (input) => api.doctorRows(input).find((row) => row.label === 'Move list').value;
+  assert.equal(value({ ply: 12, turnSource: 'moves', moves: 12 }), 'Replayed · 12 plies');
+  assert.equal(value({ ply: 1, turnSource: 'moves', moves: 1 }), 'Replayed · 1 ply');
+  assert.match(value({ ply: 20, turnSource: 'assumed' }), /Guessed/);
+  assert.match(value({ ply: 20, turnSource: 'clock' }), /castling off/);
+  assert.equal(value({ turnSource: 'start' }), 'Start position');
+  assert.equal(value({}), 'No board yet');
+});
+
 test('the setup check says when the installed build is current', () => {
   const value = api.doctorRows({ version: '1.101.77', updateLatest: '1.101.77' })
     .find((row) => row.label === 'Newer release').value;

@@ -77,6 +77,17 @@ test('an ambiguous SAN is rejected instead of guessed', () => {
   assert.equal(Chess.moveToUci(fromF), 'f3d2');
 });
 
+test('a move cannot capture the king on an inconsistent board', () => {
+  // White to move while Black is already in check: an illegal position that a
+  // wrong-turn read can produce. The rook on e2 sees e8, and that capture used
+  // to count as legal because White's own king was safe.
+  const state = Chess.parseFen('4k3/8/8/8/8/8/4R3/4K3 w - - 0 1');
+  const moves = Chess.generateLegalMoves(state);
+  assert.equal(moves.some((m) => Chess.moveToUci(m) === 'e2e8'), false);
+  assert.equal(moves.some((m) => m.toFile === 4 && m.toRank === 7), false);
+  assert.equal(Chess.matchSanMove(state, 'Rxe8'), null);
+});
+
 test('the tracker follows ep, castling and takebacks', () => {
   const tracker = new Chess.ChessStateTracker();
   let snap = tracker.updateFromDomSnapshot(Chess.parseFen(Chess.START_FEN).grid, { plyCount: 0 });

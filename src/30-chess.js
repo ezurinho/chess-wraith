@@ -464,6 +464,10 @@
     const legal = [];
     for (const move of pseudo) {
       const next = applyMoveToState(state, move);
+      // A captured king is not a move. The generator only offers one when the
+      // tracker reads a board on the wrong turn or from a broken position, and
+      // following that move would send chess.com a square it must refuse.
+      if (!findKing(next.grid, state.turn) || !findKing(next.grid, next.turn)) continue;
       if (!isKingInCheck(next.grid, state.turn)) {
         legal.push({ ...move, nextState: next });
       }

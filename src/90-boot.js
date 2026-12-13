@@ -1120,6 +1120,8 @@ function statusView() {
     ratingAt: state.ratingAt,
     ratingError: state.ratingError,
     ply: snap ? plyOf(snap) : 0,
+    turnSource: snap ? snap.turnSource : '',
+    moves: snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : null,
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
     opening: openingVariety(openingFor()).label,

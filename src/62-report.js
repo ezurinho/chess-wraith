@@ -436,6 +436,22 @@ function reportCsv(list) {
 
 // Read-only setup check. Every value comes from the same panel snapshot the
 // user already sees; it does not open a page, call the engine or touch storage.
+// The setup check must say whether the engine has a replayed move list or only
+// a board. Castling rights are the visible consequence: without the list they
+// are off, so a move the panel suggests cannot be a castle.
+function doctorMoveList(turnSource, moves) {
+  const source = String(turnSource || '').trim();
+  const count = Number(moves);
+  if (source === 'moves') {
+    return Number.isFinite(count) && count > 0
+      ? `Replayed · ${count} ${count === 1 ? 'ply' : 'plies'}`
+      : 'Replayed from the move list';
+  }
+  if (source === 'start') return 'Start position';
+  if (!source) return 'No board yet';
+  return 'Guessed from the board · castling off';
+}
+
 function doctorRows(v = {}) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
@@ -453,6 +469,7 @@ function doctorRows(v = {}) {
     { label: 'Installed', value: version },
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
+    { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves) },
     { label: 'Account', value: account || 'Not signed in · board still works' },
     { label: 'storage', value: String(v.storage || 'not checked') },
     { label: 'Data needed', value: missing },
