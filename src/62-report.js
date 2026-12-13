@@ -454,6 +454,7 @@ function doctorRows(v = {}) {
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
     { label: 'Account', value: account || 'Not signed in · board still works' },
+    { label: 'storage', value: String(v.storage || 'not checked') },
     { label: 'Data needed', value: missing },
     { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
   ];

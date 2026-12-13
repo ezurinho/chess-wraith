@@ -283,10 +283,31 @@ function resumeSession(stored, now, maxMs) {
   const ttl = Math.max(0, Number(maxMs) || 0) || 12 * 3600 * 1000;
   const startedAt = Number(stored && stored.startedAt) || 0;
   const games = Math.max(1, Math.round(Number(stored && stored.games) || 1));
+  // The last game the score already counted. Without it a reload with the
+  // game-over dialog still on screen counted that game a second time.
+  const scored = Math.max(0, Math.round(Number(stored && stored.resultGame) || 0));
   if (!startedAt || startedAt > at + 60000 || at - startedAt > ttl) {
-    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null) };
+    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null), resultGame: 0 };
   }
-  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results) };
+  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results), resultGame: scored };
+}
+
+// A store that is blocked or full loses the settings and the night card on the
+// next load. One probe answers which of the three states it is in, and the
+// answer is kept for a minute: the Info view paints on every scan.
+let storageCheck = { at: 0, text: '' };
+function storageProbe(now = Date.now()) {
+  const clock = Number(now) || 0;
+  if (storageCheck.text && clock - storageCheck.at < 60000) return storageCheck.text;
+  let text = 'writable';
+  try {
+    localStorage.setItem('chess-wraith-probe', '1');
+    localStorage.removeItem('chess-wraith-probe');
+  } catch (error) {
+    text = error && error.name === 'QuotaExceededError' ? 'full' : 'blocked';
+  }
+  storageCheck = { at: clock, text };
+  return text;
 }
 
 // A search that never answers must not wedge the panel forever. The budget is

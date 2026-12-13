@@ -131,6 +131,49 @@ test('a reload after Stop re-arms AUTO and AFK together', async () => {
   }
 });
 
+test('a reload keeps the game the score already counted', () => {
+  // Pure half of the reload path: the stored session carries the number of the
+  // game it scored. The boot test below proves the dialog is not counted again.
+  const { resumeSession } = require('./helpers').loadFragments(
+    ['20-utils.js'],
+    '{ resumeSession }'
+  );
+  const now = Date.now();
+  const resumed = resumeSession({
+    startedAt: now - 60000,
+    games: 7,
+    results: { win: 4, loss: 3, draw: 0 },
+    resultGame: 7
+  }, now, 3 * 3600 * 1000);
+  assert.equal(resumed.resultGame, 7, 'the scored game survives the reload');
+  assert.equal(resumeSession(null, now, 3 * 3600 * 1000).resultGame, 0, 'a new session scored nothing yet');
+});
+
+test('a reload on the game over dialog does not count that game twice', async () => {
+  const startedAt = Date.now() - 10 * 60 * 1000;
+  const html = MIDGAME +
+    '<div class="board-modal-container-container" style="position:fixed">' +
+    '<div class="board-modal-component"><div class="game-over-modal-shell-container">' +
+    '<div class="game-over-modal-header-component"><div class="game-over-modal-title-component">tester won</div>' +
+    '<div class="game-over-modal-subtitle-component">by checkmate</div></div></div></div></div>';
+  const { api, stop } = boot(html, (store) => {
+    store.setItem('chess-wraith-settings-v1:tester', JSON.stringify({ fullAfkMigrated: true }));
+    store.setItem('chess-wraith-session-v1:tester', JSON.stringify({
+      startedAt, games: 7, results: { win: 4, loss: 3, draw: 0 }, resultGame: 7
+    }));
+  });
+  try {
+    api.cfg.autoRematch = false;
+    assert.equal(await until(() => api.state.snapshot && api.state.gameOverSeen, 9000), true, 'the dialog is seen');
+    await wait(400);
+    assert.equal(api.state.gamesPlayed, 7, 'the session came back unchanged');
+    assert.equal(api.state.results.win, 4, 'and the win was not scored a second time');
+    assert.equal(api.state.results.loss, 3);
+  } finally {
+    stop();
+  }
+});
+
 test('a game over with no button waits instead of ending the night', async () => {
   const html = MIDGAME +
     '<div class="board-modal-container-container" style="position:fixed">' +

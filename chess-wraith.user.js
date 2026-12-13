@@ -457,10 +457,31 @@ function resumeSession(stored, now, maxMs) {
   const ttl = Math.max(0, Number(maxMs) || 0) || 12 * 3600 * 1000;
   const startedAt = Number(stored && stored.startedAt) || 0;
   const games = Math.max(1, Math.round(Number(stored && stored.games) || 1));
+  // The last game the score already counted. Without it a reload with the
+  // game-over dialog still on screen counted that game a second time.
+  const scored = Math.max(0, Math.round(Number(stored && stored.resultGame) || 0));
   if (!startedAt || startedAt > at + 60000 || at - startedAt > ttl) {
-    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null) };
+    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null), resultGame: 0 };
   }
-  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results) };
+  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results), resultGame: scored };
+}
+
+// A store that is blocked or full loses the settings and the night card on the
+// next load. One probe answers which of the three states it is in, and the
+// answer is kept for a minute: the Info view paints on every scan.
+let storageCheck = { at: 0, text: '' };
+function storageProbe(now = Date.now()) {
+  const clock = Number(now) || 0;
+  if (storageCheck.text && clock - storageCheck.at < 60000) return storageCheck.text;
+  let text = 'writable';
+  try {
+    localStorage.setItem('chess-wraith-probe', '1');
+    localStorage.removeItem('chess-wraith-probe');
+  } catch (error) {
+    text = error && error.name === 'QuotaExceededError' ? 'full' : 'blocked';
+  }
+  storageCheck = { at: clock, text };
+  return text;
 }
 
 // A search that never answers must not wedge the panel forever. The budget is
@@ -4703,6 +4724,7 @@ function doctorRows(v = {}) {
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
     { label: 'Account', value: account || 'Not signed in · board still works' },
+    { label: 'storage', value: String(v.storage || 'not checked') },
     { label: 'Data needed', value: missing },
     { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
   ];
@@ -6853,7 +6875,9 @@ function saveSession() {
     localStorage.setItem(sessionKey(), JSON.stringify({
       startedAt: state.sessionStart,
       games: state.gamesPlayed,
-      results: state.results
+      results: state.results,
+      // A reload with the game still on screen must not score it again.
+      resultGame: state.resultGame
     }));
   } catch (error) {
     /* storage blocked: the limit still holds for this tab */
@@ -6887,6 +6911,7 @@ function resumeSessionState() {
   // Adopting a late account name runs this a second time: a stored session that
   // is not resumed (or a fresh one) must not wipe a score already counted here.
   if (next.resumed) state.results = next.results;
+  if (next.resumed) state.resultGame = Math.max(state.resultGame, Number(next.resultGame) || 0);
   if (next.resumed) noteEvent(`resumed: ${next.games} games, ${Math.round((Date.now() - next.startedAt) / 60000)} min`);
   saveSession();
 }
@@ -7520,15 +7545,8 @@ function registerButler() {
       const names = root && root.querySelectorAll ? Array.from(root.querySelectorAll('[data-el]')).map((node) => node.getAttribute('data-el')) : [];
       const bound = Object.keys(panel.el || {}).length;
       add('panel', names.length > 0 && new Set(names).size === names.length && bound >= new Set(names).size, `${new Set(names).size} bindings, ${bound} resolved`);
-      let storage = false;
-      try {
-        localStorage.setItem('chess-wraith-selftest', '1');
-        storage = localStorage.getItem('chess-wraith-selftest') === '1';
-        localStorage.removeItem('chess-wraith-selftest');
-      } catch {
-        storage = false;
-      }
-      add('storage', storage, storage ? 'read-write' : 'blocked');
+      const storage = storageProbe();
+      add('storage', storage === 'writable', storage);
       add('rating', state.eloSource !== 'default' || !state.accountRatings, state.accountRatings ? `${accountRatingNow() || '?'} ${state.ratingClass}` : state.ratingError || 'no account');
       add('update', !state.updateLatest || !versionNewer(state.updateLatest, VERSION), state.updateLatest || 'not checked');
       // The pace and the pace parser are the part of the script that cannot be
@@ -7869,6 +7887,7 @@ function statusView() {
     opening: openingVariety(openingFor()).label,
     fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
+    storage: storageProbe(),
     pace: paceAnchor().ms,
     paceSamples: paceProfile ? paceProfile.samples || 0 : readPaceSamples().length,
     paceSource: paceAnchor().source,

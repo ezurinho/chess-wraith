@@ -109,7 +109,9 @@ function saveSession() {
     localStorage.setItem(sessionKey(), JSON.stringify({
       startedAt: state.sessionStart,
       games: state.gamesPlayed,
-      results: state.results
+      results: state.results,
+      // A reload with the game still on screen must not score it again.
+      resultGame: state.resultGame
     }));
   } catch (error) {
     /* storage blocked: the limit still holds for this tab */
@@ -143,6 +145,7 @@ function resumeSessionState() {
   // Adopting a late account name runs this a second time: a stored session that
   // is not resumed (or a fresh one) must not wipe a score already counted here.
   if (next.resumed) state.results = next.results;
+  if (next.resumed) state.resultGame = Math.max(state.resultGame, Number(next.resultGame) || 0);
   if (next.resumed) noteEvent(`resumed: ${next.games} games, ${Math.round((Date.now() - next.startedAt) / 60000)} min`);
   saveSession();
 }
@@ -776,15 +779,8 @@ function registerButler() {
       const names = root && root.querySelectorAll ? Array.from(root.querySelectorAll('[data-el]')).map((node) => node.getAttribute('data-el')) : [];
       const bound = Object.keys(panel.el || {}).length;
       add('panel', names.length > 0 && new Set(names).size === names.length && bound >= new Set(names).size, `${new Set(names).size} bindings, ${bound} resolved`);
-      let storage = false;
-      try {
-        localStorage.setItem('chess-wraith-selftest', '1');
-        storage = localStorage.getItem('chess-wraith-selftest') === '1';
-        localStorage.removeItem('chess-wraith-selftest');
-      } catch {
-        storage = false;
-      }
-      add('storage', storage, storage ? 'read-write' : 'blocked');
+      const storage = storageProbe();
+      add('storage', storage === 'writable', storage);
       add('rating', state.eloSource !== 'default' || !state.accountRatings, state.accountRatings ? `${accountRatingNow() || '?'} ${state.ratingClass}` : state.ratingError || 'no account');
       add('update', !state.updateLatest || !versionNewer(state.updateLatest, VERSION), state.updateLatest || 'not checked');
       // The pace and the pace parser are the part of the script that cannot be
@@ -1125,6 +1121,7 @@ function statusView() {
     opening: openingVariety(openingFor()).label,
     fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
+    storage: storageProbe(),
     pace: paceAnchor().ms,
     paceSamples: paceProfile ? paceProfile.samples || 0 : readPaceSamples().length,
     paceSource: paceAnchor().source,
