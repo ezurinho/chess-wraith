@@ -7,9 +7,12 @@ CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local
 <!-- release:start -->
 ## Current release
 
-**[1.101.82](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.83) · 2026-12-13**
+**[1.101.83](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.83) · 2026-12-13**
 
-- Show the build version in the header, beside the engine, so the panel always names the running build. The flat cards, rail, update pill and `made by ezur` credit stay as they are.
+- Read the GitHub release `tag_name` from parsed JSON, never from a text scan, so a release note that quotes an old `@version` cannot hide a new release.
+- Read the update proof from raw `update.json` first, with jsDelivr as the fallback; the CDN alias can serve the previous tag for twelve hours.
+- Add a Length card to Stats: score in games under 20, 20–39 and 40+ full moves.
+- Show the engine state and the last update time in Check my setup, and reuse the rating path when the pace line is painted.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
