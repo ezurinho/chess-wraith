@@ -16,7 +16,12 @@ test('the clock decides which published rating applies', () => {
   assert.equal(api.timeClassFromSeconds(599), 'blitz');
   assert.equal(api.timeClassFromSeconds(600), 'rapid');
   assert.equal(api.timeClassFromSeconds(1799), 'rapid');
-  assert.equal(api.timeClassFromSeconds(1800), 'daily');
+  // 30|0 and 45|0 are live rapid games on chess.com, not correspondence. The
+  // old 1800 s cut anchored them to the daily rating.
+  assert.equal(api.timeClassFromSeconds(1800), 'rapid');
+  assert.equal(api.timeClassFromSeconds(2700), 'rapid');
+  assert.equal(api.timeClassFromSeconds(3600), 'rapid');
+  assert.equal(api.timeClassFromSeconds(86_400), 'daily');
   // No clock on the board (analysis page, daily game) reads as blitz.
   assert.equal(api.timeClassFromSeconds(0), 'blitz');
   assert.equal(api.timeClassFromSeconds(NaN), 'blitz');

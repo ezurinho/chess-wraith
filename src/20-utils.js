@@ -429,7 +429,10 @@ function timeClassFromSeconds(seconds) {
   if (!Number.isFinite(s) || s <= 0) return 'blitz';
   if (s < 180) return 'bullet';
   if (s < 600) return 'blitz';
-  if (s < 1800) return 'rapid';
+  // Chess.com rates every live game of ten minutes or more as rapid: there is
+  // no classical bucket, and a 30|0 or 45|0 game is not correspondence. Daily
+  // is days per move, so only a clock of a full day or more belongs there.
+  if (s < 86_400) return 'rapid';
   return 'daily';
 }
 

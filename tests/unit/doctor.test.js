@@ -56,6 +56,9 @@ test('the setup check names the clock it could read, not a zero', () => {
   assert.equal(value({ clock: null }), 'not readable yet');
   assert.equal(value({ clock: 'oops' }), 'not readable yet');
   assert.equal(value({}), 'not readable yet');
+  assert.equal(value({ clock: 452, ratingClass: 'rapid' }), '7:32 · rapid');
+  assert.equal(value({ clock: 452, ratingClass: '' }), '7:32');
+  assert.equal(value({ clock: null, ratingClass: 'rapid' }), 'not readable yet');
 });
 
 test('the best hour uses the local hour and a draw is half a point', () => {

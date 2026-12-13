@@ -603,7 +603,10 @@ function timeClassFromSeconds(seconds) {
   if (!Number.isFinite(s) || s <= 0) return 'blitz';
   if (s < 180) return 'bullet';
   if (s < 600) return 'blitz';
-  if (s < 1800) return 'rapid';
+  // Chess.com rates every live game of ten minutes or more as rapid: there is
+  // no classical bucket, and a 30|0 or 45|0 game is not correspondence. Daily
+  // is days per move, so only a clock of a full day or more belongs there.
+  if (s < 86_400) return 'rapid';
   return 'daily';
 }
 
@@ -4872,9 +4875,13 @@ function doctorRows(v = {}) {
   const ratingError = String(v.ratingError || '').trim();
   // A number here means the reader found our clock on this layout. Missing is
   // not 0:00, and a value from the opponent is worse than no value at all.
-  const clock = typeof v.clock === 'number' && Number.isFinite(v.clock) && v.clock >= 0
+  const clockRead = typeof v.clock === 'number' && Number.isFinite(v.clock) && v.clock >= 0;
+  const clock = clockRead
     ? `${Math.floor(v.clock / 60)}:${String(Math.floor(v.clock % 60)).padStart(2, '0')}`
     : 'not readable yet';
+  // The class the clock peak selected. It names the published rating the engine
+  // is anchored to, so a 30|0 game read as daily is visible here.
+  const timeClass = clockRead && typeof v.ratingClass === 'string' ? v.ratingClass.trim() : '';
   let missing = 'Nothing. The panel can read a board and a game.';
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
@@ -4884,7 +4891,7 @@ function doctorRows(v = {}) {
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
     { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves) },
-    { label: 'Clock', value: clock },
+    { label: 'Clock', value: timeClass ? `${clock} · ${timeClass}` : clock },
     { label: 'Account', value: account || 'Not signed in · board still works' },
     { label: 'storage', value: String(v.storage || 'not checked') },
     { label: 'Data needed', value: missing },
