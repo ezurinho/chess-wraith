@@ -536,26 +536,16 @@ function openingShares() {
   if (!opening) return null;
   const snap = state.snapshot;
   if (!snap) return null;
-  const played = Array.isArray(snap.uciMoves) ? snap.uciMoves.length : 0;
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const played = moves.length;
   // Past the tree the engine has the position; an opening table would be wrong.
   if (played >= OPENING_PLIES) return null;
-  if (opening.tree) {
-    const prefix = openingPrefix(snap);
-    // The deepest node the account has: the point of a tree is that the third
-    // move is conditioned on the first two.
-    for (let n = prefix.length; n >= 0; n--) {
-      const table = opening.tree[prefix.slice(0, n).join(' ')];
-      if (table && Object.keys(table).length) return table;
-    }
-  }
-  if (snap.turn === 'b') {
-    // The answer depends on the question: a table of black's moves averaged over
-    // every white first move recommends replies this account never plays.
-    const first = Array.isArray(snap.uciMoves) ? snap.uciMoves[0] : null;
-    const table = first && opening.blackByFirst ? opening.blackByFirst[first] : null;
-    return table && Object.keys(table).length >= 2 ? table : null;
-  }
-  return opening.white && Object.keys(opening.white).length ? opening.white : null;
+  return repertoireTableFor(opening, {
+    turn: snap.turn,
+    played,
+    firstUci: moves[0] || null,
+    prefix: openingPrefix(snap)
+  });
 }
 
 // The two moves this account actually plays, for the report: a repertoire that

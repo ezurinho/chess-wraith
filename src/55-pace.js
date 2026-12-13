@@ -371,6 +371,39 @@ function repertoireFromGames(games, user) {
   return { white: white.shares, black: black.shares, blackByFirst, tree, games: white.games + black.games };
 }
 
+// The repertoire node that answers for this exact position. A tree key is the
+// whole prefix, so only the exact key describes this move: a shallower key is an
+// earlier turn of the same player, and its moves already happened. Walking back
+// one ply at a time also crossed to the opponent's keys and, on White's second
+// move, to the first-move table, so the book offered SAN that this position
+// cannot play and the chooser lost its weights after ply 1. Only the first move
+// of each side has a shorter table, and `blackByFirst` supplies Black's reply.
+function repertoireTableFor(opening, opts) {
+  if (!opening) return null;
+  const o = opts || {};
+  const prefix = Array.isArray(o.prefix) ? o.prefix : [];
+  const played = Number.isFinite(Number(o.played)) ? Number(o.played) : prefix.length;
+  const turn = o.turn === 'b' ? 'b' : 'w';
+  const usable = (table) => table && typeof table === 'object' && Object.keys(table).length > 0;
+  const tree = opening.tree && typeof opening.tree === 'object' ? opening.tree : null;
+  // White's first move is the only table that does not depend on the position.
+  if (played <= 0) return turn === 'w' && usable(opening.white) ? opening.white : null;
+  // Black's reply is keyed by the move it answers. The average over every White
+  // first move recommends replies the account never plays against this one.
+  if (played === 1) {
+    if (turn !== 'b') return null;
+    const first = typeof o.firstUci === 'string' ? o.firstUci : '';
+    const byFirst = first && opening.blackByFirst ? opening.blackByFirst[first] : null;
+    if (usable(byFirst) && Object.keys(byFirst).length >= 2) return byFirst;
+    const node = tree ? tree[prefix.slice(0, 1).join(' ')] : null;
+    return usable(node) ? node : null;
+  }
+  // Every later move needs its own node: a prefix of another length is a move
+  // that already happened, and its SAN cannot be played from this position.
+  const node = tree ? tree[prefix.slice(0, played).join(' ')] : null;
+  return usable(node) ? node : null;
+}
+
 // One entry per account and time class: a player who alternates bullet and
 // blitz would otherwise re-download half a megabyte of PGN on every switch.
 function paceProfileKey(timeClass) {

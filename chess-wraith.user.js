@@ -3690,6 +3690,39 @@ function repertoireFromGames(games, user) {
   return { white: white.shares, black: black.shares, blackByFirst, tree, games: white.games + black.games };
 }
 
+// The repertoire node that answers for this exact position. A tree key is the
+// whole prefix, so only the exact key describes this move: a shallower key is an
+// earlier turn of the same player, and its moves already happened. Walking back
+// one ply at a time also crossed to the opponent's keys and, on White's second
+// move, to the first-move table, so the book offered SAN that this position
+// cannot play and the chooser lost its weights after ply 1. Only the first move
+// of each side has a shorter table, and `blackByFirst` supplies Black's reply.
+function repertoireTableFor(opening, opts) {
+  if (!opening) return null;
+  const o = opts || {};
+  const prefix = Array.isArray(o.prefix) ? o.prefix : [];
+  const played = Number.isFinite(Number(o.played)) ? Number(o.played) : prefix.length;
+  const turn = o.turn === 'b' ? 'b' : 'w';
+  const usable = (table) => table && typeof table === 'object' && Object.keys(table).length > 0;
+  const tree = opening.tree && typeof opening.tree === 'object' ? opening.tree : null;
+  // White's first move is the only table that does not depend on the position.
+  if (played <= 0) return turn === 'w' && usable(opening.white) ? opening.white : null;
+  // Black's reply is keyed by the move it answers. The average over every White
+  // first move recommends replies the account never plays against this one.
+  if (played === 1) {
+    if (turn !== 'b') return null;
+    const first = typeof o.firstUci === 'string' ? o.firstUci : '';
+    const byFirst = first && opening.blackByFirst ? opening.blackByFirst[first] : null;
+    if (usable(byFirst) && Object.keys(byFirst).length >= 2) return byFirst;
+    const node = tree ? tree[prefix.slice(0, 1).join(' ')] : null;
+    return usable(node) ? node : null;
+  }
+  // Every later move needs its own node: a prefix of another length is a move
+  // that already happened, and its SAN cannot be played from this position.
+  const node = tree ? tree[prefix.slice(0, played).join(' ')] : null;
+  return usable(node) ? node : null;
+}
+
 // One entry per account and time class: a player who alternates bullet and
 // blitz would otherwise re-download half a megabyte of PGN on every switch.
 function paceProfileKey(timeClass) {
@@ -7391,26 +7424,16 @@ function openingShares() {
   if (!opening) return null;
   const snap = state.snapshot;
   if (!snap) return null;
-  const played = Array.isArray(snap.uciMoves) ? snap.uciMoves.length : 0;
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const played = moves.length;
   // Past the tree the engine has the position; an opening table would be wrong.
   if (played >= OPENING_PLIES) return null;
-  if (opening.tree) {
-    const prefix = openingPrefix(snap);
-    // The deepest node the account has: the point of a tree is that the third
-    // move is conditioned on the first two.
-    for (let n = prefix.length; n >= 0; n--) {
-      const table = opening.tree[prefix.slice(0, n).join(' ')];
-      if (table && Object.keys(table).length) return table;
-    }
-  }
-  if (snap.turn === 'b') {
-    // The answer depends on the question: a table of black's moves averaged over
-    // every white first move recommends replies this account never plays.
-    const first = Array.isArray(snap.uciMoves) ? snap.uciMoves[0] : null;
-    const table = first && opening.blackByFirst ? opening.blackByFirst[first] : null;
-    return table && Object.keys(table).length >= 2 ? table : null;
-  }
-  return opening.white && Object.keys(opening.white).length ? opening.white : null;
+  return repertoireTableFor(opening, {
+    turn: snap.turn,
+    played,
+    firstUci: moves[0] || null,
+    prefix: openingPrefix(snap)
+  });
 }
 
 // The two moves this account actually plays, for the report: a repertoire that
