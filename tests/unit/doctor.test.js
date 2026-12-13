@@ -49,6 +49,15 @@ test('the setup check says when the installed build is current', () => {
   assert.equal(value, 'No · 1.101.77 is the latest');
 });
 
+test('the setup check names the clock it could read, not a zero', () => {
+  const value = (input) => api.doctorRows(input).find((row) => row.label === 'Clock').value;
+  assert.equal(value({ clock: 452 }), '7:32');
+  assert.equal(value({ clock: 0 }), '0:00');
+  assert.equal(value({ clock: null }), 'not readable yet');
+  assert.equal(value({ clock: 'oops' }), 'not readable yet');
+  assert.equal(value({}), 'not readable yet');
+});
+
 test('the best hour uses the local hour and a draw is half a point', () => {
   const at = (hour, day) => new Date(2026, 0, day, hour, 0).getTime();
   const best = api.reportBestHour([

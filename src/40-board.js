@@ -254,8 +254,17 @@ function readClockSeconds(mySide, flipped) {
   const sel = isBottom
     ? '.board-layout-bottom .clock-component, .player-bottom .clock-component, #board-layout-player-bottom .clock-component, .clock-bottom'
     : '.board-layout-top .clock-component, .player-top .clock-component, #board-layout-player-top .clock-component, .clock-top';
-  const clockEl = document.querySelector(sel) || document.querySelector('.clock-player-turn');
-  if (!clockEl) return null;
+  let clockEl = document.querySelector(sel);
+  if (!clockEl) {
+    // The active clock is a fallback only while it belongs to our side: on the
+    // opponent's turn it is their clock, and reading it set the time manager
+    // to the wrong number.
+    const active = document.querySelector('.clock-player-turn');
+    if (!active) return null;
+    const turn = readActiveClockTurn(flipped);
+    if (mySide && turn && turn !== mySide) return null;
+    clockEl = active;
+  }
   return parseClockTextSeconds(clockEl.textContent);
 }
 

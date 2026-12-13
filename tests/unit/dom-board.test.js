@@ -24,7 +24,7 @@ function mount(html) {
   };
   const api = loadFragments(
     ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js'],
-    '{ readGridFromBoard, readSanMoveList, readMoveNodes, scanBoard, readOpponentRating, readMyRating, parseClockTextSeconds, Chess }',
+    '{ readGridFromBoard, readSanMoveList, readMoveNodes, scanBoard, readOpponentRating, readMyRating, parseClockTextSeconds, readClockSeconds, Chess }',
     {
       window,
       document: window.document,
@@ -229,6 +229,21 @@ test('a clock field with 60 or more seconds is not a time', () => {
   assert.equal(api.parseClockTextSeconds('12:59.9'), 779.9);
   assert.equal(api.parseClockTextSeconds('1:02:03'), 3723);
 });
+
+test('the active clock is ours only when the turn is ours', () => {
+  const opponentTurn = '<div class="board-layout-top"><div class="clock-component clock-player-turn">6:51</div></div>';
+  const { api } = mount(opponentTurn);
+  assert.equal(api.readClockSeconds('w', false), null,
+    'the opponent clock is not our clock');
+  assert.equal(api.readClockSeconds('b', false), 411,
+    'it is our clock on our turn');
+  const both = '<div class="board-layout-top"><div class="clock-component clock-player-turn">6:51</div></div>' +
+    '<div class="board-layout-bottom"><div class="clock-component">0:09</div></div>';
+  const mounted = mount(both);
+  assert.equal(mounted.api.readClockSeconds('w', false), 9,
+    'our own row is read even when the opponent is to move');
+});
+
 
 test('a clock field with a sign or a fractional minute is not a time', () => {
   const { api } = mount('');

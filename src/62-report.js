@@ -540,6 +540,11 @@ function doctorRows(v = {}) {
   const warn = String(v.warn || '').trim();
   const updateError = String(v.updateError || '').trim();
   const ratingError = String(v.ratingError || '').trim();
+  // A number here means the reader found our clock on this layout. Missing is
+  // not 0:00, and a value from the opponent is worse than no value at all.
+  const clock = typeof v.clock === 'number' && Number.isFinite(v.clock) && v.clock >= 0
+    ? `${Math.floor(v.clock / 60)}:${String(Math.floor(v.clock % 60)).padStart(2, '0')}`
+    : 'not readable yet';
   let missing = 'Nothing. The panel can read a board and a game.';
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
@@ -549,6 +554,7 @@ function doctorRows(v = {}) {
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
     { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves) },
+    { label: 'Clock', value: clock },
     { label: 'Account', value: account || 'Not signed in · board still works' },
     { label: 'storage', value: String(v.storage || 'not checked') },
     { label: 'Data needed', value: missing },
