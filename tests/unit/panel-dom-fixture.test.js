@@ -61,7 +61,10 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(api.panel.el.ratingNow.textContent, '1215');
     assert.equal(api.panel.el.ratingPath.querySelectorAll('svg').length, 1);
     assert.equal(api.panel.el.ratingPath.querySelectorAll('polyline.line').length, 1);
+    assert.equal(api.panel.el.ratingPath.querySelectorAll('circle.point').length, 4);
     assert.match(api.panel.el.ratingPath.getAttribute('aria-label'), /Rating path over 4 games\. Start 1200\. Peak 1215\. Now 1215\. \+15 points/);
+    assert.equal(api.panel.el.ratingPaceValue.textContent, '+5.0 / game');
+    assert.match(api.panel.el.ratingPaceNote.textContent, /last 4 rated · 10 pts to 1225 · about 2 games/);
     assert.equal(api.panel.el.statsOpenings.querySelectorAll('.opening-row').length, 2);
     assert.match(api.panel.el.statsOpenings.textContent, /e4/);
     assert.match(api.panel.el.statsOpenings.textContent, /d4/);
@@ -70,6 +73,17 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.match(api.panel.el.statsOpeningColors.textContent, /e4 0% score/);
     assert.match(api.panel.el.statsOpeningColors.textContent, /black opening/);
     assert.match(api.panel.el.statsOpeningColors.textContent, /d4 75% score/);
+    const d4 = [...api.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+      .find((row) => row.textContent.includes('d4'));
+    assert.equal(d4.tagName, 'BUTTON');
+    d4.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    assert.equal(api.panel.el.statsGames.textContent, '2', 'the opening row filters the form');
+    assert.equal(api.panel.el.ratingNow.textContent, '1215');
+    assert.match(api.panel.el.ratingPaceNote.textContent, /2 rated games · three are needed/);
+    assert.equal(api.panel.el.statsOpening.value, 'd4');
+    const active = [...api.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+      .find((row) => row.getAttribute('aria-current') === 'true');
+    assert.equal(active.textContent.includes('d4'), true, 'the active opening keeps a visible state');
   } finally {
     stop();
   }
@@ -184,6 +198,23 @@ test('a new game adds its side and opening to the selects', () => {
     const values = [...api.panel.el.statsOpening.options].map((option) => option.value);
     assert.deepEqual(values, ['all', 'c4', 'd4', 'e4']);
     assert.equal(api.panel.el.statsGames.textContent, '5');
+  } finally {
+    stop();
+  }
+});
+
+test('the mounted setup check fills its live status rows', () => {
+  const { api, stop } = boot();
+  try {
+    const box = api.panel.el.doctorRows;
+    assert.equal(box.hidden, true);
+    assert.equal(box.getAttribute('role'), 'status');
+    assert.equal(box.getAttribute('aria-live'), 'polite');
+    api.panel.el.doctorBtn.click();
+    assert.equal(box.hidden, false);
+    assert.equal(box.querySelectorAll('.row').length, 6);
+    assert.match(box.textContent, /Installed1\.101\.80/);
+    assert.match(box.textContent, /Data needed/);
   } finally {
     stop();
   }

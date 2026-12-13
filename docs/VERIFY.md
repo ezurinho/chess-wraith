@@ -8,6 +8,8 @@
 6. **Data needed** must say `Nothing.` If it asks for a board, open a game. If it reports the engine offline, reload the tab.
 7. **Last error** must say `None recorded`. Any other text is the error you should send.
 8. Open Stats. **Rating path** must show a line, the start, the peak and the current rating from the games you saved. A game with no rating is skipped; it never becomes a zero.
+9. The **Pace** line must show a change per game after three rated games. The note must name the last sample count and the next 25 point mark. With fewer than three rated games, it must ask for three instead of guessing.
+10. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Click again is not needed; choose **all** in the Opening select to clear the filter.
 
 The only step with your real account is to open one online game and make one move. The panel must show White or Black to move after that move.
 

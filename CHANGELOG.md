@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.101.80 - 2026-12-13
+
+- Add a rating pace line from the newest rated games, with the next 25 point mark and a three game floor.
+- Split Stats into Form, Rating and Openings cards so the chart, line and table read in order.
+- Make each opening row a filter button for the form chart, record and rating path.
+- Show a point per rated game and announce the rating range in the chart label.
+- Keep the taller Stats view scrollable inside the fixed panel.
+- Announce the setup check rows to screen readers.
+
 ## 1.101.79 - 2026-12-13
 
 - Draw the saved rating path in Stats: start, peak, current and change. Games without a rating are skipped.

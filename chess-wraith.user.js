@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.79
+// @version      1.101.80
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.79';
+const VERSION = '1.101.80';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,7 +151,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.79/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.80/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -4622,6 +4622,39 @@ function reportRatingPath(list) {
   return { points, games: points.length, start, end, change: end - start, peak, peakIndex };
 }
 
+// The recent rating pace: the change over the newest rated games, never the
+// whole archive. Three samples is the floor; one good game is not a trend. The
+// next 25 point mark is a small, honest goal from the current rating.
+function reportRatingPace(list, window = 5) {
+  const path = reportRatingPath(list);
+  const size = clampInt(window, 3, REPORT_HISTORY_LIMIT, 5);
+  const target = path.end === null ? null : Math.ceil((path.end + 1) / 25) * 25;
+  if (path.games < 3) {
+    return {
+      games: path.games, samples: path.games, from: null, to: path.end,
+      slope: null, direction: 'none', target,
+      toTarget: target === null ? null : target - path.end, gamesToTarget: null
+    };
+  }
+  const points = path.points.slice(-size);
+  const from = points[0].rating;
+  const to = points[points.length - 1].rating;
+  const raw = (to - from) / (points.length - 1);
+  const slope = Math.round(raw * 10) / 10;
+  const toTarget = target - path.end;
+  return {
+    games: path.games,
+    samples: points.length,
+    from,
+    to,
+    slope,
+    direction: raw > 0.05 ? 'up' : raw < -0.05 ? 'down' : 'flat',
+    target,
+    toTarget,
+    gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.
@@ -5468,6 +5501,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 /* Flat refresh: one accent, solid surfaces, no shadow. The panel is a tool,
    not a card on a marketing page. Text is larger and the spacing is even. */
+.body{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 .panel{
   --acc:#4cc98a;--acc-2:#4cc98a;
   --line:#293a31;--line-strong:#3b5447;
@@ -5551,7 +5585,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
 .opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
 .opening-sort:hover,.opening-sort:focus-visible{color:var(--acc-2);border-color:var(--line-strong)}
-.opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-row{all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:4px 2px;cursor:pointer;border-radius:4px;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-row:hover{background:var(--acc-dim);color:var(--ink-2)}
+.opening-row:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.opening-row[aria-current="true"]{color:var(--ink);background:var(--acc-dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .hour-cap{margin-left:0}
@@ -5560,7 +5597,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .hour-cell i{display:block;width:100%;max-width:32px;background:var(--acc);border-radius:1px 1px 0 0;min-height:1px}
 .hour-cell.empty i{background:var(--line-strong)}
 .hour-cell span{font:600 8px/1 var(--font-mono);color:var(--dim-2);white-space:nowrap;letter-spacing:-.02em}
-.rating-card{border-top:1px solid var(--line);margin:2px 0 7px;padding-top:7px}
+.rating-card{margin:0;padding:0}
 .rating-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
 .rating-head b{font:600 11px/1.4 var(--font-mono);color:var(--acc)}
@@ -5573,6 +5610,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .rating-meta{display:flex;justify-content:space-between;gap:5px;font:500 8px/1.4 var(--font-mono);color:var(--dim-2);letter-spacing:.01em}
 .rating-meta b{color:var(--ink-2);font-weight:600}
 .rating-path .empty{font:500 9px/58px var(--font-ui);color:var(--dim-2);text-align:center}
+.rating-svg .point{fill:var(--dim-2);opacity:.7}
+.rating-pace{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-top:7px;padding-top:7px;border-top:1px solid var(--line);font:500 9px/1.4 var(--font-ui);color:var(--dim-2)}
+.rating-pace .rp-k{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
+.rating-pace b{font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--acc)}
+.rating-pace b.down{color:var(--ink-bad)}
+.rating-pace b.flat{color:var(--ink-warn)}
+.rating-pace .rp-note{flex:1 1 100%;min-width:0}
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
@@ -5722,7 +5766,7 @@ const PANEL_HTML = `
         <div class="view-head"><span>Info</span><b>one tab, no server</b></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Setup check</span><span class="card-s">read only</span></div>
-          <div class="rows" data-el="doctorRows" hidden></div>
+          <div class="rows" data-el="doctorRows" role="status" aria-live="polite" hidden></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="doctorBtn">check my setup</button>
           </div>
@@ -5771,7 +5815,7 @@ const PANEL_HTML = `
       <div class="view v-stats">
         <div class="view-head"><span>Stats</span><b>last 20 games</b></div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Loss per move</span><span class="card-s" data-el="statsForm">no games yet</span></div>
+          <div class="card-h"><span class="card-t">Form</span><span class="card-s" data-el="statsForm">no games yet</span></div>
           <div class="stats-filter">
             <label>Side<select data-el="statsColor"><option value="all">all</option><option value="white">white</option><option value="black">black</option></select></label>
             <label>Opening<select data-el="statsOpening"><option value="all">all</option></select></label>
@@ -5784,13 +5828,6 @@ const PANEL_HTML = `
           <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
           <div class="chart-cap hour-cap"><span>score by time window</span><span>local</span></div>
           <div class="hour-strip" data-el="hourStrip" role="img" aria-label="No games yet"></div>
-          <div class="rating-card">
-            <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
-            <div class="rating-path" data-el="ratingPath" role="img" aria-label="No rating samples"></div>
-            <div class="rating-meta"><span>start <b data-el="ratingStart">–</b></span><span>peak <b data-el="ratingPeak">–</b></span><span>now <b data-el="ratingNow">–</b></span></div>
-          </div>
-          <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
-          <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
           <div class="rows">
             <div class="row"><span>Games</span><b data-el="statsGames">–</b></div>
             <div class="row"><span>Record</span><b data-el="statsRecord">–</b></div>
@@ -5807,6 +5844,20 @@ const PANEL_HTML = `
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
+          <div class="rating-card">
+            <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
+            <div class="rating-path" data-el="ratingPath" role="img" aria-label="No rating samples"></div>
+            <div class="rating-meta"><span>start <b data-el="ratingStart">–</b></span><span>peak <b data-el="ratingPeak">–</b></span><span>now <b data-el="ratingNow">–</b></span></div>
+            <div class="rating-pace"><span class="rp-k">Pace</span><b data-el="ratingPaceValue">–</b><span class="rp-note" data-el="ratingPaceNote">three rated games fill this line</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Openings</span><span class="card-s">click one to filter</span></div>
+          <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
+          <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
           <div class="opening-cap"><span data-el="openingCap">Biggest leaks · loss per move</span><button class="opening-sort" type="button" data-el="openingSort" data-mode="leaks" aria-pressed="false" title="Switch between loss per move and score, where a draw is half a point">by score</button></div>
           <div class="opening-list" data-el="statsOpenings" aria-label="Openings by loss per move, worst first"></div>
           <div class="card-actions">
@@ -5939,6 +5990,20 @@ class WraithPanel {
       line.setAttribute('points', path.points.map((point, index) => `${x(index).toFixed(2)},${y(point.rating).toFixed(2)}`).join(' '));
       svg.appendChild(line);
     }
+    // A point per rated game: the line shows the shape, the points let a
+    // reader see each game without a second table. The chart stays aria-hidden;
+    // the full sentence above it is the screen-reader copy.
+    path.points.forEach((point, index) => {
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('class', 'point');
+      dot.setAttribute('cx', String(x(index)));
+      dot.setAttribute('cy', String(y(point.rating)));
+      dot.setAttribute('r', '.8');
+      const title = document.createElementNS(ns, 'title');
+      title.textContent = `Game ${index + 1} of ${path.games}: ${point.rating} (${point.result})`;
+      dot.appendChild(title);
+      svg.appendChild(dot);
+    });
     const last = document.createElementNS(ns, 'circle');
     last.setAttribute('class', 'dot');
     last.setAttribute('cx', String(x(path.games - 1)));
@@ -5954,6 +6019,36 @@ class WraithPanel {
       svg.appendChild(top);
     }
     box.replaceChildren(svg);
+  }
+
+  paintRatingPace(pace) {
+    const value = this.el.ratingPaceValue;
+    const note = this.el.ratingPaceNote;
+    if (!value || !note) return;
+    value.classList.remove('down', 'flat');
+    if (!pace || !pace.games) {
+      value.textContent = '–';
+      note.textContent = 'No rated games yet.';
+      return;
+    }
+    if (pace.samples < 3) {
+      value.textContent = '–';
+      note.textContent = `${pace.samples} rated game${pace.samples === 1 ? '' : 's'} · three are needed.`;
+      return;
+    }
+    const sign = pace.slope > 0 ? '+' : '';
+    value.textContent = `${sign}${pace.slope.toFixed(1)} / game`;
+    value.title = 'Change per rated game over the newest samples in this filter.';
+    if (pace.direction === 'up') {
+      note.textContent = `last ${pace.samples} rated · ${pace.toTarget} pts to ${pace.target} · about ${pace.gamesToTarget > 99 ? '100+' : pace.gamesToTarget} games`;
+    } else if (pace.direction === 'down') {
+      value.classList.add('down');
+      note.textContent = `last ${pace.samples} rated · next 25 at ${pace.target}`;
+    } else {
+      value.classList.add('flat');
+      note.textContent = `last ${pace.samples} rated · flat · next 25 at ${pace.target}`;
+    }
+    note.title = `From ${pace.from} to ${pace.to} over ${pace.samples} rated games.`;
   }
 
   paintDoctor() {
@@ -6716,8 +6811,10 @@ class WraithPanel {
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
     // shows the best point even when the last game is lower.
-    const ratingPath = history ? reportRatingPath(filterReports(history, color, opening)) : null;
+    const filteredHistory = history ? filterReports(history, color, opening) : [];
+    const ratingPath = history ? reportRatingPath(filteredHistory) : null;
     this.paintRatingPath(ratingPath);
+    this.paintRatingPace(history ? reportRatingPace(filteredHistory) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -6771,8 +6868,8 @@ class WraithPanel {
     }
     // Opening table: record, score and loss per move. The button switches
     // between the two questions: which opening leaks most, and which one
-    // scores best. The table reads the whole archive, so the two selects above
-    // can narrow the chart without hiding what the other openings did.
+    // scores best. A row is also a filter: a click sets the Opening select,
+    // so the chart, the rating line and the record answer for that opening.
     const openingBox = this.el.statsOpenings;
     if (openingBox) {
       const byScore = Boolean(this.el.openingSort && this.el.openingSort.dataset.mode === 'score');
@@ -6780,13 +6877,18 @@ class WraithPanel {
         this.el.openingCap.textContent = byScore ? 'Opening score · best first' : 'Biggest leaks · loss per move';
       }
       openingBox.setAttribute('aria-label', byScore
-        ? 'Openings by score, best first. A draw is half a point.'
-        : 'Openings by loss per move, worst first.');
+        ? 'Openings by score, best first. A draw is half a point. Each row is a filter button.'
+        : 'Openings by loss per move, worst first. Each row is a filter button.');
       const rows = history ? reportOpeningRows(history, byScore ? 'score' : 'leaks') : [];
       const nodes = [];
       for (const row of rows.slice(0, 4)) {
-        const line = document.createElement('div');
+        const line = document.createElement('button');
+        line.type = 'button';
         line.className = 'opening-row';
+        line.dataset.opening = row.opening;
+        line.setAttribute('aria-label', `Filter Stats by ${row.opening}`);
+        line.title = `Show only ${row.opening} in the chart and rating line`;
+        if (opening === row.opening) line.setAttribute('aria-current', 'true');
         const name = document.createElement('span');
         name.textContent = row.opening;
         const rate = document.createElement('b');
@@ -6796,6 +6898,14 @@ class WraithPanel {
           ? `${row.wins}W ${row.draws}D ${row.losses}L`
           : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
         line.append(name, rate, sample);
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = row.opening;
+          this.render(this.lastView);
+          const next = [...this.el.statsOpenings.querySelectorAll('.opening-row')]
+            .find((node) => node.dataset.opening === row.opening);
+          if (next) next.focus();
+        });
         nodes.push(line);
       }
       if (!nodes.length) {

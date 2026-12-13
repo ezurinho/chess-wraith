@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -218,6 +218,39 @@ test('the rating path keeps valid games and reports start, peak and change', () 
     points: [], games: 0, start: null, end: null, change: null, peak: null, peakIndex: -1
   });
   assert.equal(api.reportRatingPath(null).games, 0);
+});
+
+test('the rating pace reads the newest rated games and the next 25 point mark', () => {
+  const pace = api.reportRatingPace([
+    { result: 'loss', rating: 1140 },
+    { result: 'loss', rating: 1195 },
+    { result: 'win', rating: 1200 },
+    { result: 'win', rating: 1210 },
+    { result: 'draw', rating: 1215 },
+    { result: 'win', rating: 1225 }
+  ]);
+  assert.equal(pace.games, 6);
+  assert.equal(pace.samples, 5, 'the pace reads the newest five, not the whole archive');
+  assert.equal(pace.from, 1195);
+  assert.equal(pace.to, 1225);
+  assert.equal(pace.slope, 7.5);
+  assert.equal(pace.direction, 'up');
+  assert.equal(pace.target, 1250, 'a rating on the mark looks at the next mark');
+  assert.equal(pace.toTarget, 25);
+  assert.equal(pace.gamesToTarget, 4, '25 points at 7.5 a game is four more games');
+  assert.equal(api.reportRatingPace([{ result: 'win', rating: 1200 }, { result: 'win', rating: 1210 }]).slope, null);
+  const flat = api.reportRatingPace([
+    { result: 'win', rating: 1200 }, { result: 'draw', rating: 1200 }, { result: 'loss', rating: 1200 }
+  ]);
+  assert.equal(flat.direction, 'flat');
+  assert.equal(flat.gamesToTarget, null);
+  const down = api.reportRatingPace([
+    { result: 'win', rating: 1225 }, { result: 'loss', rating: 1215 }, { result: 'loss', rating: 1210 }, { result: 'loss', rating: 1200 }
+  ]);
+  assert.equal(down.direction, 'down');
+  assert.equal(down.slope, -8.3);
+  assert.equal(down.target, 1225);
+  assert.equal(down.gamesToTarget, null);
 });
 
 test('the report shows whether the recent games lose fewer centipawns', () => {

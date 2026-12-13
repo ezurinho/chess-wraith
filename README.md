@@ -2,14 +2,19 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.79-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.79) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.80-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.80) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.79](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.79) · 2026-12-13**
+**[1.101.80](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.80) · 2026-12-13**
 
-- Draw the saved rating path in Stats: start, peak, current and change. Games without a rating are skipped.
+- Add a rating pace line from the newest rated games, with the next 25 point mark and a three game floor.
+- Split Stats into Form, Rating and Openings cards so the chart, line and table read in order.
+- Make each opening row a filter button for the form chart, record and rating path.
+- Show a point per rated game and announce the rating range in the chart label.
+- Keep the taller Stats view scrollable inside the fixed panel.
+- Announce the setup check rows to screen readers.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -49,6 +54,8 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Shows the win, draw and loss record for each opening. One button switches the same table to score, best first.
 - Shows the record and score for White and Black, so a side that leaks games is easy to see.
 - Draws a flat rating path for the saved games, with the start, peak and current rating, and skips games that have no rating.
+- Adds a rating pace line from the newest rated games and the next 25 point mark. Fewer than three rated games ask for more data instead of guessing.
+- Turns each opening row into a filter button: one click narrows the form chart, the record and the rating path to that opening.
 - Keeps settings, rating anchor and game history per signed-in account.
 
 ## What it does not do

@@ -405,6 +405,39 @@ function reportRatingPath(list) {
   return { points, games: points.length, start, end, change: end - start, peak, peakIndex };
 }
 
+// The recent rating pace: the change over the newest rated games, never the
+// whole archive. Three samples is the floor; one good game is not a trend. The
+// next 25 point mark is a small, honest goal from the current rating.
+function reportRatingPace(list, window = 5) {
+  const path = reportRatingPath(list);
+  const size = clampInt(window, 3, REPORT_HISTORY_LIMIT, 5);
+  const target = path.end === null ? null : Math.ceil((path.end + 1) / 25) * 25;
+  if (path.games < 3) {
+    return {
+      games: path.games, samples: path.games, from: null, to: path.end,
+      slope: null, direction: 'none', target,
+      toTarget: target === null ? null : target - path.end, gamesToTarget: null
+    };
+  }
+  const points = path.points.slice(-size);
+  const from = points[0].rating;
+  const to = points[points.length - 1].rating;
+  const raw = (to - from) / (points.length - 1);
+  const slope = Math.round(raw * 10) / 10;
+  const toTarget = target - path.end;
+  return {
+    games: path.games,
+    samples: points.length,
+    from,
+    to,
+    slope,
+    direction: raw > 0.05 ? 'up' : raw < -0.05 ? 'down' : 'flat',
+    target,
+    toTarget,
+    gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.
