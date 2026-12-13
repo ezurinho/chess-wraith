@@ -382,6 +382,8 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    // Mean length of the games that recorded one; a missing count is not a zero.
+    avgMoves: average(known('moves')),
     trend,
     form: games.slice(-REPORT_HISTORY_LIMIT).map((item) => ({
       result: item.result,

@@ -543,6 +543,7 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
@@ -1342,6 +1343,8 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
+    this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';
     this.el.statsMove.title = 'Average wait between turns over the last 40 moves.';
     this.el.statsClock.textContent = Number.isFinite(v.clock) ? clockText(v.clock * 1000) : '–';

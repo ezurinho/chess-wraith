@@ -251,6 +251,7 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(sum.oppAcpl, 30, '(20+40+30)/3');
   assert.equal(sum.perf, 2200, '(2400+2000)/2');
   assert.equal(sum.best, 10);
+  assert.equal(sum.avgMoves, null, 'no game recorded a move count');
   assert.equal(sum.form.length, 4);
   const empty = api.reportSummary([]);
   assert.equal(empty.games, 0);
@@ -258,6 +259,7 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(empty.acpl, null);
   assert.equal(empty.perf, null);
   assert.equal(empty.best, null);
+  assert.equal(empty.avgMoves, null);
   assert.equal(empty.form.length, 0);
 });
 

@@ -232,9 +232,13 @@ function chooseMove(lines, cfg, opts = {}) {
   // the list already offers: an improvised move costs ~300, the list costs about
   // half its own spread, and p * 300 + (1 - p) * spread/2 has to reach the band.
   const band = target || profile.band || 0;
+  // `p * 300` has to reach the band, so the denominator is the cost of an
+  // improvised move (about 300 cp), not the band itself. Dividing by the band
+  // asked a 1320 account for a 95% rate from a narrow list and it played like
+  // a random mover.
   const chance = target > 0
     ? improvisationChance(target)
-    : clamp((band - spread / 2) / Math.max(band, 1), 0, 0.95);
+    : clamp((band - spread / 2) / 300, 0, 0.95);
   if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {

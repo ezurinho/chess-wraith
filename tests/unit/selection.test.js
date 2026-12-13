@@ -31,6 +31,23 @@ const baseCfg = {
   clockFloorSeconds: 12
 };
 
+test('a 1320 account does not improvise most moves from a narrow engine list', () => {
+  // An improvised move costs about 300 cp, so a 57 cp band asks for ~18% of
+  // them. Dividing by the band instead of 300 made the rate 95%, and the
+  // account played like a random mover.
+  const lines = [line('e2e4', 30), line('d2d4', 25)];
+  const improvise = [
+    { uci: 'a2a3', san: 'a3' },
+    { uci: 'b2b3', san: 'b3' },
+    { uci: 'h2h3', san: 'h3' }
+  ];
+  const cfg = { humanSlackCp: 40, targetElo: 0, levelPlay: true };
+  const notNow = api.chooseMove(lines, cfg, { accountElo: 1320, rng: () => 0.5, improvise });
+  assert.equal(notNow.improvised, undefined, '0.5 is above the ~0.18 rate');
+  const now = api.chooseMove(lines, cfg, { accountElo: 1320, rng: () => 0.1, improvise });
+  assert.equal(now.improvised, true, 'the rate is still above 0.1');
+});
+
 test('there is one way to play and there is no switch out of it', () => {
   assert.equal(api.LEGIT.miss, 0);
   const profile = api.styleProfile({ humanSlackCp: 40 }, { oppElo: 1200 });

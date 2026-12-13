@@ -4114,9 +4114,13 @@ function chooseMove(lines, cfg, opts = {}) {
   // the list already offers: an improvised move costs ~300, the list costs about
   // half its own spread, and p * 300 + (1 - p) * spread/2 has to reach the band.
   const band = target || profile.band || 0;
+  // `p * 300` has to reach the band, so the denominator is the cost of an
+  // improvised move (about 300 cp), not the band itself. Dividing by the band
+  // asked a 1320 account for a 95% rate from a narrow list and it played like
+  // a random mover.
   const chance = target > 0
     ? improvisationChance(target)
-    : clamp((band - spread / 2) / Math.max(band, 1), 0, 0.95);
+    : clamp((band - spread / 2) / 300, 0, 0.95);
   if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {
@@ -4666,6 +4670,8 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    // Mean length of the games that recorded one; a missing count is not a zero.
+    avgMoves: average(known('moves')),
     trend,
     form: games.slice(-REPORT_HISTORY_LIMIT).map((item) => ({
       result: item.result,
@@ -5881,6 +5887,7 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
@@ -6680,6 +6687,8 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
+    this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';
     this.el.statsMove.title = 'Average wait between turns over the last 40 moves.';
     this.el.statsClock.textContent = Number.isFinite(v.clock) ? clockText(v.clock * 1000) : '–';
