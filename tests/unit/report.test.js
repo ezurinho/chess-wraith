@@ -481,10 +481,22 @@ test('the opening table groups games, wins and loss per move', () => {
     { result: 'win', opening: 'unknown', myAcpl: 20 }
   ]);
   assert.deepEqual(rows, [
-    { opening: 'e4', games: 2, wins: 1, draws: 0, losses: 1, winRate: 50, score: 50, acpl: 60 },
-    { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null }
+    { opening: 'e4', games: 2, wins: 1, draws: 0, losses: 1, winRate: 50, score: 50, acpl: 60, lastAt: 0 },
+    { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null, lastAt: 0 }
   ]);
   assert.deepEqual(api.reportOpeningRows([]), []);
+});
+
+test('an opening row dates its newest game and ignores a missing time', () => {
+  const rows = api.reportOpeningRows([
+    { result: 'win', opening: 'e4', at: 1_700_000_000_000 },
+    { result: 'loss', opening: 'e4', at: 1_700_000_900_000 },
+    { result: 'win', opening: 'c4', at: NaN },
+    { result: 'loss', opening: 'd4', at: 0 }
+  ]);
+  assert.equal(rows.find((row) => row.opening === 'e4').lastAt, 1_700_000_900_000);
+  assert.equal(rows.find((row) => row.opening === 'c4').lastAt, 0, 'NaN is not a time');
+  assert.equal(rows.find((row) => row.opening === 'd4').lastAt, 0, 'zero is the stored missing time');
 });
 
 test('the best opening is chosen inside each colour', () => {

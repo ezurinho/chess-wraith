@@ -4553,11 +4553,15 @@ function reportOpeningRows(list, sort = 'leaks') {
   const byOpening = new Map();
   for (const item of games) {
     const row = byOpening.get(item.opening)
-      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [] };
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], lastAt: 0 };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
     else if (item.result === 'loss') row.losses += 1;
+    // Recency is the difference between a leak that is still happening and one
+    // from a month ago; a missing timestamp is not a game played in 1970.
+    const at = Number(item.at);
+    if (Number.isFinite(at) && at > row.lastAt) row.lastAt = at;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
     byOpening.set(item.opening, row);
   }
@@ -4569,7 +4573,8 @@ function reportOpeningRows(list, sort = 'leaks') {
     losses: row.losses,
     winRate: Math.round((row.wins / row.games) * 100),
     score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
-    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null,
+    lastAt: row.lastAt
   }));
   if (sort === 'score') {
     return rows.sort((a, b) => b.score - a.score
@@ -6516,7 +6521,11 @@ class WraithPanel {
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     const band = Number(v.band) || 0;
-    const acpl = v.acpl > 0 ? Math.round(v.acpl) : null;
+    // `v.acpl > 0` hid a measured zero: a game whose moves all matched the
+    // engine is 0 cp/move, not a missing sample. The count tells them apart.
+    const measuredAcpl = Number.isFinite(v.acpl)
+      && ((Number(v.acplSamples) || 0) > 0 || v.acpl > 0);
+    const acpl = measuredAcpl ? Math.round(v.acpl) : null;
     const boost = Number(v.slackBoost) || 0;
     this.el.acpl2.textContent = acpl === null ? '–' : `${acpl} cp`;
     this.el.bandCap.textContent = band ? `${band} cp` : '–';
@@ -6834,9 +6843,13 @@ class WraithPanel {
         const rate = document.createElement('b');
         rate.textContent = byScore ? `${row.score}% score` : `${row.winRate}% won`;
         const sample = document.createElement('i');
+        // An old leak and a current one are different problems: the row dates
+        // its last game when the archive has a readable timestamp.
+        const lastSeen = row.lastAt > 0 && row.lastAt <= Date.now()
+          ? ` · last ${formatAge(Date.now() - row.lastAt)}` : '';
         sample.textContent = byScore
           ? `${row.wins}W ${row.draws}D ${row.losses}L`
-          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
         line.append(name, rate, sample);
         nodes.push(line);
       }
@@ -7989,6 +8002,9 @@ function statusView() {
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
     acpl: state.myAcpl,
+    // Zero samples and a perfect average both read as 0: the panel needs the
+    // count to tell "no measurement" from "0 cp/move".
+    acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
     elo: state.effectiveElo,
     eloSource: state.eloSource,

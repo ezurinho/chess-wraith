@@ -1139,7 +1139,11 @@ class WraithPanel {
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     const band = Number(v.band) || 0;
-    const acpl = v.acpl > 0 ? Math.round(v.acpl) : null;
+    // `v.acpl > 0` hid a measured zero: a game whose moves all matched the
+    // engine is 0 cp/move, not a missing sample. The count tells them apart.
+    const measuredAcpl = Number.isFinite(v.acpl)
+      && ((Number(v.acplSamples) || 0) > 0 || v.acpl > 0);
+    const acpl = measuredAcpl ? Math.round(v.acpl) : null;
     const boost = Number(v.slackBoost) || 0;
     this.el.acpl2.textContent = acpl === null ? '–' : `${acpl} cp`;
     this.el.bandCap.textContent = band ? `${band} cp` : '–';
@@ -1457,9 +1461,13 @@ class WraithPanel {
         const rate = document.createElement('b');
         rate.textContent = byScore ? `${row.score}% score` : `${row.winRate}% won`;
         const sample = document.createElement('i');
+        // An old leak and a current one are different problems: the row dates
+        // its last game when the archive has a readable timestamp.
+        const lastSeen = row.lastAt > 0 && row.lastAt <= Date.now()
+          ? ` · last ${formatAge(Date.now() - row.lastAt)}` : '';
         sample.textContent = byScore
           ? `${row.wins}W ${row.draws}D ${row.losses}L`
-          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
         line.append(name, rate, sample);
         nodes.push(line);
       }

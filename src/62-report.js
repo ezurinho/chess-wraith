@@ -236,11 +236,15 @@ function reportOpeningRows(list, sort = 'leaks') {
   const byOpening = new Map();
   for (const item of games) {
     const row = byOpening.get(item.opening)
-      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [] };
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], lastAt: 0 };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
     else if (item.result === 'loss') row.losses += 1;
+    // Recency is the difference between a leak that is still happening and one
+    // from a month ago; a missing timestamp is not a game played in 1970.
+    const at = Number(item.at);
+    if (Number.isFinite(at) && at > row.lastAt) row.lastAt = at;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
     byOpening.set(item.opening, row);
   }
@@ -252,7 +256,8 @@ function reportOpeningRows(list, sort = 'leaks') {
     losses: row.losses,
     winRate: Math.round((row.wins / row.games) * 100),
     score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
-    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null,
+    lastAt: row.lastAt
   }));
   if (sort === 'score') {
     return rows.sort((a, b) => b.score - a.score

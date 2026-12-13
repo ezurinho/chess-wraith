@@ -101,3 +101,29 @@ test('the post-game panel shows the recent ACPL trend or a dash', () => {
     stop();
   }
 });
+
+test('a measured zero loss per move is a number, not a missing sample', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({ acpl: 0, acplSamples: 4, band: 100 });
+    assert.equal(api.panel.el.acpl2.textContent, '0 cp');
+    api.panel.render({ acpl: 0, acplSamples: 0, band: 100 });
+    assert.equal(api.panel.el.acpl2.textContent, '–', 'no sample is still a dash');
+  } finally {
+    stop();
+  }
+});
+
+test('the leaks table dates the newest game in each opening', () => {
+  const { api, stop } = bootSource(FRAGMENTS.map(read).join('\n'));
+  try {
+    api.panel.render({
+      reportHistory: [
+        { result: 'loss', opening: 'e4', myAcpl: 20, at: Date.now() - 3 * 86400000 }
+      ]
+    });
+    assert.match(api.panel.el.statsOpenings.textContent, /1 game · 20 cp · last 3d ago/);
+  } finally {
+    stop();
+  }
+});

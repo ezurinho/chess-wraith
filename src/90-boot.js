@@ -1101,6 +1101,9 @@ function statusView() {
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
     acpl: state.myAcpl,
+    // Zero samples and a perfect average both read as 0: the panel needs the
+    // count to tell "no measurement" from "0 cp/move".
+    acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
     elo: state.effectiveElo,
     eloSource: state.eloSource,
