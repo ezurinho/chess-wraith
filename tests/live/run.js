@@ -843,10 +843,10 @@ check('a finished game page is scored by the colour it names', async (page) => {
 check('the ACPL trend and its filters work in a real Chrome page', async (page) => {
   await page.navigate();
   const history = [
-    { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', at: 1 },
-    { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', at: 2 },
-    { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', at: 3 },
-    { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', at: 4 }
+    { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', rating: 1200, at: 1 },
+    { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', rating: 1195, at: 2 },
+    { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', rating: 1210, at: 3 },
+    { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', rating: 1215, at: 4 }
   ];
   await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
   await page.navigate();
@@ -854,12 +854,22 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
     games: ChessWraith.panel.el.statsGames.textContent,
     trend: ChessWraith.panel.el.statsTrend.textContent,
     form: ChessWraith.panel.el.statsForm.textContent,
+    ratingChange: ChessWraith.panel.el.ratingChange.textContent,
+    ratingStart: ChessWraith.panel.el.ratingStart.textContent,
+    ratingPeak: ChessWraith.panel.el.ratingPeak.textContent,
+    ratingNow: ChessWraith.panel.el.ratingNow.textContent,
+    ratingLines: ChessWraith.panel.el.ratingPath.querySelectorAll('polyline.line').length,
     openings: [...ChessWraith.panel.el.statsOpenings.querySelectorAll('.opening-row')]
       .map((row) => row.textContent)
   }))()`);
   assert.equal(trend.games, '4');
   assert.equal(trend.trend, '50 cp better');
   assert.match(trend.form, /4 games/);
+  assert.equal(trend.ratingChange, '+15 pts');
+  assert.equal(trend.ratingStart, '1200');
+  assert.equal(trend.ratingPeak, '1215');
+  assert.equal(trend.ratingNow, '1215');
+  assert.equal(trend.ratingLines, 1);
   assert.equal(trend.openings.length, 2);
   assert.ok(trend.openings.some((row) => /e4.*0% won.*2 games/.test(row)));
   assert.ok(trend.openings.some((row) => /d4.*50% won.*2 games/.test(row)));

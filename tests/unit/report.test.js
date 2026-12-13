@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -195,6 +195,29 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(empty.perf, null);
   assert.equal(empty.best, null);
   assert.equal(empty.form.length, 0);
+});
+
+test('the rating path keeps valid games and reports start, peak and change', () => {
+  const path = api.reportRatingPath([
+    { result: 'win', rating: 1200 },
+    { result: 'loss', rating: 1195 },
+    { result: 'win', rating: '1210' },
+    { result: 'draw', rating: 0 },
+    { result: 'win', rating: -2 },
+    { result: 'loss', rating: null },
+    { result: 'win', rating: 1225 },
+    { result: 'draw', rating: 1220 }
+  ]);
+  assert.equal(path.games, 5);
+  assert.equal(path.start, 1200);
+  assert.equal(path.end, 1220);
+  assert.equal(path.change, 20);
+  assert.equal(path.peak, 1225);
+  assert.equal(path.peakIndex, 3);
+  assert.deepEqual(api.reportRatingPath([]), {
+    points: [], games: 0, start: null, end: null, change: null, peak: null, peakIndex: -1
+  });
+  assert.equal(api.reportRatingPath(null).games, 0);
 });
 
 test('the report shows whether the recent games lose fewer centipawns', () => {

@@ -21,10 +21,10 @@ const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'chesscom-post
 const KEY = 'chess-wraith-settings-v1:games:tester';
 
 const history = [
-  { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', at: 1 },
-  { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', at: 2 },
-  { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', at: 3 },
-  { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', at: 4 }
+  { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', rating: 1200, at: 1 },
+  { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', rating: 1195, at: 2 },
+  { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', rating: 1210, at: 3 },
+  { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', rating: 1215, at: 4 }
 ];
 
 function boot() {
@@ -55,6 +55,13 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell').length, 6);
     assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell:not(.empty)').length, 1);
     assert.match(api.panel.el.hourStrip.getAttribute('aria-label'), /Score by four-hour window\. Best \d{2}–\d{2}: 38% in 4 games/);
+    assert.equal(api.panel.el.ratingChange.textContent, '+15 pts');
+    assert.equal(api.panel.el.ratingStart.textContent, '1200');
+    assert.equal(api.panel.el.ratingPeak.textContent, '1215');
+    assert.equal(api.panel.el.ratingNow.textContent, '1215');
+    assert.equal(api.panel.el.ratingPath.querySelectorAll('svg').length, 1);
+    assert.equal(api.panel.el.ratingPath.querySelectorAll('polyline.line').length, 1);
+    assert.match(api.panel.el.ratingPath.getAttribute('aria-label'), /Rating path over 4 games\. Start 1200\. Peak 1215\. Now 1215\. \+15 points/);
     assert.equal(api.panel.el.statsOpenings.querySelectorAll('.opening-row').length, 2);
     assert.match(api.panel.el.statsOpenings.textContent, /e4/);
     assert.match(api.panel.el.statsOpenings.textContent, /d4/);

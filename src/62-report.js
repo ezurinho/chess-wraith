@@ -382,6 +382,29 @@ function reportSummary(list) {
   };
 }
 
+// Rating after each game, oldest first. A missing or non-positive rating is a
+// hole, not a zero. The path keeps every valid game in the current filter so
+// the start, peak and last value come from the same list as the chart.
+function reportRatingPath(list) {
+  const points = (Array.isArray(list) ? list : [])
+    .filter((item) => item && item.result && Number.isFinite(Number(item.rating)) && Number(item.rating) > 0)
+    .map((item) => ({ rating: Math.round(Number(item.rating)), result: item.result }));
+  if (!points.length) {
+    return { points: [], games: 0, start: null, end: null, change: null, peak: null, peakIndex: -1 };
+  }
+  const start = points[0].rating;
+  const end = points[points.length - 1].rating;
+  let peak = points[0].rating;
+  let peakIndex = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    if (points[index].rating > peak) {
+      peak = points[index].rating;
+      peakIndex = index;
+    }
+  }
+  return { points, games: points.length, start, end, change: end - start, peak, peakIndex };
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.

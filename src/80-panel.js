@@ -331,6 +331,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .hour-cell i{display:block;width:100%;max-width:32px;background:var(--acc);border-radius:1px 1px 0 0;min-height:1px}
 .hour-cell.empty i{background:var(--line-strong)}
 .hour-cell span{font:600 8px/1 var(--font-mono);color:var(--dim-2);white-space:nowrap;letter-spacing:-.02em}
+.rating-card{border-top:1px solid var(--line);margin:2px 0 7px;padding-top:7px}
+.rating-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
+.rating-head b{font:600 11px/1.4 var(--font-mono);color:var(--acc)}
+.rating-path{height:58px;margin:1px 0 0}
+.rating-svg{display:block;width:100%;height:58px}
+.rating-svg .grid{stroke:var(--line-strong);stroke-width:.5;opacity:.65}
+.rating-svg .line{fill:none;stroke:var(--acc);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.rating-svg .dot{fill:var(--acc)}
+.rating-svg .peak{fill:var(--warn)}
+.rating-meta{display:flex;justify-content:space-between;gap:5px;font:500 8px/1.4 var(--font-mono);color:var(--dim-2);letter-spacing:.01em}
+.rating-meta b{color:var(--ink-2);font-weight:600}
+.rating-path .empty{font:500 9px/58px var(--font-ui);color:var(--dim-2);text-align:center}
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
@@ -542,6 +555,11 @@ const PANEL_HTML = `
           <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
           <div class="chart-cap hour-cap"><span>score by time window</span><span>local</span></div>
           <div class="hour-strip" data-el="hourStrip" role="img" aria-label="No games yet"></div>
+          <div class="rating-card">
+            <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
+            <div class="rating-path" data-el="ratingPath" role="img" aria-label="No rating samples"></div>
+            <div class="rating-meta"><span>start <b data-el="ratingStart">–</b></span><span>peak <b data-el="ratingPeak">–</b></span><span>now <b data-el="ratingNow">–</b></span></div>
+          </div>
           <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
           <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
           <div class="rows">
@@ -633,6 +651,80 @@ class WraithPanel {
 
   unmount() {
     if (this.host.isConnected) this.host.remove();
+  }
+
+  paintRatingPath(path) {
+    const box = this.el.ratingPath;
+    if (!box) return;
+    const change = this.el.ratingChange;
+    const start = this.el.ratingStart;
+    const peak = this.el.ratingPeak;
+    const now = this.el.ratingNow;
+    if (!path || !path.games) {
+      change.textContent = '–';
+      start.textContent = '–';
+      peak.textContent = '–';
+      now.textContent = '–';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no rating samples yet';
+      box.replaceChildren(empty);
+      box.setAttribute('aria-label', 'No rating samples');
+      this.ratingKey = '';
+      return;
+    }
+    const delta = path.change > 0 ? `+${path.change}` : String(path.change);
+    change.textContent = `${delta} pts`;
+    change.title = 'Change from the first to the last saved game in this filter.';
+    start.textContent = String(path.start);
+    peak.textContent = String(path.peak);
+    now.textContent = String(path.end);
+    box.setAttribute('aria-label', `Rating path over ${path.games} game${path.games === 1 ? '' : 's'}. Start ${path.start}. Peak ${path.peak}. Now ${path.end}. ${delta} points.`);
+    const key = path.points.map((point) => point.rating).join(',');
+    if (this.ratingKey === key) return;
+    this.ratingKey = key;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'rating-svg');
+    svg.setAttribute('viewBox', '0 0 100 40');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const y of [4, 20, 36]) {
+      const grid = document.createElementNS(ns, 'line');
+      grid.setAttribute('class', 'grid');
+      grid.setAttribute('x1', '0');
+      grid.setAttribute('x2', '100');
+      grid.setAttribute('y1', String(y));
+      grid.setAttribute('y2', String(y));
+      svg.appendChild(grid);
+    }
+    const low = Math.min(...path.points.map((point) => point.rating));
+    const high = Math.max(...path.points.map((point) => point.rating));
+    const flat = high === low;
+    const span = high - low || 1;
+    const x = (index) => path.games === 1 ? 50 : (index / (path.games - 1)) * 100;
+    const y = (rating) => flat ? 20 : 36 - ((rating - low) / span) * 32;
+    if (path.games > 1) {
+      const line = document.createElementNS(ns, 'polyline');
+      line.setAttribute('class', 'line');
+      line.setAttribute('points', path.points.map((point, index) => `${x(index).toFixed(2)},${y(point.rating).toFixed(2)}`).join(' '));
+      svg.appendChild(line);
+    }
+    const last = document.createElementNS(ns, 'circle');
+    last.setAttribute('class', 'dot');
+    last.setAttribute('cx', String(x(path.games - 1)));
+    last.setAttribute('cy', String(y(path.end)));
+    last.setAttribute('r', '1.8');
+    svg.appendChild(last);
+    if (path.peakIndex !== path.games - 1) {
+      const top = document.createElementNS(ns, 'circle');
+      top.setAttribute('class', 'peak');
+      top.setAttribute('cx', String(x(path.peakIndex)));
+      top.setAttribute('cy', String(y(path.peak)));
+      top.setAttribute('r', '1.6');
+      svg.appendChild(top);
+    }
+    box.replaceChildren(svg);
   }
 
   paintDoctor() {
@@ -1391,6 +1483,12 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+
+    // Rating path: the value after each game in the same filter as the chart.
+    // It answers whether the night is climbing, flat or sliding; the peak dot
+    // shows the best point even when the last game is lower.
+    const ratingPath = history ? reportRatingPath(filterReports(history, color, opening)) : null;
+    this.paintRatingPath(ratingPath);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
