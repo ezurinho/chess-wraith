@@ -52,6 +52,8 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Adds a rating pace line from the newest rated games and the next 25 point mark. Fewer than three rated games ask for more data instead of guessing.
 - Puts the score, the loss per move and the game count on one flat strip before the charts. The score counts a draw as half a point.
 - Draws a Spread card with six loss bands, the median and the middle half, so a steady night and a night with two blunders read differently. The card waits for three games.
+- Adds a Length card: score in short games (under 20 full moves), middle games (20–39) and long games (40+). It separates an opening leak from an endgame leak.
+- Checks the live GitHub release tag and the `update.json` proof. The update pill appears only when the release tag is a higher number than the running build; a release note that quotes an old `@version` cannot trigger it.
 - Repaints the side list, the opening table and the day strip only when the saved games change, so the two-second clock tick does no list work.
 - Turns each opening row into a filter button: one click narrows the form chart, the record and the rating path to that opening.
 - Keeps settings, rating anchor and game history per signed-in account.

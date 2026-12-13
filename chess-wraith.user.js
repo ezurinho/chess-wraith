@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.82
+// @version      1.101.83
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,15 +43,18 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.82';
+const VERSION = '1.101.83';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
 // static files, so the request carries nothing about the account.
 const UPDATE_REPO = 'ezurinho/chess-wraith';
-// Version, size and SHA-256 of the release artifact. package.json still answers
-// the API fallback, but only a valid manifest makes the download "verified".
-const UPDATE_MANIFEST_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@latest/update.json`;
+// Version, size and SHA-256 of the release artifact. Raw main is the first
+// source: the release commit lands there at once, raw GitHub sends CORS and its
+// five minute cache is shorter than the CDN alias. jsDelivr @latest is the
+// fallback; it can serve the previous tag for up to twelve hours.
+const UPDATE_MANIFEST_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/update.json`;
+const UPDATE_MANIFEST_FALLBACK_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@latest/update.json`;
 const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 const UPDATE_DOWNLOAD_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/chess-wraith.user.js`;
 const UPDATE_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
@@ -151,7 +154,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.82/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.83/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -231,10 +234,32 @@ function pushBounded(list, value, cap) {
 }
 function versionParts(value) {
   const core = String(value == null ? '' : value).trim().replace(/^v/i, '').split(/[+-]/)[0];
-  const parts = core.split('.').map((n) => Number.parseInt(n, 10));
-  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  // Every part is digits only. `parseInt('2beta')` is 2 and `parseInt('')` is
+  // NaN, so the old parser could read a version out of a label that is not one.
+  if (!/^\d+(?:\.\d+)*$/.test(core)) return null;
+  const parts = core.split('.').map((part) => Number(part));
+  if (!parts.length || parts.some((n) => !Number.isSafeInteger(n) || n < 0)) return null;
   return parts;
 }
+
+// The GitHub release answer is JSON. Read the tag the API names; do not scan
+// the body, because release notes can quote an older @version line and the
+// panel would then report the wrong latest release.
+function parseReleaseTag(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try {
+      data = JSON.parse(value);
+    } catch {
+      return '';
+    }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+  const raw = data.tag_name != null ? data.tag_name : data.version;
+  const version = String(raw == null ? '' : raw).trim().replace(/^v/i, '');
+  return versionParts(version) ? version : '';
+}
+
 
 // A check is due when there is no usable timestamp yet or the last one is old
 // enough. Kept pure so the throttle can be tested without a clock.
@@ -4628,8 +4653,10 @@ function reportRatingPath(list) {
 // The recent rating pace: the change over the newest rated games, never the
 // whole archive. Three samples is the floor; one good game is not a trend. The
 // next 25 point mark is a small, honest goal from the current rating.
-function reportRatingPace(list, window = 5) {
-  const path = reportRatingPath(list);
+function reportRatingPace(list, window = 5, knownPath = null) {
+  // The Stats paint already built the path for the chart. Reuse it instead of
+  // walking and sorting the same archive a second time.
+  const path = knownPath || reportRatingPath(list);
   const size = clampInt(window, 3, REPORT_HISTORY_LIMIT, 5);
   const target = path.end === null ? null : Math.ceil((path.end + 1) / 25) * 25;
   if (path.games < 3) {
@@ -4655,6 +4682,42 @@ function reportRatingPace(list, window = 5) {
     target,
     toTarget,
     gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
+// Score by game length: short games test the opening, long games test the
+// endgame. `moves` is stored as plies, so a 40 is 20 full moves.
+const LENGTH_BANDS = [
+  { key: 'short', label: 'under 20', max: 19 },
+  { key: 'mid', label: '20–39', max: 39 },
+  { key: 'long', label: '40+', max: Infinity }
+];
+
+function reportLengthBuckets(list) {
+  const rows = LENGTH_BANDS.map((band) => ({
+    key: band.key, label: band.label, games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  }));
+  for (const item of Array.isArray(list) ? list : []) {
+    const plies = Number(item && item.moves);
+    if (!item || !item.result || !Number.isFinite(plies) || plies <= 0) continue;
+    const moves = Math.ceil(plies / 2);
+    const index = moves <= LENGTH_BANDS[0].max ? 0 : moves <= LENGTH_BANDS[1].max ? 1 : 2;
+    const row = rows[index];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const played = rows.filter((row) => row.games > 0);
+  const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+  return {
+    games: played.reduce((total, row) => total + row.games, 0),
+    rows,
+    best,
+    max: rows.reduce((top, row) => Math.max(top, row.games), 0)
   };
 }
 
@@ -4750,7 +4813,7 @@ function reportCsv(list) {
 
 // Read-only setup check. Every value comes from the same panel snapshot the
 // user already sees; it does not open a page, call the engine or touch storage.
-function doctorRows(v = {}) {
+function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
   const newer = latest ? versionNewer(latest, version) : false;
@@ -4759,6 +4822,12 @@ function doctorRows(v = {}) {
   const warn = String(v.warn || '').trim();
   const updateError = String(v.updateError || '').trim();
   const ratingError = String(v.ratingError || '').trim();
+  const engine = /^engine offline/i.test(warn)
+    ? 'Offline'
+    : v.engineReady ? `Ready${v.engine ? ` · ${v.engine}` : ''}` : 'Starting';
+  const checked = Number(v.updateAt) > 0
+    ? formatAge(Math.max(0, Number(now) - Number(v.updateAt)))
+    : 'Never';
   let missing = 'Nothing. The panel can read a board and a game.';
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
@@ -4766,9 +4835,11 @@ function doctorRows(v = {}) {
   return [
     { label: 'Installed', value: version },
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
+    { label: 'Engine', value: engine },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
     { label: 'Account', value: account || 'Not signed in · board still works' },
     { label: 'Data needed', value: missing },
+    { label: 'Update check', value: checked },
     { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
   ];
 }
@@ -5375,7 +5446,7 @@ const PANEL_CSS = `
 .panel[data-state="paused"] .dot{background:var(--warn)}
 .panel[data-state="warn"] .dot{background:var(--bad)}
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
-.mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;box-shadow:0 0 0 2px var(--bg-hi)}
+.mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;outline:2px solid var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
 .title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
 .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--dim-2)}
@@ -5724,6 +5795,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .spread-cell.zero i{background:var(--line-strong)}
 .spread-axis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:5px 0 0;
   font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
+
+/* Length: three bands, score up the bar. A short game that scores well says
+   the opening is fine; a long game that scores well says the endgame is. */
+.length-chart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:end;
+  height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.length-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.length-cell b{font:600 8.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.length-cell i{display:block;width:100%;max-width:34px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.length-cell.zero b{color:var(--dim-2);font-weight:500}
+.length-cell.zero i{background:var(--line-strong)}
+.length-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0 0;
+  font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
 `;
 
 const ICON = {
@@ -5875,7 +5959,7 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState">checking…</span></div>
+          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
             <div class="row"><span>Installed</span><b data-el="installed">–</b></div>
             <div class="row"><span>Latest</span><b data-el="latest">–</b></div>
@@ -5937,6 +6021,12 @@ const PANEL_HTML = `
           <div class="spread-cap"><span>games by loss / move</span><b data-el="spreadSummary">–</b></div>
           <div class="spread-chart" data-el="spread" role="img" aria-label="No games yet"></div>
           <div class="spread-axis" aria-hidden="true"><span>0–19</span><span>20–39</span><span>40–59</span><span>60–79</span><span>80–99</span><span>100+</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Length</span><span class="card-s" data-el="lengthSamples">endgame</span></div>
+          <div class="spread-cap"><span>score by full moves</span><b data-el="lengthSummary">–</b></div>
+          <div class="length-chart" data-el="lengthChart" role="img" aria-label="No games yet"></div>
+          <div class="length-axis" aria-hidden="true"><span>under 20</span><span>20–39</span><span>40+</span></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
@@ -6174,6 +6264,40 @@ class WraithPanel {
       const bar = document.createElement('i');
       bar.style.height = `${bin.count && data.max ? Math.max(6, Math.round((bin.count / data.max) * 76)) : 0}%`;
       cell.append(count, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Three length bands. The bar is the score, so a taller bar is a better
+  // result in that band; the count and the games go in the label and title.
+  paintLength(length) {
+    const box = this.el.lengthChart;
+    if (!box) return;
+    const data = length || reportLengthBuckets([]);
+    const summary = this.el.lengthSummary;
+    const samples = this.el.lengthSamples;
+    const key = `${data.games}|${data.rows.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    const parts = data.rows.map((row) => `${row.label} moves: ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.games
+      ? `Score by game length over ${data.games} games. ${parts.join('. ')}.`
+      : 'No games with a move count yet');
+    if (this.lengthKey === key) return;
+    this.lengthKey = key;
+    if (summary) summary.textContent = data.best
+      ? `best ${data.best.label} · ${data.best.score}%`
+      : '3 games fill this';
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'endgame';
+    const nodes = data.rows.map((row) => {
+      const cell = document.createElement('div');
+      cell.className = `length-cell${row.games ? '' : ' zero'}`;
+      cell.title = `${row.label} moves · ${row.games ? `${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.5)) : 1}px`;
+      cell.append(score, bar);
       return cell;
     });
     box.replaceChildren(...nodes);
@@ -6951,8 +7075,9 @@ class WraithPanel {
     // shows the best point even when the last game is lower.
     const ratingPath = history ? reportRatingPath(filtered) : null;
     this.paintRatingPath(ratingPath);
-    this.paintRatingPace(history ? reportRatingPace(filtered) : null);
+    this.paintRatingPace(history ? reportRatingPace(filtered, 5, ratingPath) : null);
     this.paintSpread(history ? reportAcplSpread(filtered) : null);
+    this.paintLength(history ? reportLengthBuckets(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -7705,27 +7830,28 @@ function debugEnabled() {
   }
 }
 
-// Two public static files answer this, and neither knows who is asking. They
-// are asked at the same time and the higher answer wins: jsDelivr's @latest is
-// fast but can keep serving the previous tag for hours, while the release API
-// is immediate but rate-limited. Either one alone would be wrong or slow.
-async function readVersion(url) {
+// The release API answers with JSON. The tag it names is the live version; the
+// body is release notes and is never read as a version.
+async function readReleaseTag() {
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
-  const response = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal });
+  const response = await fetch(UPDATE_API_URL, {
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal
+  });
   if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : 0}`);
-  const text = await response.text();
-  const tagged = text.match(/@version\s+v?([\d.]+)/i);
-  if (tagged) return tagged[1];
-  const parsed = JSON.parse(text);
-  return String(parsed.version || parsed.tag_name || '').replace(/^v/i, '');
+  const tag = parseReleaseTag(await response.text());
+  if (!tag) throw new Error('release tag missing');
+  return tag;
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
-// It is still fetched from public static hosting, but a malformed or empty
-// manifest is treated as no proof at all, never as "probably fine".
-async function readUpdateManifest() {
+// Raw main updates with the release commit; the CDN alias is the fallback. A
+// malformed or empty manifest is no proof at all, never "probably fine".
+async function readManifestAt(url) {
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
-  const response = await fetch(UPDATE_MANIFEST_URL, {
+  const response = await fetch(url, {
     cache: 'no-store',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
@@ -7735,6 +7861,20 @@ async function readUpdateManifest() {
   const manifest = parseUpdateManifest(await response.text());
   if (!manifest) throw new Error('invalid manifest');
   return manifest;
+}
+
+async function readUpdateManifest() {
+  try {
+    // The timestamp skips the five minute raw cache, so a new release is seen
+    // on the next check instead of up to five minutes later.
+    return await readManifestAt(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`);
+  } catch (first) {
+    try {
+      return await readManifestAt(UPDATE_MANIFEST_FALLBACK_URL);
+    } catch {
+      throw first;
+    }
+  }
 }
 
 const UPDATE_CACHE_KEY = 'chess-wraith-update-v1';
@@ -7776,12 +7916,14 @@ async function checkUpdate(force) {
   state.updateChecking = true;
   refreshPanel();
   try {
-    const [apiVersion, manifest] = await Promise.all([
-      readVersion(UPDATE_API_URL).catch(() => ''),
+    const [tag, manifest] = await Promise.all([
+      readReleaseTag().catch(() => ''),
       readUpdateManifest().catch(() => null)
     ]);
-    let latest = manifest ? manifest.version : '';
-    if (versionParts(apiVersion) && (!latest || versionNewer(apiVersion, latest))) latest = apiVersion;
+    // The release tag is the live answer. The manifest only proves the bytes for
+    // the version it names; main can be one commit ahead while a release is
+    // being published, so a manifest alone never announces a version.
+    const latest = versionParts(tag) ? tag : (manifest ? manifest.version : '');
     if (!latest) throw new Error('no version');
     // A manifest is trustworthy for the exact version it names. If the release
     // API already knows a newer tag the CDN has not caught up with, the answer
@@ -8194,6 +8336,7 @@ function statusView() {
   const side = mySide(snap ? snap.flipped : false);
   return {
     engine: engine.mode,
+    engineReady: Boolean(engine.ready),
     analysis: state.analysis,
     autoPlay: state.autoPlay,
     turn: snap ? snap.turn : null,

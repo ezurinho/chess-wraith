@@ -599,27 +599,28 @@ function debugEnabled() {
   }
 }
 
-// Two public static files answer this, and neither knows who is asking. They
-// are asked at the same time and the higher answer wins: jsDelivr's @latest is
-// fast but can keep serving the previous tag for hours, while the release API
-// is immediate but rate-limited. Either one alone would be wrong or slow.
-async function readVersion(url) {
+// The release API answers with JSON. The tag it names is the live version; the
+// body is release notes and is never read as a version.
+async function readReleaseTag() {
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
-  const response = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal });
+  const response = await fetch(UPDATE_API_URL, {
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal
+  });
   if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : 0}`);
-  const text = await response.text();
-  const tagged = text.match(/@version\s+v?([\d.]+)/i);
-  if (tagged) return tagged[1];
-  const parsed = JSON.parse(text);
-  return String(parsed.version || parsed.tag_name || '').replace(/^v/i, '');
+  const tag = parseReleaseTag(await response.text());
+  if (!tag) throw new Error('release tag missing');
+  return tag;
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
-// It is still fetched from public static hosting, but a malformed or empty
-// manifest is treated as no proof at all, never as "probably fine".
-async function readUpdateManifest() {
+// Raw main updates with the release commit; the CDN alias is the fallback. A
+// malformed or empty manifest is no proof at all, never "probably fine".
+async function readManifestAt(url) {
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
-  const response = await fetch(UPDATE_MANIFEST_URL, {
+  const response = await fetch(url, {
     cache: 'no-store',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
@@ -629,6 +630,20 @@ async function readUpdateManifest() {
   const manifest = parseUpdateManifest(await response.text());
   if (!manifest) throw new Error('invalid manifest');
   return manifest;
+}
+
+async function readUpdateManifest() {
+  try {
+    // The timestamp skips the five minute raw cache, so a new release is seen
+    // on the next check instead of up to five minutes later.
+    return await readManifestAt(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`);
+  } catch (first) {
+    try {
+      return await readManifestAt(UPDATE_MANIFEST_FALLBACK_URL);
+    } catch {
+      throw first;
+    }
+  }
 }
 
 const UPDATE_CACHE_KEY = 'chess-wraith-update-v1';
@@ -670,12 +685,14 @@ async function checkUpdate(force) {
   state.updateChecking = true;
   refreshPanel();
   try {
-    const [apiVersion, manifest] = await Promise.all([
-      readVersion(UPDATE_API_URL).catch(() => ''),
+    const [tag, manifest] = await Promise.all([
+      readReleaseTag().catch(() => ''),
       readUpdateManifest().catch(() => null)
     ]);
-    let latest = manifest ? manifest.version : '';
-    if (versionParts(apiVersion) && (!latest || versionNewer(apiVersion, latest))) latest = apiVersion;
+    // The release tag is the live answer. The manifest only proves the bytes for
+    // the version it names; main can be one commit ahead while a release is
+    // being published, so a manifest alone never announces a version.
+    const latest = versionParts(tag) ? tag : (manifest ? manifest.version : '');
     if (!latest) throw new Error('no version');
     // A manifest is trustworthy for the exact version it names. If the release
     // API already knows a newer tag the CDN has not caught up with, the answer
@@ -1088,6 +1105,7 @@ function statusView() {
   const side = mySide(snap ? snap.flipped : false);
   return {
     engine: engine.mode,
+    engineReady: Boolean(engine.ready),
     analysis: state.analysis,
     autoPlay: state.autoPlay,
     turn: snap ? snap.turn : null,

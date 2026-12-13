@@ -57,10 +57,32 @@ function pushBounded(list, value, cap) {
 }
 function versionParts(value) {
   const core = String(value == null ? '' : value).trim().replace(/^v/i, '').split(/[+-]/)[0];
-  const parts = core.split('.').map((n) => Number.parseInt(n, 10));
-  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  // Every part is digits only. `parseInt('2beta')` is 2 and `parseInt('')` is
+  // NaN, so the old parser could read a version out of a label that is not one.
+  if (!/^\d+(?:\.\d+)*$/.test(core)) return null;
+  const parts = core.split('.').map((part) => Number(part));
+  if (!parts.length || parts.some((n) => !Number.isSafeInteger(n) || n < 0)) return null;
   return parts;
 }
+
+// The GitHub release answer is JSON. Read the tag the API names; do not scan
+// the body, because release notes can quote an older @version line and the
+// panel would then report the wrong latest release.
+function parseReleaseTag(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try {
+      data = JSON.parse(value);
+    } catch {
+      return '';
+    }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+  const raw = data.tag_name != null ? data.tag_name : data.version;
+  const version = String(raw == null ? '' : raw).trim().replace(/^v/i, '');
+  return versionParts(version) ? version : '';
+}
+
 
 // A check is due when there is no usable timestamp yet or the last one is old
 // enough. Kept pure so the throttle can be tested without a clock.

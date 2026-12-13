@@ -14,9 +14,11 @@ test('the setup check explains a missing board and account', () => {
   const value = (label) => rows.find((row) => row.label === label).value;
   assert.equal(value('Installed'), '1.101.77');
   assert.equal(value('Newer release'), 'Not checked');
+  assert.equal(value('Engine'), 'Starting');
   assert.match(value('Browser'), /Not connected/);
   assert.match(value('Account'), /Not signed in/);
   assert.match(value('Data needed'), /Open a Chess\.com game/);
+  assert.equal(value('Update check'), 'Never');
   assert.equal(value('Last error'), 'None recorded');
 });
 
@@ -24,13 +26,29 @@ test('the setup check reports a newer release, a board and the last error', () =
   const rows = api.doctorRows({
     version: '1.101.77', updateLatest: '1.101.78', ply: 32,
     account: 'edward', warn: 'engine offline · retrying in 4s',
-  });
+    updateAt: 1_000_000, engineReady: true, engine: 'nnue'
+  }, 1_000_000 + 120_000);
   const value = (label) => rows.find((row) => row.label === label).value;
   assert.equal(value('Newer release'), 'Yes · 1.101.78');
+  assert.equal(value('Engine'), 'Offline');
   assert.match(value('Browser'), /Connected · 32 moves/);
   assert.equal(value('Account'), 'edward');
   assert.match(value('Data needed'), /engine is offline/);
+  assert.equal(value('Update check'), '2m ago');
   assert.match(value('Last error'), /engine offline/);
+});
+
+test('the setup check names a ready engine and the last update time', () => {
+  const rows = api.doctorRows({
+    version: '1.101.83', updateLatest: '1.101.82', ply: 8,
+    account: 'edward', engineReady: true, engine: 'nnue',
+    updateAt: 5_000, updateError: 'HTTP 0'
+  }, 5_000 + 3 * 3600e3);
+  const value = (label) => rows.find((row) => row.label === label).value;
+  assert.equal(value('Engine'), 'Ready · nnue');
+  assert.equal(value('Newer release'), 'No · 1.101.82 is the latest');
+  assert.equal(value('Update check'), '3h ago');
+  assert.equal(value('Last error'), 'HTTP 0');
 });
 
 test('the setup check says when the installed build is current', () => {

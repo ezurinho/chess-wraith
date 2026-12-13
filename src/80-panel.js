@@ -60,7 +60,7 @@ const PANEL_CSS = `
 .panel[data-state="paused"] .dot{background:var(--warn)}
 .panel[data-state="warn"] .dot{background:var(--bad)}
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
-.mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;box-shadow:0 0 0 2px var(--bg-hi)}
+.mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;outline:2px solid var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
 .title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
 .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--dim-2)}
@@ -409,6 +409,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .spread-cell.zero i{background:var(--line-strong)}
 .spread-axis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:5px 0 0;
   font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
+
+/* Length: three bands, score up the bar. A short game that scores well says
+   the opening is fine; a long game that scores well says the endgame is. */
+.length-chart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:end;
+  height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.length-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.length-cell b{font:600 8.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.length-cell i{display:block;width:100%;max-width:34px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.length-cell.zero b{color:var(--dim-2);font-weight:500}
+.length-cell.zero i{background:var(--line-strong)}
+.length-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0 0;
+  font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
 `;
 
 const ICON = {
@@ -560,7 +573,7 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState">checking…</span></div>
+          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
             <div class="row"><span>Installed</span><b data-el="installed">–</b></div>
             <div class="row"><span>Latest</span><b data-el="latest">–</b></div>
@@ -622,6 +635,12 @@ const PANEL_HTML = `
           <div class="spread-cap"><span>games by loss / move</span><b data-el="spreadSummary">–</b></div>
           <div class="spread-chart" data-el="spread" role="img" aria-label="No games yet"></div>
           <div class="spread-axis" aria-hidden="true"><span>0–19</span><span>20–39</span><span>40–59</span><span>60–79</span><span>80–99</span><span>100+</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Length</span><span class="card-s" data-el="lengthSamples">endgame</span></div>
+          <div class="spread-cap"><span>score by full moves</span><b data-el="lengthSummary">–</b></div>
+          <div class="length-chart" data-el="lengthChart" role="img" aria-label="No games yet"></div>
+          <div class="length-axis" aria-hidden="true"><span>under 20</span><span>20–39</span><span>40+</span></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
@@ -859,6 +878,40 @@ class WraithPanel {
       const bar = document.createElement('i');
       bar.style.height = `${bin.count && data.max ? Math.max(6, Math.round((bin.count / data.max) * 76)) : 0}%`;
       cell.append(count, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Three length bands. The bar is the score, so a taller bar is a better
+  // result in that band; the count and the games go in the label and title.
+  paintLength(length) {
+    const box = this.el.lengthChart;
+    if (!box) return;
+    const data = length || reportLengthBuckets([]);
+    const summary = this.el.lengthSummary;
+    const samples = this.el.lengthSamples;
+    const key = `${data.games}|${data.rows.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    const parts = data.rows.map((row) => `${row.label} moves: ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.games
+      ? `Score by game length over ${data.games} games. ${parts.join('. ')}.`
+      : 'No games with a move count yet');
+    if (this.lengthKey === key) return;
+    this.lengthKey = key;
+    if (summary) summary.textContent = data.best
+      ? `best ${data.best.label} · ${data.best.score}%`
+      : '3 games fill this';
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'endgame';
+    const nodes = data.rows.map((row) => {
+      const cell = document.createElement('div');
+      cell.className = `length-cell${row.games ? '' : ' zero'}`;
+      cell.title = `${row.label} moves · ${row.games ? `${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.5)) : 1}px`;
+      cell.append(score, bar);
       return cell;
     });
     box.replaceChildren(...nodes);
@@ -1636,8 +1689,9 @@ class WraithPanel {
     // shows the best point even when the last game is lower.
     const ratingPath = history ? reportRatingPath(filtered) : null;
     this.paintRatingPath(ratingPath);
-    this.paintRatingPace(history ? reportRatingPace(filtered) : null);
+    this.paintRatingPace(history ? reportRatingPace(filtered, 5, ratingPath) : null);
     this.paintSpread(history ? reportAcplSpread(filtered) : null);
+    this.paintLength(history ? reportLengthBuckets(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

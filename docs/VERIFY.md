@@ -8,10 +8,11 @@
 6. **Data needed** must say `Nothing.` If it asks for a board, open a game. If it reports the engine offline, reload the tab.
 7. **Last error** must say `None recorded`. Any other text is the error you should send.
 8. Open Stats. **Rating path** must show a line, the start, the peak and the current rating from the games you saved. A game with no rating is skipped; it never becomes a zero.
-9. The **Pace** line must show a change per game after three rated games. The note must name the last sample count and the next 25 point mark. With fewer than three rated games, it must ask for three instead of guessing.
-10. The **Stats summary** must show the score, the loss per move and the game count. The score counts a draw as half a point.
-11. The **Spread** card must show six bars, one for each loss band. The line above the bars must show the median and the middle half, for example `median 60 · half 30–80`. With fewer than three games, the line must ask for three. A bar must never show a game that has no loss per move.
-12. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Click again is not needed; choose **all** in the Opening select to clear the filter.
+9. The **Length** card must show three bars: under 20, 20–39 and 40+ full moves. Each bar shows the score in that band, and the line above names the best band and its score. A game with no move count is not a bar. Hover a bar to see its game count.
+10. The **Pace** line must show a change per game after three rated games. The note must name the last sample count and the next 25 point mark. With fewer than three rated games, it must ask for three instead of guessing.
+11. The **Stats summary** must show the score, the loss per move and the game count. The score counts a draw as half a point.
+12. The **Spread** card must show six bars, one for each loss band. The line above the bars must show the median and the middle half, for example `median 60 · half 30–80`. With fewer than three games, the line must ask for three. A bar must never show a game that has no loss per move.
+13. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Click again is not needed; choose **all** in the Opening select to clear the filter.
 
 The only step with your real account is to open one online game and make one move. The panel must show White or Black to move after that move.
 
@@ -21,5 +22,13 @@ The only step with your real account is to open one online game and make one mov
 2. Leave the panel open for ten seconds. The clock still ticks.
 3. The side list, the opening rows and the day strip must keep their scroll position and their focus. The panel repaints only a section whose data changed.
 4. `node tests/unit/panel-dom-fixture.test.js` must pass. It renders the same archive twice and checks that the nodes stay the same.
+
+## Update proof
+
+1. Install 1.101.82 and open Info. Wait four seconds.
+2. **Latest** must read `1.101.83` after the release exists, **Manifest** must say `verified`, and the header pill must show `1.101.83`.
+3. Press **check now**. The same answer must come back, and **Checked** must say `just now`.
+4. A release note that quotes `// @version 1.101.82` must not win over the release tag. `node --test tests/unit/update.test.js` covers that case, an older tag, an equal tag and bad JSON.
+5. The live check uses the GitHub release API for the tag and raw `update.json` for the proof. jsDelivr is the fallback. The test does not install a new script; Tampermonkey does that from `@updateURL`.
 
 If the panel does not appear, check that Tampermonkey allows scripts on `chess.com`. If the version is old, open the Info card and press **check now**.

@@ -60,6 +60,11 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(api.panel.el.spreadSummary.textContent, 'median 60 · half 30–80');
     assert.equal(api.panel.el.spreadSamples.textContent, '4 games');
     assert.match(api.panel.el.spread.getAttribute('aria-label'), /Median 60 centipawns\. Half the games sit between 30 and 80\. Most games: 80–99/);
+    assert.equal(api.panel.el.lengthChart.querySelectorAll('.length-cell').length, 3);
+    assert.equal(api.panel.el.lengthChart.querySelectorAll('.length-cell:not(.zero)').length, 2);
+    assert.equal(api.panel.el.lengthSummary.textContent, 'best 20–39 · 50%');
+    assert.equal(api.panel.el.lengthSamples.textContent, '4 games');
+    assert.match(api.panel.el.lengthChart.getAttribute('aria-label'), /Score by game length over 4 games\. under 20 moves: 25% in 2 games\. 20–39 moves: 50% in 2 games\. 40\+ moves: 0% in 0 games/);
     assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell:not(.empty)').length, 1);
     assert.match(api.panel.el.hourStrip.getAttribute('aria-label'), /Score by four-hour window\. Best \d{2}–\d{2}: 38% in 4 games/);
     assert.equal(api.panel.el.ratingChange.textContent, '+15 pts');
@@ -236,7 +241,7 @@ test('the mounted setup check fills its live status rows', () => {
     api.panel.el.doctorBtn.click();
     assert.equal(box.hidden, false);
     assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'true');
-    assert.equal(box.querySelectorAll('.row').length, 6);
+    assert.equal(box.querySelectorAll('.row').length, 8);
     assert.match(box.textContent, /Installed\d+\.\d+\.\d+/);
     assert.match(box.textContent, /Data needed/);
   } finally {

@@ -411,8 +411,10 @@ function reportRatingPath(list) {
 // The recent rating pace: the change over the newest rated games, never the
 // whole archive. Three samples is the floor; one good game is not a trend. The
 // next 25 point mark is a small, honest goal from the current rating.
-function reportRatingPace(list, window = 5) {
-  const path = reportRatingPath(list);
+function reportRatingPace(list, window = 5, knownPath = null) {
+  // The Stats paint already built the path for the chart. Reuse it instead of
+  // walking and sorting the same archive a second time.
+  const path = knownPath || reportRatingPath(list);
   const size = clampInt(window, 3, REPORT_HISTORY_LIMIT, 5);
   const target = path.end === null ? null : Math.ceil((path.end + 1) / 25) * 25;
   if (path.games < 3) {
@@ -438,6 +440,42 @@ function reportRatingPace(list, window = 5) {
     target,
     toTarget,
     gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
+// Score by game length: short games test the opening, long games test the
+// endgame. `moves` is stored as plies, so a 40 is 20 full moves.
+const LENGTH_BANDS = [
+  { key: 'short', label: 'under 20', max: 19 },
+  { key: 'mid', label: '20–39', max: 39 },
+  { key: 'long', label: '40+', max: Infinity }
+];
+
+function reportLengthBuckets(list) {
+  const rows = LENGTH_BANDS.map((band) => ({
+    key: band.key, label: band.label, games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  }));
+  for (const item of Array.isArray(list) ? list : []) {
+    const plies = Number(item && item.moves);
+    if (!item || !item.result || !Number.isFinite(plies) || plies <= 0) continue;
+    const moves = Math.ceil(plies / 2);
+    const index = moves <= LENGTH_BANDS[0].max ? 0 : moves <= LENGTH_BANDS[1].max ? 1 : 2;
+    const row = rows[index];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const played = rows.filter((row) => row.games > 0);
+  const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+  return {
+    games: played.reduce((total, row) => total + row.games, 0),
+    rows,
+    best,
+    max: rows.reduce((top, row) => Math.max(top, row.games), 0)
   };
 }
 
@@ -533,7 +571,7 @@ function reportCsv(list) {
 
 // Read-only setup check. Every value comes from the same panel snapshot the
 // user already sees; it does not open a page, call the engine or touch storage.
-function doctorRows(v = {}) {
+function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
   const newer = latest ? versionNewer(latest, version) : false;
@@ -542,6 +580,12 @@ function doctorRows(v = {}) {
   const warn = String(v.warn || '').trim();
   const updateError = String(v.updateError || '').trim();
   const ratingError = String(v.ratingError || '').trim();
+  const engine = /^engine offline/i.test(warn)
+    ? 'Offline'
+    : v.engineReady ? `Ready${v.engine ? ` · ${v.engine}` : ''}` : 'Starting';
+  const checked = Number(v.updateAt) > 0
+    ? formatAge(Math.max(0, Number(now) - Number(v.updateAt)))
+    : 'Never';
   let missing = 'Nothing. The panel can read a board and a game.';
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
@@ -549,9 +593,11 @@ function doctorRows(v = {}) {
   return [
     { label: 'Installed', value: version },
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
+    { label: 'Engine', value: engine },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
     { label: 'Account', value: account || 'Not signed in · board still works' },
     { label: 'Data needed', value: missing },
+    { label: 'Update check', value: checked },
     { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
   ];
 }

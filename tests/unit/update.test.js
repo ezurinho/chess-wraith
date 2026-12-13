@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js'],
-  `{ versionNewer, versionParts, updateCheckDue, parseUpdateManifest, UPDATE_MANIFEST_URL, UPDATE_API_URL, UPDATE_DOWNLOAD_URL, UPDATE_PAGE_URL, UPDATE_RECHECK_MS, VERSION }`
+  `{ versionNewer, versionParts, parseReleaseTag, updateCheckDue, parseUpdateManifest, UPDATE_MANIFEST_URL, UPDATE_MANIFEST_FALLBACK_URL, UPDATE_API_URL, UPDATE_DOWNLOAD_URL, UPDATE_PAGE_URL, UPDATE_RECHECK_MS, VERSION }`
 );
 const HASH = 'a'.repeat(64);
 
@@ -27,10 +27,31 @@ test('garbage never pretends to be an update', () => {
   // The fragments run in their own VM realm, so compare the shape as text.
   assert.equal(api.versionParts('1.4.2-beta').join('.'), '1.4.2');
   assert.equal(api.versionParts('x'), null);
+  // A digit followed by text is not a version part. `parseInt` used to read
+  // `2beta` as 2 and `1.2.3.4x` as a valid update.
+  assert.equal(api.versionParts('1.4.2beta'), null);
+  assert.equal(api.versionParts('1.4..2'), null);
+  assert.equal(api.versionNewer('1.4.2beta', '1.4.1'), false);
+});
+
+test('the release tag comes from the JSON field, not from the notes', () => {
+  const body = JSON.stringify({
+    tag_name: 'v1.101.83',
+    name: '1.101.83',
+    body: 'Install from // @version 1.101.82 and read the changelog.'
+  });
+  assert.equal(api.parseReleaseTag(body), '1.101.83');
+  assert.equal(api.parseReleaseTag('{"version":"v2.0.0"}'), '2.0.0');
+  assert.equal(api.parseReleaseTag('{"tag_name":"v1.101.83"'), '', 'truncated JSON is no answer');
+  assert.equal(api.parseReleaseTag('{"body":"@version 9.9.9"}'), '', 'a body is not a tag');
+  assert.equal(api.parseReleaseTag('{"tag_name":"nightly"}'), '');
+  assert.equal(api.parseReleaseTag([]), '');
+  assert.equal(api.parseReleaseTag(null), '');
 });
 
 test('the updater reads public static files and installs from the latest release', () => {
-  assert.match(api.UPDATE_MANIFEST_URL, /@latest\/update\.json$/);
+  assert.match(api.UPDATE_MANIFEST_URL, /raw\.githubusercontent\.com\/ezurinho\/chess-wraith\/main\/update\.json$/);
+  assert.match(api.UPDATE_MANIFEST_FALLBACK_URL, /@latest\/update\.json$/);
   assert.match(api.UPDATE_API_URL, /api\.github\.com\/repos\/ezurinho\/chess-wraith\/releases\/latest$/);
   assert.match(api.UPDATE_DOWNLOAD_URL, /releases\/latest\/download\/chess-wraith\.user\.js$/);
   assert.match(api.UPDATE_PAGE_URL, /releases\/latest$/);
