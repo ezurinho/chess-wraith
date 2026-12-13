@@ -255,6 +255,10 @@ class WraithEngine {
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     this.worker = worker;
+    // A new worker starts at Stockfish's defaults. The remembered option
+    // values belong to the dead worker, and reusing them skipped the Skill and
+    // MultiPV commands: a crash silently restored full strength and one line.
+    this.lastOptions = {};
 
     worker.onmessage = (event) => this.#onLine(event.data);
     worker.onerror = (event) => {

@@ -2910,6 +2910,10 @@ class WraithEngine {
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     this.worker = worker;
+    // A new worker starts at Stockfish's defaults. The remembered option
+    // values belong to the dead worker, and reusing them skipped the Skill and
+    // MultiPV commands: a crash silently restored full strength and one line.
+    this.lastOptions = {};
 
     worker.onmessage = (event) => this.#onLine(event.data);
     worker.onerror = (event) => {
@@ -4671,6 +4675,16 @@ function reportSummary(list) {
   };
 }
 
+// The last results as one line, oldest to newest. The filter that built the
+// list already decided which games count; this only turns them into letters.
+function reportFormLine(list, count = 10) {
+  const cap = Math.max(1, Math.round(Number(count) || 10));
+  return reportGames(list)
+    .slice(-cap)
+    .map((item) => (item.result === 'win' ? 'W' : item.result === 'loss' ? 'L' : 'D'))
+    .join(' ');
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.
@@ -5845,6 +5859,7 @@ const PANEL_HTML = `
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
+            <div class="row"><span>Last games</span><b data-el="statsFormLine">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
@@ -6672,6 +6687,10 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+    this.el.statsFormLine.textContent = has && history
+      ? reportFormLine(filterReports(history, color, opening)) || '–'
+      : '–';
+    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw.';
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

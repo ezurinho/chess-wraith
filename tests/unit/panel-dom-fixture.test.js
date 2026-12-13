@@ -49,6 +49,8 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(api.panel.el.statsStreak.textContent, '0');
     assert.equal(api.panel.el.statsBestStreak.textContent, '1');
     assert.equal(api.panel.el.statsAfterLoss.textContent, '50% · 2 games');
+    assert.equal(api.panel.el.statsFormLine.textContent, 'L L W D');
+    assert.match(api.panel.el.statsFormLine.title, /Oldest to newest/);
     assert.equal(api.panel.el.statsAfterLoss.title.includes('next game after a loss'), true);
     assert.match(api.panel.el.statsWeekday.textContent, /^[A-Z][a-z]{2} \d+% · \d+ games?$/);
     assert.equal(api.panel.el.statsWeekday.title.includes('Local weekday'), true);

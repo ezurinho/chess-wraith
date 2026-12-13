@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -131,6 +131,16 @@ test('four assessed moves are not an average', () => {
   assert.equal(thin.result, 'win');
   assert.equal(thin.moves, 9);
   assert.equal(thin.samples, 4);
+});
+
+test('the form line shows the last results, oldest to newest', () => {
+  const list = Array.from({ length: 12 }, () => ({ result: 'win' }));
+  list.push({ result: 'loss' }, { result: 'draw' });
+  assert.equal(api.reportFormLine(list), 'W W W W W W W W L D');
+  assert.equal(api.reportFormLine(list, 2), 'L D');
+  assert.equal(api.reportFormLine([{ result: 'win' }, { result: 'nope' }]), 'W');
+  assert.equal(api.reportFormLine([]), '');
+  assert.equal(api.reportFormLine(null), '');
 });
 
 test('the stats CSV keeps one row per game and leaves missing samples empty', () => {

@@ -391,6 +391,16 @@ function reportSummary(list) {
   };
 }
 
+// The last results as one line, oldest to newest. The filter that built the
+// list already decided which games count; this only turns them into letters.
+function reportFormLine(list, count = 10) {
+  const cap = Math.max(1, Math.round(Number(count) || 10));
+  return reportGames(list)
+    .slice(-cap)
+    .map((item) => (item.result === 'win' ? 'W' : item.result === 'loss' ? 'L' : 'D'))
+    .join(' ');
+}
+
 // A spreadsheet copy of the last games. The card and the bars are for looking;
 // this is for keeping the night after the panel is gone. Missing samples stay
 // empty instead of becoming zero, the same rule the averages follow.

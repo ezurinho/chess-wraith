@@ -892,6 +892,45 @@ test('a search during a crash recovery shares the replacement boot', async () =>
   engine.destroy();
 });
 
+test('a rebuilt engine is told the strength and multipv again', async () => {
+  // The plain build remembers the last option values to avoid repeating them.
+  // A crash replaces the worker, and a new worker starts at Stockfish's full
+  // strength with one line: the remembered values belong to the dead worker.
+  const { api, workers, storage } = harness({ nnueSkip: false });
+  storage.set('chess-wraith-nnue-skip-v1', JSON.stringify({ mirror: api.ENGINE_MIRROR, at: Date.now() }));
+  const engine = new api.WraithEngine();
+  const booting = engine.boot();
+  await new Promise((r) => setImmediate(r));
+  const first = workers[0];
+  assert.equal(engine.mode, 'Stockfish 2019 JS', 'the plain build is the one under test');
+  first.reply('uciok');
+  first.reply('readyok');
+  await booting;
+
+  const one = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { elo: 1800, multiPv: 8 }));
+  await new Promise((r) => setImmediate(r));
+  assert.ok(first.sent.includes('setoption name Skill Level value 5'), 'the first worker is limited');
+  assert.ok(first.sent.includes('setoption name MultiPV value 8'), 'and asked for eight lines');
+  first.reply('bestmove e2e4');
+  await one;
+
+  first.onerror({ message: 'boom' });
+  for (let i = 0; i < 20 && workers.length < 2; i += 1) await new Promise((r) => setImmediate(r));
+  const second = workers[workers.length - 1];
+  assert.notEqual(second, first, 'a fresh worker was spawned');
+  second.reply('uciok');
+  second.reply('readyok');
+  await new Promise((r) => setImmediate(r));
+
+  const two = engine.analyze(request('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { elo: 1800, multiPv: 8 }));
+  await new Promise((r) => setImmediate(r));
+  assert.ok(second.sent.includes('setoption name Skill Level value 5'), 'the new worker gets the skill, not full strength');
+  assert.ok(second.sent.includes('setoption name MultiPV value 8'), 'and the line count');
+  second.reply('bestmove e2e4');
+  await two;
+  engine.destroy();
+});
+
 test('a normal search keeps the full MultiPV setting, not the old five', async () => {
   const { api, workers } = harness();
   const engine = new api.WraithEngine();

@@ -546,6 +546,7 @@ const PANEL_HTML = `
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
+            <div class="row"><span>Last games</span><b data-el="statsFormLine">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
@@ -1373,6 +1374,10 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+    this.el.statsFormLine.textContent = has && history
+      ? reportFormLine(filterReports(history, color, opening)) || '–'
+      : '–';
+    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw.';
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
