@@ -55,6 +55,9 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Shows the record and score for White and Black, so a side that leaks games is easy to see.
 - Draws a flat rating path for the saved games, with the start, peak and current rating, and skips games that have no rating.
 - Adds a rating pace line from the newest rated games and the next 25 point mark. Fewer than three rated games ask for more data instead of guessing.
+- Puts the score, the loss per move and the game count on one flat strip before the charts. The score counts a draw as half a point.
+- Draws a Spread card with six loss bands, the median and the middle half, so a steady night and a night with two blunders read differently. The card waits for three games.
+- Repaints the side list, the opening table and the day strip only when the saved games change, so the two-second clock tick does no list work.
 - Turns each opening row into a filter button: one click narrows the form chart, the record and the rating path to that opening.
 - Keeps settings, rating anchor and game history per signed-in account.
 

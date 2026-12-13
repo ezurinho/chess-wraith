@@ -45,6 +45,8 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(api.panel.host.isConnected, true, 'the panel is mounted in the page');
     assert.equal(window.document.getElementById('board').className, 'board');
     assert.equal(api.panel.el.statsGames.textContent, '4');
+    assert.equal(api.panel.el.statsScore.textContent, '38%');
+    assert.equal(api.panel.el.statsAcpl.textContent, '60 cp');
     assert.equal(api.panel.el.statsTrend.textContent, '50 cp better');
     assert.equal(api.panel.el.statsStreak.textContent, '0');
     assert.equal(api.panel.el.statsBestStreak.textContent, '1');
@@ -53,6 +55,11 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.match(api.panel.el.statsWeekday.textContent, /^[A-Z][a-z]{2} \d+% · \d+ games?$/);
     assert.equal(api.panel.el.statsWeekday.title.includes('Local weekday'), true);
     assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell').length, 6);
+    assert.equal(api.panel.el.spread.querySelectorAll('.spread-cell').length, 6);
+    assert.equal(api.panel.el.spread.querySelectorAll('.spread-cell:not(.zero)').length, 3);
+    assert.equal(api.panel.el.spreadSummary.textContent, 'median 60 · half 30–80');
+    assert.equal(api.panel.el.spreadSamples.textContent, '4 games');
+    assert.match(api.panel.el.spread.getAttribute('aria-label'), /Median 60 centipawns\. Half the games sit between 30 and 80\. Most games: 80–99/);
     assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell:not(.empty)').length, 1);
     assert.match(api.panel.el.hourStrip.getAttribute('aria-label'), /Score by four-hour window\. Best \d{2}–\d{2}: 38% in 4 games/);
     assert.equal(api.panel.el.ratingChange.textContent, '+15 pts');
@@ -84,6 +91,21 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     const active = [...api.panel.el.statsOpenings.querySelectorAll('.opening-row')]
       .find((row) => row.getAttribute('aria-current') === 'true');
     assert.equal(active.textContent.includes('d4'), true, 'the active opening keeps a visible state');
+  } finally {
+    stop();
+  }
+});
+
+test('a timer repaint reuses the stats nodes when the archive is unchanged', () => {
+  const { api, stop } = boot();
+  try {
+    const side = api.panel.el.statsSides.firstElementChild;
+    const opening = api.panel.el.statsOpenings.firstElementChild;
+    const hour = api.panel.el.hourStrip.firstElementChild;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsSides.firstElementChild, side, 'the side list was rebuilt');
+    assert.equal(api.panel.el.statsOpenings.firstElementChild, opening, 'the opening table was rebuilt');
+    assert.equal(api.panel.el.hourStrip.firstElementChild, hour, 'the day strip was rebuilt');
   } finally {
     stop();
   }
@@ -210,10 +232,12 @@ test('the mounted setup check fills its live status rows', () => {
     assert.equal(box.hidden, true);
     assert.equal(box.getAttribute('role'), 'status');
     assert.equal(box.getAttribute('aria-live'), 'polite');
+    assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'false');
     api.panel.el.doctorBtn.click();
     assert.equal(box.hidden, false);
+    assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'true');
     assert.equal(box.querySelectorAll('.row').length, 6);
-    assert.match(box.textContent, /Installed1\.101\.80/);
+    assert.match(box.textContent, /Installed\d+\.\d+\.\d+/);
     assert.match(box.textContent, /Data needed/);
   } finally {
     stop();

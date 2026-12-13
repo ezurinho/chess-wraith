@@ -4586,6 +4586,9 @@ function reportSummary(list) {
     losses,
     draws,
     winRate: games.length ? Math.round((wins / games.length) * 100) : null,
+    // Points, not only wins: a draw is half a point, the same rule as the
+    // opening table. The summary strip and the opening rows then agree.
+    score: games.length ? Math.round(((wins + draws * 0.5) / games.length) * 100) : null,
     acpl: average(acpls),
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
@@ -4652,6 +4655,56 @@ function reportRatingPace(list, window = 5) {
     target,
     toTarget,
     gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
+// Loss per move, one game at a time: six fixed bands and the middle half.
+// The average can hide a night with two clean games and two blunders; the
+// spread shows it. A game without a loss per move is a hole, not a zero, and
+// fewer than three games is not a distribution yet.
+const ACPL_BANDS = [0, 20, 40, 60, 80, 100];
+
+function reportAcplSpread(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const values = games
+    .map((item) => item.myAcpl)
+    .filter((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)
+    .sort((a, b) => a - b);
+  // The last band is open ended: 100 cp/move and worse share one bar, and the
+  // label says so. Every band keeps its slot when it has no game, so the shape
+  // of the night does not jump around.
+  const bins = ACPL_BANDS.map((from, index) => ({
+    from,
+    to: index === ACPL_BANDS.length - 1 ? null : ACPL_BANDS[index + 1],
+    label: index === ACPL_BANDS.length - 1
+      ? `${from}+`
+      : `${from}–${ACPL_BANDS[index + 1] - 1}`,
+    count: 0
+  }));
+  for (const value of values) {
+    const last = bins.length - 1;
+    let index = bins.findIndex((bin, i) => i === last || value < ACPL_BANDS[i + 1]);
+    if (index < 0) index = last;
+    bins[index].count += 1;
+  }
+  // Nearest-rank quartiles: with four games the middle half is the second and
+  // third value, not an interpolated number the player never scored.
+  const at = (q) => values[Math.min(values.length - 1, Math.floor((values.length - 1) * q))];
+  const median = !values.length
+    ? null
+    : values.length % 2
+      ? values[(values.length - 1) / 2]
+      : Math.round((values[values.length / 2 - 1] + values[values.length / 2]) / 2);
+  let peak = null;
+  for (const bin of bins) if (bin.count > 0 && (!peak || bin.count > peak.count)) peak = bin;
+  return {
+    games: values.length,
+    bins,
+    median,
+    p25: values.length ? at(0.25) : null,
+    p75: values.length ? at(0.75) : null,
+    peak,
+    max: bins.reduce((top, bin) => Math.max(top, bin.count), 0)
   };
 }
 
@@ -5640,6 +5693,37 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .bar.empty{height:2px;background:var(--line-strong)}
 .chart-x{display:flex;justify-content:space-between;margin:5px 0 7px 41px;
   font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+
+/* Stats summary: three numbers on one flat strip. They answer the common
+   question before the charts, and leave the detail rows for context. */
+.stats-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 9px;
+  border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.stats-sum div{min-width:0;padding:9px 10px 8px;border-right:1px solid var(--line)}
+.stats-sum div:last-child{border-right:0}
+.stats-sum b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:700 21px/1.15 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.stats-sum span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);
+  letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.stats-record{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0 1px 9px;font:500 10px/1.4 var(--font-mono);color:var(--dim-2)}
+.stats-record b{font-weight:600;color:var(--ink-2)}
+
+/* Spread: six fixed loss bands. A taller bar is more games, so consistency
+   reads as one tall centre and tilt reads as a long tail to the right. */
+.spread-cap{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0 0 6px;font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;
+  text-transform:uppercase;color:var(--dim-2)}
+.spread-cap b{font:600 9.5px/1.3 var(--font-mono);letter-spacing:0;text-transform:none;color:var(--acc)}
+.spread-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:end;
+  height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.spread-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.spread-cell b{font:600 8.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.spread-cell i{display:block;width:100%;max-width:34px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.spread-cell.zero b{color:var(--dim-2);font-weight:500}
+.spread-cell.zero i{background:var(--line-strong)}
+.spread-axis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:5px 0 0;
+  font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
 `;
 
 const ICON = {
@@ -5766,9 +5850,9 @@ const PANEL_HTML = `
         <div class="view-head"><span>Info</span><b>one tab, no server</b></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Setup check</span><span class="card-s">read only</span></div>
-          <div class="rows" data-el="doctorRows" role="status" aria-live="polite" hidden></div>
+          <div class="rows" id="cw-doctor-rows" data-el="doctorRows" role="status" aria-live="polite" hidden></div>
           <div class="card-actions">
-            <button class="act" type="button" data-el="doctorBtn">check my setup</button>
+            <button class="act" type="button" data-el="doctorBtn" aria-expanded="false" aria-controls="cw-doctor-rows">Check my setup</button>
           </div>
         </div>
         <div class="card">
@@ -5814,6 +5898,12 @@ const PANEL_HTML = `
       </div>
       <div class="view v-stats">
         <div class="view-head"><span>Stats</span><b>last 20 games</b></div>
+        <div class="stats-sum" role="group" aria-label="Stats summary">
+          <div><b data-el="statsScore">–</b><span>score</span></div>
+          <div><b data-el="statsAcpl">–</b><span>loss / move</span></div>
+          <div><b data-el="statsGames">–</b><span>games</span></div>
+        </div>
+        <div class="stats-record"><span data-el="statsRecord">–</span><span>draw = half</span></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Form</span><span class="card-s" data-el="statsForm">no games yet</span></div>
           <div class="stats-filter">
@@ -5829,9 +5919,6 @@ const PANEL_HTML = `
           <div class="chart-cap hour-cap"><span>score by time window</span><span>local</span></div>
           <div class="hour-strip" data-el="hourStrip" role="img" aria-label="No games yet"></div>
           <div class="rows">
-            <div class="row"><span>Games</span><b data-el="statsGames">–</b></div>
-            <div class="row"><span>Record</span><b data-el="statsRecord">–</b></div>
-            <div class="row"><span>Loss / move</span><b data-el="statsAcpl">–</b></div>
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
@@ -5844,6 +5931,12 @@ const PANEL_HTML = `
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Spread</span><span class="card-s" data-el="spreadSamples">consistency</span></div>
+          <div class="spread-cap"><span>games by loss / move</span><b data-el="spreadSummary">–</b></div>
+          <div class="spread-chart" data-el="spread" role="img" aria-label="No games yet"></div>
+          <div class="spread-axis" aria-hidden="true"><span>0–19</span><span>20–39</span><span>40–59</span><span>60–79</span><span>80–99</span><span>100+</span></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
@@ -6051,9 +6144,45 @@ class WraithPanel {
     note.title = `From ${pace.from} to ${pace.to} over ${pace.samples} rated games.`;
   }
 
+  // Six bands over the filtered games. The label carries the same facts as the
+  // bars, and an unchanged archive does not rebuild the chart on every tick.
+  paintSpread(spread) {
+    const box = this.el.spread;
+    if (!box) return;
+    const data = spread || reportAcplSpread([]);
+    const summary = this.el.spreadSummary;
+    const samples = this.el.spreadSamples;
+    const key = `${data.games}|${data.median}|${data.p25}|${data.p75}|${data.bins.map((bin) => bin.count).join(',')}`;
+    box.setAttribute('aria-label', data.games < 3
+      ? `Loss per move spread needs three games. ${data.games} saved.`
+      : `Loss per move spread over ${data.games} games. Median ${data.median} centipawns. Half the games sit between ${data.p25} and ${data.p75}. Most games: ${data.peak ? data.peak.label : 'none'} centipawns.`);
+    if (this.spreadKey === key) return;
+    this.spreadKey = key;
+    if (summary) {
+      summary.textContent = data.games < 3
+        ? (data.games ? `${data.games} of 3 games` : '3 games fill this')
+        : `median ${data.median} · half ${data.p25}–${data.p75}`;
+    }
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'consistency';
+    const nodes = data.bins.map((bin) => {
+      const cell = document.createElement('div');
+      cell.className = `spread-cell${bin.count ? '' : ' zero'}`;
+      cell.title = `${bin.label} cp · ${bin.count} game${bin.count === 1 ? '' : 's'}`;
+      cell.setAttribute('aria-hidden', 'true');
+      const count = document.createElement('b');
+      count.textContent = String(bin.count);
+      const bar = document.createElement('i');
+      bar.style.height = `${bin.count && data.max ? Math.max(6, Math.round((bin.count / data.max) * 76)) : 0}%`;
+      cell.append(count, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
+    if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
     box.textContent = '';
     for (const row of doctorRows(this.lastView || {})) {
       const line = document.createElement('div');
@@ -6747,9 +6876,14 @@ class WraithPanel {
     }
     const color = this.el.statsColor ? this.el.statsColor.value : 'all';
     const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
-    const sum = history ? reportSummary(filterReports(history, color, opening)) : v.reportSummary;
+    // One filter pass for the whole view. It used to run again for the streak,
+    // the weekday, the hour, the day strip, the after-loss row, the rating
+    // path and the pace: seven copies of the same walk over the archive.
+    const filtered = history ? filterReports(history, color, opening) : [];
+    const sum = history ? reportSummary(filtered) : v.reportSummary;
     const has = Boolean(sum && sum.games);
     const noMatch = Boolean(history && history.length && !has);
+    this.el.statsScore.textContent = has && Number.isFinite(sum.score) ? `${sum.score}%` : '–';
     this.el.statsGames.textContent = has ? String(sum.games) : '–';
     this.el.statsRecord.textContent = has ? `${sum.wins}W · ${sum.losses}L · ${sum.draws}D · ${sum.winRate}%` : '–';
     this.el.statsAcpl.textContent = has && Number.isFinite(sum.acpl) ? `${sum.acpl} cp` : '–';
@@ -6763,15 +6897,15 @@ class WraithPanel {
     this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
       ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
       : '–';
-    const streak = reportStreak(filterReports(history, color, opening));
+    const streak = reportStreak(filtered);
     this.el.statsStreak.textContent = has ? String(streak.current) : '–';
     this.el.statsStreak.title = 'Wins in a row at the newest end of this filter.';
     this.el.statsBestStreak.textContent = has ? String(streak.best) : '–';
     this.el.statsBestStreak.title = 'Longest run of wins in this filter.';
-    const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
+    const weekday = history ? reportBestWeekday(filtered) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
-    const hour = history ? reportBestHour(filterReports(history, color, opening)) : null;
+    const hour = history ? reportBestHour(filtered) : null;
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
@@ -6780,27 +6914,31 @@ class WraithPanel {
     // windows keep their slot, so the shape of the day stays readable.
     const hourBox = this.el.hourStrip;
     if (hourBox) {
-      const rows = history ? reportHourWindows(filterReports(history, color, opening)) : [];
+      const rows = history ? reportHourWindows(filtered) : [];
       const played = rows.filter((row) => row.games > 0);
       const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
       hourBox.setAttribute('aria-label', best
         ? `Score by four-hour window. Best ${best.label}: ${best.score}% in ${best.games} game${best.games === 1 ? '' : 's'}.`
         : 'No games yet');
-      const nodes = rows.map((row) => {
-        const cell = document.createElement('div');
-        cell.className = `hour-cell${row.games ? '' : ' empty'}`;
-        cell.title = `${row.label} · ${row.games ? `${row.score}% · ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
-        const bar = document.createElement('i');
-        bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.28)) : 1}px`;
-        const label = document.createElement('span');
-        label.textContent = row.label;
-        cell.append(bar, label);
-        cell.setAttribute('aria-hidden', 'true');
-        return cell;
-      });
-      hourBox.replaceChildren(...nodes);
+      const hourKey = JSON.stringify(rows);
+      if (this.hourKey !== hourKey) {
+        this.hourKey = hourKey;
+        const nodes = rows.map((row) => {
+          const cell = document.createElement('div');
+          cell.className = `hour-cell${row.games ? '' : ' empty'}`;
+          cell.title = `${row.label} · ${row.games ? `${row.score}% · ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
+          const bar = document.createElement('i');
+          bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.28)) : 1}px`;
+          const label = document.createElement('span');
+          label.textContent = row.label;
+          cell.append(bar, label);
+          cell.setAttribute('aria-hidden', 'true');
+          return cell;
+        });
+        hourBox.replaceChildren(...nodes);
+      }
     }
-    const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
+    const afterLoss = history ? reportAfterLoss(filtered) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
     this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
@@ -6811,36 +6949,40 @@ class WraithPanel {
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
     // shows the best point even when the last game is lower.
-    const filteredHistory = history ? filterReports(history, color, opening) : [];
-    const ratingPath = history ? reportRatingPath(filteredHistory) : null;
+    const ratingPath = history ? reportRatingPath(filtered) : null;
     this.paintRatingPath(ratingPath);
-    this.paintRatingPace(history ? reportRatingPace(filteredHistory) : null);
+    this.paintRatingPace(history ? reportRatingPace(filtered) : null);
+    this.paintSpread(history ? reportAcplSpread(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
     // splits before the filter.
     const sideBox = this.el.statsSides;
     const sideRows = history ? reportSideRows(history) : [];
-    const sideNodes = [];
-    for (const row of sideRows) {
-      const line = document.createElement('div');
-      line.className = `side-row ${row.color}`;
-      const name = document.createElement('span');
-      name.textContent = row.color;
-      const record = document.createElement('b');
-      record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
-      const score = document.createElement('i');
-      score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
-      line.append(name, record, score);
-      sideNodes.push(line);
+    const sideKey = JSON.stringify(sideRows);
+    if (this.sideKey !== sideKey) {
+      this.sideKey = sideKey;
+      const sideNodes = [];
+      for (const row of sideRows) {
+        const line = document.createElement('div');
+        line.className = `side-row ${row.color}`;
+        const name = document.createElement('span');
+        name.textContent = row.color;
+        const record = document.createElement('b');
+        record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
+        const score = document.createElement('i');
+        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
+        line.append(name, record, score);
+        sideNodes.push(line);
+      }
+      if (!sideNodes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'no side data';
+        sideNodes.push(empty);
+      }
+      sideBox.replaceChildren(...sideNodes);
     }
-    if (!sideNodes.length) {
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = 'no side data';
-      sideNodes.push(empty);
-    }
-    sideBox.replaceChildren(...sideNodes);
     // Best opening for each side: a white idea and a black idea can differ, and
     // the record beside them says how much evidence supports each line.
     const colorBox = this.el.statsOpeningColors;
@@ -6848,23 +6990,27 @@ class WraithPanel {
       const bestBySide = history
         ? reportBestOpeningBySide(history)
         : { white: null, black: null };
-      const colorNodes = [];
-      for (const color of ['white', 'black']) {
-        const row = bestBySide[color];
-        const line = document.createElement('div');
-        line.className = 'opening-row';
-        const name = document.createElement('span');
-        name.textContent = `${color} opening`;
-        const score = document.createElement('b');
-        score.textContent = row ? `${row.opening} ${row.score}% score` : 'none yet';
-        const sample = document.createElement('i');
-        sample.textContent = row
-          ? `${row.wins}W ${row.draws}D ${row.losses}L · ${row.games} game${row.games === 1 ? '' : 's'}`
-          : 'no opening data';
-        line.append(name, score, sample);
-        colorNodes.push(line);
+      const colorKey = JSON.stringify(bestBySide);
+      if (this.openingColorKey !== colorKey) {
+        this.openingColorKey = colorKey;
+        const colorNodes = [];
+        for (const color of ['white', 'black']) {
+          const row = bestBySide[color];
+          const line = document.createElement('div');
+          line.className = 'opening-row';
+          const name = document.createElement('span');
+          name.textContent = `${color} opening`;
+          const score = document.createElement('b');
+          score.textContent = row ? `${row.opening} ${row.score}% score` : 'none yet';
+          const sample = document.createElement('i');
+          sample.textContent = row
+            ? `${row.wins}W ${row.draws}D ${row.losses}L · ${row.games} game${row.games === 1 ? '' : 's'}`
+            : 'no opening data';
+          line.append(name, score, sample);
+          colorNodes.push(line);
+        }
+        colorBox.replaceChildren(...colorNodes);
       }
-      colorBox.replaceChildren(...colorNodes);
     }
     // Opening table: record, score and loss per move. The button switches
     // between the two questions: which opening leaks most, and which one
@@ -6880,8 +7026,11 @@ class WraithPanel {
         ? 'Openings by score, best first. A draw is half a point. Each row is a filter button.'
         : 'Openings by loss per move, worst first. Each row is a filter button.');
       const rows = history ? reportOpeningRows(history, byScore ? 'score' : 'leaks') : [];
-      const nodes = [];
-      for (const row of rows.slice(0, 4)) {
+      const openingKey = `${byScore}|${opening}|${JSON.stringify(rows.slice(0, 4))}`;
+      if (this.openingRowsKey !== openingKey) {
+        this.openingRowsKey = openingKey;
+        const nodes = [];
+        for (const row of rows.slice(0, 4)) {
         const line = document.createElement('button');
         line.type = 'button';
         line.className = 'opening-row';
@@ -6906,15 +7055,16 @@ class WraithPanel {
             .find((node) => node.dataset.opening === row.opening);
           if (next) next.focus();
         });
-        nodes.push(line);
+          nodes.push(line);
+        }
+        if (!nodes.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'no opening data';
+          nodes.push(empty);
+        }
+        openingBox.replaceChildren(...nodes);
       }
-      if (!nodes.length) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = 'no opening data';
-        nodes.push(empty);
-      }
-      openingBox.replaceChildren(...nodes);
     }
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);

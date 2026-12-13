@@ -369,6 +369,9 @@ function reportSummary(list) {
     losses,
     draws,
     winRate: games.length ? Math.round((wins / games.length) * 100) : null,
+    // Points, not only wins: a draw is half a point, the same rule as the
+    // opening table. The summary strip and the opening rows then agree.
+    score: games.length ? Math.round(((wins + draws * 0.5) / games.length) * 100) : null,
     acpl: average(acpls),
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
@@ -435,6 +438,56 @@ function reportRatingPace(list, window = 5) {
     target,
     toTarget,
     gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
+// Loss per move, one game at a time: six fixed bands and the middle half.
+// The average can hide a night with two clean games and two blunders; the
+// spread shows it. A game without a loss per move is a hole, not a zero, and
+// fewer than three games is not a distribution yet.
+const ACPL_BANDS = [0, 20, 40, 60, 80, 100];
+
+function reportAcplSpread(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const values = games
+    .map((item) => item.myAcpl)
+    .filter((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)
+    .sort((a, b) => a - b);
+  // The last band is open ended: 100 cp/move and worse share one bar, and the
+  // label says so. Every band keeps its slot when it has no game, so the shape
+  // of the night does not jump around.
+  const bins = ACPL_BANDS.map((from, index) => ({
+    from,
+    to: index === ACPL_BANDS.length - 1 ? null : ACPL_BANDS[index + 1],
+    label: index === ACPL_BANDS.length - 1
+      ? `${from}+`
+      : `${from}–${ACPL_BANDS[index + 1] - 1}`,
+    count: 0
+  }));
+  for (const value of values) {
+    const last = bins.length - 1;
+    let index = bins.findIndex((bin, i) => i === last || value < ACPL_BANDS[i + 1]);
+    if (index < 0) index = last;
+    bins[index].count += 1;
+  }
+  // Nearest-rank quartiles: with four games the middle half is the second and
+  // third value, not an interpolated number the player never scored.
+  const at = (q) => values[Math.min(values.length - 1, Math.floor((values.length - 1) * q))];
+  const median = !values.length
+    ? null
+    : values.length % 2
+      ? values[(values.length - 1) / 2]
+      : Math.round((values[values.length / 2 - 1] + values[values.length / 2]) / 2);
+  let peak = null;
+  for (const bin of bins) if (bin.count > 0 && (!peak || bin.count > peak.count)) peak = bin;
+  return {
+    games: values.length,
+    bins,
+    median,
+    p25: values.length ? at(0.25) : null,
+    p75: values.length ? at(0.75) : null,
+    peak,
+    max: bins.reduce((top, bin) => Math.max(top, bin.count), 0)
   };
 }
 

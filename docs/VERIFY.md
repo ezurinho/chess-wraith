@@ -1,7 +1,7 @@
 # Verify CHESS WRAITH
 
 1. Install the userscript and open `https://www.chess.com/play/online`.
-2. Open the panel, then Info, then **check my setup**.
+2. Open the panel, then Info, then **Check my setup**.
 3. The first line must show the version you installed.
 4. **Browser** must say `Connected` and a move count above zero.
 5. **Account** must show your name. If it says `Not signed in`, sign in on Chess.com.
@@ -9,8 +9,17 @@
 7. **Last error** must say `None recorded`. Any other text is the error you should send.
 8. Open Stats. **Rating path** must show a line, the start, the peak and the current rating from the games you saved. A game with no rating is skipped; it never becomes a zero.
 9. The **Pace** line must show a change per game after three rated games. The note must name the last sample count and the next 25 point mark. With fewer than three rated games, it must ask for three instead of guessing.
-10. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Click again is not needed; choose **all** in the Opening select to clear the filter.
+10. The **Stats summary** must show the score, the loss per move and the game count. The score counts a draw as half a point.
+11. The **Spread** card must show six bars, one for each loss band. The line above the bars must show the median and the middle half, for example `median 60 · half 30–80`. With fewer than three games, the line must ask for three. A bar must never show a game that has no loss per move.
+12. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Click again is not needed; choose **all** in the Opening select to clear the filter.
 
 The only step with your real account is to open one online game and make one move. The panel must show White or Black to move after that move.
+
+## Speed check
+
+1. Open the Stats view with 20 saved games.
+2. Leave the panel open for ten seconds. The clock still ticks.
+3. The side list, the opening rows and the day strip must keep their scroll position and their focus. The panel repaints only a section whose data changed.
+4. `node tests/unit/panel-dom-fixture.test.js` must pass. It renders the same archive twice and checks that the nodes stay the same.
 
 If the panel does not appear, check that Tampermonkey allows scripts on `chess.com`. If the version is old, open the Info card and press **check now**.

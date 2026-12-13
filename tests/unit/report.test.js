@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -195,6 +195,51 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(empty.perf, null);
   assert.equal(empty.best, null);
   assert.equal(empty.form.length, 0);
+  assert.equal(sum.score, 63, 'a draw is half a point: (2 + 0.5) / 4');
+  assert.equal(empty.score, null);
+});
+
+test('the spread puts games in fixed loss bands and keeps the middle half', () => {
+  const spread = api.reportAcplSpread([
+    { result: 'win', myAcpl: 10 },
+    { result: 'loss', myAcpl: 30 },
+    { result: 'draw', myAcpl: 50 },
+    { result: 'win', myAcpl: 70 },
+    { result: 'loss', myAcpl: 90 },
+    { result: 'win', myAcpl: 130 }
+  ]);
+  assert.equal(spread.games, 6);
+  assert.deepEqual(spread.bins.map((bin) => bin.label), ['0–19', '20–39', '40–59', '60–79', '80–99', '100+']);
+  assert.deepEqual(spread.bins.map((bin) => bin.count), [1, 1, 1, 1, 1, 1]);
+  assert.equal(spread.median, 60);
+  assert.equal(spread.p25, 30);
+  assert.equal(spread.p75, 70);
+  assert.equal(spread.peak.label, '0–19');
+  assert.equal(spread.max, 1);
+});
+
+test('the spread drops a missing loss and does not invent a median', () => {
+  const spread = api.reportAcplSpread([
+    { result: 'win', myAcpl: 20 },
+    { result: 'loss', myAcpl: null },
+    { result: 'draw', myAcpl: '80' },
+    { result: 'win' },
+    { result: 'loss', myAcpl: -4 }
+  ]);
+  assert.equal(spread.games, 1, 'a null, a string and a negative are not samples');
+  assert.equal(spread.median, 20);
+  assert.equal(spread.peak.label, '20–39');
+  const empty = api.reportAcplSpread([]);
+  assert.equal(empty.games, 0);
+  assert.equal(empty.median, null);
+  assert.equal(empty.peak, null);
+  assert.equal(empty.bins.every((bin) => bin.count === 0), true);
+  const top = api.reportAcplSpread([
+    { result: 'loss', myAcpl: 100 },
+    { result: 'loss', myAcpl: 250 },
+    { result: 'loss', myAcpl: 120 }
+  ]);
+  assert.equal(top.bins[5].count, 3, '100 and worse share the open band');
 });
 
 test('the rating path keeps valid games and reports start, peak and change', () => {
