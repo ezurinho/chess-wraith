@@ -5742,7 +5742,7 @@ const PANEL_HTML = `
   <span class="mark" aria-hidden="true">${ICON.mark}<i class="dot" data-el="dot"></i></span>
   <div class="brand">
     <span class="title">CHESS WRAITH</span>
-    <span class="sub" data-el="engine">starting</span>
+    <span class="sub"><span data-el="engine">starting</span> · <b>v${VERSION}</b></span>
   </div>
   <a class="upd" data-el="update" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden title="A newer version is on GitHub" aria-label="Update available"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>Update</span></a>
   <button class="iconbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">${ICON.stop}</button>
