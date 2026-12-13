@@ -175,7 +175,8 @@ function reportBestWeekday(list) {
   const rows = names.map((label, day) => ({ day, label, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
   for (const item of reportGames(list)) {
     const at = Number(item.at);
-    if (!Number.isFinite(at)) continue;
+    // Zero is the stored "no timestamp", not the first second of 1970.
+    if (!Number.isFinite(at) || at <= 0) continue;
     const date = new Date(at);
     if (!Number.isFinite(date.getTime())) continue;
     const row = rows[date.getDay()];
@@ -195,7 +196,8 @@ function reportHourRows(list) {
   const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
   for (const item of reportGames(list)) {
     const at = Number(item.at);
-    if (!Number.isFinite(at)) continue;
+    // Same rule as the weekday: a missing timestamp is not hour 00:00.
+    if (!Number.isFinite(at) || at <= 0) continue;
     const date = new Date(at);
     if (!Number.isFinite(date.getTime())) continue;
     const row = rows[date.getHours()];
@@ -435,7 +437,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -444,6 +446,8 @@ function reportCsv(list) {
     rows.push([
       isoTimestamp(item.at),
       item.result,
+      item.color ?? '',
+      item.opening ?? '',
       item.moves ?? '',
       item.myAcpl ?? '',
       item.oppAcpl ?? '',

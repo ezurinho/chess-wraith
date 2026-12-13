@@ -56,7 +56,8 @@ test('the archive finds the best local weekday and ignores empty days', () => {
     { result: 'draw', at: monday + 3600e3 },
     { result: 'win', at: tuesday },
     { result: 'loss', at: tuesday + 3600e3 },
-    { result: 'win', at: NaN }
+    { result: 'win', at: NaN },
+    { result: 'win', at: 0 }
   ];
   const best = api.reportBestWeekday(list);
   assert.ok(best);
@@ -71,6 +72,18 @@ test('the archive finds the best local weekday and ignores empty days', () => {
     { result: 'win', at: monday + 60e3 }, { result: 'draw', at: monday + 120e3 },
     { result: 'unknown', at: monday + 180e3 }
   ]).label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(monday).getDay()]);
+});
+
+test('a game without a timestamp has no weekday and no hour', () => {
+  // Stored rows use 0 for "no timestamp". It used to count as Thursday 1970
+  // at 00:00 and could win the best weekday or the best hour.
+  assert.equal(api.reportBestWeekday([{ result: 'win', at: 0 }]), null);
+  assert.equal(api.reportBestHour([
+    { result: 'win', at: 0 }, { result: 'win', at: 0 }
+  ]), null);
+  assert.equal(api.reportWorstHour([
+    { result: 'loss', at: 0 }, { result: 'loss', at: 0 }
+  ]), null);
 });
 
 test('an hour needs two games before it is the best or the worst', () => {
@@ -160,15 +173,15 @@ test('the stats CSV keeps one row per game and leaves missing samples empty', ()
   // A corrupt timestamp must not make the whole export throw.
 
   const csv = api.reportCsv([
-    { result: 'win', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, oppPerf: 1200, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
+    { result: 'win', color: 'black', opening: 'Sicilian', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, oppPerf: 1200, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
     { result: 'loss', moves: null, myAcpl: null, oppAcpl: 40, myPerf: null, oppPerf: null, rating: null, delta: null, samples: 0, at: 0 },
     { result: '' }
   ]);
   const lines = csv.split('\r\n');
-  assert.equal(lines[0], 'at,result,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples');
+  assert.equal(lines[0], 'at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples');
   assert.equal(lines.length, 3);
-  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,32,12,30,1800,1200,133,1667,10');
-  assert.deepEqual(lines[2].split(','), ['', 'loss', '', '', '40', '', '', '', '', '0']);
+  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,black,Sicilian,32,12,30,1800,1200,133,1667,10');
+  assert.deepEqual(lines[2].split(','), ['', 'loss', '', '', '', '', '40', '', '', '', '', '0']);
   assert.equal(api.reportCsv([]), lines[0]);
   assert.equal(api.reportCsv([{ result: 'win', at: 1e20 }]).split('\r\n')[1].startsWith(',win,'), true);
   assert.equal(api.reportCsv([{ result: 'win', at: Infinity }]).split('\r\n')[1].startsWith(',win,'), true);
@@ -442,8 +455,10 @@ test('a stored result that looks like a formula is exported as text', () => {
   assert.equal(rows[6].split(',')[1], 'loss');
   const blank = api.reportCsv([{ result: 'draw' }]).split('\r\n')[1].split(',');
   assert.equal(blank[0], '', 'a missing timestamp is empty, not 1970');
-  assert.equal(blank[2], '', 'a missing count is empty, not zero');
-  assert.match(api.reportCsv(null), /^at,result,moves,my_acpl/, 'a missing list still exports the header');
+  assert.equal(blank[2], '', 'a missing color is empty');
+  assert.equal(blank[3], '', 'a missing opening is empty');
+  assert.equal(blank[4], '', 'a missing count is empty, not zero');
+  assert.match(api.reportCsv(null), /^at,result,color,opening,moves,my_acpl/, 'a missing list still exports the header');
 });
 
 test('the opening leaks list puts the largest loss per move first', () => {
