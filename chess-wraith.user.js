@@ -2188,10 +2188,15 @@ function extractSanFromNode(node) {
   return sanFromNodeText(node.textContent, figurine);
 }
 
-// Pure: a move node's text can carry a leading move number ("1.e4") or a whole
-// pair ("1. e4 e5"), and the piece can live in an icon instead of the text.
+// Pure: a move node's text can carry a leading move number ("1.e4"), a whole
+// pair ("1. e4 e5") or the clock after the move ("e4 0:02:59"), and the piece
+// can live in an icon instead of the text. Only the first token is the SAN:
+// gluing the rest on produced "e4e5" and "e40:02:59", which no replay accepts.
 function sanFromNodeText(text, figurine) {
-  const clean = String(text || '').trim().replace(/\s+/g, '').replace(/^\d+\.+/, '');
+  const raw = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  // Analysis boards annotate moves ("e4!", "e5?!"); the glyph is not SAN.
+  const clean = raw.replace(/^\d+\.+\s*/, '').split(' ')[0].replace(/[!?]+$/, '');
   if (!clean) return '';
   // A pawn "figurine" is just a pawn: prefixing it would turn exd5 into Pexd5.
   const piece = String(figurine || '').toUpperCase();

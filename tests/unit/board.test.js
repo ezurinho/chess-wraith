@@ -17,6 +17,13 @@ test('a move node loses its move number but keeps the san', () => {
   assert.equal(board.sanFromNodeText('1.e4', ''), 'e4');
   assert.equal(board.sanFromNodeText(' 12. Qh5+ ', ''), 'Qh5+');
   assert.equal(board.sanFromNodeText('1... c5', ''), 'c5');
+  // A node can carry the whole pair or the clock after the move. Joining the
+  // tokens made an illegal SAN and the replay dropped the history.
+  assert.equal(board.sanFromNodeText('1. e4 e5', ''), 'e4');
+  assert.equal(board.sanFromNodeText('e4 0:02:59', ''), 'e4');
+  assert.equal(board.sanFromNodeText('1... c5 0:02:58', ''), 'c5');
+  // Analysis annotations are not part of SAN.
+  assert.equal(board.sanFromNodeText('1. e4! e5?!', ''), 'e4');
   assert.equal(board.sanFromNodeText('', ''), '');
   assert.equal(board.sanFromNodeText(null, ''), '');
 });
