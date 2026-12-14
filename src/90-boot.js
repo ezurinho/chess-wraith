@@ -1116,6 +1116,9 @@ function statusView() {
     ratingAt: state.ratingAt,
     ratingError: state.ratingError,
     ply: snap ? plyOf(snap) : 0,
+    lastMove: snap && Array.isArray(snap.uciMoves) && snap.uciMoves.length
+      ? snap.uciMoves[snap.uciMoves.length - 1]
+      : '',
     turnSource: snap ? snap.turnSource : '',
     moves: snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : null,
     styleLabel: LEGIT.label,

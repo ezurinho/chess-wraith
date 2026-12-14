@@ -217,10 +217,17 @@ test('a new game adds its side and opening to the selects', () => {
 test('the live panel names whose move it is and how far the game is', () => {
   const { api, stop } = boot();
   try {
-    api.panel.render({ turn: 'w', myTurn: true, turnCertain: true, ply: 24, clock: 41 });
+    api.panel.render({ turn: 'w', myTurn: true, turnCertain: true, ply: 24, clock: 41,
+      lastMove: 'g1f3' });
     assert.equal(api.panel.el.moveState.textContent, 'your move');
     assert.equal(api.panel.el.moveDetail.textContent, 'move 13 · 41s left');
+    assert.equal(api.panel.el.lastMove.textContent, 'g1-f3');
     assert.equal(api.panel.el.moveStatus.dataset.tone, 'you');
+    // UCI appends the promotion piece; the panel keeps the standard letter.
+    api.panel.render({ turn: 'b', ply: 60, lastMove: 'e7e8q' });
+    assert.equal(api.panel.el.lastMove.textContent, 'e7-e8=Q');
+    api.panel.render({ turn: 'b', ply: 60 });
+    assert.equal(api.panel.el.lastMove.textContent, '–', 'no move list reads as unknown');
 
     api.panel.render({ turn: 'b', myTurn: false, turnCertain: false, ply: 25 });
     assert.equal(api.panel.el.moveState.textContent, 'turn unreadable');

@@ -428,6 +428,7 @@ const PANEL_HTML = `
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
             <div class="row"><span>Your last</span><b data-el="lastQuality" title="Centipawns lost on your last move">–</b></div>
+            <div class="row"><span>Last move</span><b data-el="lastMove" title="The last move on the board, in coordinates">–</b></div>
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
@@ -1193,6 +1194,12 @@ class WraithPanel {
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
     this.el.pace.title = v.paceAge ? `pace read ${v.paceAge}` : '';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
+    // The board exposes its move list as UCI, so the panel can name the
+    // move that produced the position without guessing from the FEN.
+    const lastMove = typeof v.lastMove === 'string' ? v.lastMove : '';
+    this.el.lastMove.textContent = lastMove.length >= 4
+      ? `${lastMove.slice(0, 2)}-${lastMove.slice(2, 4)}${lastMove[4] ? `=${lastMove[4].toUpperCase()}` : ''}`
+      : '–';
     const last = v.lastLoss;
     const quality = moveQuality(last);
     if (quality) {
