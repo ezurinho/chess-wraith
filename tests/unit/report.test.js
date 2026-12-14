@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, reportStreak, reportBestWeekday, reportAfterLoss, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the archive reports the current and best win streak', () => {
@@ -501,6 +501,24 @@ test('the opening table groups games, wins and loss per move', () => {
     { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null }
   ]);
   assert.deepEqual(api.reportOpeningRows([]), []);
+});
+
+test('the next study target is the worst opening with two games', () => {
+  const list = [
+    { result: 'loss', opening: 'e4', myAcpl: 90 },
+    { result: 'loss', opening: 'e4', myAcpl: 70 },
+    { result: 'win', opening: 'd4', myAcpl: 20 },
+    { result: 'loss', opening: 'd4', myAcpl: 30 },
+    { result: 'loss', opening: 'c4', myAcpl: 200 }
+  ];
+  const next = api.reportNextStudy(list);
+  assert.equal(next.opening, 'e4', 'one c4 game is not a pattern');
+  assert.equal(next.acpl, 80);
+  assert.equal(next.games, 2);
+  assert.equal(api.reportNextStudy([...list, { result: 'loss', opening: 'c4', myAcpl: 150 }]).opening, 'c4');
+  assert.equal(api.reportNextStudy([{ result: 'loss', opening: 'e4', myAcpl: 99 }]), null);
+  assert.equal(api.reportNextStudy([{ result: 'loss', opening: 'unknown', myAcpl: 99 }]), null);
+  assert.equal(api.reportNextStudy([]), null);
 });
 
 test('the best opening is chosen inside each colour', () => {

@@ -422,6 +422,68 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .length-cell.zero i{background:var(--line-strong)}
 .length-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0 0;
   font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
+
+/* Next study: one action, not another table. The accent edge makes it the
+   first thing the eye lands on after the summary. Flat surface, no shadow. */
+.next{display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:11px 12px 11px 14px;
+  border:1px solid var(--line-strong);border-left:3px solid var(--acc);border-radius:8px;
+  background:var(--card)}
+.next-main{flex:1 1 auto;min-width:0}
+.next-kicker{display:block;font:800 9px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}
+.next-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;
+  font:700 18px/1.15 var(--font-mono);letter-spacing:-.01em;color:var(--ink)}
+.next-meta{display:block;margin-top:3px;font:500 10.5px/1.35 var(--font-ui);color:var(--dim)}
+.next-act{all:unset;flex:none;padding:8px 11px;border-radius:6px;cursor:pointer;text-align:center;
+  border:1px solid var(--acc);background:var(--acc);color:var(--ink-on-acc);
+  font:800 9px/1 var(--font-ui);letter-spacing:.07em;text-transform:uppercase}
+.next-act:hover{background:var(--acc-2);border-color:var(--acc-2)}
+.next-act:disabled{background:transparent;border-color:var(--line-strong);color:var(--dim-2);cursor:default}
+.next[data-state="empty"]{border-left-color:var(--line-strong)}
+.next[data-state="empty"] .next-kicker{color:var(--dim-2)}
+.filter-line{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:-2px 0 10px;padding:5px 2px 6px;border-bottom:1px solid var(--line);
+  font:600 9.5px/1.3 var(--font-ui);color:var(--dim)}
+.filter-line[hidden]{display:none}
+.filter-line b{color:var(--acc-2);font-family:var(--font-mono);font-weight:600}
+.filter-clear{all:unset;flex:none;padding:3px 6px;border-radius:4px;cursor:pointer;
+  color:var(--acc-2);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+.filter-clear:hover,.filter-clear:focus-visible{background:var(--acc-dim)}
+.doctor-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:7px 0 3px;padding:5px 7px;border-radius:5px;background:rgba(255,255,255,.025);
+  font:600 9.5px/1.35 var(--font-ui);color:var(--dim)}
+.doctor-line[hidden]{display:none}
+.doctor-line[data-state="ok"]{color:var(--acc)}
+.doctor-line[data-state="warn"]{color:var(--ink-warn)}
+.doctor-line[data-state="bad"]{color:var(--ink-bad)}
+.card-s[data-state="checking"]{display:inline-flex;align-items:center;gap:5px;color:var(--info)}
+.card-s[data-state="checking"]::before{content:'';width:8px;height:8px;border-radius:50%;
+  border:1.5px solid color-mix(in srgb,var(--info) 35%,transparent);border-top-color:var(--info);
+  animation:nt-spin .8s linear infinite}
+.card-s[data-state="ok"]{color:var(--acc)}
+.card-s[data-state="warn"]{color:var(--ink-warn)}
+.card-s[data-state="bad"]{color:var(--ink-bad)}
+@keyframes nt-spin{to{transform:rotate(360deg)}}
+
+/* A 360 px screen is a real target, not a squeezed desktop. The panel keeps a
+   16 px gutter and the action moves under the label instead of overflowing. */
+@media (max-width:380px){
+  .panel{max-width:calc(100vw - 16px);border-radius:10px}
+  .head{padding:12px 10px 10px;gap:7px}
+  .chips{padding:0 10px 10px;gap:5px}
+  .chip{padding:5px 8px;font-size:9.5px}
+  .views{padding:12px 10px 14px}
+  .stats-sum div{padding:9px 7px 8px}
+  .stats-sum b{font-size:19px}
+  .next{padding:10px;gap:8px;flex-wrap:wrap}
+  .next-name{font-size:16px}
+  .next-act{width:100%;padding:9px 10px}
+  .card{padding:11px 10px 12px}
+  .foot{padding:8px 10px}
+  .foot > span:first-child{white-space:nowrap}
+  .foot .made{display:none}
+  .opening-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
+  .opening-row i{grid-column:1 / -1}
+}
 `;
 
 const ICON = {
@@ -548,6 +610,7 @@ const PANEL_HTML = `
         <div class="view-head"><span>Info</span><b>one tab, no server</b></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Setup check</span><span class="card-s">read only</span></div>
+          <div class="doctor-line" data-el="doctorLine" role="status" aria-live="polite" hidden><span data-el="doctorSummary">Setup not checked</span></div>
           <div class="rows" id="cw-doctor-rows" data-el="doctorRows" role="status" aria-live="polite" hidden></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="doctorBtn" aria-expanded="false" aria-controls="cw-doctor-rows">Check my setup</button>
@@ -602,6 +665,18 @@ const PANEL_HTML = `
           <div><b data-el="statsGames">–</b><span>games</span></div>
         </div>
         <div class="stats-record"><span data-el="statsRecord">–</span><span>draw = half</span></div>
+        <div class="next" data-el="nextBand" data-state="empty" role="group" aria-label="Next study">
+          <div class="next-main">
+            <span class="next-kicker">Next study</span>
+            <b class="next-name" data-el="nextName">No study target yet</b>
+            <span class="next-meta" data-el="nextMeta">Play 2 games on one opening.</span>
+          </div>
+          <button class="next-act" type="button" data-el="nextBtn" aria-label="No study target yet" disabled>Study this</button>
+        </div>
+        <div class="filter-line" data-el="filterLine" hidden>
+          <span>Filtered to <b data-el="filterName">all</b></span>
+          <button class="filter-clear" type="button" data-el="filterClear">clear filter</button>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Form</span><span class="card-s" data-el="statsForm">no games yet</span></div>
           <div class="stats-filter">
@@ -921,13 +996,21 @@ class WraithPanel {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
+    const rows = doctorRows(this.lastView || {});
+    const counts = doctorSummary(rows);
+    if (this.el.doctorLine) {
+      this.el.doctorLine.hidden = false;
+      this.el.doctorLine.dataset.state = counts.state;
+    }
+    if (this.el.doctorSummary) this.el.doctorSummary.textContent = counts.text;
     box.textContent = '';
-    for (const row of doctorRows(this.lastView || {})) {
+    for (const row of rows) {
       const line = document.createElement('div');
       line.className = 'row';
       const label = document.createElement('span');
       label.textContent = row.label;
       const value = document.createElement('b');
+      value.className = row.state;
       value.textContent = row.value;
       line.append(label, value);
       box.appendChild(line);
@@ -938,6 +1021,19 @@ class WraithPanel {
   #wire() {
     const on = (el, type, fn) => el && el.addEventListener(type, fn);
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
+    on(this.el.nextBtn, 'click', () => {
+      const next = this.lastNext;
+      if (!next || !this.el.statsOpening) return;
+      this.el.statsOpening.value = next.opening;
+      this.render(this.lastView);
+      this.el.statsOpening.focus();
+    });
+    on(this.el.filterClear, 'click', () => {
+      if (!this.el.statsOpening) return;
+      this.el.statsOpening.value = 'all';
+      this.render(this.lastView);
+      this.el.statsOpening.focus();
+    });
     on(this.el.auto, 'click', () => this.handlers.resumeAuto());
     on(this.el.stop, 'click', () => this.handlers.stop());
     on(this.el.afk, 'click', () => this.handlers.toggleAfk());
@@ -1576,6 +1672,15 @@ class WraithPanel {
           : latest
             ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
             : 'not checked';
+    this.el.updateState.dataset.state = v.updateChecking
+      ? 'checking'
+      : v.updateError
+        ? 'bad'
+        : newer
+          ? 'warn'
+          : latest
+            ? 'ok'
+            : 'idle';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
@@ -1614,6 +1719,30 @@ class WraithPanel {
     }
     const color = this.el.statsColor ? this.el.statsColor.value : 'all';
     const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
+    // One study target from the whole archive, not from the current filter: a
+    // filter must not hide the leak that needs the next session.
+    const next = history ? reportNextStudy(history) : null;
+    this.lastNext = next;
+    const nextActive = Boolean(next && opening === next.opening);
+    this.el.nextName.textContent = next
+      ? next.opening
+      : history === null ? 'Reading saved games' : 'No study target yet';
+    this.el.nextMeta.textContent = next
+      ? `${next.acpl} cp/move · ${next.games} game${next.games === 1 ? '' : 's'} · ${next.score}%`
+      : history === null
+        ? 'The saved games load with the panel.'
+        : history.length ? 'Play 2 games on one opening.' : 'No saved games yet.';
+    this.el.nextMeta.title = next
+      ? `${next.acpl} centipawns per move, ${next.games} games, ${next.score}% score`
+      : '';
+    this.el.nextBtn.disabled = !next || nextActive;
+    this.el.nextBtn.textContent = nextActive ? 'Filtered' : 'Study this';
+    this.el.nextBtn.setAttribute('aria-label', next
+      ? nextActive ? `${next.opening} is already filtered` : `Filter stats to ${next.opening}`
+      : 'No study target yet');
+    this.el.nextBand.dataset.state = next ? 'ready' : history === null ? 'loading' : 'empty';
+    this.el.filterLine.hidden = opening === 'all';
+    this.el.filterName.textContent = opening;
     // One filter pass for the whole view. It used to run again for the streak,
     // the weekday, the hour, the day strip, the after-loss row, the rating
     // path and the pace: seven copies of the same walk over the archive.

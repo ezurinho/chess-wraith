@@ -251,6 +251,17 @@ function reportOpeningRows(list, sort = 'leaks') {
     || b.games - a.games || a.opening.localeCompare(b.opening));
 }
 
+// One study target: the opening with the largest loss per move that has at
+// least two games behind it. A single game is a hint, not a pattern, so it is
+// not a target. The rows already exclude an unknown label.
+const NEXT_STUDY_MIN_GAMES = 2;
+
+function reportNextStudy(list) {
+  const rows = reportOpeningRows(list, 'leaks')
+    .filter((row) => row.games >= NEXT_STUDY_MIN_GAMES && Number.isFinite(row.acpl));
+  return rows.length ? rows[0] : null;
+}
+
 // The best-scoring opening for each side. It reads the same rows as the table,
 // so a filter or a stored game cannot make the two answers disagree.
 function reportBestOpeningBySide(list) {
@@ -590,16 +601,34 @@ function doctorRows(v = {}, now = Date.now()) {
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
   else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
+  const lastError = warn || updateError || ratingError;
   return [
-    { label: 'Installed', value: version },
-    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
-    { label: 'Engine', value: engine },
-    { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
-    { label: 'Account', value: account || 'Not signed in · board still works' },
-    { label: 'Data needed', value: missing },
-    { label: 'Update check', value: checked },
-    { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
+    { label: 'Installed', value: version, state: 'ok' },
+    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
+    { label: 'Engine', value: engine, state: engine === 'Offline' ? 'bad' : engine === 'Starting' ? 'warn' : 'ok' },
+    { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board', state: board ? 'ok' : 'warn' },
+    { label: 'Account', value: account || 'Not signed in · board still works', state: account ? 'ok' : 'warn' },
+    { label: 'Data needed', value: missing, state: missing.startsWith('Nothing') ? 'ok' : 'warn' },
+    { label: 'Update check', value: checked, state: checked === 'Never' ? 'warn' : 'ok' },
+    { label: 'Last error', value: lastError || 'None recorded', state: lastError ? 'warn' : 'ok' }
   ];
+}
+
+// One line above the rows. It counts the states instead of making the reader
+// scan eight rows; the rows still hold the exact answer.
+function doctorSummary(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const count = (state) => list.filter((row) => row && row.state === state).length;
+  const ok = count('ok');
+  const warn = count('warn');
+  const bad = count('bad');
+  const state = bad ? 'bad' : warn ? 'warn' : 'ok';
+  const text = bad
+    ? `${bad} blocked · ${warn} need a look`
+    : warn
+      ? `${warn} need a look · ${ok} ready`
+      : 'Setup ready';
+  return { ok, warn, bad, state, text };
 }
 
 function reportHistoryKey(user) {

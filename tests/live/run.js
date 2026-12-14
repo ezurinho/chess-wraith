@@ -880,6 +880,49 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   assert.ok(trend.openings.some((row) => /e4.*0% won.*2 games/.test(row)));
   assert.ok(trend.openings.some((row) => /d4.*50% won.*2 games/.test(row)));
 
+  const next = await page.evaluate(`(() => ({
+    name: ChessWraith.panel.el.nextName.textContent,
+    meta: ChessWraith.panel.el.nextMeta.textContent,
+    disabled: ChessWraith.panel.el.nextBtn.disabled,
+    filterHidden: ChessWraith.panel.el.filterLine.hidden,
+    state: ChessWraith.panel.el.nextBand.dataset.state
+  }))()`);
+  assert.equal(next.name, 'e4', 'the worst opening with two games is the target');
+  assert.match(next.meta, /85 cp\/move · 2 games/);
+  assert.equal(next.disabled, false);
+  assert.equal(next.filterHidden, true);
+  assert.equal(next.state, 'ready');
+
+  const studied = await page.evaluate(`(() => {
+    ChessWraith.panel.el.nextBtn.click();
+    return {
+      opening: ChessWraith.panel.el.statsOpening.value,
+      games: ChessWraith.panel.el.statsGames.textContent,
+      filterHidden: ChessWraith.panel.el.filterLine.hidden,
+      filterName: ChessWraith.panel.el.filterName.textContent,
+      button: ChessWraith.panel.el.nextBtn.textContent,
+      disabled: ChessWraith.panel.el.nextBtn.disabled
+    };
+  })()`);
+  assert.equal(studied.opening, 'e4', 'one click filters the view');
+  assert.equal(studied.games, '2');
+  assert.equal(studied.filterHidden, false, 'the active filter is visible');
+  assert.equal(studied.filterName, 'e4');
+  assert.equal(studied.button, 'Filtered');
+  assert.equal(studied.disabled, true, 'the target says it is already filtered');
+
+  const cleared = await page.evaluate(`(() => {
+    ChessWraith.panel.el.filterClear.click();
+    return {
+      opening: ChessWraith.panel.el.statsOpening.value,
+      games: ChessWraith.panel.el.statsGames.textContent,
+      filterHidden: ChessWraith.panel.el.filterLine.hidden
+    };
+  })()`);
+  assert.equal(cleared.opening, 'all');
+  assert.equal(cleared.games, '4');
+  assert.equal(cleared.filterHidden, true, 'clear filter shows the whole archive');
+
   const filtered = await page.evaluate(`(() => {
     const select = ChessWraith.panel.el.statsColor;
     select.value = 'black';
@@ -908,6 +951,58 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   assert.equal(focused.opening, 'd4');
   assert.match(focused.pace, /2 rated games · three are needed/);
   assert.equal(focused.active, true);
+});
+
+check('the setup check opens with a summary and eight rows', async (page) => {
+  await page.navigate();
+  const info = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('info');
+    const button = ChessWraith.panel.el.doctorBtn;
+    button.click();
+    return {
+      hidden: ChessWraith.panel.el.doctorRows.hidden,
+      summaryHidden: ChessWraith.panel.el.doctorLine.hidden,
+      rows: [...ChessWraith.panel.el.doctorRows.querySelectorAll('.row')].length,
+      summary: ChessWraith.panel.el.doctorSummary.textContent,
+      state: ChessWraith.panel.el.doctorLine.dataset.state,
+      expanded: button.getAttribute('aria-expanded'),
+      states: [...ChessWraith.panel.el.doctorRows.querySelectorAll('.row b')].map((node) => node.className)
+    };
+  })()`);
+  assert.equal(info.hidden, false, 'the rows open');
+  assert.equal(info.summaryHidden, false, 'the summary opens with them');
+  assert.equal(info.rows, 8);
+  assert.match(info.summary, /need a look|Setup ready|blocked/);
+  assert.ok(['ok', 'warn', 'bad'].includes(info.state));
+  assert.equal(info.expanded, 'true');
+  assert.ok(info.states.includes('ok'), 'a ready row keeps its state');
+  assert.ok(info.states.includes('warn'), 'a row that needs a look is marked');
+});
+
+check('the next study band fits a 360 px screen', async (page) => {
+  await page.navigate();
+  await page.viewport(360, 640);
+  const info = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats');
+    const panel = ChessWraith.panel.panel.getBoundingClientRect();
+    const band = ChessWraith.panel.el.nextBand.getBoundingClientRect();
+    const button = ChessWraith.panel.el.nextBtn.getBoundingClientRect();
+    const views = ChessWraith.panel.el.nextBand.closest('.views');
+    return {
+      vw: window.innerWidth,
+      panelRight: panel.right,
+      bandRight: band.right,
+      bandWidth: band.width,
+      buttonWidth: button.width,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(info.vw, 360, 'the screen is really 360 px');
+  assert.ok(info.bandRight <= info.panelRight, 'the band stays inside the panel');
+  assert.ok(info.bandWidth >= 240, `the band keeps a usable width: ${info.bandWidth}`);
+  assert.ok(info.buttonWidth >= info.bandWidth - 40, 'the action wraps to a full-width row');
+  assert.ok(info.overflow <= 1, `no horizontal overflow: ${info.overflow}`);
+  await page.resetViewport();
 });
 
 check('the Stats cards scroll inside the fixed panel', async (page) => {

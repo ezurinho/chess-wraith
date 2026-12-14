@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  '{ doctorRows, reportBestHour, reportHourWindows }'
+  '{ doctorRows, doctorSummary, reportBestHour, reportHourWindows }'
 );
 
 test('the setup check explains a missing board and account', () => {
@@ -49,6 +49,32 @@ test('the setup check names a ready engine and the last update time', () => {
   assert.equal(value('Newer release'), 'No · 1.101.82 is the latest');
   assert.equal(value('Update check'), '3h ago');
   assert.equal(value('Last error'), 'HTTP 0');
+});
+
+test('the setup summary counts ready, warning and blocked rows', () => {
+  const ready = api.doctorRows({
+    version: '1.101.84', updateLatest: '1.101.84', ply: 8,
+    account: 'edward', engineReady: true, engine: 'nnue', updateAt: Date.now()
+  });
+  assert.equal(ready.find((row) => row.label === 'Installed').state, 'ok');
+  assert.equal(api.doctorSummary(ready).text, 'Setup ready');
+  assert.equal(api.doctorSummary(ready).state, 'ok');
+
+  const started = api.doctorRows({ version: '1.101.84', ply: 0 });
+  const summary = api.doctorSummary(started);
+  assert.equal(summary.bad, 0);
+  assert.ok(summary.warn >= 5);
+  assert.equal(summary.state, 'warn');
+  assert.match(summary.text, /need a look/);
+
+  const blocked = api.doctorRows({
+    version: '1.101.84', ply: 1, account: 'edward', engineReady: true,
+    engine: 'nnue', updateLatest: '1.101.84', warn: 'engine offline'
+  });
+  assert.equal(blocked.find((row) => row.label === 'Engine').state, 'bad');
+  assert.equal(api.doctorSummary(blocked).state, 'bad');
+  assert.match(api.doctorSummary(blocked).text, /blocked/);
+  assert.equal(api.doctorSummary([]).text, 'Setup ready');
 });
 
 test('the setup check says when the installed build is current', () => {
