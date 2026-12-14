@@ -183,7 +183,7 @@ function parseGameResult(text, account, myColor) {
   if (!line) return null;
   if (/\byou resigned\b|\byou lost\b|\byou were checkmated\b/.test(line)) return 'loss';
   if (/\byou won\b|\byou win\b/.test(line)) return 'win';
-  if (/\bdraw\b|\bstalemate\b|\binsufficient material\b|\bthreefold\b|\bfifty-move\b/.test(line)) return 'draw';
+  if (/\bdraw\b|\bstalemate\b|\binsufficient material\b|\bthreefold\b|\bfifty-move\b/i.test(line)) return 'draw';
   // The dialog shows both players, so "the account name is somewhere in the
   // text" is not a test: the winner is the word attached to the verb.
   const near = /([a-z0-9_-]{2,})\s+(won|lost)\b/.exec(line);

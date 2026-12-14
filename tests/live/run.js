@@ -689,7 +689,7 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.equal(info.history, info.before + 1, 'one result, one report');
   assert.equal(info.result, 'win');
   assert.equal(info.moves, 4, 'the report carries the ply count');
-  assert.equal(info.score, `${info.win}-${info.loss}-${info.draw}`, 'the panel shows the session score');
+  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`), 'the panel shows the session score');
 
   const again = await page.evaluate(`(() => {
     ChessWraith.scan();
@@ -768,7 +768,7 @@ check('a lost game is scored from a dialog that names the winner', async (page) 
   assert.equal(info.win, before.win);
   assert.equal(info.draw, before.draw);
   assert.equal(info.result, 'loss');
-  assert.equal(info.score, `${info.win}-${info.loss}-${info.draw}`);
+  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`));
 });
 
 check('a draw is scored from the dialog text', async (page) => {
@@ -789,7 +789,7 @@ check('a draw is scored from the dialog text', async (page) => {
   assert.equal(info.draw, before.draw + 1, 'a draw is a draw, whoever the account is');
   assert.equal(info.win, before.win);
   assert.equal(info.loss, before.loss);
-  assert.equal(info.score, `${info.win}-${info.loss}-${info.draw}`);
+  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`));
 });
 
 check('a signed-out tab gets no verdict from a player name', async (page) => {
@@ -956,7 +956,7 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   assert.equal(focused.active, true);
 });
 
-check('the setup check opens with a summary and ten rows', async (page) => {
+check('the setup check opens with a summary and thirteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('info');
@@ -974,7 +974,7 @@ check('the setup check opens with a summary and ten rows', async (page) => {
   })()`);
   assert.equal(info.hidden, false, 'the rows open');
   assert.equal(info.summaryHidden, false, 'the summary opens with them');
-  assert.equal(info.rows, 10);
+  assert.equal(info.rows, 13);
   assert.match(info.summary, /need a look|Setup ready|blocked/);
   assert.ok(['ok', 'warn', 'bad'].includes(info.state));
   assert.equal(info.expanded, 'true');

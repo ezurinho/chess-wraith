@@ -701,7 +701,6 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
           <div class="themes" data-el="themes">
-            <button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button>
             <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
             <button class="theme th-aurora" type="button" data-theme-btn="aurora" aria-label="Aurora"><i></i></button>
@@ -1328,12 +1327,6 @@ class WraithPanel {
       });
     }
 
-    on(this.el.themeToggle, 'click', () => {
-      this.cfg.theme = this.cfg.theme === 'paper' ? 'carbon' : 'paper';
-      this.setTheme(this.cfg.theme);
-      this.handlers.settingsApplied(this.cfg);
-    });
-
     for (const sw of this.panel.querySelectorAll('[data-toggle]')) {
       on(sw, 'click', () => {
         const key = sw.dataset.toggle;
@@ -1704,18 +1697,6 @@ class WraithPanel {
     for (const btn of this.panel.querySelectorAll('[data-theme-btn]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
-    this.#paintThemeToggle();
-  }
-
-  // One clear control next to the swatch rail: the rail picks an accent, this
-  // button picks light or dark. Its label names the theme it switches to.
-  #paintThemeToggle() {
-    const button = this.el.themeToggle;
-    if (!button) return;
-    const light = this.panel.dataset.theme === 'paper';
-    button.textContent = light ? 'dark theme' : 'light theme';
-    button.setAttribute('aria-pressed', String(light));
-    button.title = light ? 'Switch to the dark theme' : 'Switch to the light theme';
   }
 
   #paintVerdict(top, offline, view) {
