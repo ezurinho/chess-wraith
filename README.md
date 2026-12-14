@@ -2,14 +2,16 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.88-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.88) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.89-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.89) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.88](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.88) · 2026-12-14**
+**[1.101.89](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.89) · 2026-12-14**
 
-- Add the level check card to Stats
+- Write the documentation captures only when asked
+- Refresh the test census in the research notes
+- Add a visible install action and pinned release notes to the Updates card
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -35,6 +37,10 @@ npm run check
 ```
 
 `npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English and release checks, the unit tests, the syntax checks and the browser harness. The browser part needs a local Chrome or Chromium; without one it stops with "No Chrome found" and the gate fails. `npm run test:browser` runs only that part.
+
+## Updates
+
+The panel checks the release once on boot and every six hours, plus on focus when the tab has been open long enough, and names the installed and the latest version. The Updates card has **check now**, a release-notes link pinned to the release being offered, and **install vX.Y.Z**, which downloads that release's `chess-wraith.user.js` from GitHub. The card prints `verified` only when the published `update.json` names the same version, file and a 64-hex SHA-256; a mismatch is `unverified`. A failed check shows the cause in the card and keeps retrying on the same timer.
 
 ## Remove it
 
