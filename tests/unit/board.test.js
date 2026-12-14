@@ -28,11 +28,27 @@ test('a move node loses its move number but keeps the san', () => {
   assert.equal(board.sanFromNodeText(null, ''), '');
 });
 
+test('a result marker or a lone clock is not a move', () => {
+  // A move list can carry the game result after the last move, and a lazy row
+  // can show only the clock. Returning either one made the replay reject an
+  // otherwise complete game.
+  assert.equal(board.sanFromNodeText('1-0', ''), '');
+  assert.equal(board.sanFromNodeText('0-1', ''), '');
+  assert.equal(board.sanFromNodeText('1/2-1/2', ''), '');
+  assert.equal(board.sanFromNodeText('*', ''), '');
+  assert.equal(board.sanFromNodeText('0:02:59', ''), '');
+  assert.equal(board.sanFromNodeText('1... 0:02:58', ''), '');
+  assert.equal(board.sanFromNodeText('...', ''), '');
+});
+
 test('a figurine icon supplies the piece only when the text lacks it', () => {
   assert.equal(board.sanFromNodeText('f3', 'N'), 'Nf3');
   assert.equal(board.sanFromNodeText('Nf3', 'N'), 'Nf3');
   assert.equal(board.sanFromNodeText('O-O', 'K'), 'O-O');
   assert.equal(board.sanFromNodeText('exd5', 'P'), 'exd5');
+  // Chess.com can put the Unicode glyph in the text or the attribute.
+  assert.equal(board.sanFromNodeText('\u265Ef3', ''), 'Nf3');
+  assert.equal(board.sanFromNodeText('f3', '\u2658'), 'Nf3');
 });
 
 test('a complete move list is ordered by ply regardless of DOM order', () => {

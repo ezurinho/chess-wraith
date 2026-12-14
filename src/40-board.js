@@ -125,14 +125,27 @@ function extractSanFromNode(node) {
 // pair ("1. e4 e5") or the clock after the move ("e4 0:02:59"), and the piece
 // can live in an icon instead of the text. Only the first token is the SAN:
 // gluing the rest on produced "e4e5" and "e40:02:59", which no replay accepts.
+const NOT_A_MOVE = /^(?:1-0|0-1|1\/2-1\/2|\*|\d+:\d{2}(?::\d{2})?)$/;
+const FIGURINE_LETTER = {
+  '\u2654': 'K', '\u2655': 'Q', '\u2656': 'R', '\u2657': 'B', '\u2658': 'N',
+  '\u265A': 'K', '\u265B': 'Q', '\u265C': 'R', '\u265D': 'B', '\u265E': 'N'
+};
+
 function sanFromNodeText(text, figurine) {
   const raw = String(text || '').trim().replace(/\s+/g, ' ');
   if (!raw) return '';
   // Analysis boards annotate moves ("e4!", "e5?!"); the glyph is not SAN.
-  const clean = raw.replace(/^\d+\.+\s*/, '').split(' ')[0].replace(/[!?]+$/, '');
+  let clean = raw.replace(/^\d+\.+\s*/, '').split(' ')[0].replace(/[!?]+$/, '');
   if (!clean) return '';
+  // A result marker or a lone clock is not a move. A move list can hold one
+  // after the last move; returning it made the replay reject the whole game.
+  if (NOT_A_MOVE.test(clean)) return '';
+  // A figurine can arrive as the Unicode piece in the text, not only as an
+  // icon attribute; the replay only reads the PGN letter.
+  if (FIGURINE_LETTER[clean[0]]) clean = FIGURINE_LETTER[clean[0]] + clean.slice(1);
+  if (!/^[KQRBNOa-h0]/.test(clean)) return '';
   // A pawn "figurine" is just a pawn: prefixing it would turn exd5 into Pexd5.
-  const piece = String(figurine || '').toUpperCase();
+  const piece = FIGURINE_LETTER[figurine] || String(figurine || '').toUpperCase();
   if (/^[KQRBN]$/.test(piece) && !/^[KQRBNO0]/.test(clean)) return `${piece}${clean}`;
   return clean;
 }
