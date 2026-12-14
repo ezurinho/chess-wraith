@@ -284,6 +284,21 @@ function parseUpdateManifest(value) {
   return { version, size, sha256, file };
 }
 
+// The release body is written for a changelog, not for a 300 px card. Keep
+// the first line that is not a heading, strip markdown links and emphasis,
+// and cut at 120 characters so the panel never grows a wall of text.
+function shortenReleaseNote(body) {
+  const lines = String(body == null ? '' : body).split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !/^#{1,6}(\s|$)/.test(line));
+  if (!lines.length) return '';
+  return lines[0]
+    .replace(/^[-*]\s+/, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[`*_]/g, '')
+    .slice(0, 120);
+}
+
 // Two tabs of the same browser must not drive the same board. The lease is a
 // heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function tabLeaseDecision(entry, now, ttlMs, myId) {
@@ -5739,7 +5754,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
 .upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .upd svg{width:10px;height:10px;flex:none}
-.upd[hidden]{display:none}
+.upd-note{margin:6px 0 0;color:var(--dim);font:10px/1.4 var(--font-ui);border-left:2px solid var(--acc);padding-left:7px}.upd[hidden]{display:none}
 @keyframes nt-pulse{0%,100%{opacity:1}55%{opacity:.45}}
 .card-actions{display:flex;gap:6px;padding:7px 0 0}
 .card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-align:center;cursor:pointer;text-decoration:none}
@@ -5883,7 +5898,7 @@ const PANEL_HTML = `
     <span class="title">CHESS WRAITH</span>
     <span class="sub" data-el="engine">starting</span>
   </div>
-  <a class="upd" data-el="update" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden title="A newer version is on GitHub" aria-label="Update available"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>Update</span></a>
+  <button class="upd" data-el="update" type="button" title="check for updates" aria-label="check for updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>updates</span></button>
   <button class="iconbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">${ICON.stop}</button>
   <button class="iconbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">${ICON.min}</button>
   <button class="iconbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">${ICON.hide}</button>
@@ -6021,13 +6036,14 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState">checking…</span></div>
+          <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState">checking…</span></div>
           <div class="rows">
-            <div class="row"><span>Installed</span><b data-el="installed">–</b></div>
-            <div class="row"><span>Latest</span><b data-el="latest">–</b></div>
-            <div class="row"><span>Manifest</span><b data-el="updateVerified">unverified</b></div>
-            <div class="row"><span>Checked</span><b data-el="checked">never</b></div>
+            <div class="row"><span>installed</span><b data-el="installed">–</b></div>
+            <div class="row"><span>latest</span><b data-el="latest">–</b></div>
+            <div class="row"><span>manifest</span><b data-el="updateVerified">unverified</b></div>
+            <div class="row"><span>checked</span><b data-el="checked">never</b></div>
           </div>
+          <p class="upd-note" data-el="updateNotes" hidden></p>
           <div class="card-actions">
             <button class="act" type="button" data-el="checkNow">check now</button>
             <a class="act" href="${UPDATE_PAGE_URL}" target="_blank" rel="noopener noreferrer">open GitHub</a>
@@ -6179,6 +6195,9 @@ class WraithPanel {
     on(this.el.min, 'click', () => this.toggleCollapsed());
     on(this.el.checkNow, 'click', () => {
       if (this.handlers.checkUpdate) this.handlers.checkUpdate();
+    });
+    on(this.el.update, 'click', () => {
+      if (this.handlers.openUpdate) this.handlers.openUpdate();
     });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
@@ -6831,16 +6850,16 @@ class WraithPanel {
     this.el.installed.textContent = v.version || VERSION;
     const latest = String(v.updateLatest || '');
     const newer = versionNewer(latest, v.version || VERSION);
-    this.el.update.hidden = !newer;
-    if (newer) {
-      // Only the number: the header has 360 px and the word plus a version
-      // ellipsised the title to "CHESS WRA…".
-      this.el.update.querySelector('span').textContent = latest;
-      this.el.update.title = v.updateVerified
-        ? `Download v${latest} (manifest verified)`
-        : `Download v${latest} from GitHub (manifest unverified)`;
-      this.el.update.setAttribute('aria-label', `Update available: v${latest}`);
-    }
+    // The pill is always there: with no newer release it checks, and with one
+    // it opens the install page. A hidden pill meant most users never saw it.
+    this.el.update.querySelector('span').textContent = newer ? latest : 'updates';
+    this.el.update.title = newer
+      ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
+      : 'check for updates';
+    this.el.update.setAttribute('aria-label', newer ? `Update available: v${latest}` : 'check for updates');
+    const notes = String(v.updateNotes || '');
+    this.el.updateNotes.hidden = !notes;
+    this.el.updateNotes.textContent = notes;
     this.el.latest.textContent = latest ? latest : '–';
     const manifest = v.updateManifest;
     this.el.updateVerified.textContent = v.updateVerified && manifest ? 'verified' : 'unverified';
@@ -7347,6 +7366,7 @@ const state = {
   updateVerified: false,
   updateAt: 0,
   updateError: '',
+  updateNotes: '',
   updateChecking: false
 };
 
@@ -7683,9 +7703,12 @@ async function readVersion(url) {
   if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : 0}`);
   const text = await response.text();
   const tagged = text.match(/@version\s+v?([\d.]+)/i);
-  if (tagged) return tagged[1];
+  if (tagged) return { version: tagged[1], notes: '' };
   const parsed = JSON.parse(text);
-  return String(parsed.version || parsed.tag_name || '').replace(/^v/i, '');
+  return {
+    version: String(parsed.version || parsed.tag_name || '').replace(/^v/i, ''),
+    notes: shortenReleaseNote(parsed.body)
+  };
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
@@ -7718,9 +7741,9 @@ function readUpdateCache() {
   }
 }
 
-function writeUpdateCache(latest, manifest) {
+function writeUpdateCache(latest, manifest, notes) {
   try {
-    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, at: Date.now() }));
+    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', at: Date.now() }));
   } catch {
     /* private mode: the in-memory value is still correct */
   }
@@ -7730,6 +7753,7 @@ function restoreUpdateCache() {
   const cached = readUpdateCache();
   if (!cached) return;
   state.updateAt = Number(cached.at) || 0;
+  state.updateNotes = typeof cached.notes === 'string' ? cached.notes : '';
   if (versionNewer(cached.latest, VERSION)) state.updateLatest = cached.latest;
   const manifest = parseUpdateManifest(cached.manifest);
   if (manifest && manifest.version === cached.latest) {
@@ -7744,10 +7768,11 @@ async function checkUpdate(force) {
   state.updateChecking = true;
   refreshPanel();
   try {
-    const [apiVersion, manifest] = await Promise.all([
-      readVersion(UPDATE_API_URL).catch(() => ''),
+    const [release, manifest] = await Promise.all([
+      readVersion(UPDATE_API_URL).catch(() => null),
       readUpdateManifest().catch(() => null)
     ]);
+    const apiVersion = release ? release.version : '';
     let latest = manifest ? manifest.version : '';
     if (versionParts(apiVersion) && (!latest || versionNewer(apiVersion, latest))) latest = apiVersion;
     if (!latest) throw new Error('no version');
@@ -7759,11 +7784,13 @@ async function checkUpdate(force) {
     state.updateManifest = verified ? manifest : null;
     state.updateVerified = verified;
     state.updateError = '';
-    writeUpdateCache(latest, state.updateManifest);
+    state.updateNotes = release && release.version === latest ? release.notes : '';
+    writeUpdateCache(latest, state.updateManifest, state.updateNotes);
   } catch (error) {
     state.updateLatest = '';
     state.updateManifest = null;
     state.updateVerified = false;
+    state.updateNotes = '';
     state.updateError = String((error && error.message) || error).slice(0, 60);
   } finally {
     state.updateChecking = false;
@@ -9487,6 +9514,14 @@ const panel = new WraithPanel(cfg, {
     analyze(state.snapshot, true);
   },
   checkUpdate: () => checkUpdate(true),
+  openUpdate: () => {
+    const latest = String(state.updateLatest || '');
+    if (versionNewer(latest, VERSION)) {
+      window.open(UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
+    } else {
+      checkUpdate(true);
+    }
+  },
   copyReport,
   copyStats,
   copyFen,

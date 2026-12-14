@@ -25,7 +25,7 @@ To check the install on your own screen, follow [docs/VERIFY.md](docs/VERIFY.md)
 
 The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json` and `SHA256SUMS.txt`. There is no `.exe` to install: Tampermonkey updates the script from the meta file. Verify the files with `SHA256SUMS.txt` before you install them.
 
-The first run downloads the engine once and the browser caches the engine file. The panel still needs chess.com while the tab is open; only the update check needs its manifest endpoint.
+The first run downloads the engine once and the browser caches the engine file. The panel still needs chess.com while the tab is open; only the update check needs its manifest endpoint. The always-visible `updates` control checks the manifest, shows the first line of the release notes, and opens the latest download when a newer version exists.
 
 ## Run from source
 

@@ -110,6 +110,21 @@ function parseUpdateManifest(value) {
   return { version, size, sha256, file };
 }
 
+// The release body is written for a changelog, not for a 300 px card. Keep
+// the first line that is not a heading, strip markdown links and emphasis,
+// and cut at 120 characters so the panel never grows a wall of text.
+function shortenReleaseNote(body) {
+  const lines = String(body == null ? '' : body).split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !/^#{1,6}(\s|$)/.test(line));
+  if (!lines.length) return '';
+  return lines[0]
+    .replace(/^[-*]\s+/, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[`*_]/g, '')
+    .slice(0, 120);
+}
+
 // Two tabs of the same browser must not drive the same board. The lease is a
 // heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function tabLeaseDecision(entry, now, ttlMs, myId) {

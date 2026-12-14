@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js'],
-  `{ versionNewer, versionParts, updateCheckDue, parseUpdateManifest, UPDATE_MANIFEST_URL, UPDATE_API_URL, UPDATE_DOWNLOAD_URL, UPDATE_PAGE_URL, UPDATE_RECHECK_MS, VERSION }`
+  `{ versionNewer, versionParts, updateCheckDue, parseUpdateManifest, shortenReleaseNote, UPDATE_MANIFEST_URL, UPDATE_API_URL, UPDATE_DOWNLOAD_URL, UPDATE_PAGE_URL, UPDATE_RECHECK_MS, VERSION }`
 );
 const HASH = 'a'.repeat(64);
 
@@ -59,6 +59,17 @@ test('a manifest with a bad hash or size is no manifest at all', () => {
   assert.equal(api.parseUpdateManifest({ ...base, file: 'other.user.js' }), null);
   assert.equal(api.parseUpdateManifest('{not json'), null);
   assert.equal(api.parseUpdateManifest(null), null);
+});
+
+test('the release body becomes one short lowercase line', () => {
+  assert.equal(
+    api.shortenReleaseNote('## 1.101.78\n- Fix the **last move** row [details](https://x.test)\nmore'),
+    'Fix the last move row details'
+  );
+  assert.equal(api.shortenReleaseNote(''), '');
+  assert.equal(api.shortenReleaseNote(null), '');
+  assert.equal(api.shortenReleaseNote('# heading only'), '');
+  assert.equal(api.shortenReleaseNote('x'.repeat(200)).length, 120);
 });
 
 test('a check is due at boot, throttled for five minutes, then due again', () => {

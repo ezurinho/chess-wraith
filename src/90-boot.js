@@ -271,6 +271,7 @@ const state = {
   updateVerified: false,
   updateAt: 0,
   updateError: '',
+  updateNotes: '',
   updateChecking: false
 };
 
@@ -607,9 +608,12 @@ async function readVersion(url) {
   if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : 0}`);
   const text = await response.text();
   const tagged = text.match(/@version\s+v?([\d.]+)/i);
-  if (tagged) return tagged[1];
+  if (tagged) return { version: tagged[1], notes: '' };
   const parsed = JSON.parse(text);
-  return String(parsed.version || parsed.tag_name || '').replace(/^v/i, '');
+  return {
+    version: String(parsed.version || parsed.tag_name || '').replace(/^v/i, ''),
+    notes: shortenReleaseNote(parsed.body)
+  };
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
@@ -642,9 +646,9 @@ function readUpdateCache() {
   }
 }
 
-function writeUpdateCache(latest, manifest) {
+function writeUpdateCache(latest, manifest, notes) {
   try {
-    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, at: Date.now() }));
+    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', at: Date.now() }));
   } catch {
     /* private mode: the in-memory value is still correct */
   }
@@ -654,6 +658,7 @@ function restoreUpdateCache() {
   const cached = readUpdateCache();
   if (!cached) return;
   state.updateAt = Number(cached.at) || 0;
+  state.updateNotes = typeof cached.notes === 'string' ? cached.notes : '';
   if (versionNewer(cached.latest, VERSION)) state.updateLatest = cached.latest;
   const manifest = parseUpdateManifest(cached.manifest);
   if (manifest && manifest.version === cached.latest) {
@@ -668,10 +673,11 @@ async function checkUpdate(force) {
   state.updateChecking = true;
   refreshPanel();
   try {
-    const [apiVersion, manifest] = await Promise.all([
-      readVersion(UPDATE_API_URL).catch(() => ''),
+    const [release, manifest] = await Promise.all([
+      readVersion(UPDATE_API_URL).catch(() => null),
       readUpdateManifest().catch(() => null)
     ]);
+    const apiVersion = release ? release.version : '';
     let latest = manifest ? manifest.version : '';
     if (versionParts(apiVersion) && (!latest || versionNewer(apiVersion, latest))) latest = apiVersion;
     if (!latest) throw new Error('no version');
@@ -683,11 +689,13 @@ async function checkUpdate(force) {
     state.updateManifest = verified ? manifest : null;
     state.updateVerified = verified;
     state.updateError = '';
-    writeUpdateCache(latest, state.updateManifest);
+    state.updateNotes = release && release.version === latest ? release.notes : '';
+    writeUpdateCache(latest, state.updateManifest, state.updateNotes);
   } catch (error) {
     state.updateLatest = '';
     state.updateManifest = null;
     state.updateVerified = false;
+    state.updateNotes = '';
     state.updateError = String((error && error.message) || error).slice(0, 60);
   } finally {
     state.updateChecking = false;
@@ -2411,6 +2419,14 @@ const panel = new WraithPanel(cfg, {
     analyze(state.snapshot, true);
   },
   checkUpdate: () => checkUpdate(true),
+  openUpdate: () => {
+    const latest = String(state.updateLatest || '');
+    if (versionNewer(latest, VERSION)) {
+      window.open(UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
+    } else {
+      checkUpdate(true);
+    }
+  },
   copyReport,
   copyStats,
   copyFen,
