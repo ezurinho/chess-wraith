@@ -26,7 +26,7 @@ const { createPage } = require('./page');
 const ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'chess-wraith.user.js');
 const FIXTURE = path.join(__dirname, 'fixture', 'index.html');
-const THEME_ORDER = ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
+const THEME_ORDER = ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
 // The fixture's board: 1.e4 e5 2.Nf3 Nc6, so a scan has four plies and a
 // placement that is not the start position. The b8 square is empty because
 // the knight on it was the one that moved to c6.

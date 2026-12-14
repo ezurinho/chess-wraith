@@ -48,6 +48,8 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 ## What it does
 
 - Reads the board, move list, clocks and ratings from the page chess.com already rendered, then runs Stockfish in the tab and shows the evaluation, best move and candidate lines.
+- Puts a flat **Position** strip above the Live numbers: the side that stands better, the exact score, one short sentence and a white/black bar. A missing score is a waiting state, not `0.00`; an unavailable engine is `Offline`.
+- Uses four word tabs for Live, Tune, Info and Stats and text header controls, so the panel never depends on an icon. **Paper** is the first skin: warm stock, dark ink and one deep green accent.
 - Can play the suggested move with a delay and input path measured from the account's own games. AUTO and AFK are separate controls; Stop pauses the tab.
 - Labels your last move from the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
 - Orders the openings you play by loss per move. The worst leak comes first, so the next study session has a target.
@@ -60,7 +62,7 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Adds a Length card: score in short games (under 20 full moves), middle games (20–39) and long games (40+). It separates an opening leak from an endgame leak.
 - Puts one **Next study** band at the top of Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening. **clear filter** returns to all games.
 - Shows a setup summary above the **Check my setup** rows. The line counts ready, warning and blocked checks, and each row value uses the same green, amber or red state.
-- Keeps the panel readable at 360 px: the study action moves to its own full-width row, the opening sample drops under its name, and the footer credit stays out of the way.
+- Keeps the panel readable at 360 px: the four word tabs stay on one row, the study action moves to its own full-width row, the Position strip wraps its score under the sentence, and the footer credit stays out of the way.
 - Checks the live GitHub release tag and the `update.json` proof. The update pill appears only when the release tag is a higher number than the running build; a release note that quotes an old `@version` cannot trigger it.
 - Repaints the side list, the opening table and the day strip only when the saved games change, so the two-second clock tick does no list work.
 - Turns each opening row into a filter button: one click narrows the form chart, the record and the rating path to that opening.

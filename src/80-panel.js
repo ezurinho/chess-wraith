@@ -24,6 +24,7 @@ const PANEL_CSS = `
   --ink-on-acc:#06110b;
   --card:rgba(255,255,255,.028);
   --bg-hi:rgba(12,17,14,.985);--bg-lo:rgba(5,8,6,.995);
+  --verdict-white:#e9f7ef;--verdict-black:#050806;
   --font-ui:ui-sans-serif,-apple-system,'Segoe UI',system-ui,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   position:fixed;top:16px;right:16px;z-index:2147483000;
@@ -65,11 +66,11 @@ const PANEL_CSS = `
 .title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
 .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--dim-2)}
 .sub b{color:var(--acc);font-weight:700}
-.iconbtn{all:unset;flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s,transform .12s}
-.iconbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
-.iconbtn:active{transform:scale(.92)}
-.iconbtn svg{width:12px;height:12px;display:block}
-.iconbtn.stop:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:uppercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.txtbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
+.txtbtn:active{transform:scale(.95)}
+.txtbtn.stop{color:var(--ink-bad)}
+.txtbtn.stop:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[role="switch"]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 .chips{display:flex;align-items:center;gap:6px;padding:0 11px 9px}
@@ -89,25 +90,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .race-line i{display:block;height:100%;transform:scaleX(var(--fill,0));transform-origin:left center;
   background:var(--acc)}
 
-.main{display:flex;flex:1 1 auto;min-height:0;border-top:1px solid var(--line)}
-.rail{position:relative;flex:none;display:flex;flex-direction:column;gap:2px;padding:9px 6px;border-right:1px solid var(--line);background:transparent}
-.rail-btn{all:unset;position:relative;z-index:1;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;cursor:pointer;color:var(--dim-2);transition:color .18s,transform .12s}
-.rail-btn:hover{color:var(--acc-2)}
-.rail-btn:active{transform:scale(.9)}
-.rail-btn svg{width:15px;height:15px;display:block}
-.rail-btn::after{content:attr(data-label);position:absolute;left:calc(100% + 7px);top:50%;z-index:6;padding:4px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;
-  font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);background:var(--bg-hi);border:1px solid var(--line-strong);
-  opacity:0;transform:translate(-3px,-50%);transition:opacity .16s,transform .16s}
-.rail-btn:hover::after,.rail-btn:focus-visible::after{opacity:1;transform:translate(0,-50%)}
-.rail-glide{position:absolute;left:6px;top:9px;width:30px;height:30px;border-radius:9px;background:var(--acc-dim);border:1px solid var(--line-strong);
-  transition:transform .34s linear(0,.32 14%,.82 28%,1.06 44%,1.02 58%,.995 72%,1);pointer-events:none}
-.rail[data-index="1"] .rail-glide{transform:translateY(32px)}
-.rail[data-index="2"] .rail-glide{transform:translateY(64px)}
-.rail[data-index="3"] .rail-glide{transform:translateY(96px)}
-.rail[data-index="0"] .rail-btn[data-tab-btn="live"],
-.rail[data-index="1"] .rail-btn[data-tab-btn="tune"],
-.rail[data-index="2"] .rail-btn[data-tab-btn="info"],
-.rail[data-index="3"] .rail-btn[data-tab-btn="stats"]{color:var(--acc)}
+.main{display:flex;flex:1 1 auto;min-height:0}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent}
+.tab{all:unset;position:relative;padding:9px 3px 8px;text-align:center;cursor:pointer;color:var(--dim-2);font:700 10px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+.tab:hover{color:var(--ink-2);background:var(--acc-dim)}
+.tab[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc)}
+.tab:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
+.tab:active{transform:translateY(1px)}
 
 .views{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 11px 11px;scrollbar-gutter:stable}
 .views::-webkit-scrollbar{width:6px}
@@ -136,6 +125,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 @keyframes nt-bump{0%{transform:scale(1)}35%{transform:scale(1.11)}100%{transform:scale(1)}}
 .stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
 .sep{display:block;width:1px;height:34px;background:var(--line-strong)}
+
+.verdict{display:grid;gap:5px;margin:0 0 11px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.verdict-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--dim-2)}
+.verdict-h b{font:800 16px/1.1 var(--font-ui);letter-spacing:.02em;color:var(--ink)}
+.verdict-bar{position:relative;height:8px;border-radius:2px;background:var(--verdict-black);border:1px solid var(--line-strong);overflow:hidden}
+.verdict-bar i{display:block;height:100%;width:50%;background:var(--verdict-white);transition:width .25s}
+.verdict-mid{position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:var(--acc);opacity:.9}
+.verdict-f{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.35 var(--font-ui);color:var(--dim)}
+.verdict-f b{flex:none;font:600 10px/1.35 var(--font-mono);color:var(--ink-2)}
+.verdict[data-state="idle"] .verdict-bar i{background:var(--line-strong)}
+.verdict[data-state="loading"] .verdict-h b{color:var(--info)}
+.verdict[data-state="error"] .verdict-h b{color:var(--ink-bad)}
 
 .card{position:relative;margin-bottom:9px;padding:9px 10px 10px;border-radius:10px;
   background:var(--card);border:1px solid var(--line);
@@ -260,18 +262,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .mark{width:30px;height:30px;border-radius:8px}
 .title{font-size:14px;letter-spacing:.08em}
 .sub{font-size:10px;letter-spacing:.05em;margin-top:3px}
-.iconbtn{width:26px;height:26px;border-radius:6px}
+.txtbtn{min-width:30px;height:26px;padding:0 6px;font-size:9.5px}
 .chips{padding:0 14px 12px;gap:7px}
 .chip{padding:6px 10px;border-radius:6px;font-size:10px;letter-spacing:.05em}
 .pace{font-size:9px}
-.rail{padding:12px 8px;gap:4px}
-.rail-btn{width:34px;height:34px;border-radius:8px}
-.rail-btn svg{width:17px;height:17px}
-.rail-glide{left:8px;top:12px;width:34px;height:34px;border-radius:8px;box-shadow:none}
-.rail[data-index="1"] .rail-glide{transform:translateY(38px)}
-.rail[data-index="2"] .rail-glide{transform:translateY(76px)}
-.rail[data-index="3"] .rail-glide{transform:translateY(114px)}
-.rail-btn::after{font-size:9px;letter-spacing:.06em;border-radius:6px}
+.tab{padding:11px 3px 10px;font-size:11px;letter-spacing:.06em}
 .views{padding:14px 14px 16px}
 .view-head{margin:0 0 12px;padding-bottom:8px}
 .view-head span{font-size:10px;letter-spacing:.08em}
@@ -484,6 +479,67 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
   .opening-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
   .opening-row i{grid-column:1 / -1}
 }
+
+/* Paper is the default study surface: warm stock, dark ink, one deep green.
+   The six dark skins stay available in Tune. No gradient and no shadow. */
+.panel[data-theme="paper"]{
+  --acc:#246b46;--acc-2:#1b5537;
+  --line:#ddd5c5;--line-strong:#b9ad97;
+  --ink:#1c241f;--ink-2:#3b463f;--dim:#58645c;--dim-2:#626e66;
+  --warn:#7a4f00;--bad:#a32626;--info:#0b5a80;
+  --ink-warn:color-mix(in srgb,var(--warn) 70%,var(--ink));
+  --ink-bad:color-mix(in srgb,var(--bad) 78%,var(--ink));
+  --ink-on-acc:#fbf8f1;
+  --card:#fbf8f1;--bg-hi:#f7f2e8;--bg-lo:#f2ede2;
+  --verdict-white:#fbf8f1;--verdict-black:#1b211d;
+  --font-ui:Georgia,'Times New Roman',serif;
+  color-scheme:light;
+  background:var(--bg-lo);
+}
+.panel[data-theme="paper"] .title{letter-spacing:.04em}
+.panel[data-theme="paper"] .sub{letter-spacing:.04em}
+.panel[data-theme="paper"] .head::after{background:var(--line)}
+.panel[data-theme="paper"] .tab{padding:11px 3px 10px;font-size:11px;letter-spacing:.06em}
+.panel[data-theme="paper"] .tabs{background:#f7f2e8;border-color:var(--line)}
+.panel[data-theme="paper"] .tab:hover{background:var(--acc-dim);color:var(--acc-2)}
+.panel[data-theme="paper"] .tab[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc)}
+.panel[data-theme="paper"] .txtbtn{background:#fbf8f1;border-color:var(--line)}
+.panel[data-theme="paper"] .chip{background:#fbf8f1;border-color:var(--line)}
+.panel[data-theme="paper"] .chip.on{background:var(--acc-dim);color:var(--acc);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .chip.afk.on{color:var(--ink-on-acc);background:var(--acc)}
+.panel[data-theme="paper"] .race-line{background:#e2dacb}
+.panel[data-theme="paper"] .band{background:#f7f2e8}
+.panel[data-theme="paper"] .band-bar{background:#e2dacb}
+.panel[data-theme="paper"] .seg button{background:#fbf8f1;border-color:var(--line)}
+.panel[data-theme="paper"] .num{background:#fffdf8;color:var(--ink);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .sw{background:#ece5d7;border-color:var(--line-strong)}
+.panel[data-theme="paper"] .sw::after{background:#8f998f}
+.panel[data-theme="paper"] .sw[aria-checked="true"]{background:var(--acc-dim);border-color:var(--acc)}
+.panel[data-theme="paper"] .sw[aria-checked="true"]::after{background:var(--acc)}
+.panel[data-theme="paper"] .theme{border-color:var(--line-strong)}
+.panel[data-theme="paper"] .th-paper i{background:#f2ede2;border-right:1px solid #ddd5c5}
+.panel[data-theme="paper"] .card,
+.panel[data-theme="paper"] .verdict,
+.panel[data-theme="paper"] .stats-sum,
+.panel[data-theme="paper"] .next{background:var(--card)}
+.panel[data-theme="paper"] .row,
+.panel[data-theme="paper"] .set,
+.panel[data-theme="paper"] .info-row{border-bottom-color:var(--line)}
+.panel[data-theme="paper"] .opening-row:hover,
+.panel[data-theme="paper"] .opening-row[aria-current="true"]{background:var(--acc-dim)}
+.panel[data-theme="paper"] .filter-line{border-bottom-color:var(--line)}
+.panel[data-theme="paper"] .doctor-line{background:#f5f0e4}
+.panel[data-theme="paper"] .card-actions .act{background:#fbf8f1;border-color:var(--line-strong)}
+.panel[data-theme="paper"] .stats-sum div{border-color:var(--line)}
+.panel[data-theme="paper"] .stats-record{color:var(--dim)}
+.panel[data-theme="paper"] .size-hint{background:#1c241f;color:#fbf8f1;border-color:#3b463f}
+.panel[data-theme="paper"] .verdict-h b{color:var(--ink)}
+.panel[data-theme="paper"] .verdict-f{color:var(--dim)}
+
+@media (max-width:380px){
+  .verdict-f{flex-wrap:wrap}
+  .verdict-f b{margin-left:0}
+}
 `;
 
 const ICON = {
@@ -504,10 +560,10 @@ const PANEL_HTML = `
     <span class="title">CHESS WRAITH</span>
     <span class="sub"><span data-el="engine">starting</span> · <b>v${VERSION}</b></span>
   </div>
-  <a class="upd" data-el="update" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden title="A newer version is on GitHub" aria-label="Update available"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>Update</span></a>
-  <button class="iconbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">${ICON.stop}</button>
-  <button class="iconbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">${ICON.min}</button>
-  <button class="iconbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">${ICON.hide}</button>
+  <a class="upd" data-el="update" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden title="A newer version is on GitHub" aria-label="Update available"><span>Update</span></a>
+  <button class="txtbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">Stop</button>
+  <button class="txtbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">Min</button>
+  <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
 </div>
 <div class="body">
   <div class="chips">
@@ -517,16 +573,20 @@ const PANEL_HTML = `
     <span class="pace" data-el="clock">—</span>
   </div>
   <div class="race-line" aria-hidden="true"><i data-el="fill"></i></div>
+  <div class="tabs" data-el="rail" data-index="0">
+    <button class="tab" type="button" data-tab-btn="live" aria-label="Live">Live</button>
+    <button class="tab" type="button" data-tab-btn="tune" aria-label="Tune">Tune</button>
+    <button class="tab" type="button" data-tab-btn="info" aria-label="Info">Info</button>
+    <button class="tab" type="button" data-tab-btn="stats" aria-label="Stats">Stats</button>
+  </div>
   <div class="main">
-    <div class="rail" data-el="rail" data-index="0">
-      <span class="rail-glide" aria-hidden="true"></span>
-      <button class="rail-btn" type="button" data-tab-btn="live" data-label="Live" aria-label="Live">${ICON.live}</button>
-      <button class="rail-btn" type="button" data-tab-btn="tune" data-label="Tune" aria-label="Tune">${ICON.tune}</button>
-      <button class="rail-btn" type="button" data-tab-btn="info" data-label="Info" aria-label="Info">${ICON.info}</button>
-      <button class="rail-btn" type="button" data-tab-btn="stats" data-label="Stats" aria-label="Stats">${ICON.stats}</button>
-    </div>
     <div class="views">
       <div class="view v-live">
+        <div class="verdict" data-el="verdict" data-state="idle" role="img" aria-label="Position verdict: waiting for a board">
+          <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
+          <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
+          <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span><b data-el="verdictCp">–</b></div>
+        </div>
         <div class="hero">
           <div class="stat"><b data-el="eval">–</b><span>Eval</span></div>
           <span class="sep" aria-hidden="true"></span>
@@ -597,6 +657,7 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
           <div class="themes" data-el="themes">
+            <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
             <button class="theme th-aurora" type="button" data-theme-btn="aurora" aria-label="Aurora"><i></i></button>
             <button class="theme th-sunset" type="button" data-theme-btn="sunset" aria-label="Sunset"><i></i></button>
@@ -754,7 +815,7 @@ function clockText(ms) {
   return `${m}:${String(total % 60).padStart(2, '0')}`;
 }
 
-const THEME_NAMES = { carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
+const THEME_NAMES = { paper: 'Paper', carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
 
 class WraithPanel {
   constructor(cfg, handlers) {
@@ -782,7 +843,7 @@ class WraithPanel {
     this.hidden = false;
     this.#wire();
     this.setTab(cfg.panelTab, false);
-    this.setTheme(cfg.theme || 'carbon');
+    this.setTheme(cfg.theme || 'paper');
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
     this.#restoreSize();
@@ -1437,12 +1498,44 @@ class WraithPanel {
   }
 
   setTheme(theme) {
-    const name = THEME_NAMES[theme] ? theme : 'carbon';
+    const name = THEME_NAMES[theme] ? theme : 'paper';
     this.panel.dataset.theme = name;
     if (this.el.themeName) this.el.themeName.textContent = THEME_NAMES[name];
     for (const btn of this.panel.querySelectorAll('[data-theme-btn]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
+  }
+
+  #paintVerdict(top, offline, view) {
+    const raw = top && top.evalText ? String(top.evalText) : '';
+    const read = evalRead(raw);
+    let state = read.state;
+    let side = read.side;
+    let phrase = read.phrase;
+    let score = read.score || '–';
+    if (!raw) {
+      score = '–';
+      if (offline) {
+        state = 'error';
+        side = 'Offline';
+        phrase = 'the engine is not ready';
+      } else if (Number(view.ply) > 0) {
+        state = 'loading';
+        side = 'Reading';
+        phrase = 'waiting for the engine score';
+      } else {
+        state = 'idle';
+        side = 'Waiting';
+        phrase = 'open a game to read the position';
+      }
+    }
+    this.el.verdict.dataset.state = state;
+    this.el.verdictSide.textContent = side;
+    this.el.verdictText.textContent = phrase;
+    this.el.verdictCp.textContent = score;
+    this.el.verdictFill.style.width = `${read.state === 'ready' ? read.share : 50}%`;
+    this.el.verdict.setAttribute('aria-label',
+      `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.`);
   }
 
   setTab(tab, persist = true) {
@@ -1520,6 +1613,8 @@ class WraithPanel {
         : v.status === 'thinking' ? 'thinking…' : 'waiting for a board…';
       this.el.lines.appendChild(empty);
     }
+
+    this.#paintVerdict(top, engineOffline, v);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     const band = Number(v.band) || 0;

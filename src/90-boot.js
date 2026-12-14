@@ -2161,9 +2161,9 @@ function panicStop() {
   stopAuto(true);
 }
 
-const THEME_ORDER = ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
+const THEME_ORDER = ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
 
-// Alt+Shift+T cycles the six skins without opening Tune, the same gesture
+// Alt+Shift+T cycles the seven skins without opening Tune, the same gesture
 // Nitro uses for Alt+T. It goes through the panel so the swatches and the name
 // stay in sync, and through settingsApplied so the choice survives the reload.
 function cycleTheme() {

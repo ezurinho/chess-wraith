@@ -32,6 +32,10 @@ test('the panel restores the last tab and exposes a real tablist', () => {
     const rail = api.panel.el.rail;
     assert.equal(rail.getAttribute('role'), 'tablist');
     assert.equal(rail.getAttribute('aria-label'), 'Panel views');
+    assert.deepEqual([...rail.querySelectorAll('[data-tab-btn]')].map((btn) => btn.textContent.trim()),
+      ['Live', 'Tune', 'Info', 'Stats']);
+    assert.equal(rail.querySelectorAll('svg').length, 0, 'the views use words, not generic icons');
+    assert.equal(api.panel.el.stop.textContent, 'Stop');
     const tune = rail.querySelector('[data-tab-btn="tune"]');
     const live = rail.querySelector('[data-tab-btn="live"]');
     assert.equal(tune.getAttribute('role'), 'tab');
@@ -74,6 +78,25 @@ test('arrows, Home and End move the tablist and save the active view', () => {
   }
 });
 
+test('the paper skin is the default and every skin has a name', () => {
+      const { api, stop } = boot();
+  try {
+    assert.equal(api.cfg.theme, 'paper');
+    assert.equal(api.panel.el.verdict.dataset.state, 'idle');
+    assert.equal(api.panel.el.verdictSide.textContent, 'Waiting');
+    assert.equal(api.panel.el.verdictCp.textContent, '–');
+    assert.match(api.panel.el.verdictText.textContent, /open a game/i);
+    assert.equal(api.panel.panel.dataset.theme, 'paper');
+    assert.equal(api.panel.el.themeName.textContent, 'Paper');
+    const buttons = [...api.panel.el.themes.querySelectorAll('[data-theme-btn]')];
+    assert.equal(buttons.length, 7);
+    assert.deepEqual(buttons.map((btn) => btn.getAttribute('aria-label')),
+      ['Paper', 'Carbon', 'Aurora', 'Sunset', 'Ice', 'Violet', 'RGB']);
+  } finally {
+    stop();
+  }
+});
+
 test('the stats export button copies the report CSV and reports the count', async () => {
   const { window, api, stop } = boot();
   try {
@@ -82,6 +105,9 @@ test('the stats export button copies the report CSV and reports the count', asyn
       configurable: true,
       value: { writeText: async (text) => { copied = text; } },
     });
+    // The copy note is the subject of this test. Stop AUTO so a later move
+    // warning cannot take the same warn slot.
+    api.state.autoPlay = false;
     api.state.reportHistory = [
       { result: 'win', moves: 32, myAcpl: 12, oppAcpl: 30, myPerf: 1800, oppPerf: 1200, rating: 133, delta: 1667, samples: 10, at: 1700000000000 },
     ];
@@ -174,15 +200,15 @@ test('Alt+Shift+T cycles the theme without opening Tune', () => {
     store.setItem(KEY, JSON.stringify({ panelTab: 'live' }));
   });
   try {
-    assert.equal(api.cfg.theme, 'carbon');
+    assert.equal(api.cfg.theme, 'paper');
     assert.equal(api.panel.panel.dataset.tab, 'live');
     window.dispatchEvent(new window.KeyboardEvent('keydown', {
       key: 't', altKey: true, shiftKey: true, bubbles: true, cancelable: true,
     }));
-    assert.equal(api.cfg.theme, 'aurora');
-    assert.equal(api.panel.panel.dataset.theme, 'aurora');
+    assert.equal(api.cfg.theme, 'carbon');
+    assert.equal(api.panel.panel.dataset.theme, 'carbon');
     assert.equal(api.panel.panel.dataset.tab, 'live', 'the hotkey does not change the view');
-    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).theme, 'aurora');
+    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).theme, 'carbon');
   } finally {
     stop();
   }
