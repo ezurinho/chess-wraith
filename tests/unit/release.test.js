@@ -24,15 +24,16 @@ test('the bump rewrites both lockfile version fields', () => {
     'the release commit must stage the lockfile');
 });
 
-test('the release workflow never creates a release as the bot', () => {
+test('the release workflow publishes from the tag it just pushed', () => {
   const docs = fs.readFileSync(path.join(ROOT, 'docs', 'releasing.md'), 'utf8');
   assert.doesNotMatch(workflow, /release\.js notes/,
     'the workflow must not call a release.js command that does not exist');
   assert.match(workflow, /test -s \.release-notes\.md/);
   assert.match(workflow, /--notes-file \.release-notes\.md/);
-  assert.doesNotMatch(workflow, /gh release create/,
-    'the workflow token must not create a release');
-  assert.match(workflow, /create it locally with ezurinho/);
+  // The release is created from the tag the job just pushed, never from a
+  // floating branch: --verify-tag pins it to that exact commit.
+  assert.match(workflow, /gh release create "\$TAG"[\s\S]*--verify-tag/,
+    'the workflow must pin the release to the pushed tag');
   assert.match(docs, /Only `ezurinho` creates a release/);
 });
 

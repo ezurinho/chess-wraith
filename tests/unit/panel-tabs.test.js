@@ -78,16 +78,16 @@ test('arrows, Home and End move the tablist and save the active view', () => {
   }
 });
 
-test('the paper skin is the default and every skin has a name', () => {
+test('the dark skin is the default and every skin has a name', () => {
       const { api, stop } = boot();
   try {
-    assert.equal(api.cfg.theme, 'paper');
+    assert.equal(api.cfg.theme, 'carbon', 'a first visit is dark');
     assert.equal(api.panel.el.verdict.dataset.state, 'idle');
     assert.equal(api.panel.el.verdictSide.textContent, 'Waiting');
     assert.equal(api.panel.el.verdictCp.textContent, '–');
     assert.match(api.panel.el.verdictText.textContent, /open a game/i);
-    assert.equal(api.panel.panel.dataset.theme, 'paper');
-    assert.equal(api.panel.el.themeName.textContent, 'Paper');
+    assert.equal(api.panel.panel.dataset.theme, 'carbon');
+    assert.equal(api.panel.el.themeName.textContent, 'Carbon');
     const buttons = [...api.panel.el.themes.querySelectorAll('[data-theme-btn]')];
     assert.equal(buttons.length, 7);
     assert.deepEqual(buttons.map((btn) => btn.getAttribute('aria-label')),
@@ -228,15 +228,15 @@ test('Alt+Shift+T cycles the theme without opening Tune', () => {
     store.setItem(KEY, JSON.stringify({ panelTab: 'live' }));
   });
   try {
-    assert.equal(api.cfg.theme, 'paper');
+    assert.equal(api.cfg.theme, 'carbon', 'a first visit starts dark');
     assert.equal(api.panel.panel.dataset.tab, 'live');
     window.dispatchEvent(new window.KeyboardEvent('keydown', {
       key: 't', altKey: true, shiftKey: true, bubbles: true, cancelable: true,
     }));
-    assert.equal(api.cfg.theme, 'carbon');
-    assert.equal(api.panel.panel.dataset.theme, 'carbon');
+    assert.equal(api.cfg.theme, 'aurora', 'the hotkey moves to the next skin');
+    assert.equal(api.panel.panel.dataset.theme, 'aurora');
     assert.equal(api.panel.panel.dataset.tab, 'live', 'the hotkey does not change the view');
-    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).theme, 'carbon');
+    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).theme, 'aurora');
   } finally {
     stop();
   }

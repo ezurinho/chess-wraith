@@ -80,7 +80,7 @@ const CONFIG = {
   newGameLongMs: [5000, 9500],
 
   // Panel
-  theme: 'paper', // 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
+  theme: 'carbon', // dark first; 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
   motion: 'standard', // 'calm' | 'standard' | 'full'
 
   panelCollapsed: false,

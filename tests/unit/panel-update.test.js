@@ -32,7 +32,8 @@ test('a same-version check shows up to date and offers no install', () => {
     assert.equal(api.panel.el.installed.textContent, '1.101.84');
     assert.equal(api.panel.el.latest.textContent, '1.101.84');
     assert.equal(api.panel.el.updateState.textContent, 'up to date · verified');
-    assert.equal(api.panel.el.update.hidden, true, 'header pill stays hidden');
+    assert.equal(api.panel.el.update.hidden, false, 'the pill stays reachable when the build is current');
+    assert.equal(api.panel.el.update.textContent, 'updates', 'and it names the check');
     assert.equal(api.panel.el.updateInstall.hidden, true, 'no install action for the same build');
     assert.match(api.panel.el.updateNotes.href, /\/releases\/tag\/v1\.101\.84$/, 'notes link names the release');
   } finally {

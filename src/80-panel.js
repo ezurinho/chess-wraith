@@ -63,10 +63,10 @@ const PANEL_CSS = `
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;outline:2px solid var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
-.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
-.sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--dim-2)}
+.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--ink)}
+.sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--dim-2)}
 .sub b{color:var(--acc);font-weight:700}
-.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:uppercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
 .txtbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
 .txtbtn:active{transform:scale(.95)}
 .txtbtn.stop{color:var(--ink-bad)}
@@ -75,7 +75,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .chips{display:flex;align-items:center;gap:6px;padding:0 11px 9px}
 .chip{all:unset;flex:none;padding:4px 9px;border-radius:999px;cursor:pointer;
-  font:700 8.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;
+  font:700 8.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;
   color:var(--dim-2);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s,transform .12s}
 .chip:hover{color:var(--ink);border-color:var(--line-strong)}
 .chip:active{transform:scale(.96)}
@@ -83,7 +83,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .chip.afk.on{color:var(--ink-on-acc);background:var(--acc);border-color:var(--acc)}
 .chip.warn{color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 28%,transparent)}
 .chip .k{color:color-mix(in srgb,currentColor 55%,transparent);margin-right:4px}
-.pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:uppercase}
+.pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:lowercase}
 
 .race-line{height:2px;margin:0 11px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden;opacity:0;transition:opacity .2s}
 .panel[data-state="running"] .race-line{opacity:1}
@@ -92,7 +92,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .main{display:flex;flex:1 1 auto;min-height:0}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent}
-.tab{all:unset;position:relative;padding:9px 3px 8px;text-align:center;cursor:pointer;color:var(--dim-2);font:700 10px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+.tab{all:unset;position:relative;padding:9px 3px 8px;text-align:center;cursor:pointer;color:var(--dim-2);font:700 10px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
 .tab:hover{color:var(--ink-2);background:var(--acc-dim)}
 .tab[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc)}
 .tab:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
@@ -105,7 +105,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-tab="live"] .v-live,.panel[data-tab="tune"] .v-tune,.panel[data-tab="info"] .v-info,.panel[data-tab="stats"] .v-stats{display:block;animation:nt-view .28s cubic-bezier(.2,.9,.25,1) both}
 @keyframes nt-view{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .view-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-.view-head span{display:inline-flex;align-items:center;gap:6px;font:800 7.5px/1 var(--font-ui);letter-spacing:.18em;text-transform:uppercase;color:var(--acc)}
+.view-head span{display:inline-flex;align-items:center;gap:6px;font:800 7.5px/1 var(--font-ui);letter-spacing:.18em;text-transform:lowercase;color:var(--acc)}
 .view-head span::before{content:'';width:10px;height:1px;border-radius:99px;background:var(--acc)}
 .chart{display:flex;align-items:flex-end;gap:3px;height:56px;padding:8px 1px 0;margin-bottom:2px}
 .bar{flex:1 1 0;min-width:3px;border-radius:3px 3px 0 0;background:var(--dim-2);opacity:.9}
@@ -123,12 +123,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stat b.mid{font-size:20px}
 .stat b.bump{animation:nt-bump .32s cubic-bezier(.34,1.4,.5,1)}
 @keyframes nt-bump{0%{transform:scale(1)}35%{transform:scale(1.11)}100%{transform:scale(1)}}
-.stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
+.stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:lowercase;color:var(--dim)}
 .sep{display:block;width:1px;height:34px;background:var(--line-strong)}
 
 .verdict{display:grid;gap:5px;margin:0 0 11px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .verdict-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--dim-2)}
+.verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--dim-2)}
 .verdict-h b{font:800 16px/1.1 var(--font-ui);letter-spacing:.02em;color:var(--ink)}
 .verdict-bar{position:relative;height:8px;border-radius:2px;background:var(--verdict-black);border:1px solid var(--line-strong);overflow:hidden}
 .verdict-bar i{display:block;height:100%;width:50%;background:var(--verdict-white);transition:width .25s}
@@ -147,11 +147,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .card::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:99px;
   background:var(--acc);opacity:.85}
 .card-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-bottom:7px}
-.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:uppercase;color:var(--ink-2)}
+.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:lowercase;color:var(--ink-2)}
 .card-s{font:600 8.5px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2)}
 .card-age{margin-left:auto;font:600 8px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
 .panel[data-state="running"] .card-s.live{color:var(--acc)}
 
+.move-status{display:flex;align-items:center;gap:6px;margin:0 1px 7px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);border:1px solid var(--line);font:600 9px/1.2 var(--font-ui);color:var(--dim);transition:border-color .2s,background .2s}
+.move-status b{flex:none;font-weight:700;color:var(--ink-2)}
+.move-status .move-detail{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 8.5px/1.2 var(--font-mono);color:var(--dim-2)}
+.move-dot{width:5px;height:5px;border-radius:50%;background:var(--dim-2);flex:none}
+.move-status[data-tone="you"] .move-dot{background:var(--acc)}
+.move-status[data-tone="warn"] .move-dot{background:var(--warn)}
 .lines{display:flex;flex-direction:column;gap:3px}
 .line{display:flex;gap:6px;font:11px/1.45 var(--font-mono);white-space:nowrap;overflow:hidden}
 .line b{flex:none;min-width:44px;font-weight:700;color:var(--dim-2);font-variant-numeric:tabular-nums}
@@ -171,7 +177,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
 .seg button{all:unset;display:grid;place-items:center;padding:6px 2px;border-radius:8px;cursor:pointer;text-align:center;
-  font:700 9px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+  font:700 9px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;color:var(--dim);
   background:rgba(255,255,255,.035);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s}
 .seg button:hover{color:var(--ink-2);border-color:var(--line-strong)}
 .seg button[aria-pressed="true"]{color:var(--acc-2);background:var(--acc-dim);border-color:color-mix(in srgb,var(--acc) 38%,transparent)}
@@ -180,7 +186,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .set-lbl{font:500 10.5px/1.35 var(--font-ui);color:var(--ink-2);min-width:0}
 .set-lbl i{display:block;font-style:normal;color:var(--dim-2);font-size:8.5px;letter-spacing:.04em}
 .set-val{display:flex;align-items:center;gap:6px;flex:none}
-.set-on{font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--acc-2)}
+.set-on{font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--acc-2)}
 .num{width:58px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.28);
   color:var(--ink-2);font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;text-align:right;color-scheme:dark}
 .num:focus-visible{outline:2px solid var(--acc);outline-offset:1px;border-color:var(--acc)}
@@ -206,7 +212,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .info-row b{font:600 10px/1.5 var(--font-mono);color:var(--ink-2)}
 .info-row a{color:var(--acc-2);text-decoration:none;border-bottom:1px dotted color-mix(in srgb,var(--acc) 45%,transparent)}
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-top:1px solid var(--line);
-  font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--dim-2)}
+  font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:lowercase;color:var(--dim-2)}
 .warnline{color:var(--ink-warn);font-size:8.5px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resize{position:absolute;right:2px;bottom:2px;z-index:5;width:16px;height:16px;cursor:nwse-resize;touch-action:none;
   opacity:.55;border-right:2px solid var(--line-strong);border-bottom:2px solid var(--line-strong);border-radius:0 0 10px 0;
@@ -223,16 +229,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-collapsed="true"] .body{display:none}
 .panel[data-collapsed="true"] .head{border-bottom:0}
 .panel[data-collapsed="true"] .head::after{display:none}
-.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
+.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
 .upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .upd svg{width:10px;height:10px;flex:none}
-.upd[hidden]{display:none}
+.theme-line{display:flex;justify-content:flex-end;margin:2px 0 8px}
+.theme-toggle{flex:none;padding:5px 10px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--ink-2);font:700 8.5px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,transform .12s}
+.theme-toggle:hover{color:var(--ink);border-color:var(--acc)}
+.theme-toggle:active{transform:scale(.97)}
+.panel[data-theme="paper"] .theme-toggle{background:#fbf8f1;border-color:var(--line-strong);color:var(--ink)}
+.upd-note{margin:6px 0 0;color:var(--dim);font:10px/1.4 var(--font-ui);border-left:2px solid var(--acc);padding-left:7px}.upd[hidden]{display:none}
 @keyframes nt-pulse{0%,100%{opacity:1}55%{opacity:.45}}
 .card-actions{display:flex;gap:6px;padding:7px 0 0}
-.card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;text-align:center;cursor:pointer;text-decoration:none}
+.card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-align:center;cursor:pointer;text-decoration:none}
 .card-actions .act:hover{border-color:var(--acc);color:var(--acc)}
 .band{display:grid;gap:5px;margin:2px 0 9px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.022);border:1px solid var(--line)}
-.band-h{display:flex;align-items:baseline;justify-content:space-between;font:700 7.5px/1 var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--dim-2)}
+.band-h{display:flex;align-items:baseline;justify-content:space-between;font:700 7.5px/1 var(--font-ui);letter-spacing:.14em;text-transform:lowercase;color:var(--dim-2)}
 .band-h b{font:700 11px/1 var(--font-mono);letter-spacing:0;color:var(--acc)}
 .band-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden}
 .band-bar i{display:block;height:100%;transform:scaleX(var(--band,0));transform-origin:left center;background:var(--acc);transition:transform .3s}
@@ -315,8 +326,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
 .opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
-.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
-.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
+.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
 .opening-sort:hover,.opening-sort:focus-visible{color:var(--acc-2);border-color:var(--line-strong)}
 .opening-row{all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:4px 2px;cursor:pointer;border-radius:4px;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row:hover{background:var(--acc-dim);color:var(--ink-2)}
@@ -332,7 +343,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .hour-cell span{font:600 8px/1 var(--font-mono);color:var(--dim-2);white-space:nowrap;letter-spacing:-.02em}
 .rating-card{margin:0;padding:0}
 .rating-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
+.rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--dim-2)}
 .rating-head b{font:600 11px/1.4 var(--font-mono);color:var(--acc)}
 .rating-path{height:58px;margin:1px 0 0}
 .rating-svg{display:block;width:100%;height:58px}
@@ -345,7 +356,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .rating-path .empty{font:500 9px/58px var(--font-ui);color:var(--dim-2);text-align:center}
 .rating-svg .point{fill:var(--dim-2);opacity:.7}
 .rating-pace{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-top:7px;padding-top:7px;border-top:1px solid var(--line);font:500 9px/1.4 var(--font-ui);color:var(--dim-2)}
-.rating-pace .rp-k{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
+.rating-pace .rp-k{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--dim-2)}
 .rating-pace b{font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--acc)}
 .rating-pace b.down{color:var(--ink-bad)}
 .rating-pace b.flat{color:var(--ink-warn)}
@@ -353,14 +364,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
-.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .side-row b{font:600 11px/1.4 var(--font-mono);color:var(--ink-2)}
 .side-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .stats-filter{display:flex;gap:6px;padding:0 0 7px}
-.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
 .chart-cap{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px 42px;
-  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 .chart-wrap{display:grid;grid-template-columns:34px minmax(0,1fr);gap:7px;align-items:stretch}
 .chart-y{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;
   font:600 9px/1 var(--font-mono);color:var(--dim-2);text-align:right;font-variant-numeric:tabular-nums}
@@ -372,7 +383,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .bar.draw{background:var(--warn)}
 .bar.empty{height:2px;background:var(--line-strong)}
 .chart-x{display:flex;justify-content:space-between;margin:5px 0 7px 41px;
-  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 
 /* Stats summary: three numbers on one flat strip. They answer the common
    question before the charts, and leave the detail rows for context. */
@@ -383,7 +394,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stats-sum b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font:700 21px/1.15 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink)}
 .stats-sum span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);
-  letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  letter-spacing:.12em;text-transform:lowercase;color:var(--dim)}
 .stats-record{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   margin:0 1px 9px;font:500 10px/1.4 var(--font-mono);color:var(--dim-2)}
 .stats-record b{font-weight:600;color:var(--ink-2)}
@@ -392,7 +403,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
    reads as one tall centre and tilt reads as a long tail to the right. */
 .spread-cap{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   margin:0 0 6px;font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;
-  text-transform:uppercase;color:var(--dim-2)}
+  text-transform:lowercase;color:var(--dim-2)}
 .spread-cap b{font:600 9.5px/1.3 var(--font-mono);letter-spacing:0;text-transform:none;color:var(--acc)}
 .spread-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:end;
   height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
@@ -436,7 +447,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .level-chart .block-cell b{font-size:10px}
 .block-cell.zero i{background:var(--line-strong)}
 .block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
-  font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 .session-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:end;
   height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
 .session-chart .block-cell i{max-width:30px}
@@ -447,13 +458,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
   border:1px solid var(--line-strong);border-left:3px solid var(--acc);border-radius:8px;
   background:var(--card)}
 .next-main{flex:1 1 auto;min-width:0}
-.next-kicker{display:block;font:800 9px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}
+.next-kicker{display:block;font:800 9px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--acc)}
 .next-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;
   font:700 18px/1.15 var(--font-mono);letter-spacing:-.01em;color:var(--ink)}
 .next-meta{display:block;margin-top:3px;font:500 10.5px/1.35 var(--font-ui);color:var(--dim)}
 .next-act{all:unset;flex:none;padding:8px 11px;border-radius:6px;cursor:pointer;text-align:center;
   border:1px solid var(--acc);background:var(--acc);color:var(--ink-on-acc);
-  font:800 9px/1 var(--font-ui);letter-spacing:.07em;text-transform:uppercase}
+  font:800 9px/1 var(--font-ui);letter-spacing:.07em;text-transform:lowercase}
 .next-act:hover{background:var(--acc-2);border-color:var(--acc-2)}
 .next-act:disabled{background:transparent;border-color:var(--line-strong);color:var(--dim-2);cursor:default}
 .next[data-state="empty"]{border-left-color:var(--line-strong)}
@@ -464,7 +475,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .filter-line[hidden]{display:none}
 .filter-line b{color:var(--acc-2);font-family:var(--font-mono);font-weight:600}
 .filter-clear{all:unset;flex:none;padding:3px 6px;border-radius:4px;cursor:pointer;
-  color:var(--acc-2);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+  color:var(--acc-2);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
 .filter-clear:hover,.filter-clear:focus-visible{background:var(--acc-dim)}
 .doctor-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   margin:7px 0 3px;padding:5px 7px;border-radius:5px;background:rgba(255,255,255,.025);
@@ -587,7 +598,7 @@ const PANEL_HTML = `
     <span class="title">CHESS WRAITH</span>
     <span class="sub"><span data-el="engine">starting</span> · <b>v${VERSION}</b></span>
   </div>
-  <a class="upd" data-el="update" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden title="A newer version is on GitHub" aria-label="Update available"><span>Update</span></a>
+  <button class="upd" data-el="update" type="button" title="check for updates" aria-label="check for updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>updates</span></button>
   <button class="txtbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">Stop</button>
   <button class="txtbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">Min</button>
   <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
@@ -609,6 +620,10 @@ const PANEL_HTML = `
   <div class="main">
     <div class="views">
       <div class="view v-live">
+        <div class="move-status" data-el="moveStatus" role="status" aria-live="polite">
+          <span class="move-dot" aria-hidden="true"></span>
+          <b data-el="moveState">no board</b>
+          <span class="move-detail" data-el="moveDetail">open a game</span>
         <div class="verdict" data-el="verdict" data-state="idle" role="img" aria-label="Position verdict: waiting for a board">
           <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
           <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
@@ -629,6 +644,7 @@ const PANEL_HTML = `
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
+            <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
         </div>
         <div class="card">
@@ -639,6 +655,7 @@ const PANEL_HTML = `
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
             <div class="row"><span>Your last</span><b data-el="lastQuality" title="Centipawns lost on your last move">–</b></div>
+            <div class="row"><span>Last move</span><b data-el="lastMove" title="The last move on the board, in coordinates">–</b></div>
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
@@ -683,6 +700,7 @@ const PANEL_HTML = `
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
+          <div class="theme-line"><button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button></div>
           <div class="themes" data-el="themes">
             <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
@@ -724,13 +742,14 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
+          <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
-            <div class="row"><span>Installed</span><b data-el="installed">–</b></div>
-            <div class="row"><span>Latest</span><b data-el="latest">–</b></div>
-            <div class="row"><span>Manifest</span><b data-el="updateVerified">unverified</b></div>
-            <div class="row"><span>Checked</span><b data-el="checked">never</b></div>
+            <div class="row"><span>installed</span><b data-el="installed">–</b></div>
+            <div class="row"><span>latest</span><b data-el="latest">–</b></div>
+            <div class="row"><span>manifest</span><b data-el="updateVerified">unverified</b></div>
+            <div class="row"><span>checked</span><b data-el="checked">never</b></div>
           </div>
+          <p class="upd-note" data-el="updateNote" hidden></p>
           <div class="card-actions">
             <button class="act" type="button" data-el="checkNow">check now</button>
             <a class="act" data-el="updateNotes" href="${UPDATE_PAGE_URL}" target="_blank" rel="noopener noreferrer">release notes</a>
@@ -784,11 +803,14 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
+            <div class="row"><span>Last games</span><b data-el="statsFormLine">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
+            <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
@@ -889,7 +911,7 @@ class WraithPanel {
     this.hidden = false;
     this.#wire();
     this.setTab(cfg.panelTab, false);
-    this.setTheme(cfg.theme || 'paper');
+    this.setTheme(cfg.theme || 'carbon');
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
     this.#restoreSize();
@@ -1268,6 +1290,10 @@ class WraithPanel {
     on(this.el.checkNow, 'click', () => {
       if (this.handlers.checkUpdate) this.handlers.checkUpdate();
     });
+
+    on(this.el.update, 'click', () => {
+      if (this.handlers.openUpdate) this.handlers.openUpdate();
+    });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
     });
@@ -1287,6 +1313,9 @@ class WraithPanel {
     on(this.el.copyFen, 'click', () => {
       if (this.handlers.copyFen) this.handlers.copyFen();
     });
+    on(this.el.copyPgn, 'click', () => {
+      if (this.handlers.copyPgn) this.handlers.copyPgn();
+    });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
     this.#wireTabs();
@@ -1298,6 +1327,12 @@ class WraithPanel {
         this.handlers.settingsApplied(this.cfg);
       });
     }
+
+    on(this.el.themeToggle, 'click', () => {
+      this.cfg.theme = this.cfg.theme === 'paper' ? 'carbon' : 'paper';
+      this.setTheme(this.cfg.theme);
+      this.handlers.settingsApplied(this.cfg);
+    });
 
     for (const sw of this.panel.querySelectorAll('[data-toggle]')) {
       on(sw, 'click', () => {
@@ -1663,12 +1698,24 @@ class WraithPanel {
   }
 
   setTheme(theme) {
-    const name = THEME_NAMES[theme] ? theme : 'paper';
+    const name = THEME_NAMES[theme] ? theme : 'carbon';
     this.panel.dataset.theme = name;
     if (this.el.themeName) this.el.themeName.textContent = THEME_NAMES[name];
     for (const btn of this.panel.querySelectorAll('[data-theme-btn]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
+    this.#paintThemeToggle();
+  }
+
+  // One clear control next to the swatch rail: the rail picks an accent, this
+  // button picks light or dark. Its label names the theme it switches to.
+  #paintThemeToggle() {
+    const button = this.el.themeToggle;
+    if (!button) return;
+    const light = this.panel.dataset.theme === 'paper';
+    button.textContent = light ? 'dark theme' : 'light theme';
+    button.setAttribute('aria-pressed', String(light));
+    button.title = light ? 'Switch to the dark theme' : 'Switch to the light theme';
   }
 
   #paintVerdict(top, offline, view) {
@@ -1782,15 +1829,52 @@ class WraithPanel {
     this.#paintVerdict(top, engineOffline, v);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
+    // One line for the question a player asks between moves: whose move is
+    // it, and how far into the game. Passive tabs and an unreadable turn are
+    // named instead of showing a move that is not there.
+    const ply = Math.max(0, Number(v.ply) || 0);
+    let moveState = 'no board';
+    let moveTone = 'idle';
+    if (v.passiveTab) {
+      moveState = 'passive tab';
+      moveTone = 'warn';
+    } else if (v.turn) {
+      if (v.turnCertain === false) {
+        moveState = 'turn unreadable';
+        moveTone = 'warn';
+      } else if (v.myTurn) {
+        moveState = 'your move';
+        moveTone = 'you';
+      } else {
+        moveState = 'their move';
+      }
+    }
+    this.el.moveState.textContent = moveState;
+    this.el.moveStatus.dataset.tone = moveTone;
+    const clockLeft = Number.isFinite(v.clock) ? `${Math.round(v.clock)}s left` : '';
+    this.el.moveDetail.textContent = v.turn
+      ? `move ${Math.floor(ply / 2) + 1}${clockLeft ? ` · ${clockLeft}` : ''}`
+      : 'open a game';
     const band = Number(v.band) || 0;
-    const acpl = v.acpl > 0 ? Math.round(v.acpl) : null;
+    // `v.acpl > 0` hid a measured zero: a game whose moves all matched the
+    // engine is 0 cp/move, not a missing sample. The count tells them apart.
+    const measuredAcpl = Number.isFinite(v.acpl)
+      && ((Number(v.acplSamples) || 0) > 0 || v.acpl > 0);
+    const acpl = measuredAcpl ? Math.round(v.acpl) : null;
     const boost = Number(v.slackBoost) || 0;
     this.el.acpl2.textContent = acpl === null ? '–' : `${acpl} cp`;
     this.el.bandCap.textContent = band ? `${band} cp` : '–';
     this.el.bandFill.style.setProperty('--band', String(band && acpl !== null ? clamp(acpl / band, 0, 1) : 0));
     this.el.account.textContent = v.account || 'anonymous';
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
+    this.el.pace.title = v.paceAge ? `pace read ${v.paceAge}` : '';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
+    // The board exposes its move list as UCI, so the panel can name the
+    // move that produced the position without guessing from the FEN.
+    const lastMove = typeof v.lastMove === 'string' ? v.lastMove : '';
+    this.el.lastMove.textContent = lastMove.length >= 4
+      ? `${lastMove.slice(0, 2)}-${lastMove.slice(2, 4)}${lastMove[4] ? `=${lastMove[4].toUpperCase()}` : ''}`
+      : '–';
     const last = v.lastLoss;
     const quality = moveQuality(last);
     if (quality) {
@@ -1813,8 +1897,15 @@ class WraithPanel {
     this.el.sessionLen.textContent = clockText(v.sessionMs);
     const tally = v.results || {};
     const played = (tally.win || 0) + (tally.loss || 0) + (tally.draw || 0);
-    // Only after a game has ended: "0-0-0" next to the clock is noise.
-    this.el.sessionScore.textContent = played > 0 ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0}` : '';
+    // Only after a game has ended: "0-0-0" next to the clock is noise. The
+    // win share is the one number a night's score is really asking for.
+    const winPct = played > 0 ? Math.round(((tally.win || 0) * 100) / played) : 0;
+    this.el.sessionScore.textContent = played > 0
+      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%`
+      : '';
+    this.el.sessionScore.title = played > 0
+      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
+      : '';
     this.el.guard.textContent = boost > 0 ? `+${boost} cp` : 'off';
     this.el.rating.textContent = v.accountRating
       ? `${v.accountRating} ${v.ratingClass || ''}`.trim()
@@ -1905,29 +1996,26 @@ class WraithPanel {
     this.el.build.textContent = v.version || VERSION;
     this.el.installed.textContent = v.version || VERSION;
     const latest = String(v.updateLatest || '');
-    const newer = versionNewer(latest, v.version || VERSION);
-    this.el.update.hidden = !newer;
-    if (newer) {
-      // Only the number: the header has 360 px and the word plus a version
-      // ellipsised the title to "CHESS WRA…".
-      this.el.update.querySelector('span').textContent = latest;
-      this.el.update.title = v.updateVerified
-        ? `Download v${latest} (manifest verified)`
-        : `Download v${latest} from GitHub (manifest unverified)`;
-      this.el.update.setAttribute('aria-label', `Update available: v${latest}`);
-    }
+    const installed = String(v.version || VERSION);
+    const newer = versionNewer(latest, installed);
+    const tag = newer ? latest : installed;
+    const releaseBase = `https://github.com/${UPDATE_REPO}/releases`;
+    // The pill is always on: with a newer release it opens the download, and
+    // with the current build it runs the check, so the control is never a dead
+    // element the user has to hunt for.
+    this.el.update.querySelector('span').textContent = newer ? latest : 'updates';
+    this.el.update.title = newer
+      ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
+      : 'check for updates';
+    this.el.update.setAttribute('aria-label', newer ? `Update available: v${latest}` : 'check for updates');
     this.el.updateInstall.hidden = !newer;
-    if (newer) {
-      this.el.updateInstall.textContent = `install v${latest}`;
-      // The download names the release the card just checked, not whichever
-      // release is latest when the click lands.
-      this.el.updateInstall.href = UPDATE_DOWNLOAD_URL.replace('/latest/download/', `/download/v${latest}/`);
-    }
-    // The notes link names the exact release being offered, not whichever
-    // release is latest when the click lands.
-    this.el.updateNotes.href = latest
-      ? UPDATE_PAGE_URL.replace('/latest', `/tag/v${latest}`)
-      : UPDATE_PAGE_URL;
+    this.el.updateInstall.textContent = `install v${latest}`;
+    this.el.updateInstall.href = `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
+    this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
+    // The short changelog stays under the rows: one line, no modal.
+    const notes = String(v.updateNotes || '');
+    this.el.updateNote.hidden = !notes;
+    this.el.updateNote.textContent = notes;
     this.el.latest.textContent = latest ? latest : '–';
     const manifest = v.updateManifest;
     this.el.updateVerified.textContent = v.updateVerified && manifest ? 'verified' : 'unverified';
@@ -2037,6 +2125,8 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
+    this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';
     this.el.statsMove.title = 'Average wait between turns over the last 40 moves.';
     this.el.statsClock.textContent = Number.isFinite(v.clock) ? clockText(v.clock * 1000) : '–';
@@ -2056,6 +2146,12 @@ class WraithPanel {
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
+    this.el.statsHour.title = 'Local hour with the best score in this filter, from hours with at least two games. A draw is half a point.';
+    const worstHour = history ? reportWorstHour(filterReports(history, color, opening)) : null;
+    this.el.statsWorstHour.textContent = worstHour
+      ? `${String(worstHour.hour).padStart(2, '0')}:00 · ${worstHour.score}% · ${worstHour.games} game${worstHour.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsWorstHour.title = 'Local hour with the lowest score in this filter, from hours with at least two games. A draw is half a point.';
     this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
     // The day chart uses the same filtered history as the ACPL chart. Empty
     // windows keep their slot, so the shape of the day stays readable.
@@ -2092,6 +2188,12 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+    const recent = has && history ? filterReports(history, color, opening) : [];
+    const form = reportFormScore(recent);
+    this.el.statsFormLine.textContent = has && history
+      ? [reportFormLine(recent), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
+      : '–';
+    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
 
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
@@ -2194,9 +2296,13 @@ class WraithPanel {
         const rate = document.createElement('b');
         rate.textContent = byScore ? `${row.score}% score` : `${row.winRate}% won`;
         const sample = document.createElement('i');
+        // An old leak and a current one are different problems: the row dates
+        // its last game when the archive has a readable timestamp.
+        const lastSeen = row.lastAt > 0 && row.lastAt <= Date.now()
+          ? ` · last ${formatAge(Date.now() - row.lastAt)}` : '';
         sample.textContent = byScore
           ? `${row.wins}W ${row.draws}D ${row.losses}L`
-          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
         line.append(name, rate, sample);
         line.addEventListener('click', () => {
           if (!this.el.statsOpening) return;

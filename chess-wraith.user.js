@@ -125,7 +125,7 @@ const CONFIG = {
   newGameLongMs: [5000, 9500],
 
   // Panel
-  theme: 'paper', // 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
+  theme: 'carbon', // dark first; 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
   motion: 'standard', // 'calm' | 'standard' | 'full'
 
   panelCollapsed: false,
@@ -335,6 +335,21 @@ function parseUpdateManifest(value) {
   return { version, size, sha256, file };
 }
 
+// The release body is written for a changelog, not for a 300 px card. Keep
+// the first line that is not a heading, strip markdown links and emphasis,
+// and cut at 120 characters so the panel never grows a wall of text.
+function shortenReleaseNote(body) {
+  const lines = String(body == null ? '' : body).split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !/^#{1,6}(\s|$)/.test(line));
+  if (!lines.length) return '';
+  return lines[0]
+    .replace(/^[-*]\s+/, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[`*_]/g, '')
+    .slice(0, 120);
+}
+
 // Two tabs of the same browser must not drive the same board. The lease is a
 // heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function tabLeaseDecision(entry, now, ttlMs, myId) {
@@ -508,10 +523,37 @@ function resumeSession(stored, now, maxMs) {
   const ttl = Math.max(0, Number(maxMs) || 0) || 12 * 3600 * 1000;
   const startedAt = Number(stored && stored.startedAt) || 0;
   const games = Math.max(1, Math.round(Number(stored && stored.games) || 1));
+  // The last game the score already counted. Without it a reload with the
+  // game-over dialog still on screen counted that game a second time.
+  const storedResults = normalizeResults(stored && stored.results);
+  const scoredTotal = storedResults.win + storedResults.loss + storedResults.draw;
+  // A corrupt or half-written record cannot name a game that the stored score
+  // does not contain: the old number survived a stopped run and made the next
+  // game with that number silent. Cap it to the games and results it proves.
+  const scored = Math.min(games, scoredTotal,
+    Math.max(0, Math.round(Number(stored && stored.resultGame) || 0)));
   if (!startedAt || startedAt > at + 60000 || at - startedAt > ttl) {
-    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null) };
+    return { startedAt: at, games: 1, resumed: false, results: normalizeResults(null), resultGame: 0 };
   }
-  return { startedAt, games, resumed: true, results: normalizeResults(stored && stored.results) };
+  return { startedAt, games, resumed: true, results: storedResults, resultGame: scored };
+}
+
+// A store that is blocked or full loses the settings and the night card on the
+// next load. One probe answers which of the three states it is in, and the
+// answer is kept for a minute: the Info view paints on every scan.
+let storageCheck = { at: 0, text: '' };
+function storageProbe(now = Date.now()) {
+  const clock = Number(now) || 0;
+  if (storageCheck.text && clock - storageCheck.at < 60000) return storageCheck.text;
+  let text = 'writable';
+  try {
+    localStorage.setItem('chess-wraith-probe', '1');
+    localStorage.removeItem('chess-wraith-probe');
+  } catch (error) {
+    text = error && error.name === 'QuotaExceededError' ? 'full' : 'blocked';
+  }
+  storageCheck = { at: clock, text };
+  return text;
 }
 
 // A search that never answers must not wedge the panel forever. The budget is
@@ -627,7 +669,10 @@ function timeClassFromSeconds(seconds) {
   if (!Number.isFinite(s) || s <= 0) return 'blitz';
   if (s < 180) return 'bullet';
   if (s < 600) return 'blitz';
-  if (s < 1800) return 'rapid';
+  // Chess.com rates every live game of ten minutes or more as rapid: there is
+  // no classical bucket, and a 30|0 or 45|0 game is not correspondence. Daily
+  // is days per move, so only a clock of a full day or more belongs there.
+  if (s < 86_400) return 'rapid';
   return 'daily';
 }
 
@@ -1426,6 +1471,10 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
     const legal = [];
     for (const move of pseudo) {
       const next = applyMoveToState(state, move);
+      // A captured king is not a move. The generator only offers one when the
+      // tracker reads a board on the wrong turn or from a broken position, and
+      // following that move would send chess.com a square it must refuse.
+      if (!findKing(next.grid, state.turn) || !findKing(next.grid, next.turn)) continue;
       if (!isKingInCheck(next.grid, state.turn)) {
         legal.push({ ...move, nextState: next });
       }
@@ -2205,13 +2254,32 @@ function extractSanFromNode(node) {
   return sanFromNodeText(node.textContent, figurine);
 }
 
-// Pure: a move node's text can carry a leading move number ("1.e4") or a whole
-// pair ("1. e4 e5"), and the piece can live in an icon instead of the text.
+// Pure: a move node's text can carry a leading move number ("1.e4"), a whole
+// pair ("1. e4 e5") or the clock after the move ("e4 0:02:59"), and the piece
+// can live in an icon instead of the text. Only the first token is the SAN:
+// gluing the rest on produced "e4e5" and "e40:02:59", which no replay accepts.
+const NOT_A_MOVE = /^(?:1-0|0-1|1\/2-1\/2|\*|\d+:\d{2}(?::\d{2})?)$/;
+const FIGURINE_LETTER = {
+  '\u2654': 'K', '\u2655': 'Q', '\u2656': 'R', '\u2657': 'B', '\u2658': 'N',
+  '\u265A': 'K', '\u265B': 'Q', '\u265C': 'R', '\u265D': 'B', '\u265E': 'N'
+};
+
 function sanFromNodeText(text, figurine) {
-  const clean = String(text || '').trim().replace(/\s+/g, '').replace(/^\d+\.+/, '');
+  const raw = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  // Analysis boards annotate moves ("e4!", "e5?!"); the glyph is not SAN.
+  let clean = raw.replace(/^\d+\.+\s*/, '').split(' ')[0].replace(/[!?]+$/, '');
   if (!clean) return '';
+  // A result marker or a lone clock is not a move. A move list can hold one
+  // after the last move; returning it made the replay reject the whole game.
+  if (NOT_A_MOVE.test(clean)) return '';
+  // A pawn figurine has no PGN letter: drop the glyph and keep "e4". The
+  // other figurines map to their piece letter.
+  if (clean[0] === '\u2659' || clean[0] === '\u265F') clean = clean.slice(1);
+  if (FIGURINE_LETTER[clean[0]]) clean = FIGURINE_LETTER[clean[0]] + clean.slice(1);
+  if (!/^[KQRBNOa-h0]/.test(clean)) return '';
   // A pawn "figurine" is just a pawn: prefixing it would turn exd5 into Pexd5.
-  const piece = String(figurine || '').toUpperCase();
+  const piece = FIGURINE_LETTER[figurine] || String(figurine || '').toUpperCase();
   if (/^[KQRBN]$/.test(piece) && !/^[KQRBNO0]/.test(clean)) return `${piece}${clean}`;
   return clean;
 }
@@ -2338,8 +2406,17 @@ function readClockSeconds(mySide, flipped) {
   const sel = isBottom
     ? '.board-layout-bottom .clock-component, .player-bottom .clock-component, #board-layout-player-bottom .clock-component, .clock-bottom'
     : '.board-layout-top .clock-component, .player-top .clock-component, #board-layout-player-top .clock-component, .clock-top';
-  const clockEl = document.querySelector(sel) || document.querySelector('.clock-player-turn');
-  if (!clockEl) return null;
+  let clockEl = document.querySelector(sel);
+  if (!clockEl) {
+    // The active clock is a fallback only while it belongs to our side: on the
+    // opponent's turn it is their clock, and reading it set the time manager
+    // to the wrong number.
+    const active = document.querySelector('.clock-player-turn');
+    if (!active) return null;
+    const turn = readActiveClockTurn(flipped);
+    if (mySide && turn && turn !== mySide) return null;
+    clockEl = active;
+  }
   return parseClockTextSeconds(clockEl.textContent);
 }
 
@@ -2448,6 +2525,10 @@ function readBoardRatings() {
       const isTop = r.top + r.height / 2 < rect.top + rect.height / 2;
       return isTop ? { top: only.rating, bottom: null } : { top: null, bottom: only.rating };
     }
+    // No row class and no layout: the side is unknown. The fallback above set
+    // `top` only so the geometry could use it, and returning it when the
+    // geometry cannot decide attributed the only rating to the opponent.
+    if (!only || !only.band) return { top: null, bottom: null };
   }
   return { top: top ? top.rating : null, bottom: bottom ? bottom.rating : null };
 }
@@ -2930,6 +3011,10 @@ class WraithEngine {
     const worker = new Worker(url);
     URL.revokeObjectURL(url);
     this.worker = worker;
+    // A new worker starts at Stockfish's defaults. The remembered option
+    // values belong to the dead worker, and reusing them skipped the Skill and
+    // MultiPV commands: a crash silently restored full strength and one line.
+    this.lastOptions = {};
 
     worker.onmessage = (event) => this.#onLine(event.data);
     worker.onerror = (event) => {
@@ -3393,6 +3478,38 @@ function paceAnchorFor(opts) {
   return { ms: null, classScoped: false, source: 'none' };
 }
 
+// A profile read in one time class says nothing about another: a blitz median
+// of 1.6 s would pace a 1-minute game 2.3x too slow while the bullet archive is
+// still loading. Only the profile whose class matches the clock on the board is
+// allowed to anchor the delay or fill the panel.
+function paceProfileFor(profile, cls) {
+  if (!profile || !cls) return null;
+  return profile.cls === cls ? profile : null;
+}
+
+// When the profile was measured, in words. The cache lives six hours, and a
+// number read at boot looked exactly like one measured five hours ago.
+function paceAgeText(at, now) {
+  const stamp = Number(at);
+  const current = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  if (!Number.isFinite(stamp) || stamp <= 0) return '';
+  const minutes = Math.max(0, Math.floor((current - stamp) / 60000));
+  let value = -minutes;
+  let unit = 'minute';
+  if (minutes >= 24 * 60) {
+    value = -Math.floor(minutes / (24 * 60));
+    unit = 'day';
+  } else if (minutes >= 60) {
+    value = -Math.floor(minutes / 60);
+    unit = 'hour';
+  }
+  try {
+    return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(value, unit);
+  } catch {
+    return `${minutes} min ago`;
+  }
+}
+
 // The cap that throws away a disconnect has to follow the class: 150 s is a
 // stall in a 1-minute game and an ordinary think in a 10-minute one, so rapid
 // lost its slow moves and the median came out faster than the player.
@@ -3674,6 +3791,39 @@ function repertoireFromGames(games, user) {
   return { white: white.shares, black: black.shares, blackByFirst, tree, games: white.games + black.games };
 }
 
+// The repertoire node that answers for this exact position. A tree key is the
+// whole prefix, so only the exact key describes this move: a shallower key is an
+// earlier turn of the same player, and its moves already happened. Walking back
+// one ply at a time also crossed to the opponent's keys and, on White's second
+// move, to the first-move table, so the book offered SAN that this position
+// cannot play and the chooser lost its weights after ply 1. Only the first move
+// of each side has a shorter table, and `blackByFirst` supplies Black's reply.
+function repertoireTableFor(opening, opts) {
+  if (!opening) return null;
+  const o = opts || {};
+  const prefix = Array.isArray(o.prefix) ? o.prefix : [];
+  const played = Number.isFinite(Number(o.played)) ? Number(o.played) : prefix.length;
+  const turn = o.turn === 'b' ? 'b' : 'w';
+  const usable = (table) => table && typeof table === 'object' && Object.keys(table).length > 0;
+  const tree = opening.tree && typeof opening.tree === 'object' ? opening.tree : null;
+  // White's first move is the only table that does not depend on the position.
+  if (played <= 0) return turn === 'w' && usable(opening.white) ? opening.white : null;
+  // Black's reply is keyed by the move it answers. The average over every White
+  // first move recommends replies the account never plays against this one.
+  if (played === 1) {
+    if (turn !== 'b') return null;
+    const first = typeof o.firstUci === 'string' ? o.firstUci : '';
+    const byFirst = first && opening.blackByFirst ? opening.blackByFirst[first] : null;
+    if (usable(byFirst) && Object.keys(byFirst).length >= 2) return byFirst;
+    const node = tree ? tree[prefix.slice(0, 1).join(' ')] : null;
+    return usable(node) ? node : null;
+  }
+  // Every later move needs its own node: a prefix of another length is a move
+  // that already happened, and its SAN cannot be played from this position.
+  const node = tree ? tree[prefix.slice(0, played).join(' ')] : null;
+  return usable(node) ? node : null;
+}
+
 // One entry per account and time class: a player who alternates bullet and
 // blitz would otherwise re-download half a megabyte of PGN on every switch.
 function paceProfileKey(timeClass) {
@@ -3925,20 +4075,16 @@ function levelPlayTarget(accountElo, cfg) {
 // The engine's tenth-best move is still a master's tenth-best move: below its
 // floor, re-weighting its own list cannot reach the account's loss rate. The
 // moves that are missing get improvised instead, at a rate that closes the gap
-// between what the search offers and the target: p = (target - 8) / 400. The cap
-// is 0.85, not a half: measured on 1.65.2, an improvised move cost 286 cp at a
-// 133 account but only half the moves were improvised, so the game averaged 118
-// at a 293 band. A 133 misses most moves, not half of them.
+// between what the search offers and the target: an improvised move costs about
+// 300 cp, so p = target / 300. The cap is 0.85, not a half: measured on 1.65.2,
+// an improvised move cost 286 cp at a 133 account but only half the moves were
+// improvised, so the game averaged 118 at a 293 band. A 133 misses most moves,
+// not half of them.
 function improvisationChance(target) {
   const t = Number(target) || 0;
   if (!(t > 0)) return 0;
-  // The rate is what makes the band reachable at all, so it is derived from the
-  // band: an improvised move costs roughly 300 cp and p * 300 has to reach the
-  // band. Below the old curve nothing changes (a 133 account still draws 0.71);
-  // above it, the rate stops promising what the game never pays - at a 1320
-  // account the old curve asked for 13% and a whole game went by without one,
-  // measuring 2 cp/move against a 60 cp band.
-  return clamp(Math.max((t - 8) / 400, t / 300), 0, 0.85);
+  // p * 300 has to reach the band; the cap holds the weakest accounts at 85%.
+  return clamp(t / 300, 0, 0.85);
 }
 
 // A uniform draw over the legal moves is not a beginner, it is a random number
@@ -4098,9 +4244,13 @@ function chooseMove(lines, cfg, opts = {}) {
   // the list already offers: an improvised move costs ~300, the list costs about
   // half its own spread, and p * 300 + (1 - p) * spread/2 has to reach the band.
   const band = target || profile.band || 0;
+  // `p * 300` has to reach the band, so the denominator is the cost of an
+  // improvised move (about 300 cp), not the band itself. Dividing by the band
+  // asked a 1320 account for a 95% rate from a narrow list and it played like
+  // a random mover.
   const chance = target > 0
     ? improvisationChance(target)
-    : clamp((band - spread / 2) / Math.max(band, 1), 0, 0.95);
+    : clamp((band - spread / 2) / 300, 0, 0.95);
   if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {
@@ -4295,6 +4445,29 @@ function meanOf(list) {
   return list.reduce((total, value) => total + value, 0) / list.length;
 }
 
+// A result is one of three words, and local storage is not this file's to
+// trust: a row with any other string counted as a played game with no win,
+// draw or loss, so the win rate and every hourly score fell with a game that
+// never happened. Every reader below passes its rows through this rule.
+const REPORT_RESULTS = ['win', 'loss', 'draw'];
+
+function reportResult(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return REPORT_RESULTS.includes(text) ? text : '';
+}
+
+function reportGames(list) {
+  const out = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const result = reportResult(item && item.result);
+    if (!result) continue;
+    // A stored "Win" is the same game as "win"; copy only the row that needs
+    // it, so a normal list keeps its identity.
+    out.push(item.result === result ? item : { ...item, result });
+  }
+  return out;
+}
+
 function cleanLosses(list) {
   if (!Array.isArray(list)) return [];
   return list
@@ -4322,7 +4495,7 @@ function gameReport(input) {
   const oppPerf = performanceFromAcpl(oppAcpl);
   const rating = reportPositive(o.rating, null);
   return {
-    result: typeof o.result === 'string' ? o.result.slice(0, 12) : '',
+    result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
     myAcpl,
     oppAcpl,
@@ -4344,7 +4517,8 @@ function gameReport(input) {
 function filterReports(list, color, opening) {
   const side = color === 'white' || color === 'black' ? color : 'all';
   const line = typeof opening === 'string' && opening && opening !== 'all' ? opening : 'all';
-  return (Array.isArray(list) ? list : []).filter((item) => item && item.result
+  return (Array.isArray(list) ? list : []).filter((item) => item
+    && reportResult(item.result)
     && (side === 'all' || item.color === side)
     && (line === 'all' || item.opening === line));
 }
@@ -4353,7 +4527,7 @@ function filterReports(list, color, opening) {
 // kept separate because it is a missing label, not an opening named unknown.
 function reportOpenings(list) {
   const values = (Array.isArray(list) ? list : [])
-    .map((item) => item && item.result ? item.opening : null)
+    .map((item) => item && reportResult(item.result) ? item.opening : null)
     .filter((value) => typeof value === 'string' && value && value !== 'unknown');
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
@@ -4385,7 +4559,7 @@ function reportSideRows(list) {
 // Current and best win streak, oldest game first. A draw or a loss ends the
 // run. The archive is already ordered, so no separate date sort can disagree.
 function reportStreak(list) {
-  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const games = reportGames(list);
   let current = 0;
   let best = 0;
   for (const item of games) {
@@ -4399,7 +4573,7 @@ function reportStreak(list) {
 // Score in the game after a loss, oldest game first. A draw is half a point.
 // The first game has no previous game, so it is not a sample.
 function reportAfterLoss(list) {
-  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const games = reportGames(list);
   const row = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
   for (let index = 1; index < games.length; index += 1) {
     if (games[index - 1].result !== 'loss') continue;
@@ -4417,9 +4591,10 @@ function reportAfterLoss(list) {
 function reportBestWeekday(list) {
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const rows = names.map((label, day) => ({ day, label, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
-  for (const item of Array.isArray(list) ? list : []) {
-    const at = Number(item && item.at);
-    if (!item || !item.result || !Number.isFinite(at)) continue;
+  for (const item of reportGames(list)) {
+    const at = Number(item.at);
+    // Zero is the stored "no timestamp", not the first second of 1970.
+    if (!Number.isFinite(at) || at <= 0) continue;
     const date = new Date(at);
     if (!Number.isFinite(date.getTime())) continue;
     const row = rows[date.getDay()];
@@ -4465,39 +4640,61 @@ function reportHourWindows(list) {
   }
   return windows;
 }
-
-function reportBestHour(list) {
+// One row per local hour. A game with no readable timestamp is not an hour:
+// the old loop counted it in no bucket, so the count and the total disagreed.
+function reportHourRows(list) {
   const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
-  for (const item of Array.isArray(list) ? list : []) {
-    const at = Number(item && item.at);
-    if (!item || !item.result || !Number.isFinite(at)) continue;
+  for (const item of reportGames(list)) {
+    const at = Number(item.at);
+    // Same rule as the weekday: a missing timestamp is not hour 00:00.
+    if (!Number.isFinite(at) || at <= 0) continue;
     const date = new Date(at);
     if (!Number.isFinite(date.getTime())) continue;
     const row = rows[date.getHours()];
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
-    else if (item.result === 'loss') row.losses += 1;
+    else row.losses += 1;
   }
   for (const row of rows) {
     row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
   }
-  return rows.filter((row) => row.games > 0)
+  return rows;
+}
+
+// An hour with one game is not a habit. The panel prints the sample next to
+// the score, and a 100% or a 0% from a single game says nothing about the
+// account; the pace profile already needs three games for its usual hour.
+const REPORT_HOUR_MIN_GAMES = 2;
+
+function reportBestHour(list) {
+  return reportHourRows(list)
+    .filter((row) => row.games >= REPORT_HOUR_MIN_GAMES)
     .sort((a, b) => b.score - a.score || b.games - a.games || a.hour - b.hour)[0] || null;
+}
+
+function reportWorstHour(list) {
+  return reportHourRows(list)
+    .filter((row) => row.games >= REPORT_HOUR_MIN_GAMES)
+    .sort((a, b) => a.score - b.score || b.games - a.games || a.hour - b.hour)[0] || null;
 }
 
 function reportOpeningRows(list, sort = 'leaks') {
   const games = (Array.isArray(list) ? list : []).filter((item) => item
-    && item.result && typeof item.opening === 'string'
+    && reportResult(item.result) && typeof item.opening === 'string'
     && item.opening && item.opening !== 'unknown');
   const byOpening = new Map();
   for (const item of games) {
     const row = byOpening.get(item.opening)
-      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [] };
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], lastAt: 0 };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
     else if (item.result === 'loss') row.losses += 1;
+    // Recency is the difference between a leak that is still happening and one
+    // from a month ago; a missing timestamp is not a game played in 1970.
+    const at = Number(item.at);
+    if (Number.isFinite(at) && at > row.lastAt) row.lastAt = at;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
     byOpening.set(item.opening, row);
   }
@@ -4509,7 +4706,8 @@ function reportOpeningRows(list, sort = 'leaks') {
     losses: row.losses,
     winRate: Math.round((row.wins / row.games) * 100),
     score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
-    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null
+    acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null,
+    lastAt: row.lastAt
   }));
   if (sort === 'score') {
     return rows.sort((a, b) => b.score - a.score
@@ -4580,7 +4778,7 @@ function readReport(user) {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
     const report = {
-      result: typeof parsed.result === 'string' ? parsed.result.slice(0, 12) : '',
+      result: reportResult(parsed.result),
       moves: reportPositive(parsed.moves, null),
       myAcpl: reportNumberOrNull(parsed.myAcpl),
       oppAcpl: reportNumberOrNull(parsed.oppAcpl),
@@ -4615,8 +4813,8 @@ const REPORT_HISTORY_LIMIT = 20;
 
 function pushReport(list, report, limit = REPORT_HISTORY_LIMIT) {
   const cap = Math.max(1, Math.round(Number(limit) || REPORT_HISTORY_LIMIT));
-  const kept = Array.isArray(list) ? list.filter((item) => item && item.result) : [];
-  if (!report || !report.result) return kept.slice(-cap);
+  const kept = reportGames(list);
+  if (!report || !reportResult(report.result)) return kept.slice(-cap);
   // One entry per game: the same result re-scanned must not double the night.
   const at = Number(report.at) || 0;
   const moves = Number(report.moves) || 0;
@@ -4629,7 +4827,7 @@ function pushReport(list, report, limit = REPORT_HISTORY_LIMIT) {
 // a missing sample. The bars use the same list, so the summary and the chart
 // cannot disagree.
 function reportSummary(list) {
-  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const games = reportGames(list);
   const known = (key) => games.map((item) => item[key]).filter((value) => Number.isFinite(value));
   const average = (values) => (values.length ? Math.round(meanOf(values)) : null);
   const wins = games.filter((item) => item.result === 'win').length;
@@ -4655,6 +4853,8 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    // Mean length of the games that recorded one; a missing count is not a zero.
+    avgMoves: average(known('moves')),
     trend,
     form: games.slice(-REPORT_HISTORY_LIMIT).map((item) => ({
       result: item.result,
@@ -4664,6 +4864,26 @@ function reportSummary(list) {
   };
 }
 
+// The last results as one line, oldest to newest. The filter that built the
+// list already decided which games count; this only turns them into letters.
+function reportFormLine(list, count = 10) {
+  const cap = Math.max(1, Math.round(Number(count) || 10));
+  return reportGames(list)
+    .slice(-cap)
+    .map((item) => (item.result === 'win' ? 'W' : item.result === 'loss' ? 'L' : 'D'))
+    .join(' ');
+}
+
+// Points from the same slice the form line shows: a win is one, a draw half.
+// A list with no scored game is not zero points, it is no line.
+function reportFormScore(list, count = 10) {
+  const cap = Math.max(1, Math.round(Number(count) || 10));
+  const games = reportGames(list).slice(-cap);
+  if (!games.length) return null;
+  const points = games.reduce((sum, item) => sum
+    + (item.result === 'win' ? 1 : item.result === 'draw' ? 0.5 : 0), 0);
+  return { points, games: games.length };
+}
 // Rating after each game, oldest first. A missing or non-positive rating is a
 // hole, not a zero. The path keeps every valid game in the current filter so
 // the start, peak and last value come from the same list as the chart.
@@ -4906,12 +5126,17 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
+  // The export keeps every stored row, even a result the statistics ignore:
+  // it is a copy of the archive, and the cell guard below keeps a text result
+  // from running as a formula.
   for (const item of Array.isArray(list) ? list : []) {
     if (!item || !item.result) continue;
     rows.push([
       isoTimestamp(item.at),
       item.result,
+      item.color ?? '',
+      item.opening ?? '',
       item.moves ?? '',
       item.myAcpl ?? '',
       item.oppAcpl ?? '',
@@ -4925,8 +5150,106 @@ function reportCsv(list) {
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }
 
+// The result of the game the move list belongs to, written the way PGN expects.
+// A stored report is not proof by itself: when a verdict never painted, the card
+// still holds the previous game. Its ply count, our side and a recent stamp all
+// have to agree with the board before its result is allowed to label this one.
+const PGN_REPORT_MAX_AGE_MS = 30 * 60 * 1000;
+function pgnResultFor(report, opts = {}) {
+  if (opts.gameOver !== true) return '*';
+  const result = report && reportResult(report.result);
+  if (!result) return '*';
+  const color = report.color === 'black' ? 'black' : report.color === 'white' ? 'white' : '';
+  if (!color || color !== opts.color) return '*';
+  const moves = Number(opts.moves);
+  if (!(moves > 0) || Number(report.moves) !== moves) return '*';
+  const at = Number(report.at);
+  const now = Number(opts.now);
+  if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(now)) return '*';
+  if (now - at > PGN_REPORT_MAX_AGE_MS) return '*';
+  if (result === 'draw') return '1/2-1/2';
+  const weAreWhite = color === 'white';
+  if (result === 'win') return weAreWhite ? '1-0' : '0-1';
+  return weAreWhite ? '0-1' : '1-0';
+}
+
+// The game so far, as PGN: the format another engine or a review board reads.
+// Only a replayed move list can be exported; a board read mid-game has no
+// history, and inventing one would export a game the account did not play.
+function pgnFromUci(uciMoves, opts = {}) {
+  if (!Array.isArray(uciMoves) || uciMoves.length === 0) return '';
+  if (typeof Chess === 'undefined' || typeof Chess.pvToSan !== 'function') return '';
+  const san = Chess.pvToSan(Chess.START_FEN, uciMoves) || [];
+  // `pvToSan` stops at an illegal move and leaves the raw UCI in the list; a
+  // SAN move and a UCI string are never the same text.
+  if (san.length !== uciMoves.length
+    || san.some((move, index) => move === uciMoves[index])) return '';
+  const tag = (value) => String(value || '').replace(/["\\]/g, '').trim().slice(0, 40);
+  const at = Number(opts.at);
+  const when = Number.isFinite(at) && at > 0 && Number.isFinite(new Date(at).getTime())
+    ? new Date(at) : new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  const date = `${when.getUTCFullYear()}.${pad(when.getUTCMonth() + 1)}.${pad(when.getUTCDate())}`;
+  const result = ['1-0', '0-1', '1/2-1/2', '*'].includes(opts.result) ? opts.result : '*';
+  // Supplemental tags follow the seven-tag roster. A rating only goes on the
+  // side the panel actually measured; the other player's rating is not known.
+  const eloTag = (name, value) => {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0
+      ? `[${name} "${Math.round(number)}"]` : null;
+  };
+  const ratings = [
+    eloTag('WhiteElo', opts.whiteElo),
+    eloTag('BlackElo', opts.blackElo)
+  ].filter(Boolean);
+  const headers = [
+    '[Event "Chess Wraith"]',
+    '[Site "Chess.com"]',
+    `[Date "${date}"]`,
+    '[Round "-"]',
+    `[White "${tag(opts.white) || '?'}"]`,
+    `[Black "${tag(opts.black) || '?'}"]`,
+    `[Result "${result}"]`,
+    ...ratings
+  ].join('\n');
+  const tokens = [];
+  san.forEach((move, index) => {
+    if (index % 2 === 0) tokens.push(`${index / 2 + 1}.`);
+    tokens.push(move);
+  });
+  tokens.push(result);
+  const lines = [];
+  let line = '';
+  for (const token of tokens) {
+    if (line && line.length + token.length + 1 > 79) {
+      lines.push(line);
+      line = token;
+    } else {
+      line = line ? `${line} ${token}` : token;
+    }
+  }
+  if (line) lines.push(line);
+  return `${headers}\n\n${lines.join('\n')}\n`;
+}
+
 // Read-only setup check. Every value comes from the same panel snapshot the
 // user already sees; it does not open a page, call the engine or touch storage.
+// The setup check must say whether the engine has a replayed move list or only
+// a board. Castling rights are the visible consequence: without the list they
+// are off, so a move the panel suggests cannot be a castle.
+function doctorMoveList(turnSource, moves) {
+  const source = String(turnSource || '').trim();
+  const count = Number(moves);
+  if (source === 'moves') {
+    return Number.isFinite(count) && count > 0
+      ? `Replayed · ${count} ${count === 1 ? 'ply' : 'plies'}`
+      : 'Replayed from the move list';
+  }
+  if (source === 'start') return 'Start position';
+  if (!source) return 'No board yet';
+  return 'Guessed from the board · castling off';
+}
+
 // Five fixed bands around the account rating. A positive delta is play above
 // the account. A game without both numbers is not a band.
 const LEVEL_BANDS = [
@@ -4977,6 +5300,15 @@ function doctorRows(v = {}, now = Date.now()) {
   const warn = String(v.warn || '').trim();
   const updateError = String(v.updateError || '').trim();
   const ratingError = String(v.ratingError || '').trim();
+  // A number here means the reader found our clock on this layout. Missing is
+  // not 0:00, and a value from the opponent is worse than no value at all.
+  const clockRead = typeof v.clock === 'number' && Number.isFinite(v.clock) && v.clock >= 0;
+  const clock = clockRead
+    ? `${Math.floor(v.clock / 60)}:${String(Math.floor(v.clock % 60)).padStart(2, '0')}`
+    : 'not readable yet';
+  // The class the clock peak selected. It names the published rating the engine
+  // is anchored to, so a 30|0 game read as daily is visible here.
+  const timeClass = clockRead && typeof v.ratingClass === 'string' ? v.ratingClass.trim() : '';
   const engine = /^engine offline/i.test(warn)
     ? 'Offline'
     : v.engineReady ? `Ready${v.engine ? ` · ${v.engine}` : ''}` : 'Starting';
@@ -4994,7 +5326,10 @@ function doctorRows(v = {}, now = Date.now()) {
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
     { label: 'Engine', value: engine, state: engine === 'Offline' ? 'bad' : engine === 'Starting' ? 'warn' : 'ok' },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board', state: board ? 'ok' : 'warn' },
+    { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves), state: v.turnSource === 'moves' || v.turnSource === 'start' ? 'ok' : 'warn' },
+    { label: 'Clock', value: timeClass ? `${clock} · ${timeClass}` : clock, state: clockRead ? 'ok' : 'warn' },
     { label: 'Account', value: account || 'Not signed in · board still works', state: account ? 'ok' : 'warn' },
+    { label: 'storage', value: String(v.storage || 'not checked'), state: v.storage === 'writable' ? 'ok' : 'warn' },
     { label: 'Data needed', value: missing, state: missing.startsWith('Nothing') ? 'ok' : 'warn' },
     { label: 'Update check', value: checked, state: checked === 'Never' ? 'warn' : 'ok' },
     { label: 'Last error', value: lastError || 'None recorded', state: lastError ? 'warn' : 'ok' }
@@ -5049,10 +5384,10 @@ function readReportHistory(user) {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((item) => item && typeof item.result === 'string' && item.result)
+      .filter((item) => item && reportResult(item.result))
       .slice(-REPORT_HISTORY_LIMIT)
       .map((item) => ({
-        result: item.result.slice(0, 12),
+        result: reportResult(item.result),
         // The same read rule as `readReport`: an empty string, a boolean or a
         // list is a missing sample, not a zero. `Number('')` is 0, and a stored
         // night was painted as perfect in the averages.
@@ -5335,6 +5670,20 @@ function resultCounts(job) {
 
 function hasGameOverModal() {
   return isGameOverDom();
+}
+
+// The result dialog can paint a beat before its verdict. One read and "seen"
+// lost that game; waiting forever parks AUTO on a page that never names a side.
+// A few scans is a couple of seconds, then the run moves on without a score.
+const RESULT_READ_TRIES = 5;
+
+function resultReadDecision(result, tries, alreadyScored, limit = RESULT_READ_TRIES) {
+  const attempts = Math.max(0, Math.round(Number(tries) || 0));
+  const cap = Math.max(1, Math.round(Number(limit) || RESULT_READ_TRIES));
+  if (result) return { seen: true, score: alreadyScored !== true, retry: false };
+  if (alreadyScored === true) return { seen: true, score: false, retry: false };
+  if (attempts >= cap) return { seen: true, score: false, retry: false };
+  return { seen: false, score: false, retry: true };
 }
 
 // Near-silent audio: Chrome treats a tab that is playing audio as active, so the
@@ -5642,10 +5991,10 @@ const PANEL_CSS = `
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;outline:2px solid var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
-.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
-.sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--dim-2)}
+.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--ink)}
+.sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--dim-2)}
 .sub b{color:var(--acc);font-weight:700}
-.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:uppercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
 .txtbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
 .txtbtn:active{transform:scale(.95)}
 .txtbtn.stop{color:var(--ink-bad)}
@@ -5654,7 +6003,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .chips{display:flex;align-items:center;gap:6px;padding:0 11px 9px}
 .chip{all:unset;flex:none;padding:4px 9px;border-radius:999px;cursor:pointer;
-  font:700 8.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;
+  font:700 8.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;
   color:var(--dim-2);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s,transform .12s}
 .chip:hover{color:var(--ink);border-color:var(--line-strong)}
 .chip:active{transform:scale(.96)}
@@ -5662,7 +6011,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .chip.afk.on{color:var(--ink-on-acc);background:var(--acc);border-color:var(--acc)}
 .chip.warn{color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 28%,transparent)}
 .chip .k{color:color-mix(in srgb,currentColor 55%,transparent);margin-right:4px}
-.pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:uppercase}
+.pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:lowercase}
 
 .race-line{height:2px;margin:0 11px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden;opacity:0;transition:opacity .2s}
 .panel[data-state="running"] .race-line{opacity:1}
@@ -5671,7 +6020,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .main{display:flex;flex:1 1 auto;min-height:0}
 .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent}
-.tab{all:unset;position:relative;padding:9px 3px 8px;text-align:center;cursor:pointer;color:var(--dim-2);font:700 10px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+.tab{all:unset;position:relative;padding:9px 3px 8px;text-align:center;cursor:pointer;color:var(--dim-2);font:700 10px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
 .tab:hover{color:var(--ink-2);background:var(--acc-dim)}
 .tab[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc)}
 .tab:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
@@ -5684,7 +6033,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-tab="live"] .v-live,.panel[data-tab="tune"] .v-tune,.panel[data-tab="info"] .v-info,.panel[data-tab="stats"] .v-stats{display:block;animation:nt-view .28s cubic-bezier(.2,.9,.25,1) both}
 @keyframes nt-view{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .view-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-.view-head span{display:inline-flex;align-items:center;gap:6px;font:800 7.5px/1 var(--font-ui);letter-spacing:.18em;text-transform:uppercase;color:var(--acc)}
+.view-head span{display:inline-flex;align-items:center;gap:6px;font:800 7.5px/1 var(--font-ui);letter-spacing:.18em;text-transform:lowercase;color:var(--acc)}
 .view-head span::before{content:'';width:10px;height:1px;border-radius:99px;background:var(--acc)}
 .chart{display:flex;align-items:flex-end;gap:3px;height:56px;padding:8px 1px 0;margin-bottom:2px}
 .bar{flex:1 1 0;min-width:3px;border-radius:3px 3px 0 0;background:var(--dim-2);opacity:.9}
@@ -5702,12 +6051,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stat b.mid{font-size:20px}
 .stat b.bump{animation:nt-bump .32s cubic-bezier(.34,1.4,.5,1)}
 @keyframes nt-bump{0%{transform:scale(1)}35%{transform:scale(1.11)}100%{transform:scale(1)}}
-.stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
+.stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:lowercase;color:var(--dim)}
 .sep{display:block;width:1px;height:34px;background:var(--line-strong)}
 
 .verdict{display:grid;gap:5px;margin:0 0 11px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .verdict-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--dim-2)}
+.verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--dim-2)}
 .verdict-h b{font:800 16px/1.1 var(--font-ui);letter-spacing:.02em;color:var(--ink)}
 .verdict-bar{position:relative;height:8px;border-radius:2px;background:var(--verdict-black);border:1px solid var(--line-strong);overflow:hidden}
 .verdict-bar i{display:block;height:100%;width:50%;background:var(--verdict-white);transition:width .25s}
@@ -5726,11 +6075,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .card::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:99px;
   background:var(--acc);opacity:.85}
 .card-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-bottom:7px}
-.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:uppercase;color:var(--ink-2)}
+.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:lowercase;color:var(--ink-2)}
 .card-s{font:600 8.5px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2)}
 .card-age{margin-left:auto;font:600 8px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
 .panel[data-state="running"] .card-s.live{color:var(--acc)}
 
+.move-status{display:flex;align-items:center;gap:6px;margin:0 1px 7px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);border:1px solid var(--line);font:600 9px/1.2 var(--font-ui);color:var(--dim);transition:border-color .2s,background .2s}
+.move-status b{flex:none;font-weight:700;color:var(--ink-2)}
+.move-status .move-detail{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 8.5px/1.2 var(--font-mono);color:var(--dim-2)}
+.move-dot{width:5px;height:5px;border-radius:50%;background:var(--dim-2);flex:none}
+.move-status[data-tone="you"] .move-dot{background:var(--acc)}
+.move-status[data-tone="warn"] .move-dot{background:var(--warn)}
 .lines{display:flex;flex-direction:column;gap:3px}
 .line{display:flex;gap:6px;font:11px/1.45 var(--font-mono);white-space:nowrap;overflow:hidden}
 .line b{flex:none;min-width:44px;font-weight:700;color:var(--dim-2);font-variant-numeric:tabular-nums}
@@ -5750,7 +6105,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
 .seg button{all:unset;display:grid;place-items:center;padding:6px 2px;border-radius:8px;cursor:pointer;text-align:center;
-  font:700 9px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+  font:700 9px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;color:var(--dim);
   background:rgba(255,255,255,.035);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s}
 .seg button:hover{color:var(--ink-2);border-color:var(--line-strong)}
 .seg button[aria-pressed="true"]{color:var(--acc-2);background:var(--acc-dim);border-color:color-mix(in srgb,var(--acc) 38%,transparent)}
@@ -5759,7 +6114,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .set-lbl{font:500 10.5px/1.35 var(--font-ui);color:var(--ink-2);min-width:0}
 .set-lbl i{display:block;font-style:normal;color:var(--dim-2);font-size:8.5px;letter-spacing:.04em}
 .set-val{display:flex;align-items:center;gap:6px;flex:none}
-.set-on{font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--acc-2)}
+.set-on{font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--acc-2)}
 .num{width:58px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.28);
   color:var(--ink-2);font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;text-align:right;color-scheme:dark}
 .num:focus-visible{outline:2px solid var(--acc);outline-offset:1px;border-color:var(--acc)}
@@ -5785,7 +6140,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .info-row b{font:600 10px/1.5 var(--font-mono);color:var(--ink-2)}
 .info-row a{color:var(--acc-2);text-decoration:none;border-bottom:1px dotted color-mix(in srgb,var(--acc) 45%,transparent)}
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-top:1px solid var(--line);
-  font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--dim-2)}
+  font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:lowercase;color:var(--dim-2)}
 .warnline{color:var(--ink-warn);font-size:8.5px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resize{position:absolute;right:2px;bottom:2px;z-index:5;width:16px;height:16px;cursor:nwse-resize;touch-action:none;
   opacity:.55;border-right:2px solid var(--line-strong);border-bottom:2px solid var(--line-strong);border-radius:0 0 10px 0;
@@ -5802,16 +6157,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-collapsed="true"] .body{display:none}
 .panel[data-collapsed="true"] .head{border-bottom:0}
 .panel[data-collapsed="true"] .head::after{display:none}
-.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
+.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
 .upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .upd svg{width:10px;height:10px;flex:none}
-.upd[hidden]{display:none}
+.theme-line{display:flex;justify-content:flex-end;margin:2px 0 8px}
+.theme-toggle{flex:none;padding:5px 10px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--ink-2);font:700 8.5px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,transform .12s}
+.theme-toggle:hover{color:var(--ink);border-color:var(--acc)}
+.theme-toggle:active{transform:scale(.97)}
+.panel[data-theme="paper"] .theme-toggle{background:#fbf8f1;border-color:var(--line-strong);color:var(--ink)}
+.upd-note{margin:6px 0 0;color:var(--dim);font:10px/1.4 var(--font-ui);border-left:2px solid var(--acc);padding-left:7px}.upd[hidden]{display:none}
 @keyframes nt-pulse{0%,100%{opacity:1}55%{opacity:.45}}
 .card-actions{display:flex;gap:6px;padding:7px 0 0}
-.card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;text-align:center;cursor:pointer;text-decoration:none}
+.card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-align:center;cursor:pointer;text-decoration:none}
 .card-actions .act:hover{border-color:var(--acc);color:var(--acc)}
 .band{display:grid;gap:5px;margin:2px 0 9px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.022);border:1px solid var(--line)}
-.band-h{display:flex;align-items:baseline;justify-content:space-between;font:700 7.5px/1 var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--dim-2)}
+.band-h{display:flex;align-items:baseline;justify-content:space-between;font:700 7.5px/1 var(--font-ui);letter-spacing:.14em;text-transform:lowercase;color:var(--dim-2)}
 .band-h b{font:700 11px/1 var(--font-mono);letter-spacing:0;color:var(--acc)}
 .band-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden}
 .band-bar i{display:block;height:100%;transform:scaleX(var(--band,0));transform-origin:left center;background:var(--acc);transition:transform .3s}
@@ -5894,8 +6254,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
 .opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
-.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
-.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
+.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
 .opening-sort:hover,.opening-sort:focus-visible{color:var(--acc-2);border-color:var(--line-strong)}
 .opening-row{all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:4px 2px;cursor:pointer;border-radius:4px;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row:hover{background:var(--acc-dim);color:var(--ink-2)}
@@ -5911,7 +6271,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .hour-cell span{font:600 8px/1 var(--font-mono);color:var(--dim-2);white-space:nowrap;letter-spacing:-.02em}
 .rating-card{margin:0;padding:0}
 .rating-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
+.rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--dim-2)}
 .rating-head b{font:600 11px/1.4 var(--font-mono);color:var(--acc)}
 .rating-path{height:58px;margin:1px 0 0}
 .rating-svg{display:block;width:100%;height:58px}
@@ -5924,7 +6284,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .rating-path .empty{font:500 9px/58px var(--font-ui);color:var(--dim-2);text-align:center}
 .rating-svg .point{fill:var(--dim-2);opacity:.7}
 .rating-pace{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-top:7px;padding-top:7px;border-top:1px solid var(--line);font:500 9px/1.4 var(--font-ui);color:var(--dim-2)}
-.rating-pace .rp-k{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--dim-2)}
+.rating-pace .rp-k{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--dim-2)}
 .rating-pace b{font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--acc)}
 .rating-pace b.down{color:var(--ink-bad)}
 .rating-pace b.flat{color:var(--ink-warn)}
@@ -5932,14 +6292,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
-.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .side-row b{font:600 11px/1.4 var(--font-mono);color:var(--ink-2)}
 .side-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .stats-filter{display:flex;gap:6px;padding:0 0 7px}
-.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
 .chart-cap{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px 42px;
-  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 .chart-wrap{display:grid;grid-template-columns:34px minmax(0,1fr);gap:7px;align-items:stretch}
 .chart-y{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;
   font:600 9px/1 var(--font-mono);color:var(--dim-2);text-align:right;font-variant-numeric:tabular-nums}
@@ -5951,7 +6311,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .bar.draw{background:var(--warn)}
 .bar.empty{height:2px;background:var(--line-strong)}
 .chart-x{display:flex;justify-content:space-between;margin:5px 0 7px 41px;
-  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 
 /* Stats summary: three numbers on one flat strip. They answer the common
    question before the charts, and leave the detail rows for context. */
@@ -5962,7 +6322,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stats-sum b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font:700 21px/1.15 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink)}
 .stats-sum span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);
-  letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  letter-spacing:.12em;text-transform:lowercase;color:var(--dim)}
 .stats-record{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   margin:0 1px 9px;font:500 10px/1.4 var(--font-mono);color:var(--dim-2)}
 .stats-record b{font-weight:600;color:var(--ink-2)}
@@ -5971,7 +6331,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
    reads as one tall centre and tilt reads as a long tail to the right. */
 .spread-cap{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   margin:0 0 6px;font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;
-  text-transform:uppercase;color:var(--dim-2)}
+  text-transform:lowercase;color:var(--dim-2)}
 .spread-cap b{font:600 9.5px/1.3 var(--font-mono);letter-spacing:0;text-transform:none;color:var(--acc)}
 .spread-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:end;
   height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
@@ -6015,7 +6375,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .level-chart .block-cell b{font-size:10px}
 .block-cell.zero i{background:var(--line-strong)}
 .block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
-  font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 .session-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:end;
   height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
 .session-chart .block-cell i{max-width:30px}
@@ -6026,13 +6386,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
   border:1px solid var(--line-strong);border-left:3px solid var(--acc);border-radius:8px;
   background:var(--card)}
 .next-main{flex:1 1 auto;min-width:0}
-.next-kicker{display:block;font:800 9px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--acc)}
+.next-kicker{display:block;font:800 9px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--acc)}
 .next-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;
   font:700 18px/1.15 var(--font-mono);letter-spacing:-.01em;color:var(--ink)}
 .next-meta{display:block;margin-top:3px;font:500 10.5px/1.35 var(--font-ui);color:var(--dim)}
 .next-act{all:unset;flex:none;padding:8px 11px;border-radius:6px;cursor:pointer;text-align:center;
   border:1px solid var(--acc);background:var(--acc);color:var(--ink-on-acc);
-  font:800 9px/1 var(--font-ui);letter-spacing:.07em;text-transform:uppercase}
+  font:800 9px/1 var(--font-ui);letter-spacing:.07em;text-transform:lowercase}
 .next-act:hover{background:var(--acc-2);border-color:var(--acc-2)}
 .next-act:disabled{background:transparent;border-color:var(--line-strong);color:var(--dim-2);cursor:default}
 .next[data-state="empty"]{border-left-color:var(--line-strong)}
@@ -6043,7 +6403,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .filter-line[hidden]{display:none}
 .filter-line b{color:var(--acc-2);font-family:var(--font-mono);font-weight:600}
 .filter-clear{all:unset;flex:none;padding:3px 6px;border-radius:4px;cursor:pointer;
-  color:var(--acc-2);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+  color:var(--acc-2);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
 .filter-clear:hover,.filter-clear:focus-visible{background:var(--acc-dim)}
 .doctor-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
   margin:7px 0 3px;padding:5px 7px;border-radius:5px;background:rgba(255,255,255,.025);
@@ -6166,7 +6526,7 @@ const PANEL_HTML = `
     <span class="title">CHESS WRAITH</span>
     <span class="sub"><span data-el="engine">starting</span> · <b>v${VERSION}</b></span>
   </div>
-  <a class="upd" data-el="update" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden title="A newer version is on GitHub" aria-label="Update available"><span>Update</span></a>
+  <button class="upd" data-el="update" type="button" title="check for updates" aria-label="check for updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>updates</span></button>
   <button class="txtbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">Stop</button>
   <button class="txtbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">Min</button>
   <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
@@ -6188,6 +6548,10 @@ const PANEL_HTML = `
   <div class="main">
     <div class="views">
       <div class="view v-live">
+        <div class="move-status" data-el="moveStatus" role="status" aria-live="polite">
+          <span class="move-dot" aria-hidden="true"></span>
+          <b data-el="moveState">no board</b>
+          <span class="move-detail" data-el="moveDetail">open a game</span>
         <div class="verdict" data-el="verdict" data-state="idle" role="img" aria-label="Position verdict: waiting for a board">
           <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
           <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
@@ -6208,6 +6572,7 @@ const PANEL_HTML = `
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
+            <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
         </div>
         <div class="card">
@@ -6218,6 +6583,7 @@ const PANEL_HTML = `
             <div class="row"><span>Your pace</span><b data-el="pace">–</b></div>
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
             <div class="row"><span>Your last</span><b data-el="lastQuality" title="Centipawns lost on your last move">–</b></div>
+            <div class="row"><span>Last move</span><b data-el="lastMove" title="The last move on the board, in coordinates">–</b></div>
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
@@ -6262,6 +6628,7 @@ const PANEL_HTML = `
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
+          <div class="theme-line"><button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button></div>
           <div class="themes" data-el="themes">
             <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
@@ -6303,13 +6670,14 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
+          <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
-            <div class="row"><span>Installed</span><b data-el="installed">–</b></div>
-            <div class="row"><span>Latest</span><b data-el="latest">–</b></div>
-            <div class="row"><span>Manifest</span><b data-el="updateVerified">unverified</b></div>
-            <div class="row"><span>Checked</span><b data-el="checked">never</b></div>
+            <div class="row"><span>installed</span><b data-el="installed">–</b></div>
+            <div class="row"><span>latest</span><b data-el="latest">–</b></div>
+            <div class="row"><span>manifest</span><b data-el="updateVerified">unverified</b></div>
+            <div class="row"><span>checked</span><b data-el="checked">never</b></div>
           </div>
+          <p class="upd-note" data-el="updateNote" hidden></p>
           <div class="card-actions">
             <button class="act" type="button" data-el="checkNow">check now</button>
             <a class="act" data-el="updateNotes" href="${UPDATE_PAGE_URL}" target="_blank" rel="noopener noreferrer">release notes</a>
@@ -6363,11 +6731,14 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
+            <div class="row"><span>Last games</span><b data-el="statsFormLine">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
+            <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
@@ -6468,7 +6839,7 @@ class WraithPanel {
     this.hidden = false;
     this.#wire();
     this.setTab(cfg.panelTab, false);
-    this.setTheme(cfg.theme || 'paper');
+    this.setTheme(cfg.theme || 'carbon');
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
     this.#restoreSize();
@@ -6847,6 +7218,10 @@ class WraithPanel {
     on(this.el.checkNow, 'click', () => {
       if (this.handlers.checkUpdate) this.handlers.checkUpdate();
     });
+
+    on(this.el.update, 'click', () => {
+      if (this.handlers.openUpdate) this.handlers.openUpdate();
+    });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
     });
@@ -6866,6 +7241,9 @@ class WraithPanel {
     on(this.el.copyFen, 'click', () => {
       if (this.handlers.copyFen) this.handlers.copyFen();
     });
+    on(this.el.copyPgn, 'click', () => {
+      if (this.handlers.copyPgn) this.handlers.copyPgn();
+    });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
     this.#wireTabs();
@@ -6877,6 +7255,12 @@ class WraithPanel {
         this.handlers.settingsApplied(this.cfg);
       });
     }
+
+    on(this.el.themeToggle, 'click', () => {
+      this.cfg.theme = this.cfg.theme === 'paper' ? 'carbon' : 'paper';
+      this.setTheme(this.cfg.theme);
+      this.handlers.settingsApplied(this.cfg);
+    });
 
     for (const sw of this.panel.querySelectorAll('[data-toggle]')) {
       on(sw, 'click', () => {
@@ -7242,12 +7626,24 @@ class WraithPanel {
   }
 
   setTheme(theme) {
-    const name = THEME_NAMES[theme] ? theme : 'paper';
+    const name = THEME_NAMES[theme] ? theme : 'carbon';
     this.panel.dataset.theme = name;
     if (this.el.themeName) this.el.themeName.textContent = THEME_NAMES[name];
     for (const btn of this.panel.querySelectorAll('[data-theme-btn]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
+    this.#paintThemeToggle();
+  }
+
+  // One clear control next to the swatch rail: the rail picks an accent, this
+  // button picks light or dark. Its label names the theme it switches to.
+  #paintThemeToggle() {
+    const button = this.el.themeToggle;
+    if (!button) return;
+    const light = this.panel.dataset.theme === 'paper';
+    button.textContent = light ? 'dark theme' : 'light theme';
+    button.setAttribute('aria-pressed', String(light));
+    button.title = light ? 'Switch to the dark theme' : 'Switch to the light theme';
   }
 
   #paintVerdict(top, offline, view) {
@@ -7361,15 +7757,52 @@ class WraithPanel {
     this.#paintVerdict(top, engineOffline, v);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
+    // One line for the question a player asks between moves: whose move is
+    // it, and how far into the game. Passive tabs and an unreadable turn are
+    // named instead of showing a move that is not there.
+    const ply = Math.max(0, Number(v.ply) || 0);
+    let moveState = 'no board';
+    let moveTone = 'idle';
+    if (v.passiveTab) {
+      moveState = 'passive tab';
+      moveTone = 'warn';
+    } else if (v.turn) {
+      if (v.turnCertain === false) {
+        moveState = 'turn unreadable';
+        moveTone = 'warn';
+      } else if (v.myTurn) {
+        moveState = 'your move';
+        moveTone = 'you';
+      } else {
+        moveState = 'their move';
+      }
+    }
+    this.el.moveState.textContent = moveState;
+    this.el.moveStatus.dataset.tone = moveTone;
+    const clockLeft = Number.isFinite(v.clock) ? `${Math.round(v.clock)}s left` : '';
+    this.el.moveDetail.textContent = v.turn
+      ? `move ${Math.floor(ply / 2) + 1}${clockLeft ? ` · ${clockLeft}` : ''}`
+      : 'open a game';
     const band = Number(v.band) || 0;
-    const acpl = v.acpl > 0 ? Math.round(v.acpl) : null;
+    // `v.acpl > 0` hid a measured zero: a game whose moves all matched the
+    // engine is 0 cp/move, not a missing sample. The count tells them apart.
+    const measuredAcpl = Number.isFinite(v.acpl)
+      && ((Number(v.acplSamples) || 0) > 0 || v.acpl > 0);
+    const acpl = measuredAcpl ? Math.round(v.acpl) : null;
     const boost = Number(v.slackBoost) || 0;
     this.el.acpl2.textContent = acpl === null ? '–' : `${acpl} cp`;
     this.el.bandCap.textContent = band ? `${band} cp` : '–';
     this.el.bandFill.style.setProperty('--band', String(band && acpl !== null ? clamp(acpl / band, 0, 1) : 0));
     this.el.account.textContent = v.account || 'anonymous';
     this.el.pace.textContent = v.pace ? `${Math.round(v.pace / 1000)}s · ${v.paceSource}` : '–';
+    this.el.pace.title = v.paceAge ? `pace read ${v.paceAge}` : '';
     this.el.tempoRow.textContent = v.tempo ? `${Math.round(v.tempo / 1000)}s` : '–';
+    // The board exposes its move list as UCI, so the panel can name the
+    // move that produced the position without guessing from the FEN.
+    const lastMove = typeof v.lastMove === 'string' ? v.lastMove : '';
+    this.el.lastMove.textContent = lastMove.length >= 4
+      ? `${lastMove.slice(0, 2)}-${lastMove.slice(2, 4)}${lastMove[4] ? `=${lastMove[4].toUpperCase()}` : ''}`
+      : '–';
     const last = v.lastLoss;
     const quality = moveQuality(last);
     if (quality) {
@@ -7392,8 +7825,15 @@ class WraithPanel {
     this.el.sessionLen.textContent = clockText(v.sessionMs);
     const tally = v.results || {};
     const played = (tally.win || 0) + (tally.loss || 0) + (tally.draw || 0);
-    // Only after a game has ended: "0-0-0" next to the clock is noise.
-    this.el.sessionScore.textContent = played > 0 ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0}` : '';
+    // Only after a game has ended: "0-0-0" next to the clock is noise. The
+    // win share is the one number a night's score is really asking for.
+    const winPct = played > 0 ? Math.round(((tally.win || 0) * 100) / played) : 0;
+    this.el.sessionScore.textContent = played > 0
+      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%`
+      : '';
+    this.el.sessionScore.title = played > 0
+      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
+      : '';
     this.el.guard.textContent = boost > 0 ? `+${boost} cp` : 'off';
     this.el.rating.textContent = v.accountRating
       ? `${v.accountRating} ${v.ratingClass || ''}`.trim()
@@ -7484,29 +7924,26 @@ class WraithPanel {
     this.el.build.textContent = v.version || VERSION;
     this.el.installed.textContent = v.version || VERSION;
     const latest = String(v.updateLatest || '');
-    const newer = versionNewer(latest, v.version || VERSION);
-    this.el.update.hidden = !newer;
-    if (newer) {
-      // Only the number: the header has 360 px and the word plus a version
-      // ellipsised the title to "CHESS WRA…".
-      this.el.update.querySelector('span').textContent = latest;
-      this.el.update.title = v.updateVerified
-        ? `Download v${latest} (manifest verified)`
-        : `Download v${latest} from GitHub (manifest unverified)`;
-      this.el.update.setAttribute('aria-label', `Update available: v${latest}`);
-    }
+    const installed = String(v.version || VERSION);
+    const newer = versionNewer(latest, installed);
+    const tag = newer ? latest : installed;
+    const releaseBase = `https://github.com/${UPDATE_REPO}/releases`;
+    // The pill is always on: with a newer release it opens the download, and
+    // with the current build it runs the check, so the control is never a dead
+    // element the user has to hunt for.
+    this.el.update.querySelector('span').textContent = newer ? latest : 'updates';
+    this.el.update.title = newer
+      ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
+      : 'check for updates';
+    this.el.update.setAttribute('aria-label', newer ? `Update available: v${latest}` : 'check for updates');
     this.el.updateInstall.hidden = !newer;
-    if (newer) {
-      this.el.updateInstall.textContent = `install v${latest}`;
-      // The download names the release the card just checked, not whichever
-      // release is latest when the click lands.
-      this.el.updateInstall.href = UPDATE_DOWNLOAD_URL.replace('/latest/download/', `/download/v${latest}/`);
-    }
-    // The notes link names the exact release being offered, not whichever
-    // release is latest when the click lands.
-    this.el.updateNotes.href = latest
-      ? UPDATE_PAGE_URL.replace('/latest', `/tag/v${latest}`)
-      : UPDATE_PAGE_URL;
+    this.el.updateInstall.textContent = `install v${latest}`;
+    this.el.updateInstall.href = `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
+    this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
+    // The short changelog stays under the rows: one line, no modal.
+    const notes = String(v.updateNotes || '');
+    this.el.updateNote.hidden = !notes;
+    this.el.updateNote.textContent = notes;
     this.el.latest.textContent = latest ? latest : '–';
     const manifest = v.updateManifest;
     this.el.updateVerified.textContent = v.updateVerified && manifest ? 'verified' : 'unverified';
@@ -7616,6 +8053,8 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
+    this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';
     this.el.statsMove.title = 'Average wait between turns over the last 40 moves.';
     this.el.statsClock.textContent = Number.isFinite(v.clock) ? clockText(v.clock * 1000) : '–';
@@ -7635,6 +8074,12 @@ class WraithPanel {
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
+    this.el.statsHour.title = 'Local hour with the best score in this filter, from hours with at least two games. A draw is half a point.';
+    const worstHour = history ? reportWorstHour(filterReports(history, color, opening)) : null;
+    this.el.statsWorstHour.textContent = worstHour
+      ? `${String(worstHour.hour).padStart(2, '0')}:00 · ${worstHour.score}% · ${worstHour.games} game${worstHour.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsWorstHour.title = 'Local hour with the lowest score in this filter, from hours with at least two games. A draw is half a point.';
     this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
     // The day chart uses the same filtered history as the ACPL chart. Empty
     // windows keep their slot, so the shape of the day stays readable.
@@ -7671,6 +8116,12 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
+    const recent = has && history ? filterReports(history, color, opening) : [];
+    const form = reportFormScore(recent);
+    this.el.statsFormLine.textContent = has && history
+      ? [reportFormLine(recent), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
+      : '–';
+    this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
 
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
@@ -7773,9 +8224,13 @@ class WraithPanel {
         const rate = document.createElement('b');
         rate.textContent = byScore ? `${row.score}% score` : `${row.winRate}% won`;
         const sample = document.createElement('i');
+        // An old leak and a current one are different problems: the row dates
+        // its last game when the archive has a readable timestamp.
+        const lastSeen = row.lastAt > 0 && row.lastAt <= Date.now()
+          ? ` · last ${formatAge(Date.now() - row.lastAt)}` : '';
         sample.textContent = byScore
           ? `${row.wins}W ${row.draws}D ${row.losses}L`
-          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}`;
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
         line.append(name, rate, sample);
         line.addEventListener('click', () => {
           if (!this.el.statsOpening) return;
@@ -7945,7 +8400,9 @@ function saveSession() {
     localStorage.setItem(sessionKey(), JSON.stringify({
       startedAt: state.sessionStart,
       games: state.gamesPlayed,
-      results: state.results
+      results: state.results,
+      // A reload with the game still on screen must not score it again.
+      resultGame: state.resultGame
     }));
   } catch (error) {
     /* storage blocked: the limit still holds for this tab */
@@ -7979,6 +8436,7 @@ function resumeSessionState() {
   // Adopting a late account name runs this a second time: a stored session that
   // is not resumed (or a fresh one) must not wipe a score already counted here.
   if (next.resumed) state.results = next.results;
+  if (next.resumed) state.resultGame = Math.max(state.resultGame, Number(next.resultGame) || 0);
   if (next.resumed) noteEvent(`resumed: ${next.games} games, ${Math.round((Date.now() - next.startedAt) / 60000)} min`);
   saveSession();
 }
@@ -8038,6 +8496,7 @@ const state = {
   opponentRating: null,
   boardRating: null,
   gameOverSeen: false,
+  gameOverTries: 0,
   results: { win: 0, loss: 0, draw: 0 },
   resultGame: 0,
   rematchTried: false,
@@ -8103,6 +8562,7 @@ const state = {
   updateVerified: false,
   updateAt: 0,
   updateError: '',
+  updateNotes: '',
   updateChecking: false
 };
 
@@ -8311,12 +8771,14 @@ function readPaceSamples() {
 // `ply` lets a phase answer first: the account's own opening is faster than its
 // middlegame, and one median for both is a rhythm nobody has.
 function paceBaseline(ply) {
-  const phases = state.paceProfile && state.paceProfile.phases;
+  const profile = paceProfileFor(state.paceProfile,
+    timeClassFromSeconds(state.clockPeak || state.clockSeconds));
+  const phases = profile && profile.phases;
   if (phases && Number.isFinite(ply)) {
     const own = Number(ply < 16 ? phases.opening : ply < 60 ? phases.middle : phases.end);
     if (Number.isFinite(own) && own > 200) return own;
   }
-  const published = state.paceProfile && Number(state.paceProfile.medianMs);
+  const published = profile && Number(profile.medianMs);
   if (Number.isFinite(published) && published > 200) return published;
   const samples = readPaceSamples();
   return samples.length >= 6 ? median(samples) : null;
@@ -8326,10 +8788,12 @@ function paceBaseline(ply) {
 // class, the median this browser has learned, or the class default for a profile
 // that has neither. The first and third are already class-specific numbers.
 function paceAnchor() {
+  const cls = timeClassFromSeconds(state.clockPeak || state.clockSeconds);
+  const profile = paceProfileFor(state.paceProfile, cls);
   return paceAnchorFor({
-    publishedMs: Number(state.paceProfile && state.paceProfile.medianMs) || 0,
+    publishedMs: Number(profile && profile.medianMs) || 0,
     learnedMs: paceBaseline(plyOf(state.snapshot)),
-    cls: timeClassFromSeconds(state.clockPeak || state.clockSeconds)
+    cls
   });
 }
 
@@ -8364,26 +8828,16 @@ function openingShares() {
   if (!opening) return null;
   const snap = state.snapshot;
   if (!snap) return null;
-  const played = Array.isArray(snap.uciMoves) ? snap.uciMoves.length : 0;
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const played = moves.length;
   // Past the tree the engine has the position; an opening table would be wrong.
   if (played >= OPENING_PLIES) return null;
-  if (opening.tree) {
-    const prefix = openingPrefix(snap);
-    // The deepest node the account has: the point of a tree is that the third
-    // move is conditioned on the first two.
-    for (let n = prefix.length; n >= 0; n--) {
-      const table = opening.tree[prefix.slice(0, n).join(' ')];
-      if (table && Object.keys(table).length) return table;
-    }
-  }
-  if (snap.turn === 'b') {
-    // The answer depends on the question: a table of black's moves averaged over
-    // every white first move recommends replies this account never plays.
-    const first = Array.isArray(snap.uciMoves) ? snap.uciMoves[0] : null;
-    const table = first && opening.blackByFirst ? opening.blackByFirst[first] : null;
-    return table && Object.keys(table).length >= 2 ? table : null;
-  }
-  return opening.white && Object.keys(opening.white).length ? opening.white : null;
+  return repertoireTableFor(opening, {
+    turn: snap.turn,
+    played,
+    firstUci: moves[0] || null,
+    prefix: openingPrefix(snap)
+  });
 }
 
 // The two moves this account actually plays, for the report: a repertoire that
@@ -8436,8 +8890,8 @@ function debugEnabled() {
 }
 
 // The release API answers with JSON. The tag it names is the live version; the
-// body is release notes and is never read as a version.
-async function readReleaseTag() {
+// body becomes the short changelog line. A body is never read as a version.
+async function readRelease() {
   const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
   const response = await fetch(UPDATE_API_URL, {
     cache: 'no-store',
@@ -8446,9 +8900,16 @@ async function readReleaseTag() {
     signal
   });
   if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : 0}`);
-  const tag = parseReleaseTag(await response.text());
-  if (!tag) throw new Error('release tag missing');
-  return tag;
+  const text = await response.text();
+  const version = parseReleaseTag(text);
+  if (!version) throw new Error('release tag missing');
+  let notes = '';
+  try {
+    notes = shortenReleaseNote(JSON.parse(text).body);
+  } catch {
+    // A body that does not parse is no note; the tag already answered.
+  }
+  return { version, notes };
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
@@ -8495,9 +8956,9 @@ function readUpdateCache() {
   }
 }
 
-function writeUpdateCache(latest, manifest) {
+function writeUpdateCache(latest, manifest, notes) {
   try {
-    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, at: Date.now() }));
+    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', at: Date.now() }));
   } catch {
     /* private mode: the in-memory value is still correct */
   }
@@ -8507,6 +8968,7 @@ function restoreUpdateCache() {
   const cached = readUpdateCache();
   if (!cached) return;
   state.updateAt = Number(cached.at) || 0;
+  state.updateNotes = typeof cached.notes === 'string' ? cached.notes : '';
   if (versionNewer(cached.latest, VERSION)) state.updateLatest = cached.latest;
   const manifest = parseUpdateManifest(cached.manifest);
   if (manifest && manifest.version === cached.latest) {
@@ -8521,13 +8983,14 @@ async function checkUpdate(force) {
   state.updateChecking = true;
   refreshPanel();
   try {
-    const [tag, manifest] = await Promise.all([
-      readReleaseTag().catch(() => ''),
+    const [release, manifest] = await Promise.all([
+      readRelease().catch(() => null),
       readUpdateManifest().catch(() => null)
     ]);
     // The release tag is the live answer. The manifest only proves the bytes for
     // the version it names; main can be one commit ahead while a release is
     // being published, so a manifest alone never announces a version.
+    const tag = release ? release.version : '';
     const latest = versionParts(tag) ? tag : (manifest ? manifest.version : '');
     if (!latest) throw new Error('no version');
     // A manifest is trustworthy for the exact version it names. If the release
@@ -8538,11 +9001,13 @@ async function checkUpdate(force) {
     state.updateManifest = verified ? manifest : null;
     state.updateVerified = verified;
     state.updateError = '';
-    writeUpdateCache(latest, state.updateManifest);
+    state.updateNotes = release && release.version === latest ? release.notes : '';
+    writeUpdateCache(latest, state.updateManifest, state.updateNotes);
   } catch (error) {
     state.updateLatest = '';
     state.updateManifest = null;
     state.updateVerified = false;
+    state.updateNotes = '';
     state.updateError = String((error && error.message) || error).slice(0, 60);
   } finally {
     state.updateChecking = false;
@@ -8625,15 +9090,8 @@ function registerButler() {
       const names = root && root.querySelectorAll ? Array.from(root.querySelectorAll('[data-el]')).map((node) => node.getAttribute('data-el')) : [];
       const bound = Object.keys(panel.el || {}).length;
       add('panel', names.length > 0 && new Set(names).size === names.length && bound >= new Set(names).size, `${new Set(names).size} bindings, ${bound} resolved`);
-      let storage = false;
-      try {
-        localStorage.setItem('chess-wraith-selftest', '1');
-        storage = localStorage.getItem('chess-wraith-selftest') === '1';
-        localStorage.removeItem('chess-wraith-selftest');
-      } catch {
-        storage = false;
-      }
-      add('storage', storage, storage ? 'read-write' : 'blocked');
+      const storage = storageProbe();
+      add('storage', storage === 'writable', storage);
       add('rating', state.eloSource !== 'default' || !state.accountRatings, state.accountRatings ? `${accountRatingNow() || '?'} ${state.ratingClass}` : state.ratingError || 'no account');
       add('update', !state.updateLatest || !versionNewer(state.updateLatest, VERSION), state.updateLatest || 'not checked');
       // The pace and the pace parser are the part of the script that cannot be
@@ -8651,6 +9109,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyFen,
+    copyPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -8826,6 +9285,10 @@ function stopForSessionLimit(limit) {
   state.sessionStart = Date.now();
   state.gamesPlayed = 1;
   state.results = { win: 0, loss: 0, draw: 0 };
+  // The game number is part of the score, not of the clock: a new run starts at
+  // game 1, and a stale number would skip the result of game N once this run
+  // reached it.
+  state.resultGame = 0;
   refreshPanel();
 }
 
@@ -8893,6 +9356,7 @@ function onNewGame() {
   resolveElo();
   saveSession();
   state.gameOverSeen = false;
+  state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
   state.improvisedPicks = 0;
@@ -8939,6 +9403,8 @@ function noteEvent(text) {
 function statusView() {
   const snap = state.snapshot;
   const side = mySide(snap ? snap.flipped : false);
+  const paceProfile = paceProfileFor(state.paceProfile,
+    timeClassFromSeconds(state.clockPeak || state.clockSeconds));
   return {
     engine: engine.mode,
     engineReady: Boolean(engine.ready),
@@ -8957,6 +9423,9 @@ function statusView() {
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
     acpl: state.myAcpl,
+    // Zero samples and a perfect average both read as 0: the panel needs the
+    // count to tell "no measurement" from "0 cp/move".
+    acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
     elo: state.effectiveElo,
     eloSource: state.eloSource,
@@ -8968,14 +9437,21 @@ function statusView() {
     ratingAt: state.ratingAt,
     ratingError: state.ratingError,
     ply: snap ? plyOf(snap) : 0,
+    lastMove: snap && Array.isArray(snap.uciMoves) && snap.uciMoves.length
+      ? snap.uciMoves[snap.uciMoves.length - 1]
+      : '',
+    turnSource: snap ? snap.turnSource : '',
+    moves: snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : null,
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
     opening: openingVariety(openingFor()).label,
     fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
+    storage: storageProbe(),
     pace: paceAnchor().ms,
-    paceSamples: state.paceProfile ? state.paceProfile.samples || 0 : readPaceSamples().length,
+    paceSamples: paceProfile ? paceProfile.samples || 0 : readPaceSamples().length,
     paceSource: paceAnchor().source,
+    paceAge: paceAgeText(paceProfile && paceProfile.at, Date.now()),
     paceError: state.paceError,
     tempo: median(state.tempoSamples),
     avgMoveMs: state.delayHistory.length
@@ -9808,11 +10284,23 @@ function runScan() {
   if (scanned.gameOver) {
     state.snapshot = snapshot;
     if (!state.gameOverSeen) {
+      // The dialog can paint before its verdict. One read and "seen" lost the
+      // game; a few scans let the text arrive without parking AUTO forever on
+      // a dialog that never names a side.
+      const result = readGameResult(mySide(snapshot.flipped));
+      const alreadyScored = Number(state.gamesPlayed) > 0
+        && Number(state.resultGame) === Number(state.gamesPlayed);
+      const decision = resultReadDecision(result, state.gameOverTries, alreadyScored);
+      if (decision.retry) {
+        state.gameOverTries += 1;
+        state.warn = 'game over · reading the result';
+        refreshPanel();
+        return;
+      }
       state.gameOverSeen = true;
       // One result per game: a lingering dialog that is scanned twice must not
       // count twice, so the game number that produced a result is remembered.
-      const result = readGameResult(mySide(snapshot.flipped));
-      if (resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
+      if (decision.score && resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
         state.resultGame = state.gamesPlayed;
         state.results[result] += 1;
         saveSession();
@@ -10050,6 +10538,8 @@ function reportText() {
       ? String(state.opponentRating)
       : 'unknown';
   const form = state.formOffset > 0 ? `+${state.formOffset}` : String(state.formOffset || 0);
+  const pace = paceProfileFor(state.paceProfile,
+    timeClassFromSeconds(state.clockPeak || state.clockSeconds));
   const opening = openingFor();
   const lines = [
     `chess-wraith ${VERSION}`,
@@ -10062,7 +10552,7 @@ function reportText() {
       ? `history ${state.events.map((item) => `${eventLabel(item.at, Date.now())} ${item.text}`).join(' | ')}`
       : 'history empty',
     `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds })}ms`,
-    `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (state.paceProfile && state.paceProfile.medianMs ? 'acct' : 'learned') : 'default'}${state.paceProfile && state.paceProfile.session && state.paceProfile.session.peakHour != null ? ` · usual hour ${state.paceProfile.session.peakHour}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
+    `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (pace && pace.medianMs ? 'acct' : 'learned') : 'default'}${pace && pace.session && pace.session.peakHour != null ? ` · usual hour ${pace.session.peakHour}` : ''}${pace && pace.at ? ` · read ${paceAgeText(pace.at, Date.now())}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} ${opening.games === 1 ? 'game' : 'games'})${state.probes ? ` · probe ${state.probes}` : ''}`
       : '',
@@ -10150,6 +10640,37 @@ async function copyFen() {
   });
 }
 
+// The moves, not the position: a PGN replays the game in another engine or a
+// review board. A board read from the middle has no move list, so the copy says
+// so instead of exporting a fragment that starts as if it were the game.
+async function copyPgn() {
+  const snap = state.snapshot;
+  const mine = snap ? mySide(snap.flipped) : 'w';
+  const user = currentAccount() === 'anonymous' ? '' : currentAccount();
+  const color = mine === 'b' ? 'black' : 'white';
+  const moves = snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : 0;
+  const result = pgnResultFor(state.lastReport, {
+    gameOver: state.gameOverSeen, moves, color, now: Date.now()
+  });
+  // A known result also proves the stored card belongs to this game, so its
+  // end time and rating travel with it; a live game keeps today's copy time.
+  const known = result !== '*' && state.lastReport ? state.lastReport : null;
+  const elo = known && Number.isFinite(known.rating) ? known.rating : null;
+  const text = pgnFromUci(snap && snap.uciMoves, {
+    white: mine === 'w' ? user : '',
+    black: mine === 'b' ? user : '',
+    at: known && known.at ? known.at : Date.now(),
+    result,
+    whiteElo: mine === 'w' ? elo : null,
+    blackElo: mine === 'b' ? elo : null
+  });
+  await copyConfirmed(text, {
+    label: 'chess-wraith PGN',
+    done: 'PGN copied',
+    empty: 'no move list to copy yet',
+  });
+}
+
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
 // mode off: Stop is the one pause, and it lives on the header's square button.
 function resumeAuto() {
@@ -10165,6 +10686,9 @@ function resumeAuto() {
     clearSession();
     state.sessionStart = Date.now();
     state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.resultGame = 0;
+    state.gameOverTries = 0;
     saveSession();
   }
   saveSettings(cfg);
@@ -10208,9 +10732,18 @@ const panel = new WraithPanel(cfg, {
     analyze(state.snapshot, true);
   },
   checkUpdate: () => checkUpdate(true),
+  openUpdate: () => {
+    const latest = String(state.updateLatest || '');
+    if (versionNewer(latest, VERSION)) {
+      window.open(UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
+    } else {
+      checkUpdate(true);
+    }
+  },
   copyReport,
   copyStats,
   copyFen,
+  copyPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -10222,7 +10755,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no position to copy yet|FEN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };
