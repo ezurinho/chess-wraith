@@ -55,6 +55,7 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 - Puts the score, the loss per move and the game count on one flat strip before the charts. The score counts a draw as half a point.
 - Draws a Spread card with six loss bands, the median and the middle half, so a steady night and a night with two blunders read differently. The card waits for three games.
 - Adds a Length card: score in short games (under 20 full moves), middle games (20–39) and long games (40+). It separates an opening leak from an endgame leak.
+- Adds a **Blocks** card: four fixed slots of five games, each with its score and a flat bar. The line names the best block and the last block, so a night that fades is visible before the average hides it. A short newest slot keeps its game count. A draw is half a point.
 - Puts one **Next study** band at the top of Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening. **clear filter** returns to all games.
 - Shows a setup summary above the **Check my setup** rows. The line counts ready, warning and blocked checks, and each row value uses the same green, amber or red state.
 - Keeps the panel readable at 360 px: the four word tabs stay on one row, the study action moves to its own full-width row, the Position strip wraps its score under the sentence, and the footer credit stays out of the way.

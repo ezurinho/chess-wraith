@@ -1037,6 +1037,91 @@ check('the Stats cards scroll inside the fixed panel', async (page) => {
   assert.equal(info.pace, '+5.0 / game');
 });
 
+check('the panel and the verdict hold 360 px without overlap', async (page) => {
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for a tall capture');
+  // Twenty games give the Blocks card four full slots. The sequence fades:
+  // 80% in the first ten games and 40% in the last ten.
+  const history = Array.from({ length: 20 }, (_, index) => ({
+    result: index < 8 || index === 10 || index === 11 ? 'win' : 'loss',
+    moves: 40 + (index % 4) * 2,
+    myAcpl: 40 + (index % 5) * 15,
+    color: index % 2 ? 'black' : 'white',
+    opening: index % 2 ? 'd4' : 'e4',
+    rating: 1200 + index * 3,
+    at: index + 1
+  }));
+  await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
+  await page.navigate();
+  // The paper skin is the study surface. `setTheme` alone is repainted back to
+  // the stored theme, so the config changes with it.
+  await page.evaluate('ChessWraith.panel.cfg.theme = "paper"; ChessWraith.panel.setTheme("paper")');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const live = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('live');
+    const panel = ChessWraith.panel.panel.getBoundingClientRect();
+    const verdict = ChessWraith.panel.el.verdict.getBoundingClientRect();
+    const hero = ChessWraith.panel.el.eval.closest('.hero').getBoundingClientRect();
+    const views = ChessWraith.panel.el.verdict.closest('.views');
+    const credit = ChessWraith.panel.panel.querySelector('.made');
+    return {
+      vw: window.innerWidth,
+      panelRight: panel.right,
+      verdictRight: verdict.right,
+      verdictWidth: verdict.width,
+      verdictBottom: verdict.bottom,
+      heroTop: hero.top,
+      overflow: views.scrollWidth - views.clientWidth,
+      panelLeft: panel.left,
+      panelTop: panel.top,
+      panelWidth: panel.width,
+      panelHeight: panel.height,
+      credit: credit ? credit.textContent : '',
+      side: ChessWraith.panel.el.verdictSide.textContent
+    };
+  })()`);
+  assert.equal(live.vw, 360, 'the screen is really 360 px');
+  assert.ok(live.panelLeft >= 0 && live.panelRight <= live.vw + 0.5, 'the panel fits the screen');
+  assert.ok(live.verdictRight <= live.panelRight + 0.5, 'the verdict stays inside the panel');
+  assert.ok(live.verdictWidth >= 240, `the verdict keeps a usable width: ${live.verdictWidth}`);
+  assert.ok(live.verdictBottom <= live.heroTop + 0.5, 'the verdict does not overlap the hero');
+  assert.ok(live.overflow <= 1, `no horizontal overflow inside the panel: ${live.overflow}`);
+  assert.equal(live.credit, 'made by ezur', 'the credit stays in the panel');
+  assert.ok(live.side.length > 0, 'the verdict names its side');
+  await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'panel-360x800.png'), {
+    x: live.panelLeft, y: live.panelTop, width: live.panelWidth, height: live.panelHeight
+  });
+
+  const stats = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats');
+    const views = ChessWraith.panel.el.chart.closest('.views');
+    const blockCard = ChessWraith.panel.el.blockChart.closest('.card');
+    views.scrollTop = Math.max(0, blockCard.offsetTop - 12);
+    const card = blockCard.getBoundingClientRect();
+    const panel = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      cardRight: card.right,
+      panelRight: panel.right,
+      panelLeft: panel.left,
+      panelTop: panel.top,
+      panelWidth: panel.width,
+      panelHeight: panel.height,
+      overflow: views.scrollWidth - views.clientWidth,
+      label: ChessWraith.panel.el.blockChart.getAttribute('aria-label'),
+      cells: ChessWraith.panel.el.blockChart.querySelectorAll('.block-cell').length
+    };
+  })()`);
+  assert.ok(stats.cardRight <= stats.panelRight + 0.5, 'the Blocks card stays inside the panel');
+  assert.ok(stats.overflow <= 1, `no horizontal overflow in Stats: ${stats.overflow}`);
+  assert.equal(stats.cells, 4, 'the card keeps four blocks');
+  assert.match(stats.label, /Score by five games|No saved games/);
+  await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'stats-360x800.png'), {
+    x: stats.panelLeft, y: stats.panelTop, width: stats.panelWidth, height: stats.panelHeight
+  });
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

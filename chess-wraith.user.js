@@ -4758,6 +4758,42 @@ function reportLengthBuckets(list) {
   };
 }
 
+// Four blocks of five games. The line chart answers "which game"; the blocks
+// answer "did the night hold". A short oldest block keeps its own game count,
+// so two games cannot pass for five. Slots stay fixed, so the card does not
+// jump when the archive is small.
+const BLOCK_SIZE = 5;
+const BLOCK_COUNT = 4;
+
+function reportBlocks(list, size = BLOCK_SIZE, count = BLOCK_COUNT) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const width = Math.max(1, Math.round(Number(size) || BLOCK_SIZE));
+  const slots = Math.max(1, Math.round(Number(count) || BLOCK_COUNT));
+  const blocks = [];
+  for (let end = games.length; end > 0 && blocks.length < slots; end -= width) {
+    const slice = games.slice(Math.max(0, end - width), end);
+    const wins = slice.filter((item) => item.result === 'win').length;
+    const draws = slice.filter((item) => item.result === 'draw').length;
+    blocks.unshift({
+      games: slice.length,
+      score: Math.round(((wins + draws * 0.5) / slice.length) * 100)
+    });
+  }
+  while (blocks.length < slots) blocks.unshift({ games: 0, score: 0 });
+  const played = blocks.filter((block) => block.games > 0);
+  const full = played.filter((block) => block.games === width);
+  // A full block is the fair comparison; a short tail still counts when it is
+  // the only evidence. A draw is half a point, the same rule as the summary.
+  const best = (full.length ? full : played).slice().sort((a, b) => b.score - a.score)[0] || null;
+  return {
+    size: width,
+    blocks,
+    best,
+    last: played[played.length - 1] || null,
+    games: games.length
+  };
+}
+
 // Loss per move, one game at a time: six fixed bands and the middle half.
 // The average can hide a night with two clean games and two blunders; the
 // spread shows it. A game without a loss per move is a hole, not a zero, and
@@ -5859,6 +5895,22 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .length-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0 0;
   font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
 
+/* Blocks: four five-game slices. A tall bar is a strong block, so a top-heavy
+   left side and a short right side show a night that faded. Fixed slots keep
+   the shape stable; a short block says how many games it holds. */
+.block-chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.block-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.block-cell b{font:600 9.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.block-cell i{display:block;width:100%;max-width:38px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.block-cell.partial b{color:var(--dim)}
+.block-cell.partial i{background:var(--dim-2)}
+.block-cell.zero b{color:var(--dim-2);font-weight:500}
+.block-cell.zero i{background:var(--line-strong)}
+.block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
+  font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+
 /* Next study: one action, not another table. The accent edge makes it the
    first thing the eye lands on after the summary. Flat surface, no shadow. */
 .next{display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:11px 12px 11px 14px;
@@ -5909,14 +5961,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
   .chip{padding:5px 8px;font-size:9.5px}
   .views{padding:12px 10px 14px}
   .stats-sum div{padding:9px 7px 8px}
-  .stats-sum b{font-size:19px}
+  .stats-sum b{font-size:20px}
+  .stats-sum span{font-size:7.5px;letter-spacing:.08em}
+  .verdict-h b{font-size:17px}
+  .verdict-f b{font-size:12px}
+  .block-cell b{font-size:9px}
   .next{padding:10px;gap:8px;flex-wrap:wrap}
   .next-name{font-size:16px}
   .next-act{width:100%;padding:9px 10px}
   .card{padding:11px 10px 12px}
   .foot{padding:8px 10px}
   .foot > span:first-child{white-space:nowrap}
-  .foot .made{display:none}
+  .foot .made{font-size:9px;letter-spacing:.02em;white-space:nowrap}
   .opening-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
   .opening-row i{grid-column:1 / -1}
 }
@@ -6220,6 +6276,12 @@ const PANEL_HTML = `
           <div class="length-axis" aria-hidden="true"><span>under 20</span><span>20–39</span><span>40+</span></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Blocks</span><span class="card-s" data-el="blockSamples">five games each</span></div>
+          <div class="spread-cap"><span>score by five games</span><b data-el="blockSummary">–</b></div>
+          <div class="block-chart" data-el="blockChart" role="img" aria-label="No saved games yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -6488,6 +6550,46 @@ class WraithPanel {
       score.textContent = row.games ? `${row.score}%` : '–';
       const bar = document.createElement('i');
       bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.5)) : 1}px`;
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Four blocks of five games. The key stops a two-second repaint from
+  // rebuilding the bars when the archive did not change.
+  paintBlocks(blocks) {
+    const box = this.el.blockChart;
+    if (!box) return;
+    const data = blocks || reportBlocks([]);
+    const summary = this.el.blockSummary;
+    const samples = this.el.blockSamples;
+    const key = `${data.games}|${data.blocks.map((block) => `${block.games}:${block.score}`).join(',')}`;
+    const parts = data.blocks.map((block, index) =>
+      `block ${index + 1}: ${block.score}% in ${block.games} game${block.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.games
+      ? `Score by five games over ${data.games} games. ${parts.join('. ')}.`
+      : 'No saved games yet');
+    if (this.blockKey === key) return;
+    this.blockKey = key;
+    if (summary) {
+      summary.textContent = data.best && data.last
+        ? `best ${data.best.score}% · last ${data.last.score}%`
+        : 'five games fill a block';
+    }
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'five games each';
+    const nodes = data.blocks.map((block, index) => {
+      const cell = document.createElement('div');
+      const full = block.games === data.size;
+      cell.className = `block-cell${block.games ? (full ? '' : ' partial') : ' zero'}`;
+      cell.title = block.games
+        ? `Block ${index + 1} · ${block.score}% in ${block.games} game${block.games === 1 ? '' : 's'}`
+        : `Block ${index + 1} · no games`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = block.games ? `${block.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = block.games ? `${Math.max(3, Math.round(block.score * 0.5))}px` : '1px';
       cell.append(score, bar);
       return cell;
     });
@@ -7365,6 +7467,7 @@ class WraithPanel {
     this.paintRatingPace(history ? reportRatingPace(filtered, 5, ratingPath) : null);
     this.paintSpread(history ? reportAcplSpread(filtered) : null);
     this.paintLength(history ? reportLengthBuckets(filtered) : null);
+    this.paintBlocks(history ? reportBlocks(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

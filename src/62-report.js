@@ -490,6 +490,42 @@ function reportLengthBuckets(list) {
   };
 }
 
+// Four blocks of five games. The line chart answers "which game"; the blocks
+// answer "did the night hold". A short oldest block keeps its own game count,
+// so two games cannot pass for five. Slots stay fixed, so the card does not
+// jump when the archive is small.
+const BLOCK_SIZE = 5;
+const BLOCK_COUNT = 4;
+
+function reportBlocks(list, size = BLOCK_SIZE, count = BLOCK_COUNT) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const width = Math.max(1, Math.round(Number(size) || BLOCK_SIZE));
+  const slots = Math.max(1, Math.round(Number(count) || BLOCK_COUNT));
+  const blocks = [];
+  for (let end = games.length; end > 0 && blocks.length < slots; end -= width) {
+    const slice = games.slice(Math.max(0, end - width), end);
+    const wins = slice.filter((item) => item.result === 'win').length;
+    const draws = slice.filter((item) => item.result === 'draw').length;
+    blocks.unshift({
+      games: slice.length,
+      score: Math.round(((wins + draws * 0.5) / slice.length) * 100)
+    });
+  }
+  while (blocks.length < slots) blocks.unshift({ games: 0, score: 0 });
+  const played = blocks.filter((block) => block.games > 0);
+  const full = played.filter((block) => block.games === width);
+  // A full block is the fair comparison; a short tail still counts when it is
+  // the only evidence. A draw is half a point, the same rule as the summary.
+  const best = (full.length ? full : played).slice().sort((a, b) => b.score - a.score)[0] || null;
+  return {
+    size: width,
+    blocks,
+    best,
+    last: played[played.length - 1] || null,
+    games: games.length
+  };
+}
+
 // Loss per move, one game at a time: six fixed bands and the middle half.
 // The average can hide a night with two clean games and two blunders; the
 // spread shows it. A game without a loss per move is a hole, not a zero, and

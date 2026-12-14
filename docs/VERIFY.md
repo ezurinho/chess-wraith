@@ -1,8 +1,8 @@
 # Verify CHESS WRAITH
 
-1. Install 1.101.85 and open `https://www.chess.com/play/online`.
+1. Install 1.101.86 and open `https://www.chess.com/play/online`.
 2. Open the panel. It must open in **Paper**: warm off-white stock, dark ink and one deep green accent. The four view controls must say **Live**, **Tune**, **Info** and **Stats**. No view is a symbol alone.
-3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.101.85`.
+3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.101.86`.
 4. Open Info, then **Check my setup**.
 5. The first line must show the version you installed.
 6. **Browser** must say `Connected` and a move count above zero.
@@ -19,7 +19,17 @@
 17. The **Spread** card must show six bars, one for each loss band. The line above the bars must show the median and the middle half, for example `median 60 · half 30–80`. With fewer than three games, the line must ask for three. A bar must never show a game that has no loss per move.
 18. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Choose **all** in the Opening select to clear the filter.
 19. Press **Check my setup**. The summary line must count the ready and warning rows, and each value must use its state color. The eight rows must stay the same. `node --test tests/unit/doctor.test.js` covers this read-only check.
-20. Set the browser width to 360 px. The four word tabs must stay on one row, the Position strip must wrap its score under the sentence, and no card may scroll sideways.
+20. Set the browser width to 360 px. The four word tabs must stay on one row, the Position strip must wrap its score under the sentence, the verdict must not overlap the Eval hero, and no card may scroll sideways. The check `the panel and the verdict hold 360 px without overlap` writes `docs/screenshots/panel-360x800.png` and `docs/screenshots/stats-360x800.png` from a real Chromium viewport.
+
+## Blocks (1.101.86)
+
+1. Open Stats with at least ten saved games.
+2. Find **Blocks**. It has four fixed slots and the line `best N% · last N%`.
+3. Each slot shows its score and a bar. A full slot holds five games; a short oldest slot keeps its smaller game count and a muted bar.
+4. A draw is half a point. A missing result is not a game and does not enter a slot.
+5. With fewer than five games the card keeps four slots and says `five games fill a block`.
+6. The card reads the same filter as the summary, the Spread and the Length cards. Press a filter and the blocks follow it.
+7. `node --test tests/unit/session-blocks.test.js` covers the fade, the draw, the short tail, the empty archive and the newest-game position.
 
 The only step with your real account is to open one online game and make one move. The panel must show White or Black to move after that move.
 
