@@ -232,7 +232,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
 .upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .upd svg{width:10px;height:10px;flex:none}
-.theme-line{display:flex;justify-content:flex-end;margin:2px 0 8px}
+.themes .theme-toggle{flex:0 0 auto;height:22px;padding:0 8px}
 .theme-toggle{flex:none;padding:5px 10px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--ink-2);font:700 8.5px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,transform .12s}
 .theme-toggle:hover{color:var(--ink);border-color:var(--acc)}
 .theme-toggle:active{transform:scale(.97)}
@@ -700,8 +700,8 @@ const PANEL_HTML = `
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
-          <div class="theme-line"><button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button></div>
           <div class="themes" data-el="themes">
+            <button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button>
             <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
             <button class="theme th-aurora" type="button" data-theme-btn="aurora" aria-label="Aurora"><i></i></button>
