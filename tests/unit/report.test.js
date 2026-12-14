@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('the form score counts the same last-ten slice as the letters', () => {
@@ -318,6 +318,107 @@ test('the summary averages only the games that have a number', () => {
   assert.equal(empty.best, null);
   assert.equal(empty.avgMoves, null);
   assert.equal(empty.form.length, 0);
+  assert.equal(sum.score, 63, 'a draw is half a point: (2 + 0.5) / 4');
+  assert.equal(empty.score, null);
+});
+
+test('the spread puts games in fixed loss bands and keeps the middle half', () => {
+  const spread = api.reportAcplSpread([
+    { result: 'win', myAcpl: 10 },
+    { result: 'loss', myAcpl: 30 },
+    { result: 'draw', myAcpl: 50 },
+    { result: 'win', myAcpl: 70 },
+    { result: 'loss', myAcpl: 90 },
+    { result: 'win', myAcpl: 130 }
+  ]);
+  assert.equal(spread.games, 6);
+  assert.deepEqual(spread.bins.map((bin) => bin.label), ['0–19', '20–39', '40–59', '60–79', '80–99', '100+']);
+  assert.deepEqual(spread.bins.map((bin) => bin.count), [1, 1, 1, 1, 1, 1]);
+  assert.equal(spread.median, 60);
+  assert.equal(spread.p25, 30);
+  assert.equal(spread.p75, 70);
+  assert.equal(spread.peak.label, '0–19');
+  assert.equal(spread.max, 1);
+});
+
+test('the spread drops a missing loss and does not invent a median', () => {
+  const spread = api.reportAcplSpread([
+    { result: 'win', myAcpl: 20 },
+    { result: 'loss', myAcpl: null },
+    { result: 'draw', myAcpl: '80' },
+    { result: 'win' },
+    { result: 'loss', myAcpl: -4 }
+  ]);
+  assert.equal(spread.games, 1, 'a null, a string and a negative are not samples');
+  assert.equal(spread.median, 20);
+  assert.equal(spread.peak.label, '20–39');
+  const empty = api.reportAcplSpread([]);
+  assert.equal(empty.games, 0);
+  assert.equal(empty.median, null);
+  assert.equal(empty.peak, null);
+  assert.equal(empty.bins.every((bin) => bin.count === 0), true);
+  const top = api.reportAcplSpread([
+    { result: 'loss', myAcpl: 100 },
+    { result: 'loss', myAcpl: 250 },
+    { result: 'loss', myAcpl: 120 }
+  ]);
+  assert.equal(top.bins[5].count, 3, '100 and worse share the open band');
+});
+
+test('the rating path keeps valid games and reports start, peak and change', () => {
+  const path = api.reportRatingPath([
+    { result: 'win', rating: 1200 },
+    { result: 'loss', rating: 1195 },
+    { result: 'win', rating: '1210' },
+    { result: 'draw', rating: 0 },
+    { result: 'win', rating: -2 },
+    { result: 'loss', rating: null },
+    { result: 'win', rating: 1225 },
+    { result: 'draw', rating: 1220 }
+  ]);
+  assert.equal(path.games, 5);
+  assert.equal(path.start, 1200);
+  assert.equal(path.end, 1220);
+  assert.equal(path.change, 20);
+  assert.equal(path.peak, 1225);
+  assert.equal(path.peakIndex, 3);
+  assert.deepEqual(api.reportRatingPath([]), {
+    points: [], games: 0, start: null, end: null, change: null, peak: null, peakIndex: -1
+  });
+  assert.equal(api.reportRatingPath(null).games, 0);
+});
+
+test('the rating pace reads the newest rated games and the next 25 point mark', () => {
+  const pace = api.reportRatingPace([
+    { result: 'loss', rating: 1140 },
+    { result: 'loss', rating: 1195 },
+    { result: 'win', rating: 1200 },
+    { result: 'win', rating: 1210 },
+    { result: 'draw', rating: 1215 },
+    { result: 'win', rating: 1225 }
+  ]);
+  assert.equal(pace.games, 6);
+  assert.equal(pace.samples, 5, 'the pace reads the newest five, not the whole archive');
+  assert.equal(pace.from, 1195);
+  assert.equal(pace.to, 1225);
+  assert.equal(pace.slope, 7.5);
+  assert.equal(pace.direction, 'up');
+  assert.equal(pace.target, 1250, 'a rating on the mark looks at the next mark');
+  assert.equal(pace.toTarget, 25);
+  assert.equal(pace.gamesToTarget, 4, '25 points at 7.5 a game is four more games');
+  assert.equal(api.reportRatingPace([{ result: 'win', rating: 1200 }, { result: 'win', rating: 1210 }]).slope, null);
+  const flat = api.reportRatingPace([
+    { result: 'win', rating: 1200 }, { result: 'draw', rating: 1200 }, { result: 'loss', rating: 1200 }
+  ]);
+  assert.equal(flat.direction, 'flat');
+  assert.equal(flat.gamesToTarget, null);
+  const down = api.reportRatingPace([
+    { result: 'win', rating: 1225 }, { result: 'loss', rating: 1215 }, { result: 'loss', rating: 1210 }, { result: 'loss', rating: 1200 }
+  ]);
+  assert.equal(down.direction, 'down');
+  assert.equal(down.slope, -8.3);
+  assert.equal(down.target, 1225);
+  assert.equal(down.gamesToTarget, null);
 });
 
 test('the report shows whether the recent games lose fewer centipawns', () => {
@@ -542,6 +643,23 @@ test('an opening row dates its newest game and ignores a missing time', () => {
   assert.equal(rows.find((row) => row.opening === 'c4').lastAt, 0, 'NaN is not a time');
   assert.equal(rows.find((row) => row.opening === 'd4').lastAt, 0, 'zero is the stored missing time');
 });
+test('the next study target is the worst opening with two games', () => {
+  const list = [
+    { result: 'loss', opening: 'e4', myAcpl: 90 },
+    { result: 'loss', opening: 'e4', myAcpl: 70 },
+    { result: 'win', opening: 'd4', myAcpl: 20 },
+    { result: 'loss', opening: 'd4', myAcpl: 30 },
+    { result: 'loss', opening: 'c4', myAcpl: 200 }
+  ];
+  const next = api.reportNextStudy(list);
+  assert.equal(next.opening, 'e4', 'one c4 game is not a pattern');
+  assert.equal(next.acpl, 80);
+  assert.equal(next.games, 2);
+  assert.equal(api.reportNextStudy([...list, { result: 'loss', opening: 'c4', myAcpl: 150 }]).opening, 'c4');
+  assert.equal(api.reportNextStudy([{ result: 'loss', opening: 'e4', myAcpl: 99 }]), null);
+  assert.equal(api.reportNextStudy([{ result: 'loss', opening: 'unknown', myAcpl: 99 }]), null);
+  assert.equal(api.reportNextStudy([]), null);
+});
 
 test('the best opening is chosen inside each colour', () => {
   const best = api.reportBestOpeningBySide([
@@ -594,4 +712,41 @@ test('the opening score counts a draw as half a point and sorts the best first',
     { wins: rows[1].wins, draws: rows[1].draws, losses: rows[1].losses },
     { wins: 1, draws: 1, losses: 0 }
   );
+});
+
+test('the length card groups full moves and counts a draw as half a point', () => {
+  const data = api.reportLengthBuckets([
+    { result: 'win', moves: 38 },
+    { result: 'loss', moves: 39 },
+    { result: 'draw', moves: 40 },
+    { result: 'win', moves: 120 },
+    { result: 'win', moves: 0 },
+    { result: 'win' },
+    { result: 'win', moves: 'x' }
+  ]);
+  assert.equal(data.games, 4, 'a game without a move count is not a sample');
+  assert.deepEqual(data.rows.map((row) => [row.label, row.games, row.score]), [
+    ['under 20', 1, 100],
+    ['20–39', 2, 25],
+    ['40+', 1, 100]
+  ]);
+  assert.equal(data.best.label, 'under 20');
+  assert.equal(data.max, 2);
+  const empty = api.reportLengthBuckets(null);
+  assert.equal(empty.games, 0);
+  assert.equal(empty.best, null);
+  assert.equal(empty.max, 0);
+  assert.deepEqual(empty.rows.map((row) => row.games), [0, 0, 0]);
+});
+
+test('the pace reuses the rating path that was already built', () => {
+  const list = [
+    { result: 'win', rating: 1200 },
+    { result: 'loss', rating: 1210 },
+    { result: 'win', rating: 1225 },
+    { result: 'draw', rating: 1230 }
+  ];
+  const path = api.reportRatingPath(list);
+  assert.deepEqual(api.reportRatingPace(list, 5, path), api.reportRatingPace(list));
+  assert.equal(api.reportRatingPace(list, 5, path).slope, 10);
 });

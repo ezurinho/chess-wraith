@@ -1,12 +1,15 @@
-const VERSION = '1.101.77';
+const VERSION = '1.101.88';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
 // static files, so the request carries nothing about the account.
 const UPDATE_REPO = 'ezurinho/chess-wraith';
-// Version, size and SHA-256 of the release artifact. package.json still answers
-// the API fallback, but only a valid manifest makes the download "verified".
-const UPDATE_MANIFEST_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@latest/update.json`;
+// Version, size and SHA-256 of the release artifact. Raw main is the first
+// source: the release commit lands there at once, raw GitHub sends CORS and its
+// five minute cache is shorter than the CDN alias. jsDelivr @latest is the
+// fallback; it can serve the previous tag for up to twelve hours.
+const UPDATE_MANIFEST_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/update.json`;
+const UPDATE_MANIFEST_FALLBACK_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@latest/update.json`;
 const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 const UPDATE_DOWNLOAD_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/chess-wraith.user.js`;
 const UPDATE_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
@@ -77,7 +80,7 @@ const CONFIG = {
   newGameLongMs: [5000, 9500],
 
   // Panel
-  theme: 'carbon', // 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
+  theme: 'paper', // 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
   motion: 'standard', // 'calm' | 'standard' | 'full'
 
   panelCollapsed: false,
@@ -106,7 +109,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.77/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.88/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

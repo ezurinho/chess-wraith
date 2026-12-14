@@ -2,15 +2,14 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.77-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.77) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.88-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.88) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.77](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.77) · 2026-12-13**
+**[1.101.88](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.88) · 2026-12-14**
 
-- Add a read-only setup check in the Info view. It shows the build, board, account, missing data and last error.
-- Add the best local hour in Stats, with its score and sample size.
+- Add the level check card to Stats
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -44,11 +43,25 @@ Remove the userscript in Tampermonkey. Userscript settings stay in the site's lo
 ## What it does
 
 - Reads the board, move list, clocks and ratings from the page chess.com already rendered, then runs Stockfish in the tab and shows the evaluation, best move and candidate lines.
+- Puts a flat **Position** strip above the Live numbers: the side that stands better, the exact score, one short sentence and a white/black bar. A missing score is a waiting state, not `0.00`; an unavailable engine is `Offline`.
+- Uses four word tabs for Live, Tune, Info and Stats and text header controls, so the panel never depends on an icon. **Paper** is the first skin: warm stock, dark ink and one deep green accent.
 - Can play the suggested move with a delay and input path measured from the account's own games. AUTO and AFK are separate controls; Stop pauses the tab.
 - Labels your last move from the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
 - Orders the openings you play by loss per move. The worst leak comes first, so the next study session has a target.
 - Shows the win, draw and loss record for each opening. One button switches the same table to score, best first.
 - Shows the record and score for White and Black, so a side that leaks games is easy to see.
+- Draws a flat rating path for the saved games, with the start, peak and current rating, and skips games that have no rating.
+- Adds a rating pace line from the newest rated games and the next 25 point mark. Fewer than three rated games ask for more data instead of guessing.
+- Puts the score, the loss per move and the game count on one flat strip before the charts. The score counts a draw as half a point.
+- Draws a Spread card with six loss bands, the median and the middle half, so a steady night and a night with two blunders read differently. The card waits for three games.
+- Adds a Length card: score in short games (under 20 full moves), middle games (20–39) and long games (40+). It separates an opening leak from an endgame leak.
+- Adds a **Blocks** card: four fixed slots of five games, each with its score and a flat bar. The line names the best block and the last block, so a night that fades is visible before the average hides it. A short newest slot keeps its game count. A draw is half a point.
+- Puts one **Next study** band at the top of Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening. **clear filter** returns to all games.
+- Shows a setup summary above the **Check my setup** rows. The line counts ready, warning and blocked checks, and each row value uses the same green, amber or red state.
+- Keeps the panel readable at 360 px: the four word tabs stay on one row, the study action moves to its own full-width row, the Position strip wraps its score under the sentence, and the footer credit stays out of the way.
+- Checks the live GitHub release tag and the `update.json` proof. The update pill appears only when the release tag is a higher number than the running build; a release note that quotes an old `@version` cannot trigger it.
+- Repaints the side list, the opening table and the day strip only when the saved games change, so the two-second clock tick does no list work.
+- Turns each opening row into a filter button: one click narrows the form chart, the record and the rating path to that opening.
 - Keeps settings, rating anchor and game history per signed-in account.
 
 ## What it does not do

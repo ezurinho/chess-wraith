@@ -4,6 +4,9 @@
 // a real mouse and real keys. Kept apart from run.js so that file is checks and
 // main, and this file is the browser plumbing.
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const READY_MS = 20000;
 const SCRIPT_MS = 20000;
 const BOOT_MS = 20000;
@@ -210,6 +213,18 @@ function createPage(cdp, sessionId, origin, exception) {
         await sleep(120);
         return 'stubbed window size';
       }
+    },
+
+    // A real capture at the current viewport: the docs image is the panel the
+    // checked build drew, not a later mock. A clip keeps the image on the
+    // panel, so the fixture board does not fill half the frame.
+    async screenshot(file, clip) {
+      const params = { format: 'png', fromSurface: true, captureBeyondViewport: true };
+      if (clip) params.clip = { ...clip, scale: 1 };
+      const shot = await cdp.send('Page.captureScreenshot', params, sessionId);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
+      return file;
     },
 
     // The result dialog is page markup, the same element chess.com shows: the

@@ -49,6 +49,32 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
+// The Live panel reads the engine score as a position verdict. No score is a
+// waiting state, not 0.00; a mate is a side and a count. The bar is White's
+// share of the position, from 0 to 100, and never a gradient.
+function evalRead(text) {
+  const raw = String(text == null ? '' : text).trim();
+  if (!raw || raw === '–' || raw === '-') {
+    return { state: 'idle', side: 'Waiting', phrase: 'Open a game to read the position.', share: 50, score: '' };
+  }
+  const mate = /^([+-])M(\d+)$/.exec(raw);
+  if (mate) {
+    const white = mate[1] === '+';
+    return { state: 'ready', side: white ? 'White' : 'Black', phrase: `mates in ${Number(mate[2])}`, share: white ? 100 : 0, score: raw };
+  }
+  const score = /^([+-]?)(\d+)(?:\.(\d{1,3}))?$/.exec(raw);
+  if (!score) {
+    return { state: 'ready', side: 'Score', phrase: 'score ready', share: 50, score: raw };
+  }
+  const sign = score[1] === '-' ? -1 : 1;
+  const cp = sign * (Number(score[2]) * 100 + Number(((score[3] || '') + '00').slice(0, 2)));
+  const abs = Math.abs(cp);
+  const side = abs < 25 ? 'Level' : cp > 0 ? 'White' : 'Black';
+  const phrase = abs < 25 ? 'level position' : abs < 100 ? 'a little better' : abs < 250 ? 'clearly better' : 'winning';
+  const share = Math.max(0, Math.min(100, Math.round(50 + cp / 8)));
+  return { state: 'ready', side, phrase, share, score: raw };
+}
+
 function pushBounded(list, value, cap) {
   const next = Array.isArray(list) ? list.slice() : [];
   if (Number.isFinite(value) && value > 0) next.push(Math.round(value));
@@ -57,10 +83,32 @@ function pushBounded(list, value, cap) {
 }
 function versionParts(value) {
   const core = String(value == null ? '' : value).trim().replace(/^v/i, '').split(/[+-]/)[0];
-  const parts = core.split('.').map((n) => Number.parseInt(n, 10));
-  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+  // Every part is digits only. `parseInt('2beta')` is 2 and `parseInt('')` is
+  // NaN, so the old parser could read a version out of a label that is not one.
+  if (!/^\d+(?:\.\d+)*$/.test(core)) return null;
+  const parts = core.split('.').map((part) => Number(part));
+  if (!parts.length || parts.some((n) => !Number.isSafeInteger(n) || n < 0)) return null;
   return parts;
 }
+
+// The GitHub release answer is JSON. Read the tag the API names; do not scan
+// the body, because release notes can quote an older @version line and the
+// panel would then report the wrong latest release.
+function parseReleaseTag(value) {
+  let data = value;
+  if (typeof value === 'string') {
+    try {
+      data = JSON.parse(value);
+    } catch {
+      return '';
+    }
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+  const raw = data.tag_name != null ? data.tag_name : data.version;
+  const version = String(raw == null ? '' : raw).trim().replace(/^v/i, '');
+  return versionParts(version) ? version : '';
+}
+
 
 // A check is due when there is no usable timestamp yet or the last one is old
 // enough. Kept pure so the throttle can be tested without a clock.
@@ -631,7 +679,7 @@ function loadSettings(user) {
     merged.panelX = readCorner(merged.panelX);
     merged.panelY = readCorner(merged.panelY);
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
-    merged.theme = pickEnum(merged.theme, ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
+    merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
     merged.afkStopped = merged.afkStopped === true;

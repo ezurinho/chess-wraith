@@ -190,6 +190,38 @@ function reportBestWeekday(list) {
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
+// Six flat windows for the Stats chart. The best hour answers one question;
+// this row shows the rest of the day and how many games support each window.
+function reportHourWindows(list) {
+  const windows = Array.from({ length: 6 }, (_, index) => {
+    const start = index * 4;
+    return {
+      start,
+      end: start + 3,
+      label: `${String(start).padStart(2, '0')}–${String(start + 3).padStart(2, '0')}`,
+      games: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      score: 0
+    };
+  });
+  for (const item of Array.isArray(list) ? list : []) {
+    const at = Number(item && item.at);
+    if (!item || !item.result || !Number.isFinite(at)) continue;
+    const date = new Date(at);
+    if (!Number.isFinite(date.getTime())) continue;
+    const row = windows[Math.floor(date.getHours() / 4)];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of windows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  return windows;
+}
 // One row per local hour. A game with no readable timestamp is not an hour:
 // the old loop counted it in no bucket, so the count and the total disagreed.
 function reportHourRows(list) {
@@ -265,6 +297,17 @@ function reportOpeningRows(list, sort = 'leaks') {
   }
   return rows.sort((a, b) => (b.acpl === null ? -1 : b.acpl) - (a.acpl === null ? -1 : a.acpl)
     || b.games - a.games || a.opening.localeCompare(b.opening));
+}
+
+// One study target: the opening with the largest loss per move that has at
+// least two games behind it. A single game is a hint, not a pattern, so it is
+// not a target. The rows already exclude an unknown label.
+const NEXT_STUDY_MIN_GAMES = 2;
+
+function reportNextStudy(list) {
+  const rows = reportOpeningRows(list, 'leaks')
+    .filter((row) => row.games >= NEXT_STUDY_MIN_GAMES && Number.isFinite(row.acpl));
+  return rows.length ? rows[0] : null;
 }
 
 // The best-scoring opening for each side. It reads the same rows as the table,
@@ -385,6 +428,9 @@ function reportSummary(list) {
     losses,
     draws,
     winRate: games.length ? Math.round((wins / games.length) * 100) : null,
+    // Points, not only wins: a draw is half a point, the same rule as the
+    // opening table. The summary strip and the opening rows then agree.
+    score: games.length ? Math.round(((wins + draws * 0.5) / games.length) * 100) : null,
     acpl: average(acpls),
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
@@ -419,6 +465,226 @@ function reportFormScore(list, count = 10) {
   const points = games.reduce((sum, item) => sum
     + (item.result === 'win' ? 1 : item.result === 'draw' ? 0.5 : 0), 0);
   return { points, games: games.length };
+}
+// Rating after each game, oldest first. A missing or non-positive rating is a
+// hole, not a zero. The path keeps every valid game in the current filter so
+// the start, peak and last value come from the same list as the chart.
+function reportRatingPath(list) {
+  const points = (Array.isArray(list) ? list : [])
+    .filter((item) => item && item.result && Number.isFinite(Number(item.rating)) && Number(item.rating) > 0)
+    .map((item) => ({ rating: Math.round(Number(item.rating)), result: item.result }));
+  if (!points.length) {
+    return { points: [], games: 0, start: null, end: null, change: null, peak: null, peakIndex: -1 };
+  }
+  const start = points[0].rating;
+  const end = points[points.length - 1].rating;
+  let peak = points[0].rating;
+  let peakIndex = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    if (points[index].rating > peak) {
+      peak = points[index].rating;
+      peakIndex = index;
+    }
+  }
+  return { points, games: points.length, start, end, change: end - start, peak, peakIndex };
+}
+
+// The recent rating pace: the change over the newest rated games, never the
+// whole archive. Three samples is the floor; one good game is not a trend. The
+// next 25 point mark is a small, honest goal from the current rating.
+function reportRatingPace(list, window = 5, knownPath = null) {
+  // The Stats paint already built the path for the chart. Reuse it instead of
+  // walking and sorting the same archive a second time.
+  const path = knownPath || reportRatingPath(list);
+  const size = clampInt(window, 3, REPORT_HISTORY_LIMIT, 5);
+  const target = path.end === null ? null : Math.ceil((path.end + 1) / 25) * 25;
+  if (path.games < 3) {
+    return {
+      games: path.games, samples: path.games, from: null, to: path.end,
+      slope: null, direction: 'none', target,
+      toTarget: target === null ? null : target - path.end, gamesToTarget: null
+    };
+  }
+  const points = path.points.slice(-size);
+  const from = points[0].rating;
+  const to = points[points.length - 1].rating;
+  const raw = (to - from) / (points.length - 1);
+  const slope = Math.round(raw * 10) / 10;
+  const toTarget = target - path.end;
+  return {
+    games: path.games,
+    samples: points.length,
+    from,
+    to,
+    slope,
+    direction: raw > 0.05 ? 'up' : raw < -0.05 ? 'down' : 'flat',
+    target,
+    toTarget,
+    gamesToTarget: raw > 0.05 ? Math.ceil(toTarget / raw) : null
+  };
+}
+
+// Score by game length: short games test the opening, long games test the
+// endgame. `moves` is stored as plies, so a 40 is 20 full moves.
+const LENGTH_BANDS = [
+  { key: 'short', label: 'under 20', max: 19 },
+  { key: 'mid', label: '20–39', max: 39 },
+  { key: 'long', label: '40+', max: Infinity }
+];
+
+function reportLengthBuckets(list) {
+  const rows = LENGTH_BANDS.map((band) => ({
+    key: band.key, label: band.label, games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  }));
+  for (const item of Array.isArray(list) ? list : []) {
+    const plies = Number(item && item.moves);
+    if (!item || !item.result || !Number.isFinite(plies) || plies <= 0) continue;
+    const moves = Math.ceil(plies / 2);
+    const index = moves <= LENGTH_BANDS[0].max ? 0 : moves <= LENGTH_BANDS[1].max ? 1 : 2;
+    const row = rows[index];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const played = rows.filter((row) => row.games > 0);
+  const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+  return {
+    games: played.reduce((total, row) => total + row.games, 0),
+    rows,
+    best,
+    max: rows.reduce((top, row) => Math.max(top, row.games), 0)
+  };
+}
+
+// Four blocks of five games. The line chart answers "which game"; the blocks
+// answer "did the night hold". A short oldest block keeps its own game count,
+// so two games cannot pass for five. Slots stay fixed, so the card does not
+// jump when the archive is small.
+const BLOCK_SIZE = 5;
+const BLOCK_COUNT = 4;
+
+function reportBlocks(list, size = BLOCK_SIZE, count = BLOCK_COUNT) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const width = Math.max(1, Math.round(Number(size) || BLOCK_SIZE));
+  const slots = Math.max(1, Math.round(Number(count) || BLOCK_COUNT));
+  const blocks = [];
+  for (let end = games.length; end > 0 && blocks.length < slots; end -= width) {
+    const slice = games.slice(Math.max(0, end - width), end);
+    const wins = slice.filter((item) => item.result === 'win').length;
+    const draws = slice.filter((item) => item.result === 'draw').length;
+    blocks.unshift({
+      games: slice.length,
+      score: Math.round(((wins + draws * 0.5) / slice.length) * 100)
+    });
+  }
+  while (blocks.length < slots) blocks.unshift({ games: 0, score: 0 });
+  const played = blocks.filter((block) => block.games > 0);
+  const full = played.filter((block) => block.games === width);
+  // A full block is the fair comparison; a short tail still counts when it is
+  // the only evidence. A draw is half a point, the same rule as the summary.
+  const best = (full.length ? full : played).slice().sort((a, b) => b.score - a.score)[0] || null;
+  return {
+    size: width,
+    blocks,
+    best,
+    last: played[played.length - 1] || null,
+    games: games.length
+  };
+}
+
+// A session is a run of games with less than 30 minutes between them. The
+// archive answers "how did the night go": the score and the games of each
+// session, the last one and the best one. Two games far apart are two
+// sessions, never one. Only the last six bars are drawn; the count is total.
+const SESSION_GAP_MINUTES = 30;
+const SESSION_SLOTS = 6;
+
+function reportSessions(list, gapMinutes = SESSION_GAP_MINUTES, slots = SESSION_SLOTS) {
+  const gap = Math.max(1, Number(gapMinutes) || SESSION_GAP_MINUTES) * 60000;
+  const width = Math.max(1, Math.round(Number(slots) || SESSION_SLOTS));
+  const games = (Array.isArray(list) ? list : [])
+    .filter((item) => item && item.result && Number.isFinite(Number(item.at)))
+    .map((item) => ({ result: item.result, at: Number(item.at) }))
+    .sort((a, b) => a.at - b.at);
+  const groups = [];
+  for (const item of games) {
+    let row = groups[groups.length - 1];
+    if (!row || item.at - row.to >= gap) {
+      row = { from: item.at, to: item.at, games: 0, wins: 0, draws: 0, losses: 0 };
+      groups.push(row);
+    }
+    row.to = item.at;
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of groups) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const best = groups.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+  return {
+    gapMinutes: Math.round(gap / 60000),
+    sessions: groups.slice(-width),
+    count: groups.length,
+    games: games.length,
+    best,
+    last: groups[groups.length - 1] || null
+  };
+}
+
+// Loss per move, one game at a time: six fixed bands and the middle half.
+// The average can hide a night with two clean games and two blunders; the
+// spread shows it. A game without a loss per move is a hole, not a zero, and
+// fewer than three games is not a distribution yet.
+const ACPL_BANDS = [0, 20, 40, 60, 80, 100];
+
+function reportAcplSpread(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && item.result);
+  const values = games
+    .map((item) => item.myAcpl)
+    .filter((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)
+    .sort((a, b) => a - b);
+  // The last band is open ended: 100 cp/move and worse share one bar, and the
+  // label says so. Every band keeps its slot when it has no game, so the shape
+  // of the night does not jump around.
+  const bins = ACPL_BANDS.map((from, index) => ({
+    from,
+    to: index === ACPL_BANDS.length - 1 ? null : ACPL_BANDS[index + 1],
+    label: index === ACPL_BANDS.length - 1
+      ? `${from}+`
+      : `${from}–${ACPL_BANDS[index + 1] - 1}`,
+    count: 0
+  }));
+  for (const value of values) {
+    const last = bins.length - 1;
+    let index = bins.findIndex((bin, i) => i === last || value < ACPL_BANDS[i + 1]);
+    if (index < 0) index = last;
+    bins[index].count += 1;
+  }
+  // Nearest-rank quartiles: with four games the middle half is the second and
+  // third value, not an interpolated number the player never scored.
+  const at = (q) => values[Math.min(values.length - 1, Math.floor((values.length - 1) * q))];
+  const median = !values.length
+    ? null
+    : values.length % 2
+      ? values[(values.length - 1) / 2]
+      : Math.round((values[values.length / 2 - 1] + values[values.length / 2]) / 2);
+  let peak = null;
+  for (const bin of bins) if (bin.count > 0 && (!peak || bin.count > peak.count)) peak = bin;
+  return {
+    games: values.length,
+    bins,
+    median,
+    p25: values.length ? at(0.25) : null,
+    p75: values.length ? at(0.75) : null,
+    peak,
+    max: bins.reduce((top, bin) => Math.max(top, bin.count), 0)
+  };
 }
 
 // A spreadsheet copy of the last games. The card and the bars are for looking;
@@ -566,7 +832,48 @@ function doctorMoveList(turnSource, moves) {
   return 'Guessed from the board · castling off';
 }
 
-function doctorRows(v = {}) {
+// Five fixed bands around the account rating. A positive delta is play above
+// the account. A game without both numbers is not a band.
+const LEVEL_BANDS = [
+  { key: 'up2', label: '+100 or more', from: 100, to: Infinity },
+  { key: 'up1', label: '+25 to +99', from: 25, to: 99 },
+  { key: 'level', label: '-24 to +24', from: -24, to: 24 },
+  { key: 'down1', label: '-99 to -25', from: -99, to: -25 },
+  { key: 'down2', label: '-100 or less', from: -Infinity, to: -100 }
+];
+
+function reportLevel(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && Number.isFinite(item.delta));
+  const rows = LEVEL_BANDS.map((band) => ({ key: band.key, label: band.label, count: 0, share: 0 }));
+  for (const item of games) {
+    const index = LEVEL_BANDS.findIndex((band) => item.delta >= band.from && item.delta <= band.to);
+    if (index >= 0) rows[index].count += 1;
+  }
+  const values = games.map((item) => item.delta).sort((a, b) => a - b);
+  const median = values.length
+    ? (values.length % 2
+      ? values[(values.length - 1) / 2]
+      : Math.round((values[values.length / 2 - 1] + values[values.length / 2]) / 2))
+    : null;
+  for (const row of rows) row.share = games.length ? Math.round((row.count / games.length) * 100) : 0;
+  const above = rows[0].count + rows[1].count;
+  const below = rows[3].count + rows[4].count;
+  return {
+    games: games.length,
+    rows,
+    median,
+    above,
+    below,
+    label: games.length
+      ? `median ${median > 0 ? '+' : ''}${median} · ${games.length} game${games.length === 1 ? '' : 's'}`
+      : 'no rated games',
+    detail: games.length
+      ? `${above} above · ${below} below the account rating.`
+      : 'A game needs an account rating and five assessed moves.'
+  };
+}
+
+function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
   const newer = latest ? versionNewer(latest, version) : false;
@@ -584,21 +891,67 @@ function doctorRows(v = {}) {
   // The class the clock peak selected. It names the published rating the engine
   // is anchored to, so a 30|0 game read as daily is visible here.
   const timeClass = clockRead && typeof v.ratingClass === 'string' ? v.ratingClass.trim() : '';
+  const engine = /^engine offline/i.test(warn)
+    ? 'Offline'
+    : v.engineReady ? `Ready${v.engine ? ` · ${v.engine}` : ''}` : 'Starting';
+  const checked = Number(v.updateAt) > 0
+    ? formatAge(Math.max(0, Number(now) - Number(v.updateAt)))
+    : 'Never';
   let missing = 'Nothing. The panel can read a board and a game.';
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
   else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
-  return [
-    { label: 'Installed', value: version },
-    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest` },
-    { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board' },
-    { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves) },
-    { label: 'Clock', value: timeClass ? `${clock} · ${timeClass}` : clock },
-    { label: 'Account', value: account || 'Not signed in · board still works' },
-    { label: 'storage', value: String(v.storage || 'not checked') },
-    { label: 'Data needed', value: missing },
-    { label: 'Last error', value: warn || updateError || ratingError || 'None recorded' }
+  const lastError = warn || updateError || ratingError;
+  const sessions = v.sessions && Array.isArray(v.sessions.sessions) ? v.sessions : null;
+  const rows = [
+    { label: 'Installed', value: version, state: 'ok' },
+    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
+    { label: 'Engine', value: engine, state: engine === 'Offline' ? 'bad' : engine === 'Starting' ? 'warn' : 'ok' },
+    { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board', state: board ? 'ok' : 'warn' },
+    { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves), state: v.turnSource === 'moves' || v.turnSource === 'start' ? 'ok' : 'warn' },
+    { label: 'Clock', value: timeClass ? `${clock} · ${timeClass}` : clock, state: clockRead ? 'ok' : 'warn' },
+    { label: 'Account', value: account || 'Not signed in · board still works', state: account ? 'ok' : 'warn' },
+    { label: 'storage', value: String(v.storage || 'not checked'), state: v.storage === 'writable' ? 'ok' : 'warn' },
+    { label: 'Data needed', value: missing, state: missing.startsWith('Nothing') ? 'ok' : 'warn' },
+    { label: 'Update check', value: checked, state: checked === 'Never' ? 'warn' : 'ok' },
+    { label: 'Last error', value: lastError || 'None recorded', state: lastError ? 'warn' : 'ok' }
   ];
+  // The row exists only when the panel hands over the archive; a test that
+  // checks the other eight rows does not need a fake session list.
+  if (sessions) {
+    rows.splice(7, 0, {
+      label: 'Sessions',
+      value: sessions.count ? `${sessions.count} session${sessions.count === 1 ? '' : 's'} · last ${sessions.last.score}%` : 'No sessions yet',
+      state: sessions.count ? 'ok' : 'warn'
+    });
+  }
+  // The row exists only when the panel hands over the archive.
+  const level = v.level && Array.isArray(v.level.rows) ? v.level : null;
+  if (level) {
+    rows.splice(rows.length - 1, 0, {
+      label: 'Level check',
+      value: level.games ? level.label : 'no rated games',
+      state: level.games ? 'ok' : 'warn'
+    });
+  }
+  return rows;
+}
+
+// One line above the rows. It counts the states instead of making the reader
+// scan eight rows; the rows still hold the exact answer.
+function doctorSummary(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const count = (state) => list.filter((row) => row && row.state === state).length;
+  const ok = count('ok');
+  const warn = count('warn');
+  const bad = count('bad');
+  const state = bad ? 'bad' : warn ? 'warn' : 'ok';
+  const text = bad
+    ? `${bad} blocked · ${warn} need a look`
+    : warn
+      ? `${warn} need a look · ${ok} ready`
+      : 'Setup ready';
+  return { ok, warn, bad, state, text };
 }
 
 function reportHistoryKey(user) {

@@ -1,5 +1,69 @@
 # Changelog
 
+## 1.101.88 - 2026-12-14
+
+- Add the level check card to Stats
+
+## 1.101.87 - 2026-12-14
+
+- Add a **Sessions** card to Stats: games split at 30 minute gaps, the last six session scores, the last score and the best session.
+- Add a **Sessions** row to **Check my setup** with the same count and last score.
+- Keep the card flat: six bars, one accent colour, a dash for an empty slot and no new request or storage write.
+
+## 1.101.86 - 2026-12-14
+
+- Add a five-game block score to Stats
+
+## 1.101.85 - 2026-12-14
+
+- Add a position verdict and paper word tabs
+
+## 1.101.84 - 2026-12-14
+
+- Add a **Next study** band to Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening; **clear filter** returns to all games.
+- Add a setup summary to **Check my setup**. The line counts ready, warning and blocked rows, and each row value uses the same green, amber or red state.
+- Refresh the panel for 360 px: the study action wraps to a full-width row, the opening sample drops under its name, and the footer keeps its label on one line.
+- Show the update check as a loading spinner, an amber newer release or a red failure.
+- Cache the study target by the saved archive, so the two-second paint does not regroup the openings.
+- Add tests for the next study target, the setup summary, the 360 px band and the doctor action.
+
+## 1.101.83 - 2026-12-13
+
+- Read the GitHub release `tag_name` from parsed JSON, never from a text scan, so a release note that quotes an old `@version` cannot hide a new release.
+- Read the update proof from raw `update.json` first, with jsDelivr as the fallback; the CDN alias can serve the previous tag for twelve hours.
+- Add a Length card to Stats: score in games under 20, 20–39 and 40+ full moves.
+- Show the engine state and the last update time in Check my setup, and reuse the rating path when the pace line is painted.
+
+## 1.101.82 - 2026-12-13
+
+- Show the build version in the header, beside the engine, so the panel always names the running build. The flat cards, rail, update pill and `made by ezur` credit stay as they are.
+
+## 1.101.81 - 2026-12-13
+
+- Add a Spread card with six loss bands, the median and the middle half of the saved games.
+- Put the score, the loss per move and the game count on one flat summary strip.
+- Filter the saved games once per paint and keep unchanged sections in place: the test render fell from 19.7 ms to 14.3 ms.
+- Announce the setup check rows with `aria-expanded` on the button.
+- Add `docs/RESEARCH-R52.md` with the three sources for this round.
+
+## 1.101.80 - 2026-12-13
+
+- Add a rating pace line from the newest rated games, with the next 25 point mark and a three game floor.
+- Split Stats into Form, Rating and Openings cards so the chart, line and table read in order.
+- Make each opening row a filter button for the form chart, record and rating path.
+- Show a point per rated game and announce the rating range in the chart label.
+- Keep the taller Stats view scrollable inside the fixed panel.
+- Announce the setup check rows to screen readers.
+
+## 1.101.79 - 2026-12-13
+
+- Draw the saved rating path in Stats: start, peak, current and change. Games without a rating are skipped.
+
+## 1.101.78 — 2026-12-13
+
+- Draw a flat score-by-time-window chart in Stats, with the best four-hour window and its sample size.
+- Fix the stale test count in the repository research notes.
+
 ## 1.101.77 — 2026-12-13
 
 - Add a read-only setup check in the Info view. It shows the build, board, account, missing data and last error.
@@ -13,8 +77,6 @@
 
 - Show the best weekday in the Stats view.
 - The release workflow no longer creates a release as a bot.
-
-# Changelog
 
 ## 1.101.74 - 2026-12-12
 

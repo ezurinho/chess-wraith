@@ -26,7 +26,7 @@ const { createPage } = require('./page');
 const ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'chess-wraith.user.js');
 const FIXTURE = path.join(__dirname, 'fixture', 'index.html');
-const THEME_ORDER = ['carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
+const THEME_ORDER = ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
 // The fixture's board: 1.e4 e5 2.Nf3 Nc6, so a scan has four plies and a
 // placement that is not the start position. The b8 square is empty because
 // the knight on it was the one that moved to c6.
@@ -843,10 +843,10 @@ check('a finished game page is scored by the colour it names', async (page) => {
 check('the ACPL trend and its filters work in a real Chrome page', async (page) => {
   await page.navigate();
   const history = [
-    { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', at: 1 },
-    { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', at: 2 },
-    { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', at: 3 },
-    { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', at: 4 }
+    { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', rating: 1200, at: 1 },
+    { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', rating: 1195, at: 2 },
+    { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', rating: 1210, at: 3 },
+    { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', rating: 1215, at: 4 }
   ];
   await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
   await page.navigate();
@@ -854,15 +854,74 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
     games: ChessWraith.panel.el.statsGames.textContent,
     trend: ChessWraith.panel.el.statsTrend.textContent,
     form: ChessWraith.panel.el.statsForm.textContent,
+    ratingChange: ChessWraith.panel.el.ratingChange.textContent,
+    ratingStart: ChessWraith.panel.el.ratingStart.textContent,
+    ratingPeak: ChessWraith.panel.el.ratingPeak.textContent,
+    ratingNow: ChessWraith.panel.el.ratingNow.textContent,
+    ratingLines: ChessWraith.panel.el.ratingPath.querySelectorAll('polyline.line').length,
+    ratingPoints: ChessWraith.panel.el.ratingPath.querySelectorAll('circle.point').length,
+    ratingPace: ChessWraith.panel.el.ratingPaceValue.textContent,
+    ratingPaceNote: ChessWraith.panel.el.ratingPaceNote.textContent,
     openings: [...ChessWraith.panel.el.statsOpenings.querySelectorAll('.opening-row')]
       .map((row) => row.textContent)
   }))()`);
   assert.equal(trend.games, '4');
   assert.equal(trend.trend, '50 cp better');
   assert.match(trend.form, /4 games/);
+  assert.equal(trend.ratingChange, '+15 pts');
+  assert.equal(trend.ratingStart, '1200');
+  assert.equal(trend.ratingPeak, '1215');
+  assert.equal(trend.ratingNow, '1215');
+  assert.equal(trend.ratingLines, 1);
+  assert.equal(trend.ratingPoints, 4);
+  assert.equal(trend.ratingPace, '+5.0 / game');
+  assert.match(trend.ratingPaceNote, /last 4 rated · 10 pts to 1225 · about 2 games/);
   assert.equal(trend.openings.length, 2);
   assert.ok(trend.openings.some((row) => /e4.*0% won.*2 games/.test(row)));
   assert.ok(trend.openings.some((row) => /d4.*50% won.*2 games/.test(row)));
+
+  const next = await page.evaluate(`(() => ({
+    name: ChessWraith.panel.el.nextName.textContent,
+    meta: ChessWraith.panel.el.nextMeta.textContent,
+    disabled: ChessWraith.panel.el.nextBtn.disabled,
+    filterHidden: ChessWraith.panel.el.filterLine.hidden,
+    state: ChessWraith.panel.el.nextBand.dataset.state
+  }))()`);
+  assert.equal(next.name, 'e4', 'the worst opening with two games is the target');
+  assert.match(next.meta, /85 cp\/move · 2 games/);
+  assert.equal(next.disabled, false);
+  assert.equal(next.filterHidden, true);
+  assert.equal(next.state, 'ready');
+
+  const studied = await page.evaluate(`(() => {
+    ChessWraith.panel.el.nextBtn.click();
+    return {
+      opening: ChessWraith.panel.el.statsOpening.value,
+      games: ChessWraith.panel.el.statsGames.textContent,
+      filterHidden: ChessWraith.panel.el.filterLine.hidden,
+      filterName: ChessWraith.panel.el.filterName.textContent,
+      button: ChessWraith.panel.el.nextBtn.textContent,
+      disabled: ChessWraith.panel.el.nextBtn.disabled
+    };
+  })()`);
+  assert.equal(studied.opening, 'e4', 'one click filters the view');
+  assert.equal(studied.games, '2');
+  assert.equal(studied.filterHidden, false, 'the active filter is visible');
+  assert.equal(studied.filterName, 'e4');
+  assert.equal(studied.button, 'Filtered');
+  assert.equal(studied.disabled, true, 'the target says it is already filtered');
+
+  const cleared = await page.evaluate(`(() => {
+    ChessWraith.panel.el.filterClear.click();
+    return {
+      opening: ChessWraith.panel.el.statsOpening.value,
+      games: ChessWraith.panel.el.statsGames.textContent,
+      filterHidden: ChessWraith.panel.el.filterLine.hidden
+    };
+  })()`);
+  assert.equal(cleared.opening, 'all');
+  assert.equal(cleared.games, '4');
+  assert.equal(cleared.filterHidden, true, 'clear filter shows the whole archive');
 
   const filtered = await page.evaluate(`(() => {
     const select = ChessWraith.panel.el.statsColor;
@@ -875,6 +934,199 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   })()`);
   assert.equal(filtered.games, '2');
   assert.equal(filtered.trend, '–');
+
+  const focused = await page.evaluate(`(() => {
+    const row = [...ChessWraith.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+      .find((node) => node.textContent.includes('d4'));
+    row.click();
+    return {
+      games: ChessWraith.panel.el.statsGames.textContent,
+      opening: ChessWraith.panel.el.statsOpening.value,
+      pace: ChessWraith.panel.el.ratingPaceNote.textContent,
+      active: Boolean([...ChessWraith.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+        .find((node) => node.getAttribute('aria-current') === 'true'))
+    };
+  })()`);
+  assert.equal(focused.games, '2');
+  assert.equal(focused.opening, 'd4');
+  assert.match(focused.pace, /2 rated games · three are needed/);
+  assert.equal(focused.active, true);
+});
+
+check('the setup check opens with a summary and ten rows', async (page) => {
+  await page.navigate();
+  const info = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('info');
+    const button = ChessWraith.panel.el.doctorBtn;
+    button.click();
+    return {
+      hidden: ChessWraith.panel.el.doctorRows.hidden,
+      summaryHidden: ChessWraith.panel.el.doctorLine.hidden,
+      rows: [...ChessWraith.panel.el.doctorRows.querySelectorAll('.row')].length,
+      summary: ChessWraith.panel.el.doctorSummary.textContent,
+      state: ChessWraith.panel.el.doctorLine.dataset.state,
+      expanded: button.getAttribute('aria-expanded'),
+      states: [...ChessWraith.panel.el.doctorRows.querySelectorAll('.row b')].map((node) => node.className)
+    };
+  })()`);
+  assert.equal(info.hidden, false, 'the rows open');
+  assert.equal(info.summaryHidden, false, 'the summary opens with them');
+  assert.equal(info.rows, 10);
+  assert.match(info.summary, /need a look|Setup ready|blocked/);
+  assert.ok(['ok', 'warn', 'bad'].includes(info.state));
+  assert.equal(info.expanded, 'true');
+  assert.ok(info.states.includes('ok'), 'a ready row keeps its state');
+  assert.ok(info.states.includes('warn'), 'a row that needs a look is marked');
+});
+
+check('the next study band fits a 360 px screen', async (page) => {
+  await page.navigate();
+  await page.viewport(360, 640);
+  const info = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats');
+    const panel = ChessWraith.panel.panel.getBoundingClientRect();
+    const band = ChessWraith.panel.el.nextBand.getBoundingClientRect();
+    const button = ChessWraith.panel.el.nextBtn.getBoundingClientRect();
+    const views = ChessWraith.panel.el.nextBand.closest('.views');
+    return {
+      vw: window.innerWidth,
+      panelRight: panel.right,
+      bandRight: band.right,
+      bandWidth: band.width,
+      buttonWidth: button.width,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(info.vw, 360, 'the screen is really 360 px');
+  assert.ok(info.bandRight <= info.panelRight, 'the band stays inside the panel');
+  assert.ok(info.bandWidth >= 240, `the band keeps a usable width: ${info.bandWidth}`);
+  assert.ok(info.buttonWidth >= info.bandWidth - 40, 'the action wraps to a full-width row');
+  assert.ok(info.overflow <= 1, `no horizontal overflow: ${info.overflow}`);
+  await page.resetViewport();
+});
+
+check('the Stats cards scroll inside the fixed panel', async (page) => {
+  await page.navigate();
+  const history = [
+    { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', rating: 1200, at: 1 },
+    { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', rating: 1195, at: 2 },
+    { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', rating: 1210, at: 3 },
+    { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', rating: 1215, at: 4 }
+  ];
+  await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
+  await page.navigate();
+  const info = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats');
+    const views = ChessWraith.panel.el.chart.closest('.views');
+    views.scrollTop = 0;
+    const before = views.scrollTop;
+    views.scrollTop = views.scrollHeight;
+    return {
+      before,
+      after: views.scrollTop,
+      client: views.clientHeight,
+      total: views.scrollHeight,
+      panel: Math.round(ChessWraith.panel.panel.getBoundingClientRect().height),
+      pace: ChessWraith.panel.el.ratingPaceValue.textContent
+    };
+  })()`);
+  assert.equal(info.before, 0);
+  assert.ok(info.total > info.client, 'the Stats content is taller than the view');
+  assert.ok(info.after > 0, 'the wheel can reach the lower cards');
+  assert.ok(info.panel <= 900, 'the panel fits the fixture screen');
+  assert.equal(info.pace, '+5.0 / game');
+});
+
+check('the panel and the verdict hold 360 px without overlap', async (page) => {
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for a tall capture');
+  // Twenty games give the Blocks card four full slots. The sequence fades:
+  // 80% in the first ten games and 40% in the last ten.
+  const history = Array.from({ length: 20 }, (_, index) => ({
+    result: index < 8 || index === 10 || index === 11 ? 'win' : 'loss',
+    moves: 40 + (index % 4) * 2,
+    myAcpl: 40 + (index % 5) * 15,
+    color: index % 2 ? 'black' : 'white',
+    opening: index % 2 ? 'd4' : 'e4',
+    rating: 1200 + index * 3,
+    at: index + 1
+  }));
+  await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
+  await page.navigate();
+  // The paper skin is the study surface. `setTheme` alone is repainted back to
+  // the stored theme, so the config changes with it.
+  await page.evaluate('ChessWraith.panel.cfg.theme = "paper"; ChessWraith.panel.setTheme("paper")');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const live = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('live');
+    const panel = ChessWraith.panel.panel.getBoundingClientRect();
+    const verdict = ChessWraith.panel.el.verdict.getBoundingClientRect();
+    const hero = ChessWraith.panel.el.eval.closest('.hero').getBoundingClientRect();
+    const views = ChessWraith.panel.el.verdict.closest('.views');
+    const credit = ChessWraith.panel.panel.querySelector('.made');
+    return {
+      vw: window.innerWidth,
+      panelRight: panel.right,
+      verdictRight: verdict.right,
+      verdictWidth: verdict.width,
+      verdictBottom: verdict.bottom,
+      heroTop: hero.top,
+      overflow: views.scrollWidth - views.clientWidth,
+      panelLeft: panel.left,
+      panelTop: panel.top,
+      panelWidth: panel.width,
+      panelHeight: panel.height,
+      credit: credit ? credit.textContent : '',
+      side: ChessWraith.panel.el.verdictSide.textContent
+    };
+  })()`);
+  assert.equal(live.vw, 360, 'the screen is really 360 px');
+  assert.ok(live.panelLeft >= 0 && live.panelRight <= live.vw + 0.5, 'the panel fits the screen');
+  assert.ok(live.verdictRight <= live.panelRight + 0.5, 'the verdict stays inside the panel');
+  assert.ok(live.verdictWidth >= 240, `the verdict keeps a usable width: ${live.verdictWidth}`);
+  assert.ok(live.verdictBottom <= live.heroTop + 0.5, 'the verdict does not overlap the hero');
+  assert.ok(live.overflow <= 1, `no horizontal overflow inside the panel: ${live.overflow}`);
+  assert.equal(live.credit, 'made by ezur', 'the credit stays in the panel');
+  assert.ok(live.side.length > 0, 'the verdict names its side');
+  await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'panel-360x800.png'), {
+    x: live.panelLeft, y: live.panelTop, width: live.panelWidth, height: live.panelHeight
+  });
+
+  const stats = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats');
+    const views = ChessWraith.panel.el.chart.closest('.views');
+    const blockCard = ChessWraith.panel.el.blockChart.closest('.card');
+    const levelCard = ChessWraith.panel.el.levelChart.closest('.card');
+    views.scrollTop = Math.max(0, levelCard.offsetTop - 12);
+    const card = levelCard.getBoundingClientRect();
+    const panel = ChessWraith.panel.panel.getBoundingClientRect();
+    return {
+      cardRight: card.right,
+      panelRight: panel.right,
+      panelLeft: panel.left,
+      panelTop: panel.top,
+      panelWidth: panel.width,
+      panelHeight: panel.height,
+      overflow: views.scrollWidth - views.clientWidth,
+      label: ChessWraith.panel.el.blockChart.getAttribute('aria-label'),
+      cells: ChessWraith.panel.el.blockChart.querySelectorAll('.block-cell').length,
+      levelCells: ChessWraith.panel.el.levelChart.querySelectorAll('.block-cell').length,
+      levelLabel: ChessWraith.panel.el.levelChart.getAttribute('aria-label'),
+      levelText: ChessWraith.panel.el.levelMedian ? ChessWraith.panel.el.levelMedian.textContent : ''
+    };
+  })()`);
+  assert.ok(stats.cardRight <= stats.panelRight + 0.5, 'the Blocks card stays inside the panel');
+  assert.ok(stats.overflow <= 1, `no horizontal overflow in Stats: ${stats.overflow}`);
+  assert.equal(stats.cells, 4, 'the card keeps four blocks');
+  assert.match(stats.label, /Score by five games|No saved games/);
+  assert.equal(stats.levelCells, 5, 'the level card keeps five bands');
+  assert.match(stats.levelLabel, /Play versus account rating|No rated games/);
+  assert.match(stats.levelText, /median|no rated games/);
+  await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'stats-360x800.png'), {
+    x: stats.panelLeft, y: stats.panelTop, width: stats.panelWidth, height: stats.panelHeight
+  });
+  await page.resetViewport();
 });
 
 async function main() {

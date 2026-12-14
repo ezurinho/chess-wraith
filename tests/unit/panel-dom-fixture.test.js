@@ -21,10 +21,10 @@ const html = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'chesscom-post
 const KEY = 'chess-wraith-settings-v1:games:tester';
 
 const history = [
-  { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', at: 1 },
-  { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', at: 2 },
-  { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', at: 3 },
-  { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', at: 4 }
+  { result: 'loss', moves: 40, myAcpl: 90, color: 'white', opening: 'e4', rating: 1200, at: 1 },
+  { result: 'loss', moves: 38, myAcpl: 80, color: 'white', opening: 'e4', rating: 1195, at: 2 },
+  { result: 'win', moves: 42, myAcpl: 40, color: 'black', opening: 'd4', rating: 1210, at: 3 },
+  { result: 'draw', moves: 36, myAcpl: 30, color: 'black', opening: 'd4', rating: 1215, at: 4 }
 ];
 
 function boot() {
@@ -46,6 +46,8 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.equal(window.document.getElementById('board').className, 'board');
     assert.equal(api.panel.el.statsGames.textContent, '4');
     assert.equal(api.panel.el.statsLength.textContent, '39 moves');
+    assert.equal(api.panel.el.statsScore.textContent, '38%');
+    assert.equal(api.panel.el.statsAcpl.textContent, '60 cp');
     assert.equal(api.panel.el.statsTrend.textContent, '50 cp better');
     assert.equal(api.panel.el.statsStreak.textContent, '0');
     assert.equal(api.panel.el.statsBestStreak.textContent, '1');
@@ -59,6 +61,29 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.match(api.panel.el.statsHour.textContent, /^\d{2}:00 · \d+% · \d+ games?$/);
     assert.match(api.panel.el.statsWorstHour.textContent, /^\d{2}:00 · \d+% · \d+ games?$/);
     assert.equal(api.panel.el.statsWorstHour.title.includes('at least two games'), true);
+    assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell').length, 6);
+    assert.equal(api.panel.el.spread.querySelectorAll('.spread-cell').length, 6);
+    assert.equal(api.panel.el.spread.querySelectorAll('.spread-cell:not(.zero)').length, 3);
+    assert.equal(api.panel.el.spreadSummary.textContent, 'median 60 · half 30–80');
+    assert.equal(api.panel.el.spreadSamples.textContent, '4 games');
+    assert.match(api.panel.el.spread.getAttribute('aria-label'), /Median 60 centipawns\. Half the games sit between 30 and 80\. Most games: 80–99/);
+    assert.equal(api.panel.el.lengthChart.querySelectorAll('.length-cell').length, 3);
+    assert.equal(api.panel.el.lengthChart.querySelectorAll('.length-cell:not(.zero)').length, 2);
+    assert.equal(api.panel.el.lengthSummary.textContent, 'best 20–39 · 50%');
+    assert.equal(api.panel.el.lengthSamples.textContent, '4 games');
+    assert.match(api.panel.el.lengthChart.getAttribute('aria-label'), /Score by game length over 4 games\. under 20 moves: 25% in 2 games\. 20–39 moves: 50% in 2 games\. 40\+ moves: 0% in 0 games/);
+    assert.equal(api.panel.el.hourStrip.querySelectorAll('.hour-cell:not(.empty)').length, 1);
+    assert.match(api.panel.el.hourStrip.getAttribute('aria-label'), /Score by four-hour window\. Best \d{2}–\d{2}: 38% in 4 games/);
+    assert.equal(api.panel.el.ratingChange.textContent, '+15 pts');
+    assert.equal(api.panel.el.ratingStart.textContent, '1200');
+    assert.equal(api.panel.el.ratingPeak.textContent, '1215');
+    assert.equal(api.panel.el.ratingNow.textContent, '1215');
+    assert.equal(api.panel.el.ratingPath.querySelectorAll('svg').length, 1);
+    assert.equal(api.panel.el.ratingPath.querySelectorAll('polyline.line').length, 1);
+    assert.equal(api.panel.el.ratingPath.querySelectorAll('circle.point').length, 4);
+    assert.match(api.panel.el.ratingPath.getAttribute('aria-label'), /Rating path over 4 games\. Start 1200\. Peak 1215\. Now 1215\. \+15 points/);
+    assert.equal(api.panel.el.ratingPaceValue.textContent, '+5.0 / game');
+    assert.match(api.panel.el.ratingPaceNote.textContent, /last 4 rated · 10 pts to 1225 · about 2 games/);
     assert.equal(api.panel.el.statsOpenings.querySelectorAll('.opening-row').length, 2);
     assert.match(api.panel.el.statsOpenings.textContent, /e4/);
     assert.match(api.panel.el.statsOpenings.textContent, /d4/);
@@ -67,6 +92,32 @@ test('the mounted panel draws the ACPL trend from a Chess.com-shaped page DOM', 
     assert.match(api.panel.el.statsOpeningColors.textContent, /e4 0% score/);
     assert.match(api.panel.el.statsOpeningColors.textContent, /black opening/);
     assert.match(api.panel.el.statsOpeningColors.textContent, /d4 75% score/);
+    const d4 = [...api.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+      .find((row) => row.textContent.includes('d4'));
+    assert.equal(d4.tagName, 'BUTTON');
+    d4.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    assert.equal(api.panel.el.statsGames.textContent, '2', 'the opening row filters the form');
+    assert.equal(api.panel.el.ratingNow.textContent, '1215');
+    assert.match(api.panel.el.ratingPaceNote.textContent, /2 rated games · three are needed/);
+    assert.equal(api.panel.el.statsOpening.value, 'd4');
+    const active = [...api.panel.el.statsOpenings.querySelectorAll('.opening-row')]
+      .find((row) => row.getAttribute('aria-current') === 'true');
+    assert.equal(active.textContent.includes('d4'), true, 'the active opening keeps a visible state');
+  } finally {
+    stop();
+  }
+});
+
+test('a timer repaint reuses the stats nodes when the archive is unchanged', () => {
+  const { api, stop } = boot();
+  try {
+    const side = api.panel.el.statsSides.firstElementChild;
+    const opening = api.panel.el.statsOpenings.firstElementChild;
+    const hour = api.panel.el.hourStrip.firstElementChild;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.statsSides.firstElementChild, side, 'the side list was rebuilt');
+    assert.equal(api.panel.el.statsOpenings.firstElementChild, opening, 'the opening table was rebuilt');
+    assert.equal(api.panel.el.hourStrip.firstElementChild, hour, 'the day strip was rebuilt');
   } finally {
     stop();
   }
@@ -240,6 +291,24 @@ test('the live panel names whose move it is and how far the game is', () => {
     api.panel.render({});
     assert.equal(api.panel.el.moveState.textContent, 'no board');
     assert.equal(api.panel.el.moveDetail.textContent, 'open a game');
+  } finally {
+    stop();
+  }
+});
+test('the mounted setup check fills its live status rows', () => {
+  const { api, stop } = boot();
+  try {
+    const box = api.panel.el.doctorRows;
+    assert.equal(box.hidden, true);
+    assert.equal(box.getAttribute('role'), 'status');
+    assert.equal(box.getAttribute('aria-live'), 'polite');
+    assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'false');
+    api.panel.el.doctorBtn.click();
+    assert.equal(box.hidden, false);
+    assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(box.querySelectorAll('.row').length, 13);
+    assert.match(box.textContent, /Installed\d+\.\d+\.\d+/);
+    assert.match(box.textContent, /Data needed/);
   } finally {
     stop();
   }

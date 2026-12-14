@@ -24,6 +24,7 @@ const PANEL_CSS = `
   --ink-on-acc:#06110b;
   --card:rgba(255,255,255,.028);
   --bg-hi:rgba(12,17,14,.985);--bg-lo:rgba(5,8,6,.995);
+  --verdict-white:#e9f7ef;--verdict-black:#050806;
   --font-ui:ui-sans-serif,-apple-system,'Segoe UI',system-ui,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   position:fixed;top:16px;right:16px;z-index:2147483000;
@@ -60,16 +61,16 @@ const PANEL_CSS = `
 .panel[data-state="paused"] .dot{background:var(--warn)}
 .panel[data-state="warn"] .dot{background:var(--bad)}
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
-.mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;box-shadow:0 0 0 2px var(--bg-hi)}
+.mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;outline:2px solid var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
 .title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--ink)}
 .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--dim-2)}
 .sub b{color:var(--acc);font-weight:700}
-.iconbtn{all:unset;flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s,transform .12s}
-.iconbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
-.iconbtn:active{transform:scale(.92)}
-.iconbtn svg{width:12px;height:12px;display:block}
-.iconbtn.stop:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.txtbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
+.txtbtn:active{transform:scale(.95)}
+.txtbtn.stop{color:var(--ink-bad)}
+.txtbtn.stop:hover{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[role="switch"]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
 .chips{display:flex;align-items:center;gap:6px;padding:0 11px 9px}
@@ -89,25 +90,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .race-line i{display:block;height:100%;transform:scaleX(var(--fill,0));transform-origin:left center;
   background:var(--acc)}
 
-.main{display:flex;flex:1 1 auto;min-height:0;border-top:1px solid var(--line)}
-.rail{position:relative;flex:none;display:flex;flex-direction:column;gap:2px;padding:9px 6px;border-right:1px solid var(--line);background:transparent}
-.rail-btn{all:unset;position:relative;z-index:1;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;cursor:pointer;color:var(--dim-2);transition:color .18s,transform .12s}
-.rail-btn:hover{color:var(--acc-2)}
-.rail-btn:active{transform:scale(.9)}
-.rail-btn svg{width:15px;height:15px;display:block}
-.rail-btn::after{content:attr(data-label);position:absolute;left:calc(100% + 7px);top:50%;z-index:6;padding:4px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;
-  font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--ink-2);background:var(--bg-hi);border:1px solid var(--line-strong);
-  opacity:0;transform:translate(-3px,-50%);transition:opacity .16s,transform .16s}
-.rail-btn:hover::after,.rail-btn:focus-visible::after{opacity:1;transform:translate(0,-50%)}
-.rail-glide{position:absolute;left:6px;top:9px;width:30px;height:30px;border-radius:9px;background:var(--acc-dim);border:1px solid var(--line-strong);
-  transition:transform .34s linear(0,.32 14%,.82 28%,1.06 44%,1.02 58%,.995 72%,1);pointer-events:none}
-.rail[data-index="1"] .rail-glide{transform:translateY(32px)}
-.rail[data-index="2"] .rail-glide{transform:translateY(64px)}
-.rail[data-index="3"] .rail-glide{transform:translateY(96px)}
-.rail[data-index="0"] .rail-btn[data-tab-btn="live"],
-.rail[data-index="1"] .rail-btn[data-tab-btn="tune"],
-.rail[data-index="2"] .rail-btn[data-tab-btn="info"],
-.rail[data-index="3"] .rail-btn[data-tab-btn="stats"]{color:var(--acc)}
+.main{display:flex;flex:1 1 auto;min-height:0}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:transparent}
+.tab{all:unset;position:relative;padding:9px 3px 8px;text-align:center;cursor:pointer;color:var(--dim-2);font:700 10px/1.2 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;border-bottom:2px solid transparent;transition:color .15s,border-color .15s}
+.tab:hover{color:var(--ink-2);background:var(--acc-dim)}
+.tab[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc)}
+.tab:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
+.tab:active{transform:translateY(1px)}
 
 .views{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 11px 11px;scrollbar-gutter:stable}
 .views::-webkit-scrollbar{width:6px}
@@ -136,6 +125,19 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 @keyframes nt-bump{0%{transform:scale(1)}35%{transform:scale(1.11)}100%{transform:scale(1)}}
 .stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:lowercase;color:var(--dim)}
 .sep{display:block;width:1px;height:34px;background:var(--line-strong)}
+
+.verdict{display:grid;gap:5px;margin:0 0 11px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.verdict-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--dim-2)}
+.verdict-h b{font:800 16px/1.1 var(--font-ui);letter-spacing:.02em;color:var(--ink)}
+.verdict-bar{position:relative;height:8px;border-radius:2px;background:var(--verdict-black);border:1px solid var(--line-strong);overflow:hidden}
+.verdict-bar i{display:block;height:100%;width:50%;background:var(--verdict-white);transition:width .25s}
+.verdict-mid{position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:var(--acc);opacity:.9}
+.verdict-f{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.35 var(--font-ui);color:var(--dim)}
+.verdict-f b{flex:none;font:600 10px/1.35 var(--font-mono);color:var(--ink-2)}
+.verdict[data-state="idle"] .verdict-bar i{background:var(--line-strong)}
+.verdict[data-state="loading"] .verdict-h b{color:var(--info)}
+.verdict[data-state="error"] .verdict-h b{color:var(--ink-bad)}
 
 .card{position:relative;margin-bottom:9px;padding:9px 10px 10px;border-radius:10px;
   background:var(--card);border:1px solid var(--line);
@@ -245,6 +247,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 /* Flat refresh: one accent, solid surfaces, no shadow. The panel is a tool,
    not a card on a marketing page. Text is larger and the spacing is even. */
+.body{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
 .panel{
   --acc:#4cc98a;--acc-2:#4cc98a;
   --line:#293a31;--line-strong:#3b5447;
@@ -265,18 +268,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .mark{width:30px;height:30px;border-radius:8px}
 .title{font-size:14px;letter-spacing:.08em}
 .sub{font-size:10px;letter-spacing:.05em;margin-top:3px}
-.iconbtn{width:26px;height:26px;border-radius:6px}
+.txtbtn{min-width:30px;height:26px;padding:0 6px;font-size:9.5px}
 .chips{padding:0 14px 12px;gap:7px}
 .chip{padding:6px 10px;border-radius:6px;font-size:10px;letter-spacing:.05em}
 .pace{font-size:9px}
-.rail{padding:12px 8px;gap:4px}
-.rail-btn{width:34px;height:34px;border-radius:8px}
-.rail-btn svg{width:17px;height:17px}
-.rail-glide{left:8px;top:12px;width:34px;height:34px;border-radius:8px;box-shadow:none}
-.rail[data-index="1"] .rail-glide{transform:translateY(38px)}
-.rail[data-index="2"] .rail-glide{transform:translateY(76px)}
-.rail[data-index="3"] .rail-glide{transform:translateY(114px)}
-.rail-btn::after{font-size:9px;letter-spacing:.06em;border-radius:6px}
+.tab{padding:11px 3px 10px;font-size:11px;letter-spacing:.06em}
 .views{padding:14px 14px 16px}
 .view-head{margin:0 0 12px;padding-bottom:8px}
 .view-head span{font-size:10px;letter-spacing:.08em}
@@ -328,9 +324,38 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
 .opening-sort:hover,.opening-sort:focus-visible{color:var(--acc-2);border-color:var(--line-strong)}
-.opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-row{all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:4px 2px;cursor:pointer;border-radius:4px;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-row:hover{background:var(--acc-dim);color:var(--ink-2)}
+.opening-row:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.opening-row[aria-current="true"]{color:var(--ink);background:var(--acc-dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.hour-cap{margin-left:0}
+.hour-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;align-items:end;height:42px;margin:0 0 8px;padding:0 2px;border-bottom:1px solid var(--line)}
+.hour-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px;min-width:0}
+.hour-cell i{display:block;width:100%;max-width:32px;background:var(--acc);border-radius:1px 1px 0 0;min-height:1px}
+.hour-cell.empty i{background:var(--line-strong)}
+.hour-cell span{font:600 8px/1 var(--font-mono);color:var(--dim-2);white-space:nowrap;letter-spacing:-.02em}
+.rating-card{margin:0;padding:0}
+.rating-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.rating-head span{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--dim-2)}
+.rating-head b{font:600 11px/1.4 var(--font-mono);color:var(--acc)}
+.rating-path{height:58px;margin:1px 0 0}
+.rating-svg{display:block;width:100%;height:58px}
+.rating-svg .grid{stroke:var(--line-strong);stroke-width:.5;opacity:.65}
+.rating-svg .line{fill:none;stroke:var(--acc);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.rating-svg .dot{fill:var(--acc)}
+.rating-svg .peak{fill:var(--warn)}
+.rating-meta{display:flex;justify-content:space-between;gap:5px;font:500 8px/1.4 var(--font-mono);color:var(--dim-2);letter-spacing:.01em}
+.rating-meta b{color:var(--ink-2);font-weight:600}
+.rating-path .empty{font:500 9px/58px var(--font-ui);color:var(--dim-2);text-align:center}
+.rating-svg .point{fill:var(--dim-2);opacity:.7}
+.rating-pace{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-top:7px;padding-top:7px;border-top:1px solid var(--line);font:500 9px/1.4 var(--font-ui);color:var(--dim-2)}
+.rating-pace .rp-k{font:700 8px/1.4 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--dim-2)}
+.rating-pace b{font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--acc)}
+.rating-pace b.down{color:var(--ink-bad)}
+.rating-pace b.flat{color:var(--ink-warn)}
+.rating-pace .rp-note{flex:1 1 100%;min-width:0}
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
@@ -354,6 +379,200 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .bar.empty{height:2px;background:var(--line-strong)}
 .chart-x{display:flex;justify-content:space-between;margin:5px 0 7px 41px;
   font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
+
+/* Stats summary: three numbers on one flat strip. They answer the common
+   question before the charts, and leave the detail rows for context. */
+.stats-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 9px;
+  border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.stats-sum div{min-width:0;padding:9px 10px 8px;border-right:1px solid var(--line)}
+.stats-sum div:last-child{border-right:0}
+.stats-sum b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:700 21px/1.15 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+.stats-sum span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);
+  letter-spacing:.12em;text-transform:lowercase;color:var(--dim)}
+.stats-record{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0 1px 9px;font:500 10px/1.4 var(--font-mono);color:var(--dim-2)}
+.stats-record b{font-weight:600;color:var(--ink-2)}
+
+/* Spread: six fixed loss bands. A taller bar is more games, so consistency
+   reads as one tall centre and tilt reads as a long tail to the right. */
+.spread-cap{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:0 0 6px;font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;
+  text-transform:lowercase;color:var(--dim-2)}
+.spread-cap b{font:600 9.5px/1.3 var(--font-mono);letter-spacing:0;text-transform:none;color:var(--acc)}
+.spread-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:end;
+  height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.spread-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.spread-cell b{font:600 8.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.spread-cell i{display:block;width:100%;max-width:34px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.spread-cell.zero b{color:var(--dim-2);font-weight:500}
+.spread-cell.zero i{background:var(--line-strong)}
+.spread-axis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:5px 0 0;
+  font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
+
+/* Length: three bands, score up the bar. A short game that scores well says
+   the opening is fine; a long game that scores well says the endgame is. */
+.length-chart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:end;
+  height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.length-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.length-cell b{font:600 8.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.length-cell i{display:block;width:100%;max-width:34px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.length-cell.zero b{color:var(--dim-2);font-weight:500}
+.length-cell.zero i{background:var(--line-strong)}
+.length-axis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:5px 0 0;
+  font:600 8px/1 var(--font-mono);color:var(--dim-2);text-align:center;font-variant-numeric:tabular-nums}
+
+/* Blocks: four five-game slices. A tall bar is a strong block, so a top-heavy
+   left side and a short right side show a night that faded. Fixed slots keep
+   the shape stable; a short block says how many games it holds. */
+.block-chart{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.block-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+  gap:3px;height:100%;min-width:0}
+.block-cell b{font:600 9.5px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.block-cell i{display:block;width:100%;max-width:38px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0}
+.block-cell.partial b{color:var(--dim)}
+.block-cell.partial i{background:var(--dim-2)}
+.block-cell.zero b{color:var(--dim-2);font-weight:500}
+/* Level check: five fixed bands of play above or below the account rating. */
+.level-chart{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.level-chart .block-cell b{font-size:10px}
+.block-cell.zero i{background:var(--line-strong)}
+.block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
+  font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
+.session-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.session-chart .block-cell i{max-width:30px}
+
+/* Next study: one action, not another table. The accent edge makes it the
+   first thing the eye lands on after the summary. Flat surface, no shadow. */
+.next{display:flex;align-items:center;gap:12px;margin:0 0 10px;padding:11px 12px 11px 14px;
+  border:1px solid var(--line-strong);border-left:3px solid var(--acc);border-radius:8px;
+  background:var(--card)}
+.next-main{flex:1 1 auto;min-width:0}
+.next-kicker{display:block;font:800 9px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--acc)}
+.next-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;
+  font:700 18px/1.15 var(--font-mono);letter-spacing:-.01em;color:var(--ink)}
+.next-meta{display:block;margin-top:3px;font:500 10.5px/1.35 var(--font-ui);color:var(--dim)}
+.next-act{all:unset;flex:none;padding:8px 11px;border-radius:6px;cursor:pointer;text-align:center;
+  border:1px solid var(--acc);background:var(--acc);color:var(--ink-on-acc);
+  font:800 9px/1 var(--font-ui);letter-spacing:.07em;text-transform:lowercase}
+.next-act:hover{background:var(--acc-2);border-color:var(--acc-2)}
+.next-act:disabled{background:transparent;border-color:var(--line-strong);color:var(--dim-2);cursor:default}
+.next[data-state="empty"]{border-left-color:var(--line-strong)}
+.next[data-state="empty"] .next-kicker{color:var(--dim-2)}
+.filter-line{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin:-2px 0 10px;padding:5px 2px 6px;border-bottom:1px solid var(--line);
+  font:600 9.5px/1.3 var(--font-ui);color:var(--dim)}
+.filter-line[hidden]{display:none}
+.filter-line b{color:var(--acc-2);font-family:var(--font-mono);font-weight:600}
+.filter-clear{all:unset;flex:none;padding:3px 6px;border-radius:4px;cursor:pointer;
+  color:var(--acc-2);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
+.filter-clear:hover,.filter-clear:focus-visible{background:var(--acc-dim)}
+.doctor-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin:7px 0 3px;padding:5px 7px;border-radius:5px;background:rgba(255,255,255,.025);
+  font:600 9.5px/1.35 var(--font-ui);color:var(--dim)}
+.doctor-line[hidden]{display:none}
+.doctor-line[data-state="ok"]{color:var(--acc)}
+.doctor-line[data-state="warn"]{color:var(--ink-warn)}
+.doctor-line[data-state="bad"]{color:var(--ink-bad)}
+.card-s[data-state="checking"]{display:inline-flex;align-items:center;gap:5px;color:var(--info)}
+.card-s[data-state="checking"]::before{content:'';width:8px;height:8px;border-radius:50%;
+  border:1.5px solid color-mix(in srgb,var(--info) 35%,transparent);border-top-color:var(--info);
+  animation:nt-spin .8s linear infinite}
+.card-s[data-state="ok"]{color:var(--acc)}
+.card-s[data-state="warn"]{color:var(--ink-warn)}
+.card-s[data-state="bad"]{color:var(--ink-bad)}
+@keyframes nt-spin{to{transform:rotate(360deg)}}
+
+/* A 360 px screen is a real target, not a squeezed desktop. The panel keeps a
+   16 px gutter and the action moves under the label instead of overflowing. */
+@media (max-width:380px){
+  .panel{max-width:calc(100vw - 16px);border-radius:10px}
+  .head{padding:12px 10px 10px;gap:7px}
+  .chips{padding:0 10px 10px;gap:5px}
+  .chip{padding:5px 8px;font-size:9.5px}
+  .views{padding:12px 10px 14px}
+  .stats-sum div{padding:9px 7px 8px}
+  .stats-sum b{font-size:20px}
+  .stats-sum span{font-size:7.5px;letter-spacing:.08em}
+  .verdict-h b{font-size:17px}
+  .verdict-f b{font-size:12px}
+  .block-cell b{font-size:9px}
+  .next{padding:10px;gap:8px;flex-wrap:wrap}
+  .next-name{font-size:16px}
+  .next-act{width:100%;padding:9px 10px}
+  .card{padding:11px 10px 12px}
+  .foot{padding:8px 10px}
+  .foot > span:first-child{white-space:nowrap}
+  .foot .made{font-size:9px;letter-spacing:.02em;white-space:nowrap}
+  .opening-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
+  .opening-row i{grid-column:1 / -1}
+}
+
+/* Paper is the default study surface: warm stock, dark ink, one deep green.
+   The six dark skins stay available in Tune. No gradient and no shadow. */
+.panel[data-theme="paper"]{
+  --acc:#246b46;--acc-2:#1b5537;
+  --line:#ddd5c5;--line-strong:#b9ad97;
+  --ink:#1c241f;--ink-2:#3b463f;--dim:#58645c;--dim-2:#626e66;
+  --warn:#7a4f00;--bad:#a32626;--info:#0b5a80;
+  --ink-warn:color-mix(in srgb,var(--warn) 70%,var(--ink));
+  --ink-bad:color-mix(in srgb,var(--bad) 78%,var(--ink));
+  --ink-on-acc:#fbf8f1;
+  --card:#fbf8f1;--bg-hi:#f7f2e8;--bg-lo:#f2ede2;
+  --verdict-white:#fbf8f1;--verdict-black:#1b211d;
+  --font-ui:Georgia,'Times New Roman',serif;
+  color-scheme:light;
+  background:var(--bg-lo);
+}
+.panel[data-theme="paper"] .title{letter-spacing:.04em}
+.panel[data-theme="paper"] .sub{letter-spacing:.04em}
+.panel[data-theme="paper"] .head::after{background:var(--line)}
+.panel[data-theme="paper"] .tab{padding:11px 3px 10px;font-size:11px;letter-spacing:.06em}
+.panel[data-theme="paper"] .tabs{background:#f7f2e8;border-color:var(--line)}
+.panel[data-theme="paper"] .tab:hover{background:var(--acc-dim);color:var(--acc-2)}
+.panel[data-theme="paper"] .tab[aria-selected="true"]{color:var(--acc);border-bottom-color:var(--acc)}
+.panel[data-theme="paper"] .txtbtn{background:#fbf8f1;border-color:var(--line)}
+.panel[data-theme="paper"] .chip{background:#fbf8f1;border-color:var(--line)}
+.panel[data-theme="paper"] .chip.on{background:var(--acc-dim);color:var(--acc);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .chip.afk.on{color:var(--ink-on-acc);background:var(--acc)}
+.panel[data-theme="paper"] .race-line{background:#e2dacb}
+.panel[data-theme="paper"] .band{background:#f7f2e8}
+.panel[data-theme="paper"] .band-bar{background:#e2dacb}
+.panel[data-theme="paper"] .seg button{background:#fbf8f1;border-color:var(--line)}
+.panel[data-theme="paper"] .num{background:#fffdf8;color:var(--ink);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .sw{background:#ece5d7;border-color:var(--line-strong)}
+.panel[data-theme="paper"] .sw::after{background:#8f998f}
+.panel[data-theme="paper"] .sw[aria-checked="true"]{background:var(--acc-dim);border-color:var(--acc)}
+.panel[data-theme="paper"] .sw[aria-checked="true"]::after{background:var(--acc)}
+.panel[data-theme="paper"] .theme{border-color:var(--line-strong)}
+.panel[data-theme="paper"] .th-paper i{background:#f2ede2;border-right:1px solid #ddd5c5}
+.panel[data-theme="paper"] .card,
+.panel[data-theme="paper"] .verdict,
+.panel[data-theme="paper"] .stats-sum,
+.panel[data-theme="paper"] .next{background:var(--card)}
+.panel[data-theme="paper"] .row,
+.panel[data-theme="paper"] .set,
+.panel[data-theme="paper"] .info-row{border-bottom-color:var(--line)}
+.panel[data-theme="paper"] .opening-row:hover,
+.panel[data-theme="paper"] .opening-row[aria-current="true"]{background:var(--acc-dim)}
+.panel[data-theme="paper"] .filter-line{border-bottom-color:var(--line)}
+.panel[data-theme="paper"] .doctor-line{background:#f5f0e4}
+.panel[data-theme="paper"] .card-actions .act{background:#fbf8f1;border-color:var(--line-strong)}
+.panel[data-theme="paper"] .stats-sum div{border-color:var(--line)}
+.panel[data-theme="paper"] .stats-record{color:var(--dim)}
+.panel[data-theme="paper"] .size-hint{background:#1c241f;color:#fbf8f1;border-color:#3b463f}
+.panel[data-theme="paper"] .verdict-h b{color:var(--ink)}
+.panel[data-theme="paper"] .verdict-f{color:var(--dim)}
+
+@media (max-width:380px){
+  .verdict-f{flex-wrap:wrap}
+  .verdict-f b{margin-left:0}
+}
 `;
 
 const ICON = {
@@ -372,12 +591,12 @@ const PANEL_HTML = `
   <span class="mark" aria-hidden="true">${ICON.mark}<i class="dot" data-el="dot"></i></span>
   <div class="brand">
     <span class="title">CHESS WRAITH</span>
-    <span class="sub" data-el="engine">starting</span>
+    <span class="sub"><span data-el="engine">starting</span> · <b>v${VERSION}</b></span>
   </div>
   <button class="upd" data-el="update" type="button" title="check for updates" aria-label="check for updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>updates</span></button>
-  <button class="iconbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">${ICON.stop}</button>
-  <button class="iconbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">${ICON.min}</button>
-  <button class="iconbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">${ICON.hide}</button>
+  <button class="txtbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">Stop</button>
+  <button class="txtbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">Min</button>
+  <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
 </div>
 <div class="body">
   <div class="chips">
@@ -387,20 +606,23 @@ const PANEL_HTML = `
     <span class="pace" data-el="clock">—</span>
   </div>
   <div class="race-line" aria-hidden="true"><i data-el="fill"></i></div>
+  <div class="tabs" data-el="rail" data-index="0">
+    <button class="tab" type="button" data-tab-btn="live" aria-label="Live">Live</button>
+    <button class="tab" type="button" data-tab-btn="tune" aria-label="Tune">Tune</button>
+    <button class="tab" type="button" data-tab-btn="info" aria-label="Info">Info</button>
+    <button class="tab" type="button" data-tab-btn="stats" aria-label="Stats">Stats</button>
+  </div>
   <div class="main">
-    <div class="rail" data-el="rail" data-index="0">
-      <span class="rail-glide" aria-hidden="true"></span>
-      <button class="rail-btn" type="button" data-tab-btn="live" data-label="Live" aria-label="Live">${ICON.live}</button>
-      <button class="rail-btn" type="button" data-tab-btn="tune" data-label="Tune" aria-label="Tune">${ICON.tune}</button>
-      <button class="rail-btn" type="button" data-tab-btn="info" data-label="Info" aria-label="Info">${ICON.info}</button>
-      <button class="rail-btn" type="button" data-tab-btn="stats" data-label="Stats" aria-label="Stats">${ICON.stats}</button>
-    </div>
     <div class="views">
       <div class="view v-live">
         <div class="move-status" data-el="moveStatus" role="status" aria-live="polite">
           <span class="move-dot" aria-hidden="true"></span>
           <b data-el="moveState">no board</b>
           <span class="move-detail" data-el="moveDetail">open a game</span>
+        <div class="verdict" data-el="verdict" data-state="idle" role="img" aria-label="Position verdict: waiting for a board">
+          <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
+          <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
+          <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span><b data-el="verdictCp">–</b></div>
         </div>
         <div class="hero">
           <div class="stat"><b data-el="eval">–</b><span>Eval</span></div>
@@ -474,6 +696,7 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
           <div class="themes" data-el="themes">
+            <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
             <button class="theme th-aurora" type="button" data-theme-btn="aurora" aria-label="Aurora"><i></i></button>
             <button class="theme th-sunset" type="button" data-theme-btn="sunset" aria-label="Sunset"><i></i></button>
@@ -487,9 +710,10 @@ const PANEL_HTML = `
         <div class="view-head"><span>Info</span><b>one tab, no server</b></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Setup check</span><span class="card-s">read only</span></div>
-          <div class="rows" data-el="doctorRows" hidden></div>
+          <div class="doctor-line" data-el="doctorLine" role="status" aria-live="polite" hidden><span data-el="doctorSummary">Setup not checked</span></div>
+          <div class="rows" id="cw-doctor-rows" data-el="doctorRows" role="status" aria-live="polite" hidden></div>
           <div class="card-actions">
-            <button class="act" type="button" data-el="doctorBtn">check my setup</button>
+            <button class="act" type="button" data-el="doctorBtn" aria-expanded="false" aria-controls="cw-doctor-rows">Check my setup</button>
           </div>
         </div>
         <div class="card">
@@ -512,7 +736,7 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState">checking…</span></div>
+          <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
             <div class="row"><span>installed</span><b data-el="installed">–</b></div>
             <div class="row"><span>latest</span><b data-el="latest">–</b></div>
@@ -536,8 +760,26 @@ const PANEL_HTML = `
       </div>
       <div class="view v-stats">
         <div class="view-head"><span>Stats</span><b>last 20 games</b></div>
+        <div class="stats-sum" role="group" aria-label="Stats summary">
+          <div><b data-el="statsScore">–</b><span>score</span></div>
+          <div><b data-el="statsAcpl">–</b><span>loss / move</span></div>
+          <div><b data-el="statsGames">–</b><span>games</span></div>
+        </div>
+        <div class="stats-record"><span data-el="statsRecord">–</span><span>draw = half</span></div>
+        <div class="next" data-el="nextBand" data-state="empty" role="group" aria-label="Next study">
+          <div class="next-main">
+            <span class="next-kicker">Next study</span>
+            <b class="next-name" data-el="nextName">No study target yet</b>
+            <span class="next-meta" data-el="nextMeta">Play 2 games on one opening.</span>
+          </div>
+          <button class="next-act" type="button" data-el="nextBtn" aria-label="No study target yet" disabled>Study this</button>
+        </div>
+        <div class="filter-line" data-el="filterLine" hidden>
+          <span>Filtered to <b data-el="filterName">all</b></span>
+          <button class="filter-clear" type="button" data-el="filterClear">clear filter</button>
+        </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Loss per move</span><span class="card-s" data-el="statsForm">no games yet</span></div>
+          <div class="card-h"><span class="card-t">Form</span><span class="card-s" data-el="statsForm">no games yet</span></div>
           <div class="stats-filter">
             <label>Side<select data-el="statsColor"><option value="all">all</option><option value="white">white</option><option value="black">black</option></select></label>
             <label>Opening<select data-el="statsOpening"><option value="all">all</option></select></label>
@@ -548,12 +790,9 @@ const PANEL_HTML = `
             <div class="chart" data-el="chart" role="img" aria-label="No games yet"></div>
           </div>
           <div class="chart-x" aria-hidden="true"><span>oldest</span><span>newest</span></div>
-          <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
-          <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
+          <div class="chart-cap hour-cap"><span>score by time window</span><span>local</span></div>
+          <div class="hour-strip" data-el="hourStrip" role="img" aria-label="No games yet"></div>
           <div class="rows">
-            <div class="row"><span>Games</span><b data-el="statsGames">–</b></div>
-            <div class="row"><span>Record</span><b data-el="statsRecord">–</b></div>
-            <div class="row"><span>Loss / move</span><b data-el="statsAcpl">–</b></div>
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
@@ -569,6 +808,50 @@ const PANEL_HTML = `
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Spread</span><span class="card-s" data-el="spreadSamples">consistency</span></div>
+          <div class="spread-cap"><span>games by loss / move</span><b data-el="spreadSummary">–</b></div>
+          <div class="spread-chart" data-el="spread" role="img" aria-label="No games yet"></div>
+          <div class="spread-axis" aria-hidden="true"><span>0–19</span><span>20–39</span><span>40–59</span><span>60–79</span><span>80–99</span><span>100+</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Length</span><span class="card-s" data-el="lengthSamples">endgame</span></div>
+          <div class="spread-cap"><span>score by full moves</span><b data-el="lengthSummary">–</b></div>
+          <div class="length-chart" data-el="lengthChart" role="img" aria-label="No games yet"></div>
+          <div class="length-axis" aria-hidden="true"><span>under 20</span><span>20–39</span><span>40+</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Blocks</span><span class="card-s" data-el="blockSamples">five games each</span></div>
+          <div class="spread-cap"><span>score by five games</span><b data-el="blockSummary">–</b></div>
+          <div class="block-chart" data-el="blockChart" role="img" aria-label="No saved games yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Sessions</span><span class="card-s" data-el="sessionSamples">30 min gaps</span></div>
+          <div class="spread-cap"><span>score by session</span><b data-el="sessionSummary">–</b></div>
+          <div class="session-chart" data-el="sessionChart" role="img" aria-label="No sessions yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Level check</span><span class="card-s" data-el="levelSamples">performance - rating</span></div>
+          <div class="spread-cap"><span>play vs account</span><b data-el="levelMedian">-</b></div>
+          <div class="level-chart" data-el="levelChart" role="img" aria-label="No rated games yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>below</span><span>level</span><span>above</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
+          <div class="rating-card">
+            <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
+            <div class="rating-path" data-el="ratingPath" role="img" aria-label="No rating samples"></div>
+            <div class="rating-meta"><span>start <b data-el="ratingStart">–</b></span><span>peak <b data-el="ratingPeak">–</b></span><span>now <b data-el="ratingNow">–</b></span></div>
+            <div class="rating-pace"><span class="rp-k">Pace</span><b data-el="ratingPaceValue">–</b><span class="rp-note" data-el="ratingPaceNote">three rated games fill this line</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Openings</span><span class="card-s">click one to filter</span></div>
+          <div class="side-list" data-el="statsSides" aria-label="Record by side"></div>
+          <div class="opening-colors" data-el="statsOpeningColors" aria-label="Best opening by side"></div>
           <div class="opening-cap"><span data-el="openingCap">Biggest leaks · loss per move</span><button class="opening-sort" type="button" data-el="openingSort" data-mode="leaks" aria-pressed="false" title="Switch between loss per move and score, where a draw is half a point">by score</button></div>
           <div class="opening-list" data-el="statsOpenings" aria-label="Openings by loss per move, worst first"></div>
           <div class="card-actions">
@@ -593,7 +876,7 @@ function clockText(ms) {
   return `${m}:${String(total % 60).padStart(2, '0')}`;
 }
 
-const THEME_NAMES = { carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
+const THEME_NAMES = { paper: 'Paper', carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
 
 class WraithPanel {
   constructor(cfg, handlers) {
@@ -621,7 +904,7 @@ class WraithPanel {
     this.hidden = false;
     this.#wire();
     this.setTab(cfg.panelTab, false);
-    this.setTheme(cfg.theme || 'carbon');
+    this.setTheme(cfg.theme || 'paper');
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
     this.#restoreSize();
@@ -644,16 +927,331 @@ class WraithPanel {
     if (this.host.isConnected) this.host.remove();
   }
 
+  paintRatingPath(path) {
+    const box = this.el.ratingPath;
+    if (!box) return;
+    const change = this.el.ratingChange;
+    const start = this.el.ratingStart;
+    const peak = this.el.ratingPeak;
+    const now = this.el.ratingNow;
+    if (!path || !path.games) {
+      change.textContent = '–';
+      start.textContent = '–';
+      peak.textContent = '–';
+      now.textContent = '–';
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no rating samples yet';
+      box.replaceChildren(empty);
+      box.setAttribute('aria-label', 'No rating samples');
+      this.ratingKey = '';
+      return;
+    }
+    const delta = path.change > 0 ? `+${path.change}` : String(path.change);
+    change.textContent = `${delta} pts`;
+    change.title = 'Change from the first to the last saved game in this filter.';
+    start.textContent = String(path.start);
+    peak.textContent = String(path.peak);
+    now.textContent = String(path.end);
+    box.setAttribute('aria-label', `Rating path over ${path.games} game${path.games === 1 ? '' : 's'}. Start ${path.start}. Peak ${path.peak}. Now ${path.end}. ${delta} points.`);
+    const key = path.points.map((point) => point.rating).join(',');
+    if (this.ratingKey === key) return;
+    this.ratingKey = key;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'rating-svg');
+    svg.setAttribute('viewBox', '0 0 100 40');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const y of [4, 20, 36]) {
+      const grid = document.createElementNS(ns, 'line');
+      grid.setAttribute('class', 'grid');
+      grid.setAttribute('x1', '0');
+      grid.setAttribute('x2', '100');
+      grid.setAttribute('y1', String(y));
+      grid.setAttribute('y2', String(y));
+      svg.appendChild(grid);
+    }
+    const low = Math.min(...path.points.map((point) => point.rating));
+    const high = Math.max(...path.points.map((point) => point.rating));
+    const flat = high === low;
+    const span = high - low || 1;
+    const x = (index) => path.games === 1 ? 50 : (index / (path.games - 1)) * 100;
+    const y = (rating) => flat ? 20 : 36 - ((rating - low) / span) * 32;
+    if (path.games > 1) {
+      const line = document.createElementNS(ns, 'polyline');
+      line.setAttribute('class', 'line');
+      line.setAttribute('points', path.points.map((point, index) => `${x(index).toFixed(2)},${y(point.rating).toFixed(2)}`).join(' '));
+      svg.appendChild(line);
+    }
+    // A point per rated game: the line shows the shape, the points let a
+    // reader see each game without a second table. The chart stays aria-hidden;
+    // the full sentence above it is the screen-reader copy.
+    path.points.forEach((point, index) => {
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('class', 'point');
+      dot.setAttribute('cx', String(x(index)));
+      dot.setAttribute('cy', String(y(point.rating)));
+      dot.setAttribute('r', '.8');
+      const title = document.createElementNS(ns, 'title');
+      title.textContent = `Game ${index + 1} of ${path.games}: ${point.rating} (${point.result})`;
+      dot.appendChild(title);
+      svg.appendChild(dot);
+    });
+    const last = document.createElementNS(ns, 'circle');
+    last.setAttribute('class', 'dot');
+    last.setAttribute('cx', String(x(path.games - 1)));
+    last.setAttribute('cy', String(y(path.end)));
+    last.setAttribute('r', '1.8');
+    svg.appendChild(last);
+    if (path.peakIndex !== path.games - 1) {
+      const top = document.createElementNS(ns, 'circle');
+      top.setAttribute('class', 'peak');
+      top.setAttribute('cx', String(x(path.peakIndex)));
+      top.setAttribute('cy', String(y(path.peak)));
+      top.setAttribute('r', '1.6');
+      svg.appendChild(top);
+    }
+    box.replaceChildren(svg);
+  }
+
+  paintRatingPace(pace) {
+    const value = this.el.ratingPaceValue;
+    const note = this.el.ratingPaceNote;
+    if (!value || !note) return;
+    value.classList.remove('down', 'flat');
+    if (!pace || !pace.games) {
+      value.textContent = '–';
+      note.textContent = 'No rated games yet.';
+      return;
+    }
+    if (pace.samples < 3) {
+      value.textContent = '–';
+      note.textContent = `${pace.samples} rated game${pace.samples === 1 ? '' : 's'} · three are needed.`;
+      return;
+    }
+    const sign = pace.slope > 0 ? '+' : '';
+    value.textContent = `${sign}${pace.slope.toFixed(1)} / game`;
+    value.title = 'Change per rated game over the newest samples in this filter.';
+    if (pace.direction === 'up') {
+      note.textContent = `last ${pace.samples} rated · ${pace.toTarget} pts to ${pace.target} · about ${pace.gamesToTarget > 99 ? '100+' : pace.gamesToTarget} games`;
+    } else if (pace.direction === 'down') {
+      value.classList.add('down');
+      note.textContent = `last ${pace.samples} rated · next 25 at ${pace.target}`;
+    } else {
+      value.classList.add('flat');
+      note.textContent = `last ${pace.samples} rated · flat · next 25 at ${pace.target}`;
+    }
+    note.title = `From ${pace.from} to ${pace.to} over ${pace.samples} rated games.`;
+  }
+
+  // Six bands over the filtered games. The label carries the same facts as the
+  // bars, and an unchanged archive does not rebuild the chart on every tick.
+  paintSpread(spread) {
+    const box = this.el.spread;
+    if (!box) return;
+    const data = spread || reportAcplSpread([]);
+    const summary = this.el.spreadSummary;
+    const samples = this.el.spreadSamples;
+    const key = `${data.games}|${data.median}|${data.p25}|${data.p75}|${data.bins.map((bin) => bin.count).join(',')}`;
+    box.setAttribute('aria-label', data.games < 3
+      ? `Loss per move spread needs three games. ${data.games} saved.`
+      : `Loss per move spread over ${data.games} games. Median ${data.median} centipawns. Half the games sit between ${data.p25} and ${data.p75}. Most games: ${data.peak ? data.peak.label : 'none'} centipawns.`);
+    if (this.spreadKey === key) return;
+    this.spreadKey = key;
+    if (summary) {
+      summary.textContent = data.games < 3
+        ? (data.games ? `${data.games} of 3 games` : '3 games fill this')
+        : `median ${data.median} · half ${data.p25}–${data.p75}`;
+    }
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'consistency';
+    const nodes = data.bins.map((bin) => {
+      const cell = document.createElement('div');
+      cell.className = `spread-cell${bin.count ? '' : ' zero'}`;
+      cell.title = `${bin.label} cp · ${bin.count} game${bin.count === 1 ? '' : 's'}`;
+      cell.setAttribute('aria-hidden', 'true');
+      const count = document.createElement('b');
+      count.textContent = String(bin.count);
+      const bar = document.createElement('i');
+      bar.style.height = `${bin.count && data.max ? Math.max(6, Math.round((bin.count / data.max) * 76)) : 0}%`;
+      cell.append(count, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Three length bands. The bar is the score, so a taller bar is a better
+  // result in that band; the count and the games go in the label and title.
+  paintLength(length) {
+    const box = this.el.lengthChart;
+    if (!box) return;
+    const data = length || reportLengthBuckets([]);
+    const summary = this.el.lengthSummary;
+    const samples = this.el.lengthSamples;
+    const key = `${data.games}|${data.rows.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    const parts = data.rows.map((row) => `${row.label} moves: ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.games
+      ? `Score by game length over ${data.games} games. ${parts.join('. ')}.`
+      : 'No games with a move count yet');
+    if (this.lengthKey === key) return;
+    this.lengthKey = key;
+    if (summary) summary.textContent = data.best
+      ? `best ${data.best.label} · ${data.best.score}%`
+      : '3 games fill this';
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'endgame';
+    const nodes = data.rows.map((row) => {
+      const cell = document.createElement('div');
+      cell.className = `length-cell${row.games ? '' : ' zero'}`;
+      cell.title = `${row.label} moves · ${row.games ? `${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.5)) : 1}px`;
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Four blocks of five games. The key stops a two-second repaint from
+  // rebuilding the bars when the archive did not change.
+  paintBlocks(blocks) {
+    const box = this.el.blockChart;
+    if (!box) return;
+    const data = blocks || reportBlocks([]);
+    const summary = this.el.blockSummary;
+    const samples = this.el.blockSamples;
+    const key = `${data.games}|${data.blocks.map((block) => `${block.games}:${block.score}`).join(',')}`;
+    const parts = data.blocks.map((block, index) =>
+      `block ${index + 1}: ${block.score}% in ${block.games} game${block.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.games
+      ? `Score by five games over ${data.games} games. ${parts.join('. ')}.`
+      : 'No saved games yet');
+    if (this.blockKey === key) return;
+    this.blockKey = key;
+    if (summary) {
+      summary.textContent = data.best && data.last
+        ? `best ${data.best.score}% · last ${data.last.score}%`
+        : 'five games fill a block';
+    }
+    if (samples) samples.textContent = data.games ? `${data.games} game${data.games === 1 ? '' : 's'}` : 'five games each';
+    const nodes = data.blocks.map((block, index) => {
+      const cell = document.createElement('div');
+      const full = block.games === data.size;
+      cell.className = `block-cell${block.games ? (full ? '' : ' partial') : ' zero'}`;
+      cell.title = block.games
+        ? `Block ${index + 1} · ${block.score}% in ${block.games} game${block.games === 1 ? '' : 's'}`
+        : `Block ${index + 1} · no games`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = block.games ? `${block.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = block.games ? `${Math.max(3, Math.round(block.score * 0.5))}px` : '1px';
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Six session bars. The key stops a two-second repaint from rebuilding
+  // them when the archive did not change.
+  paintSessions(sessions) {
+    const box = this.el.sessionChart;
+    if (!box) return;
+    const data = sessions || reportSessions([]);
+    const parts = data.sessions.map((row, index) =>
+      `session ${index + 1}: ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.sessions.length
+      ? `Score by session over ${data.count} session${data.count === 1 ? '' : 's'}. ${parts.join('. ')}.`
+      : 'No sessions yet');
+    const key = `${data.count}|${data.sessions.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    if (this.sessionKey === key) return;
+    this.sessionKey = key;
+    if (this.el.sessionSummary) {
+      this.el.sessionSummary.textContent = data.last
+        ? `last ${data.last.score}% · ${data.last.games} game${data.last.games === 1 ? '' : 's'}`
+        : '30-min gaps';
+    }
+    if (this.el.sessionSamples) {
+      this.el.sessionSamples.textContent = data.count
+        ? `${data.count} session${data.count === 1 ? '' : 's'}`
+        : '30 min gaps';
+    }
+    const nodes = data.sessions.map((row, index) => {
+      const cell = document.createElement('div');
+      cell.className = `block-cell${row.games ? '' : ' zero'}`;
+      cell.title = row.games
+        ? `Session ${index + 1} · ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`
+        : `Session ${index + 1} · no games`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = row.games ? `${Math.max(3, Math.round(row.score * 0.5))}px` : '1px';
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
+  // Five fixed bands of performance minus rating. The median is the headline;
+  // a game without a rating or five assessed moves is not a band.
+  paintLevel(level) {
+    const box = this.el.levelChart;
+    if (!box) return;
+    const data = level || reportLevel([]);
+    const max = data.rows.reduce((most, row) => Math.max(most, row.count), 0);
+    if (this.el.levelMedian) {
+      this.el.levelMedian.textContent = data.games
+        ? `median ${data.median > 0 ? '+' : ''}${data.median} · ${data.games} game${data.games === 1 ? '' : 's'}`
+        : 'no rated games';
+    }
+    if (this.el.levelSamples) {
+      this.el.levelSamples.textContent = data.games ? `${data.above} above · ${data.below} below` : 'performance - rating';
+    }
+    box.setAttribute('aria-label', data.games
+      ? `Play versus account rating over ${data.games} game${data.games === 1 ? '' : 's'}. Median ${data.median > 0 ? 'plus ' : ''}${data.median}. ` + data.rows.map((row) => `${row.label}: ${row.count}`).join('. ')
+      : 'No rated games yet. A game needs an account rating and five assessed moves.');
+    const key = `${data.games}|${data.median}|${data.rows.map((row) => row.count).join(',')}`;
+    if (this.levelKey === key) return;
+    this.levelKey = key;
+    const nodes = data.rows.map((row) => {
+      const cell = document.createElement('div');
+      cell.className = `block-cell${row.count ? '' : ' zero'}`;
+      cell.title = `${row.label}: ${row.count} game${row.count === 1 ? '' : 's'} (${row.share}%)`;
+      cell.setAttribute('aria-hidden', 'true');
+      const count = document.createElement('b');
+      count.textContent = String(row.count);
+      const bar = document.createElement('i');
+      bar.style.height = row.count && max ? `${Math.max(4, Math.round((row.count / max) * 34))}px` : '2px';
+      cell.append(count, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
+    if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
+    const view = this.lastView || {};
+    const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
+    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null, level: archive ? reportLevel(archive) : null }));
+    const counts = doctorSummary(rows);
+    if (this.el.doctorLine) {
+      this.el.doctorLine.hidden = false;
+      this.el.doctorLine.dataset.state = counts.state;
+    }
+    if (this.el.doctorSummary) this.el.doctorSummary.textContent = counts.text;
     box.textContent = '';
-    for (const row of doctorRows(this.lastView || {})) {
+    for (const row of rows) {
       const line = document.createElement('div');
       line.className = 'row';
       const label = document.createElement('span');
       label.textContent = row.label;
       const value = document.createElement('b');
+      value.className = row.state;
       value.textContent = row.value;
       line.append(label, value);
       box.appendChild(line);
@@ -664,6 +1262,19 @@ class WraithPanel {
   #wire() {
     const on = (el, type, fn) => el && el.addEventListener(type, fn);
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
+    on(this.el.nextBtn, 'click', () => {
+      const next = this.lastNext;
+      if (!next || !this.el.statsOpening) return;
+      this.el.statsOpening.value = next.opening;
+      this.render(this.lastView);
+      this.el.statsOpening.focus();
+    });
+    on(this.el.filterClear, 'click', () => {
+      if (!this.el.statsOpening) return;
+      this.el.statsOpening.value = 'all';
+      this.render(this.lastView);
+      this.el.statsOpening.focus();
+    });
     on(this.el.auto, 'click', () => this.handlers.resumeAuto());
     on(this.el.stop, 'click', () => this.handlers.stop());
     on(this.el.afk, 'click', () => this.handlers.toggleAfk());
@@ -1073,12 +1684,44 @@ class WraithPanel {
   }
 
   setTheme(theme) {
-    const name = THEME_NAMES[theme] ? theme : 'carbon';
+    const name = THEME_NAMES[theme] ? theme : 'paper';
     this.panel.dataset.theme = name;
     if (this.el.themeName) this.el.themeName.textContent = THEME_NAMES[name];
     for (const btn of this.panel.querySelectorAll('[data-theme-btn]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
+  }
+
+  #paintVerdict(top, offline, view) {
+    const raw = top && top.evalText ? String(top.evalText) : '';
+    const read = evalRead(raw);
+    let state = read.state;
+    let side = read.side;
+    let phrase = read.phrase;
+    let score = read.score || '–';
+    if (!raw) {
+      score = '–';
+      if (offline) {
+        state = 'error';
+        side = 'Offline';
+        phrase = 'the engine is not ready';
+      } else if (Number(view.ply) > 0) {
+        state = 'loading';
+        side = 'Reading';
+        phrase = 'waiting for the engine score';
+      } else {
+        state = 'idle';
+        side = 'Waiting';
+        phrase = 'open a game to read the position';
+      }
+    }
+    this.el.verdict.dataset.state = state;
+    this.el.verdictSide.textContent = side;
+    this.el.verdictText.textContent = phrase;
+    this.el.verdictCp.textContent = score;
+    this.el.verdictFill.style.width = `${read.state === 'ready' ? read.share : 50}%`;
+    this.el.verdict.setAttribute('aria-label',
+      `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.`);
   }
 
   setTab(tab, persist = true) {
@@ -1156,6 +1799,8 @@ class WraithPanel {
         : v.status === 'thinking' ? 'thinking…' : 'waiting for a board…';
       this.el.lines.appendChild(empty);
     }
+
+    this.#paintVerdict(top, engineOffline, v);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     // One line for the question a player asks between moves: whose move is
@@ -1352,6 +1997,15 @@ class WraithPanel {
           : latest
             ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
             : 'not checked';
+    this.el.updateState.dataset.state = v.updateChecking
+      ? 'checking'
+      : v.updateError
+        ? 'bad'
+        : newer
+          ? 'warn'
+          : latest
+            ? 'ok'
+            : 'idle';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
@@ -1390,9 +2044,46 @@ class WraithPanel {
     }
     const color = this.el.statsColor ? this.el.statsColor.value : 'all';
     const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
-    const sum = history ? reportSummary(filterReports(history, color, opening)) : v.reportSummary;
+    // One study target from the whole archive, not from the current filter: a
+    // filter must not hide the leak that needs the next session. The archive
+    // changes by append, so the grouping is reused on a two-second paint.
+    const nextKey = history
+      ? history.map((item) => `${item.at}|${item.result}|${item.myAcpl}|${item.opening}`).join('\u0000')
+      : 'none';
+    if (this.nextKey !== nextKey) {
+      this.nextKey = nextKey;
+      this.nextStudy = history ? reportNextStudy(history) : null;
+    }
+    const next = this.nextStudy || null;
+    this.lastNext = next;
+    const nextActive = Boolean(next && opening === next.opening);
+    this.el.nextName.textContent = next
+      ? next.opening
+      : history === null ? 'Reading saved games' : 'No study target yet';
+    this.el.nextMeta.textContent = next
+      ? `${next.acpl} cp/move · ${next.games} game${next.games === 1 ? '' : 's'} · ${next.score}%`
+      : history === null
+        ? 'The saved games load with the panel.'
+        : history.length ? 'Play 2 games on one opening.' : 'No saved games yet.';
+    this.el.nextMeta.title = next
+      ? `${next.acpl} centipawns per move, ${next.games} games, ${next.score}% score`
+      : '';
+    this.el.nextBtn.disabled = !next || nextActive;
+    this.el.nextBtn.textContent = nextActive ? 'Filtered' : 'Study this';
+    this.el.nextBtn.setAttribute('aria-label', next
+      ? nextActive ? `${next.opening} is already filtered` : `Filter stats to ${next.opening}`
+      : 'No study target yet');
+    this.el.nextBand.dataset.state = next ? 'ready' : history === null ? 'loading' : 'empty';
+    this.el.filterLine.hidden = opening === 'all';
+    this.el.filterName.textContent = opening;
+    // One filter pass for the whole view. It used to run again for the streak,
+    // the weekday, the hour, the day strip, the after-loss row, the rating
+    // path and the pace: seven copies of the same walk over the archive.
+    const filtered = history ? filterReports(history, color, opening) : [];
+    const sum = history ? reportSummary(filtered) : v.reportSummary;
     const has = Boolean(sum && sum.games);
     const noMatch = Boolean(history && history.length && !has);
+    this.el.statsScore.textContent = has && Number.isFinite(sum.score) ? `${sum.score}%` : '–';
     this.el.statsGames.textContent = has ? String(sum.games) : '–';
     this.el.statsRecord.textContent = has ? `${sum.wins}W · ${sum.losses}L · ${sum.draws}D · ${sum.winRate}%` : '–';
     this.el.statsAcpl.textContent = has && Number.isFinite(sum.acpl) ? `${sum.acpl} cp` : '–';
@@ -1408,15 +2099,15 @@ class WraithPanel {
     this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
       ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
       : '–';
-    const streak = reportStreak(filterReports(history, color, opening));
+    const streak = reportStreak(filtered);
     this.el.statsStreak.textContent = has ? String(streak.current) : '–';
     this.el.statsStreak.title = 'Wins in a row at the newest end of this filter.';
     this.el.statsBestStreak.textContent = has ? String(streak.best) : '–';
     this.el.statsBestStreak.title = 'Longest run of wins in this filter.';
-    const weekday = history ? reportBestWeekday(filterReports(history, color, opening)) : null;
+    const weekday = history ? reportBestWeekday(filtered) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
-    const hour = history ? reportBestHour(filterReports(history, color, opening)) : null;
+    const hour = history ? reportBestHour(filtered) : null;
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
@@ -1426,7 +2117,36 @@ class WraithPanel {
       ? `${String(worstHour.hour).padStart(2, '0')}:00 · ${worstHour.score}% · ${worstHour.games} game${worstHour.games === 1 ? '' : 's'}`
       : '–';
     this.el.statsWorstHour.title = 'Local hour with the lowest score in this filter, from hours with at least two games. A draw is half a point.';
-    const afterLoss = history ? reportAfterLoss(filterReports(history, color, opening)) : null;
+    this.el.statsHour.title = 'Local hour with the best score in this filter. A draw is half a point.';
+    // The day chart uses the same filtered history as the ACPL chart. Empty
+    // windows keep their slot, so the shape of the day stays readable.
+    const hourBox = this.el.hourStrip;
+    if (hourBox) {
+      const rows = history ? reportHourWindows(filtered) : [];
+      const played = rows.filter((row) => row.games > 0);
+      const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+      hourBox.setAttribute('aria-label', best
+        ? `Score by four-hour window. Best ${best.label}: ${best.score}% in ${best.games} game${best.games === 1 ? '' : 's'}.`
+        : 'No games yet');
+      const hourKey = JSON.stringify(rows);
+      if (this.hourKey !== hourKey) {
+        this.hourKey = hourKey;
+        const nodes = rows.map((row) => {
+          const cell = document.createElement('div');
+          cell.className = `hour-cell${row.games ? '' : ' empty'}`;
+          cell.title = `${row.label} · ${row.games ? `${row.score}% · ${row.games} game${row.games === 1 ? '' : 's'}` : 'no games'}`;
+          const bar = document.createElement('i');
+          bar.style.height = `${row.games ? Math.max(3, Math.round(row.score * 0.28)) : 1}px`;
+          const label = document.createElement('span');
+          label.textContent = row.label;
+          cell.append(bar, label);
+          cell.setAttribute('aria-hidden', 'true');
+          return cell;
+        });
+        hourBox.replaceChildren(...nodes);
+      }
+    }
+    const afterLoss = history ? reportAfterLoss(filtered) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
     this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
@@ -1440,31 +2160,47 @@ class WraithPanel {
       : '–';
     this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
 
+    // Rating path: the value after each game in the same filter as the chart.
+    // It answers whether the night is climbing, flat or sliding; the peak dot
+    // shows the best point even when the last game is lower.
+    const ratingPath = history ? reportRatingPath(filtered) : null;
+    this.paintRatingPath(ratingPath);
+    this.paintRatingPace(history ? reportRatingPace(filtered, 5, ratingPath) : null);
+    this.paintSpread(history ? reportAcplSpread(filtered) : null);
+    this.paintLength(history ? reportLengthBuckets(filtered) : null);
+    this.paintBlocks(history ? reportBlocks(filtered) : null);
+    this.paintSessions(history ? reportSessions(filtered) : null);
+    this.paintLevel(history ? reportLevel(filtered) : null);
+
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
     // splits before the filter.
     const sideBox = this.el.statsSides;
     const sideRows = history ? reportSideRows(history) : [];
-    const sideNodes = [];
-    for (const row of sideRows) {
-      const line = document.createElement('div');
-      line.className = `side-row ${row.color}`;
-      const name = document.createElement('span');
-      name.textContent = row.color;
-      const record = document.createElement('b');
-      record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
-      const score = document.createElement('i');
-      score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
-      line.append(name, record, score);
-      sideNodes.push(line);
+    const sideKey = JSON.stringify(sideRows);
+    if (this.sideKey !== sideKey) {
+      this.sideKey = sideKey;
+      const sideNodes = [];
+      for (const row of sideRows) {
+        const line = document.createElement('div');
+        line.className = `side-row ${row.color}`;
+        const name = document.createElement('span');
+        name.textContent = row.color;
+        const record = document.createElement('b');
+        record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
+        const score = document.createElement('i');
+        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
+        line.append(name, record, score);
+        sideNodes.push(line);
+      }
+      if (!sideNodes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = 'no side data';
+        sideNodes.push(empty);
+      }
+      sideBox.replaceChildren(...sideNodes);
     }
-    if (!sideNodes.length) {
-      const empty = document.createElement('div');
-      empty.className = 'empty';
-      empty.textContent = 'no side data';
-      sideNodes.push(empty);
-    }
-    sideBox.replaceChildren(...sideNodes);
     // Best opening for each side: a white idea and a black idea can differ, and
     // the record beside them says how much evidence supports each line.
     const colorBox = this.el.statsOpeningColors;
@@ -1472,28 +2208,32 @@ class WraithPanel {
       const bestBySide = history
         ? reportBestOpeningBySide(history)
         : { white: null, black: null };
-      const colorNodes = [];
-      for (const color of ['white', 'black']) {
-        const row = bestBySide[color];
-        const line = document.createElement('div');
-        line.className = 'opening-row';
-        const name = document.createElement('span');
-        name.textContent = `${color} opening`;
-        const score = document.createElement('b');
-        score.textContent = row ? `${row.opening} ${row.score}% score` : 'none yet';
-        const sample = document.createElement('i');
-        sample.textContent = row
-          ? `${row.wins}W ${row.draws}D ${row.losses}L · ${row.games} game${row.games === 1 ? '' : 's'}`
-          : 'no opening data';
-        line.append(name, score, sample);
-        colorNodes.push(line);
+      const colorKey = JSON.stringify(bestBySide);
+      if (this.openingColorKey !== colorKey) {
+        this.openingColorKey = colorKey;
+        const colorNodes = [];
+        for (const color of ['white', 'black']) {
+          const row = bestBySide[color];
+          const line = document.createElement('div');
+          line.className = 'opening-row';
+          const name = document.createElement('span');
+          name.textContent = `${color} opening`;
+          const score = document.createElement('b');
+          score.textContent = row ? `${row.opening} ${row.score}% score` : 'none yet';
+          const sample = document.createElement('i');
+          sample.textContent = row
+            ? `${row.wins}W ${row.draws}D ${row.losses}L · ${row.games} game${row.games === 1 ? '' : 's'}`
+            : 'no opening data';
+          line.append(name, score, sample);
+          colorNodes.push(line);
+        }
+        colorBox.replaceChildren(...colorNodes);
       }
-      colorBox.replaceChildren(...colorNodes);
     }
     // Opening table: record, score and loss per move. The button switches
     // between the two questions: which opening leaks most, and which one
-    // scores best. The table reads the whole archive, so the two selects above
-    // can narrow the chart without hiding what the other openings did.
+    // scores best. A row is also a filter: a click sets the Opening select,
+    // so the chart, the rating line and the record answer for that opening.
     const openingBox = this.el.statsOpenings;
     if (openingBox) {
       const byScore = Boolean(this.el.openingSort && this.el.openingSort.dataset.mode === 'score');
@@ -1501,13 +2241,21 @@ class WraithPanel {
         this.el.openingCap.textContent = byScore ? 'Opening score · best first' : 'Biggest leaks · loss per move';
       }
       openingBox.setAttribute('aria-label', byScore
-        ? 'Openings by score, best first. A draw is half a point.'
-        : 'Openings by loss per move, worst first.');
+        ? 'Openings by score, best first. A draw is half a point. Each row is a filter button.'
+        : 'Openings by loss per move, worst first. Each row is a filter button.');
       const rows = history ? reportOpeningRows(history, byScore ? 'score' : 'leaks') : [];
-      const nodes = [];
-      for (const row of rows.slice(0, 4)) {
-        const line = document.createElement('div');
+      const openingKey = `${byScore}|${opening}|${JSON.stringify(rows.slice(0, 4))}`;
+      if (this.openingRowsKey !== openingKey) {
+        this.openingRowsKey = openingKey;
+        const nodes = [];
+        for (const row of rows.slice(0, 4)) {
+        const line = document.createElement('button');
+        line.type = 'button';
         line.className = 'opening-row';
+        line.dataset.opening = row.opening;
+        line.setAttribute('aria-label', `Filter Stats by ${row.opening}`);
+        line.title = `Show only ${row.opening} in the chart and rating line`;
+        if (opening === row.opening) line.setAttribute('aria-current', 'true');
         const name = document.createElement('span');
         name.textContent = row.opening;
         const rate = document.createElement('b');
@@ -1521,15 +2269,24 @@ class WraithPanel {
           ? `${row.wins}W ${row.draws}D ${row.losses}L`
           : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
         line.append(name, rate, sample);
-        nodes.push(line);
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = row.opening;
+          this.render(this.lastView);
+          const next = [...this.el.statsOpenings.querySelectorAll('.opening-row')]
+            .find((node) => node.dataset.opening === row.opening);
+          if (next) next.focus();
+        });
+          nodes.push(line);
+        }
+        if (!nodes.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'no opening data';
+          nodes.push(empty);
+        }
+        openingBox.replaceChildren(...nodes);
       }
-      if (!nodes.length) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = 'no opening data';
-        nodes.push(empty);
-      }
-      openingBox.replaceChildren(...nodes);
     }
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
