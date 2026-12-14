@@ -953,7 +953,7 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   assert.equal(focused.active, true);
 });
 
-check('the setup check opens with a summary and eight rows', async (page) => {
+check('the setup check opens with a summary and nine rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('info');
@@ -971,7 +971,7 @@ check('the setup check opens with a summary and eight rows', async (page) => {
   })()`);
   assert.equal(info.hidden, false, 'the rows open');
   assert.equal(info.summaryHidden, false, 'the summary opens with them');
-  assert.equal(info.rows, 8);
+  assert.equal(info.rows, 9);
   assert.match(info.summary, /need a look|Setup ready|blocked/);
   assert.ok(['ok', 'warn', 'bad'].includes(info.state));
   assert.equal(info.expanded, 'true');

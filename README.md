@@ -2,14 +2,16 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.86-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.86) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.87-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.87) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.86](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.86) · 2026-12-14**
+**[1.101.87](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.87) · 2026-12-14**
 
-- Add a five-game block score to Stats
+- Add a **Sessions** card to Stats: games split at 30 minute gaps, the last six session scores, the last score and the best session.
+- Add a **Sessions** row to **Check my setup** with the same count and last score.
+- Keep the card flat: six bars, one accent colour, a dash for an empty slot and no new request or storage write.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
