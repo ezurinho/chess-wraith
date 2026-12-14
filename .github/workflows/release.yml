@@ -117,6 +117,13 @@ jobs:
               --title "CHESS WRAITH — ${{ inputs.version }}" \
               --notes-file .release-notes.md
           else
-            echo "::error::release $TAG is missing; create it locally with ezurinho"
-            exit 1
+            # The tag is pushed above, so the release is created here: a
+            # dispatch that tags but leaves no release is a half-published
+            # version. --verify-tag pins the release to that exact tag.
+            gh release create "$TAG" \
+              --verify-tag \
+              --title "CHESS WRAITH - ${{ inputs.version }}" \
+              --notes-file .release-notes.md
+            gh release upload "$TAG" --clobber \
+              chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
           fi
