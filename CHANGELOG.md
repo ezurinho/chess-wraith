@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.87 - 2026-12-14
+
+- Add a **Sessions** card to Stats: games split at 30 minute gaps, the last six session scores, the last score and the best session.
+- Add a **Sessions** row to **Check my setup** with the same count and last score.
+- Keep the card flat: six bars, one accent colour, a dash for an empty slot and no new request or storage write.
+
 ## 1.101.86 - 2026-12-14
 
 - Add a five-game block score to Stats

@@ -4794,6 +4794,47 @@ function reportBlocks(list, size = BLOCK_SIZE, count = BLOCK_COUNT) {
   };
 }
 
+// A session is a run of games with less than 30 minutes between them. The
+// archive answers "how did the night go": the score and the games of each
+// session, the last one and the best one. Two games far apart are two
+// sessions, never one. Only the last six bars are drawn; the count is total.
+const SESSION_GAP_MINUTES = 30;
+const SESSION_SLOTS = 6;
+
+function reportSessions(list, gapMinutes = SESSION_GAP_MINUTES, slots = SESSION_SLOTS) {
+  const gap = Math.max(1, Number(gapMinutes) || SESSION_GAP_MINUTES) * 60000;
+  const width = Math.max(1, Math.round(Number(slots) || SESSION_SLOTS));
+  const games = (Array.isArray(list) ? list : [])
+    .filter((item) => item && item.result && Number.isFinite(Number(item.at)))
+    .map((item) => ({ result: item.result, at: Number(item.at) }))
+    .sort((a, b) => a.at - b.at);
+  const groups = [];
+  for (const item of games) {
+    let row = groups[groups.length - 1];
+    if (!row || item.at - row.to >= gap) {
+      row = { from: item.at, to: item.at, games: 0, wins: 0, draws: 0, losses: 0 };
+      groups.push(row);
+    }
+    row.to = item.at;
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else if (item.result === 'loss') row.losses += 1;
+  }
+  for (const row of groups) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const best = groups.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
+  return {
+    gapMinutes: Math.round(gap / 60000),
+    sessions: groups.slice(-width),
+    count: groups.length,
+    games: games.length,
+    best,
+    last: groups[groups.length - 1] || null
+  };
+}
+
 // Loss per move, one game at a time: six fixed bands and the middle half.
 // The average can hide a night with two clean games and two blunders; the
 // spread shows it. A game without a loss per move is a hole, not a zero, and
@@ -4906,7 +4947,8 @@ function doctorRows(v = {}, now = Date.now()) {
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
   else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
   const lastError = warn || updateError || ratingError;
-  return [
+  const sessions = v.sessions && Array.isArray(v.sessions.sessions) ? v.sessions : null;
+  const rows = [
     { label: 'Installed', value: version, state: 'ok' },
     { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
     { label: 'Engine', value: engine, state: engine === 'Offline' ? 'bad' : engine === 'Starting' ? 'warn' : 'ok' },
@@ -4916,6 +4958,16 @@ function doctorRows(v = {}, now = Date.now()) {
     { label: 'Update check', value: checked, state: checked === 'Never' ? 'warn' : 'ok' },
     { label: 'Last error', value: lastError || 'None recorded', state: lastError ? 'warn' : 'ok' }
   ];
+  // The row exists only when the panel hands over the archive; a test that
+  // checks the other eight rows does not need a fake session list.
+  if (sessions) {
+    rows.splice(7, 0, {
+      label: 'Sessions',
+      value: sessions.count ? `${sessions.count} session${sessions.count === 1 ? '' : 's'} · last ${sessions.last.score}%` : 'No sessions yet',
+      state: sessions.count ? 'ok' : 'warn'
+    });
+  }
+  return rows;
 }
 
 // One line above the rows. It counts the states instead of making the reader
@@ -5910,6 +5962,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .block-cell.zero i{background:var(--line-strong)}
 .block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
   font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+.session-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.session-chart .block-cell i{max-width:30px}
 
 /* Next study: one action, not another table. The accent edge makes it the
    first thing the eye lands on after the summary. Flat surface, no shadow. */
@@ -6282,6 +6337,12 @@ const PANEL_HTML = `
           <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Sessions</span><span class="card-s" data-el="sessionSamples">30 min gaps</span></div>
+          <div class="spread-cap"><span>score by session</span><b data-el="sessionSummary">–</b></div>
+          <div class="session-chart" data-el="sessionChart" role="img" aria-label="No sessions yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -6596,11 +6657,54 @@ class WraithPanel {
     box.replaceChildren(...nodes);
   }
 
+  // Six session bars. The key stops a two-second repaint from rebuilding
+  // them when the archive did not change.
+  paintSessions(sessions) {
+    const box = this.el.sessionChart;
+    if (!box) return;
+    const data = sessions || reportSessions([]);
+    const parts = data.sessions.map((row, index) =>
+      `session ${index + 1}: ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.sessions.length
+      ? `Score by session over ${data.count} session${data.count === 1 ? '' : 's'}. ${parts.join('. ')}.`
+      : 'No sessions yet');
+    const key = `${data.count}|${data.sessions.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    if (this.sessionKey === key) return;
+    this.sessionKey = key;
+    if (this.el.sessionSummary) {
+      this.el.sessionSummary.textContent = data.last
+        ? `last ${data.last.score}% · ${data.last.games} game${data.last.games === 1 ? '' : 's'}`
+        : '30-min gaps';
+    }
+    if (this.el.sessionSamples) {
+      this.el.sessionSamples.textContent = data.count
+        ? `${data.count} session${data.count === 1 ? '' : 's'}`
+        : '30 min gaps';
+    }
+    const nodes = data.sessions.map((row, index) => {
+      const cell = document.createElement('div');
+      cell.className = `block-cell${row.games ? '' : ' zero'}`;
+      cell.title = row.games
+        ? `Session ${index + 1} · ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`
+        : `Session ${index + 1} · no games`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = row.games ? `${Math.max(3, Math.round(row.score * 0.5))}px` : '1px';
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
-    const rows = doctorRows(this.lastView || {});
+    const view = this.lastView || {};
+    const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
+    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null }));
     const counts = doctorSummary(rows);
     if (this.el.doctorLine) {
       this.el.doctorLine.hidden = false;
@@ -7468,6 +7572,7 @@ class WraithPanel {
     this.paintSpread(history ? reportAcplSpread(filtered) : null);
     this.paintLength(history ? reportLengthBuckets(filtered) : null);
     this.paintBlocks(history ? reportBlocks(filtered) : null);
+    this.paintSessions(history ? reportSessions(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

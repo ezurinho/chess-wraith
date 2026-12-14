@@ -433,6 +433,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .block-cell.zero i{background:var(--line-strong)}
 .block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
   font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+.session-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.session-chart .block-cell i{max-width:30px}
 
 /* Next study: one action, not another table. The accent edge makes it the
    first thing the eye lands on after the summary. Flat surface, no shadow. */
@@ -805,6 +808,12 @@ const PANEL_HTML = `
           <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Sessions</span><span class="card-s" data-el="sessionSamples">30 min gaps</span></div>
+          <div class="spread-cap"><span>score by session</span><b data-el="sessionSummary">–</b></div>
+          <div class="session-chart" data-el="sessionChart" role="img" aria-label="No sessions yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -1119,11 +1128,54 @@ class WraithPanel {
     box.replaceChildren(...nodes);
   }
 
+  // Six session bars. The key stops a two-second repaint from rebuilding
+  // them when the archive did not change.
+  paintSessions(sessions) {
+    const box = this.el.sessionChart;
+    if (!box) return;
+    const data = sessions || reportSessions([]);
+    const parts = data.sessions.map((row, index) =>
+      `session ${index + 1}: ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`);
+    box.setAttribute('aria-label', data.sessions.length
+      ? `Score by session over ${data.count} session${data.count === 1 ? '' : 's'}. ${parts.join('. ')}.`
+      : 'No sessions yet');
+    const key = `${data.count}|${data.sessions.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    if (this.sessionKey === key) return;
+    this.sessionKey = key;
+    if (this.el.sessionSummary) {
+      this.el.sessionSummary.textContent = data.last
+        ? `last ${data.last.score}% · ${data.last.games} game${data.last.games === 1 ? '' : 's'}`
+        : '30-min gaps';
+    }
+    if (this.el.sessionSamples) {
+      this.el.sessionSamples.textContent = data.count
+        ? `${data.count} session${data.count === 1 ? '' : 's'}`
+        : '30 min gaps';
+    }
+    const nodes = data.sessions.map((row, index) => {
+      const cell = document.createElement('div');
+      cell.className = `block-cell${row.games ? '' : ' zero'}`;
+      cell.title = row.games
+        ? `Session ${index + 1} · ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'}`
+        : `Session ${index + 1} · no games`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = row.games ? `${Math.max(3, Math.round(row.score * 0.5))}px` : '1px';
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
-    const rows = doctorRows(this.lastView || {});
+    const view = this.lastView || {};
+    const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
+    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null }));
     const counts = doctorSummary(rows);
     if (this.el.doctorLine) {
       this.el.doctorLine.hidden = false;
@@ -1991,6 +2043,7 @@ class WraithPanel {
     this.paintSpread(history ? reportAcplSpread(filtered) : null);
     this.paintLength(history ? reportLengthBuckets(filtered) : null);
     this.paintBlocks(history ? reportBlocks(filtered) : null);
+    this.paintSessions(history ? reportSessions(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
