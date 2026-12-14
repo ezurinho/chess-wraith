@@ -2207,8 +2207,9 @@ function sanFromNodeText(text, figurine) {
   // A result marker or a lone clock is not a move. A move list can hold one
   // after the last move; returning it made the replay reject the whole game.
   if (NOT_A_MOVE.test(clean)) return '';
-  // A figurine can arrive as the Unicode piece in the text, not only as an
-  // icon attribute; the replay only reads the PGN letter.
+  // A pawn figurine has no PGN letter: drop the glyph and keep "e4". The
+  // other figurines map to their piece letter.
+  if (clean[0] === '\u2659' || clean[0] === '\u265F') clean = clean.slice(1);
   if (FIGURINE_LETTER[clean[0]]) clean = FIGURINE_LETTER[clean[0]] + clean.slice(1);
   if (!/^[KQRBNOa-h0]/.test(clean)) return '';
   // A pawn "figurine" is just a pawn: prefixing it would turn exd5 into Pexd5.

@@ -49,6 +49,9 @@ test('a figurine icon supplies the piece only when the text lacks it', () => {
   // Chess.com can put the Unicode glyph in the text or the attribute.
   assert.equal(board.sanFromNodeText('\u265Ef3', ''), 'Nf3');
   assert.equal(board.sanFromNodeText('f3', '\u2658'), 'Nf3');
+  // A pawn glyph carries no letter; keeping it dropped the first pawn move.
+  assert.equal(board.sanFromNodeText('\u2659e4', ''), 'e4');
+  assert.equal(board.sanFromNodeText('\u265Fe4', ''), 'e4');
 });
 
 test('a complete move list is ordered by ply regardless of DOM order', () => {
