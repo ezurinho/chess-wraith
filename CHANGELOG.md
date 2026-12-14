@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.88 - 2026-12-14
+
+- Add the level check card to Stats
+
 ## 1.101.87 - 2026-12-14
 
 - Add a **Sessions** card to Stats: games split at 30 minute gaps, the last six session scores, the last score and the best session.
