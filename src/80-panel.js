@@ -62,8 +62,8 @@ const PANEL_CSS = `
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;box-shadow:0 0 0 2px var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
-.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--ink)}
-.sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:uppercase;color:var(--dim-2)}
+.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--ink)}
+.sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--dim-2)}
 .sub b{color:var(--acc);font-weight:700}
 .iconbtn{all:unset;flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s,transform .12s}
 .iconbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
@@ -74,7 +74,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .chips{display:flex;align-items:center;gap:6px;padding:0 11px 9px}
 .chip{all:unset;flex:none;padding:4px 9px;border-radius:999px;cursor:pointer;
-  font:700 8.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;
+  font:700 8.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;
   color:var(--dim-2);background:rgba(255,255,255,.04);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s,transform .12s}
 .chip:hover{color:var(--ink);border-color:var(--line-strong)}
 .chip:active{transform:scale(.96)}
@@ -82,7 +82,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .chip.afk.on{color:var(--ink-on-acc);background:var(--acc);border-color:var(--acc)}
 .chip.warn{color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 28%,transparent)}
 .chip .k{color:color-mix(in srgb,currentColor 55%,transparent);margin-right:4px}
-.pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:uppercase}
+.pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:lowercase}
 
 .race-line{height:2px;margin:0 11px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden;opacity:0;transition:opacity .2s}
 .panel[data-state="running"] .race-line{opacity:1}
@@ -96,7 +96,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .rail-btn:active{transform:scale(.9)}
 .rail-btn svg{width:15px;height:15px;display:block}
 .rail-btn::after{content:attr(data-label);position:absolute;left:calc(100% + 7px);top:50%;z-index:6;padding:4px 7px;border-radius:6px;white-space:nowrap;pointer-events:none;
-  font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);background:var(--bg-hi);border:1px solid var(--line-strong);
+  font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--ink-2);background:var(--bg-hi);border:1px solid var(--line-strong);
   opacity:0;transform:translate(-3px,-50%);transition:opacity .16s,transform .16s}
 .rail-btn:hover::after,.rail-btn:focus-visible::after{opacity:1;transform:translate(0,-50%)}
 .rail-glide{position:absolute;left:6px;top:9px;width:30px;height:30px;border-radius:9px;background:var(--acc-dim);border:1px solid var(--line-strong);
@@ -116,7 +116,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-tab="live"] .v-live,.panel[data-tab="tune"] .v-tune,.panel[data-tab="info"] .v-info,.panel[data-tab="stats"] .v-stats{display:block;animation:nt-view .28s cubic-bezier(.2,.9,.25,1) both}
 @keyframes nt-view{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .view-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 1px 8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
-.view-head span{display:inline-flex;align-items:center;gap:6px;font:800 7.5px/1 var(--font-ui);letter-spacing:.18em;text-transform:uppercase;color:var(--acc)}
+.view-head span{display:inline-flex;align-items:center;gap:6px;font:800 7.5px/1 var(--font-ui);letter-spacing:.18em;text-transform:lowercase;color:var(--acc)}
 .view-head span::before{content:'';width:10px;height:1px;border-radius:99px;background:var(--acc)}
 .chart{display:flex;align-items:flex-end;gap:3px;height:56px;padding:8px 1px 0;margin-bottom:2px}
 .bar{flex:1 1 0;min-width:3px;border-radius:3px 3px 0 0;background:var(--dim-2);opacity:.9}
@@ -134,7 +134,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stat b.mid{font-size:20px}
 .stat b.bump{animation:nt-bump .32s cubic-bezier(.34,1.4,.5,1)}
 @keyframes nt-bump{0%{transform:scale(1)}35%{transform:scale(1.11)}100%{transform:scale(1)}}
-.stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
+.stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:lowercase;color:var(--dim)}
 .sep{display:block;width:1px;height:34px;background:var(--line-strong)}
 
 .card{position:relative;margin-bottom:9px;padding:9px 10px 10px;border-radius:10px;
@@ -145,11 +145,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .card::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:99px;
   background:var(--acc);opacity:.85}
 .card-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-bottom:7px}
-.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:uppercase;color:var(--ink-2)}
+.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:lowercase;color:var(--ink-2)}
 .card-s{font:600 8.5px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2)}
 .card-age{margin-left:auto;font:600 8px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
 .panel[data-state="running"] .card-s.live{color:var(--acc)}
 
+.move-status{display:flex;align-items:center;gap:6px;margin:0 1px 7px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);border:1px solid var(--line);font:600 9px/1.2 var(--font-ui);color:var(--dim);transition:border-color .2s,background .2s}
+.move-status b{flex:none;font-weight:700;color:var(--ink-2)}
+.move-status .move-detail{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 8.5px/1.2 var(--font-mono);color:var(--dim-2)}
+.move-dot{width:5px;height:5px;border-radius:50%;background:var(--dim-2);flex:none}
+.move-status[data-tone="you"] .move-dot{background:var(--acc)}
+.move-status[data-tone="warn"] .move-dot{background:var(--warn)}
 .lines{display:flex;flex-direction:column;gap:3px}
 .line{display:flex;gap:6px;font:11px/1.45 var(--font-mono);white-space:nowrap;overflow:hidden}
 .line b{flex:none;min-width:44px;font-weight:700;color:var(--dim-2);font-variant-numeric:tabular-nums}
@@ -169,7 +175,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:8px}
 .seg button{all:unset;display:grid;place-items:center;padding:6px 2px;border-radius:8px;cursor:pointer;text-align:center;
-  font:700 9px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
+  font:700 9px/1.2 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;color:var(--dim);
   background:rgba(255,255,255,.035);border:1px solid var(--line);transition:color .15s,background .15s,border-color .15s}
 .seg button:hover{color:var(--ink-2);border-color:var(--line-strong)}
 .seg button[aria-pressed="true"]{color:var(--acc-2);background:var(--acc-dim);border-color:color-mix(in srgb,var(--acc) 38%,transparent)}
@@ -178,7 +184,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .set-lbl{font:500 10.5px/1.35 var(--font-ui);color:var(--ink-2);min-width:0}
 .set-lbl i{display:block;font-style:normal;color:var(--dim-2);font-size:8.5px;letter-spacing:.04em}
 .set-val{display:flex;align-items:center;gap:6px;flex:none}
-.set-on{font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--acc-2)}
+.set-on{font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;color:var(--acc-2)}
 .num{width:58px;padding:3px 6px;border-radius:6px;border:1px solid var(--line);background:rgba(0,0,0,.28);
   color:var(--ink-2);font:600 10px/1.4 var(--font-mono);font-variant-numeric:tabular-nums;text-align:right;color-scheme:dark}
 .num:focus-visible{outline:2px solid var(--acc);outline-offset:1px;border-color:var(--acc)}
@@ -204,7 +210,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .info-row b{font:600 10px/1.5 var(--font-mono);color:var(--ink-2)}
 .info-row a{color:var(--acc-2);text-decoration:none;border-bottom:1px dotted color-mix(in srgb,var(--acc) 45%,transparent)}
 .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 11px;border-top:1px solid var(--line);
-  font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--dim-2)}
+  font:600 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:lowercase;color:var(--dim-2)}
 .warnline{color:var(--ink-warn);font-size:8.5px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resize{position:absolute;right:2px;bottom:2px;z-index:5;width:16px;height:16px;cursor:nwse-resize;touch-action:none;
   opacity:.55;border-right:2px solid var(--line-strong);border-bottom:2px solid var(--line-strong);border-radius:0 0 10px 0;
@@ -221,16 +227,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-collapsed="true"] .body{display:none}
 .panel[data-collapsed="true"] .head{border-bottom:0}
 .panel[data-collapsed="true"] .head::after{display:none}
-.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
+.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
 .upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .upd svg{width:10px;height:10px;flex:none}
 .upd[hidden]{display:none}
 @keyframes nt-pulse{0%,100%{opacity:1}55%{opacity:.45}}
 .card-actions{display:flex;gap:6px;padding:7px 0 0}
-.card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase;text-align:center;cursor:pointer;text-decoration:none}
+.card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-align:center;cursor:pointer;text-decoration:none}
 .card-actions .act:hover{border-color:var(--acc);color:var(--acc)}
 .band{display:grid;gap:5px;margin:2px 0 9px;padding:7px 9px;border-radius:9px;background:rgba(255,255,255,.022);border:1px solid var(--line)}
-.band-h{display:flex;align-items:baseline;justify-content:space-between;font:700 7.5px/1 var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--dim-2)}
+.band-h{display:flex;align-items:baseline;justify-content:space-between;font:700 7.5px/1 var(--font-ui);letter-spacing:.14em;text-transform:lowercase;color:var(--dim-2)}
 .band-h b{font:700 11px/1 var(--font-mono);letter-spacing:0;color:var(--acc)}
 .band-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden}
 .band-bar i{display:block;height:100%;transform:scaleX(var(--band,0));transform-origin:left center;background:var(--acc);transition:transform .3s}
@@ -319,8 +325,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 /* Stats chart: a fixed 0-100 cp scale, so a taller bar always means a worse
    game and two panels can be compared without guessing the scale. */
 .opening-list{display:grid;gap:2px;margin-top:7px;padding-top:5px;border-top:1px solid var(--line)}
-.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
-.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:uppercase}
+.opening-cap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
+.opening-sort{all:unset;cursor:pointer;padding:2px 6px;border-radius:5px;border:1px solid var(--line);color:var(--dim-2);font:700 8px/1.3 var(--font-ui);letter-spacing:.06em;text-transform:lowercase}
 .opening-sort:hover,.opening-sort:focus-visible{color:var(--acc-2);border-color:var(--line-strong)}
 .opening-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:2px 0;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
@@ -328,14 +334,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .side-list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:7px 0 2px}
 .opening-colors{display:grid;gap:2px;margin:4px 0 8px}
 .side-row{display:grid;gap:1px;padding:5px 7px;border:1px solid var(--line);background:var(--card);font:500 10px/1.4 var(--font-ui);color:var(--dim)}
-.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.side-row span{font:700 8px/1.4 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .side-row b{font:600 11px/1.4 var(--font-mono);color:var(--ink-2)}
 .side-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
 .stats-filter{display:flex;gap:6px;padding:0 0 7px}
-.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--dim-2)}
+.stats-filter label{display:flex;align-items:center;gap:4px;flex:1;min-width:0;font:700 8px/1 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;color:var(--dim-2)}
 .stats-filter select{min-width:0;flex:1;padding:3px 4px;border-radius:5px;border:1px solid var(--line);background:var(--bg-hi);color:var(--ink-2);font:11px/1.2 var(--font-mono)}
 .chart-cap{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px 42px;
-  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 9px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 .chart-wrap{display:grid;grid-template-columns:34px minmax(0,1fr);gap:7px;align-items:stretch}
 .chart-y{display:flex;flex-direction:column;justify-content:space-between;padding:1px 0;
   font:600 9px/1 var(--font-mono);color:var(--dim-2);text-align:right;font-variant-numeric:tabular-nums}
@@ -347,7 +353,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .bar.draw{background:var(--warn)}
 .bar.empty{height:2px;background:var(--line-strong)}
 .chart-x{display:flex;justify-content:space-between;margin:5px 0 7px 41px;
-  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
+  font:600 9px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
 `;
 
 const ICON = {
@@ -391,6 +397,11 @@ const PANEL_HTML = `
     </div>
     <div class="views">
       <div class="view v-live">
+        <div class="move-status" data-el="moveStatus" role="status" aria-live="polite">
+          <span class="move-dot" aria-hidden="true"></span>
+          <b data-el="moveState">no board</b>
+          <span class="move-detail" data-el="moveDetail">open a game</span>
+        </div>
         <div class="hero">
           <div class="stat"><b data-el="eval">–</b><span>Eval</span></div>
           <span class="sep" aria-hidden="true"></span>
@@ -1142,6 +1153,32 @@ class WraithPanel {
     }
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
+    // One line for the question a player asks between moves: whose move is
+    // it, and how far into the game. Passive tabs and an unreadable turn are
+    // named instead of showing a move that is not there.
+    const ply = Math.max(0, Number(v.ply) || 0);
+    let moveState = 'no board';
+    let moveTone = 'idle';
+    if (v.passiveTab) {
+      moveState = 'passive tab';
+      moveTone = 'warn';
+    } else if (v.turn) {
+      if (v.turnCertain === false) {
+        moveState = 'turn unreadable';
+        moveTone = 'warn';
+      } else if (v.myTurn) {
+        moveState = 'your move';
+        moveTone = 'you';
+      } else {
+        moveState = 'their move';
+      }
+    }
+    this.el.moveState.textContent = moveState;
+    this.el.moveStatus.dataset.tone = moveTone;
+    const clockLeft = Number.isFinite(v.clock) ? `${Math.round(v.clock)}s left` : '';
+    this.el.moveDetail.textContent = v.turn
+      ? `move ${Math.floor(ply / 2) + 1}${clockLeft ? ` · ${clockLeft}` : ''}`
+      : 'open a game';
     const band = Number(v.band) || 0;
     // `v.acpl > 0` hid a measured zero: a game whose moves all matched the
     // engine is 0 cp/move, not a missing sample. The count tells them apart.

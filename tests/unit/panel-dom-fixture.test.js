@@ -213,3 +213,27 @@ test('a new game adds its side and opening to the selects', () => {
     stop();
   }
 });
+
+test('the live panel names whose move it is and how far the game is', () => {
+  const { api, stop } = boot();
+  try {
+    api.panel.render({ turn: 'w', myTurn: true, turnCertain: true, ply: 24, clock: 41 });
+    assert.equal(api.panel.el.moveState.textContent, 'your move');
+    assert.equal(api.panel.el.moveDetail.textContent, 'move 13 · 41s left');
+    assert.equal(api.panel.el.moveStatus.dataset.tone, 'you');
+
+    api.panel.render({ turn: 'b', myTurn: false, turnCertain: false, ply: 25 });
+    assert.equal(api.panel.el.moveState.textContent, 'turn unreadable');
+    assert.equal(api.panel.el.moveStatus.dataset.tone, 'warn');
+
+    api.panel.render({ turn: 'b', myTurn: false, turnCertain: true, ply: 25, clock: 9 });
+    assert.equal(api.panel.el.moveState.textContent, 'their move');
+    assert.equal(api.panel.el.moveDetail.textContent, 'move 13 · 9s left');
+
+    api.panel.render({});
+    assert.equal(api.panel.el.moveState.textContent, 'no board');
+    assert.equal(api.panel.el.moveDetail.textContent, 'open a game');
+  } finally {
+    stop();
+  }
+});
