@@ -1,14 +1,14 @@
 # Verify CHESS WRAITH
 
-1. Install 1.101.87 and open `https://www.chess.com/play/online`.
+1. Install 1.101.88 and open `https://www.chess.com/play/online`.
 2. Open the panel. It must open in **Paper**: warm off-white stock, dark ink and one deep green accent. The four view controls must say **Live**, **Tune**, **Info** and **Stats**. No view is a symbol alone.
-3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.101.87`.
+3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.101.88`.
 4. Open Info, then **Check my setup**.
 5. The first line must show the version you installed.
 6. **Browser** must say `Connected` and a move count above zero.
 7. **Account** must show your name. If it says `Not signed in`, sign in on Chess.com.
 8. **Data needed** must say `Nothing.` If it asks for a board, open a game. If it reports the engine offline, reload the tab.
-9. **Last error** must say `None recorded`. Any other text is the error you should send. The nine rows must stay the same.
+9. **Last error** must say `None recorded`. Any other text is the error you should send. The ten rows must stay the same.
 10. Open Live. The **Position** strip must show one sentence, a white/black bar, the leading side and the exact score. With no score it must say `Open a game to read the position.` or `Reading`; it must not show `0.00`. With `+1.20` it must name White and `clearly better`. A mate must name the side and the count. If the engine is offline, the strip must say `Offline`.
 11. The **Eval** number must match the score in the strip. A missing score is `–`, not zero.
 12. Open Stats. **Rating path** must show a line, the start, the peak and the current rating from the games you saved. A game with no rating is skipped; it never becomes a zero.
@@ -18,7 +18,7 @@
 16. The **Stats summary** must show the score, the loss per move and the game count. The score counts a draw as half a point.
 17. The **Spread** card must show six bars, one for each loss band. The line above the bars must show the median and the middle half, for example `median 60 · half 30–80`. With fewer than three games, the line must ask for three. A bar must never show a game that has no loss per move.
 18. Click an **Opening** row. The Opening select must show that opening, the form chart must keep only those games, and the row must keep a visible current state. Choose **all** in the Opening select to clear the filter.
-19. Press **Check my setup**. The summary line must count the ready and warning rows, and each value must use its state color. The nine rows must stay the same. `node --test tests/unit/doctor.test.js` covers this read-only check. The ninth row, **Sessions**, shows the session count and the last score.
+19. Press **Check my setup**. The summary line must count the ready and warning rows, and each value must use its state color. The ten rows must stay the same. `node --test tests/unit/doctor.test.js` covers this read-only check. The ninth row, **Sessions**, shows the session count and the last score.
 
 ## Sessions (1.101.87)
 
@@ -71,3 +71,14 @@ No real Chess.com game, account or live board was used. The browser harness serv
 6. The live check uses the GitHub release API for the tag and raw `update.json` for the proof. jsDelivr is the fallback. The test does not install a new script; Tampermonkey does that from `@updateURL`.
 
 If the panel does not appear, check that Tampermonkey allows scripts on `chess.com`. If the version is old, open the Info card and press **check now**.
+
+## Level check (1.101.88)
+
+1. Open Stats with saved games that have a rating and at least five assessed moves.
+2. Find **Level check**. It has five bars, one for each band from -100 or less to +100 or more.
+3. The headline reads `median +N · M games`, and the small line names how many games are above and below the account rating.
+4. A game without a rating or five assessed moves is not a bar. An empty archive says `no rated games` and keeps five empty slots.
+5. The card follows the same Opening filter as the other Stats cards.
+6. At 360 px the card stays inside the panel and the five bars do not scroll sideways. The Chromium check writes `docs/screenshots/stats-360x800.png` with this card in view.
+7. `node --test tests/unit/level-report.test.js` covers the band edges, an even sample, a missing delta, the empty archive and the doctor row.
+8. **Check my setup** has a **Level check** row with the same median and count.

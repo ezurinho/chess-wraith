@@ -953,7 +953,7 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   assert.equal(focused.active, true);
 });
 
-check('the setup check opens with a summary and nine rows', async (page) => {
+check('the setup check opens with a summary and ten rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('info');
@@ -971,7 +971,7 @@ check('the setup check opens with a summary and nine rows', async (page) => {
   })()`);
   assert.equal(info.hidden, false, 'the rows open');
   assert.equal(info.summaryHidden, false, 'the summary opens with them');
-  assert.equal(info.rows, 9);
+  assert.equal(info.rows, 10);
   assert.match(info.summary, /need a look|Setup ready|blocked/);
   assert.ok(['ok', 'warn', 'bad'].includes(info.state));
   assert.equal(info.expanded, 'true');
@@ -1097,8 +1097,9 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
     ChessWraith.panel.setTab('stats');
     const views = ChessWraith.panel.el.chart.closest('.views');
     const blockCard = ChessWraith.panel.el.blockChart.closest('.card');
-    views.scrollTop = Math.max(0, blockCard.offsetTop - 12);
-    const card = blockCard.getBoundingClientRect();
+    const levelCard = ChessWraith.panel.el.levelChart.closest('.card');
+    views.scrollTop = Math.max(0, levelCard.offsetTop - 12);
+    const card = levelCard.getBoundingClientRect();
     const panel = ChessWraith.panel.panel.getBoundingClientRect();
     return {
       cardRight: card.right,
@@ -1109,13 +1110,19 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
       panelHeight: panel.height,
       overflow: views.scrollWidth - views.clientWidth,
       label: ChessWraith.panel.el.blockChart.getAttribute('aria-label'),
-      cells: ChessWraith.panel.el.blockChart.querySelectorAll('.block-cell').length
+      cells: ChessWraith.panel.el.blockChart.querySelectorAll('.block-cell').length,
+      levelCells: ChessWraith.panel.el.levelChart.querySelectorAll('.block-cell').length,
+      levelLabel: ChessWraith.panel.el.levelChart.getAttribute('aria-label'),
+      levelText: ChessWraith.panel.el.levelMedian ? ChessWraith.panel.el.levelMedian.textContent : ''
     };
   })()`);
   assert.ok(stats.cardRight <= stats.panelRight + 0.5, 'the Blocks card stays inside the panel');
   assert.ok(stats.overflow <= 1, `no horizontal overflow in Stats: ${stats.overflow}`);
   assert.equal(stats.cells, 4, 'the card keeps four blocks');
   assert.match(stats.label, /Score by five games|No saved games/);
+  assert.equal(stats.levelCells, 5, 'the level card keeps five bands');
+  assert.match(stats.levelLabel, /Play versus account rating|No rated games/);
+  assert.match(stats.levelText, /median|no rated games/);
   await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'stats-360x800.png'), {
     x: stats.panelLeft, y: stats.panelTop, width: stats.panelWidth, height: stats.panelHeight
   });

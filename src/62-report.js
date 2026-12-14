@@ -659,6 +659,47 @@ function reportCsv(list) {
 
 // Read-only setup check. Every value comes from the same panel snapshot the
 // user already sees; it does not open a page, call the engine or touch storage.
+// Five fixed bands around the account rating. A positive delta is play above
+// the account. A game without both numbers is not a band.
+const LEVEL_BANDS = [
+  { key: 'up2', label: '+100 or more', from: 100, to: Infinity },
+  { key: 'up1', label: '+25 to +99', from: 25, to: 99 },
+  { key: 'level', label: '-24 to +24', from: -24, to: 24 },
+  { key: 'down1', label: '-99 to -25', from: -99, to: -25 },
+  { key: 'down2', label: '-100 or less', from: -Infinity, to: -100 }
+];
+
+function reportLevel(list) {
+  const games = (Array.isArray(list) ? list : []).filter((item) => item && Number.isFinite(item.delta));
+  const rows = LEVEL_BANDS.map((band) => ({ key: band.key, label: band.label, count: 0, share: 0 }));
+  for (const item of games) {
+    const index = LEVEL_BANDS.findIndex((band) => item.delta >= band.from && item.delta <= band.to);
+    if (index >= 0) rows[index].count += 1;
+  }
+  const values = games.map((item) => item.delta).sort((a, b) => a - b);
+  const median = values.length
+    ? (values.length % 2
+      ? values[(values.length - 1) / 2]
+      : Math.round((values[values.length / 2 - 1] + values[values.length / 2]) / 2))
+    : null;
+  for (const row of rows) row.share = games.length ? Math.round((row.count / games.length) * 100) : 0;
+  const above = rows[0].count + rows[1].count;
+  const below = rows[3].count + rows[4].count;
+  return {
+    games: games.length,
+    rows,
+    median,
+    above,
+    below,
+    label: games.length
+      ? `median ${median > 0 ? '+' : ''}${median} · ${games.length} game${games.length === 1 ? '' : 's'}`
+      : 'no rated games',
+    detail: games.length
+      ? `${above} above · ${below} below the account rating.`
+      : 'A game needs an account rating and five assessed moves.'
+  };
+}
+
 function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
@@ -697,6 +738,15 @@ function doctorRows(v = {}, now = Date.now()) {
       label: 'Sessions',
       value: sessions.count ? `${sessions.count} session${sessions.count === 1 ? '' : 's'} · last ${sessions.last.score}%` : 'No sessions yet',
       state: sessions.count ? 'ok' : 'warn'
+    });
+  }
+  // The row exists only when the panel hands over the archive.
+  const level = v.level && Array.isArray(v.level.rows) ? v.level : null;
+  if (level) {
+    rows.splice(rows.length - 1, 0, {
+      label: 'Level check',
+      value: level.games ? level.label : 'no rated games',
+      state: level.games ? 'ok' : 'warn'
     });
   }
   return rows;

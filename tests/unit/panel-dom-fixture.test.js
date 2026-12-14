@@ -241,7 +241,7 @@ test('the mounted setup check fills its live status rows', () => {
     api.panel.el.doctorBtn.click();
     assert.equal(box.hidden, false);
     assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'true');
-    assert.equal(box.querySelectorAll('.row').length, 9);
+    assert.equal(box.querySelectorAll('.row').length, 10);
     assert.match(box.textContent, /Installed\d+\.\d+\.\d+/);
     assert.match(box.textContent, /Data needed/);
   } finally {

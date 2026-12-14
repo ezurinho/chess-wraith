@@ -430,6 +430,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .block-cell.partial b{color:var(--dim)}
 .block-cell.partial i{background:var(--dim-2)}
 .block-cell.zero b{color:var(--dim-2);font-weight:500}
+/* Level check: five fixed bands of play above or below the account rating. */
+.level-chart{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.level-chart .block-cell b{font-size:10px}
 .block-cell.zero i{background:var(--line-strong)}
 .block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
   font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:uppercase}
@@ -814,6 +818,12 @@ const PANEL_HTML = `
           <div class="block-axis" aria-hidden="true"><span>older</span><span>newer</span></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Level check</span><span class="card-s" data-el="levelSamples">performance - rating</span></div>
+          <div class="spread-cap"><span>play vs account</span><b data-el="levelMedian">-</b></div>
+          <div class="level-chart" data-el="levelChart" role="img" aria-label="No rated games yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>below</span><span>level</span><span>above</span></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -1169,13 +1179,49 @@ class WraithPanel {
     box.replaceChildren(...nodes);
   }
 
+  // Five fixed bands of performance minus rating. The median is the headline;
+  // a game without a rating or five assessed moves is not a band.
+  paintLevel(level) {
+    const box = this.el.levelChart;
+    if (!box) return;
+    const data = level || reportLevel([]);
+    const max = data.rows.reduce((most, row) => Math.max(most, row.count), 0);
+    if (this.el.levelMedian) {
+      this.el.levelMedian.textContent = data.games
+        ? `median ${data.median > 0 ? '+' : ''}${data.median} · ${data.games} game${data.games === 1 ? '' : 's'}`
+        : 'no rated games';
+    }
+    if (this.el.levelSamples) {
+      this.el.levelSamples.textContent = data.games ? `${data.above} above · ${data.below} below` : 'performance - rating';
+    }
+    box.setAttribute('aria-label', data.games
+      ? `Play versus account rating over ${data.games} game${data.games === 1 ? '' : 's'}. Median ${data.median > 0 ? 'plus ' : ''}${data.median}. ` + data.rows.map((row) => `${row.label}: ${row.count}`).join('. ')
+      : 'No rated games yet. A game needs an account rating and five assessed moves.');
+    const key = `${data.games}|${data.median}|${data.rows.map((row) => row.count).join(',')}`;
+    if (this.levelKey === key) return;
+    this.levelKey = key;
+    const nodes = data.rows.map((row) => {
+      const cell = document.createElement('div');
+      cell.className = `block-cell${row.count ? '' : ' zero'}`;
+      cell.title = `${row.label}: ${row.count} game${row.count === 1 ? '' : 's'} (${row.share}%)`;
+      cell.setAttribute('aria-hidden', 'true');
+      const count = document.createElement('b');
+      count.textContent = String(row.count);
+      const bar = document.createElement('i');
+      bar.style.height = row.count && max ? `${Math.max(4, Math.round((row.count / max) * 34))}px` : '2px';
+      cell.append(count, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
     const view = this.lastView || {};
     const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
-    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null }));
+    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null, level: archive ? reportLevel(archive) : null }));
     const counts = doctorSummary(rows);
     if (this.el.doctorLine) {
       this.el.doctorLine.hidden = false;
@@ -2044,6 +2090,7 @@ class WraithPanel {
     this.paintLength(history ? reportLengthBuckets(filtered) : null);
     this.paintBlocks(history ? reportBlocks(filtered) : null);
     this.paintSessions(history ? reportSessions(filtered) : null);
+    this.paintLevel(history ? reportLevel(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
