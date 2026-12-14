@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.85 - 2026-12-14
+
+- Add a position verdict and paper word tabs
+
 ## 1.101.84 - 2026-12-14
 
 - Add a **Next study** band to Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening; **clear filter** returns to all games.

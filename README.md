@@ -2,19 +2,14 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.84-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.84) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.85-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.85) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.84](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.84) · 2026-12-14**
+**[1.101.85](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.85) · 2026-12-14**
 
-- Add a **Next study** band to Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening; **clear filter** returns to all games.
-- Add a setup summary to **Check my setup**. The line counts ready, warning and blocked rows, and each row value uses the same green, amber or red state.
-- Refresh the panel for 360 px: the study action wraps to a full-width row, the opening sample drops under its name, and the footer keeps its label on one line.
-- Show the update check as a loading spinner, an amber newer release or a red failure.
-- Cache the study target by the saved archive, so the two-second paint does not regroup the openings.
-- Add tests for the next study target, the setup summary, the 360 px band and the doctor action.
+- Add a position verdict and paper word tabs
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
