@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.89 - 2026-12-14
+
+- Write the documentation captures only when asked
+- Refresh the test census in the research notes
+- Add a visible install action and pinned release notes to the Updates card
+
 ## 1.101.88 - 2026-12-14
 
 - Add the level check card to Stats
