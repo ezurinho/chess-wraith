@@ -2,17 +2,19 @@
 
 CHESS WRAITH is a Tampermonkey userscript for chess.com players who want a local Stockfish panel and, when they choose, moves played with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.83-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.83) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.84-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.84) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.83](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.83) · 2026-12-13**
+**[1.101.84](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.84) · 2026-12-14**
 
-- Read the GitHub release `tag_name` from parsed JSON, never from a text scan, so a release note that quotes an old `@version` cannot hide a new release.
-- Read the update proof from raw `update.json` first, with jsDelivr as the fallback; the CDN alias can serve the previous tag for twelve hours.
-- Add a Length card to Stats: score in games under 20, 20–39 and 40+ full moves.
-- Show the engine state and the last update time in Check my setup, and reuse the rating path when the pace line is painted.
+- Add a **Next study** band to Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening; **clear filter** returns to all games.
+- Add a setup summary to **Check my setup**. The line counts ready, warning and blocked rows, and each row value uses the same green, amber or red state.
+- Refresh the panel for 360 px: the study action wraps to a full-width row, the opening sample drops under its name, and the footer keeps its label on one line.
+- Show the update check as a loading spinner, an amber newer release or a red failure.
+- Cache the study target by the saved archive, so the two-second paint does not regroup the openings.
+- Add tests for the next study target, the setup summary, the 360 px band and the doctor action.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

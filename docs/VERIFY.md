@@ -28,14 +28,16 @@ No real Chess.com game, account or live board was used. The browser harness serv
 1. Open the Stats view with 20 saved games.
 2. Leave the panel open for ten seconds. The clock still ticks.
 3. The side list, the opening rows and the day strip must keep their scroll position and their focus. The panel repaints only a section whose data changed.
-4. `node tests/unit/panel-dom-fixture.test.js` must pass. It renders the same archive twice and checks that the nodes stay the same.
+4. The **Next study** band must keep its target on a clock tick. It regroups the openings only when the saved archive changes.
+5. `node tests/unit/panel-dom-fixture.test.js` must pass. It renders the same archive twice and checks that the nodes stay the same.
 
 ## Update proof
 
-1. Install 1.101.82 and open Info. Wait four seconds.
-2. **Latest** must read `1.101.83` after the release exists, **Manifest** must say `verified`, and the header pill must show `1.101.83`.
-3. Press **check now**. The same answer must come back, and **Checked** must say `just now`.
-4. A release note that quotes `// @version 1.101.82` must not win over the release tag. `node --test tests/unit/update.test.js` covers that case, an older tag, an equal tag and bad JSON.
-5. The live check uses the GitHub release API for the tag and raw `update.json` for the proof. jsDelivr is the fallback. The test does not install a new script; Tampermonkey does that from `@updateURL`.
+1. Install 1.101.83 and open Info. Wait four seconds.
+2. **Latest** must read `1.101.84` after the release exists, **Manifest** must say `verified`, and the header pill must show `1.101.84`.
+3. Press **check now**. The state must show `checking…` with a small spinner, then the same answer. **Checked** must say `just now`.
+4. A failed check must show `failed · ...` in red. No test forces a network failure; this state is a manual check.
+5. A release note that quotes `// @version 1.101.83` must not win over the release tag. `node --test tests/unit/update.test.js` covers that case, an older tag, an equal tag and bad JSON.
+6. The live check uses the GitHub release API for the tag and raw `update.json` for the proof. jsDelivr is the fallback. The test does not install a new script; Tampermonkey does that from `@updateURL`.
 
 If the panel does not appear, check that Tampermonkey allows scripts on `chess.com`. If the version is old, open the Info card and press **check now**.

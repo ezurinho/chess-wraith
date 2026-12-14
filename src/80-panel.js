@@ -1720,8 +1720,16 @@ class WraithPanel {
     const color = this.el.statsColor ? this.el.statsColor.value : 'all';
     const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
     // One study target from the whole archive, not from the current filter: a
-    // filter must not hide the leak that needs the next session.
-    const next = history ? reportNextStudy(history) : null;
+    // filter must not hide the leak that needs the next session. The archive
+    // changes by append, so the grouping is reused on a two-second paint.
+    const nextKey = history
+      ? history.map((item) => `${item.at}|${item.result}|${item.myAcpl}|${item.opening}`).join('\u0000')
+      : 'none';
+    if (this.nextKey !== nextKey) {
+      this.nextKey = nextKey;
+      this.nextStudy = history ? reportNextStudy(history) : null;
+    }
+    const next = this.nextStudy || null;
     this.lastNext = next;
     const nextActive = Boolean(next && opening === next.opening);
     this.el.nextName.textContent = next

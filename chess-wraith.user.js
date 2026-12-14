@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.83
+// @version      1.101.84
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.83';
+const VERSION = '1.101.84';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -154,7 +154,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.83/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.84/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -7135,8 +7135,16 @@ class WraithPanel {
     const color = this.el.statsColor ? this.el.statsColor.value : 'all';
     const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
     // One study target from the whole archive, not from the current filter: a
-    // filter must not hide the leak that needs the next session.
-    const next = history ? reportNextStudy(history) : null;
+    // filter must not hide the leak that needs the next session. The archive
+    // changes by append, so the grouping is reused on a two-second paint.
+    const nextKey = history
+      ? history.map((item) => `${item.at}|${item.result}|${item.myAcpl}|${item.opening}`).join('\u0000')
+      : 'none';
+    if (this.nextKey !== nextKey) {
+      this.nextKey = nextKey;
+      this.nextStudy = history ? reportNextStudy(history) : null;
+    }
+    const next = this.nextStudy || null;
     this.lastNext = next;
     const nextActive = Boolean(next && opening === next.opening);
     this.el.nextName.textContent = next

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.101.84 - 2026-12-14
+
+- Add a **Next study** band to Stats. It names the opening with the highest loss per move that has at least two games, with its score and sample. One click filters the form chart, the rating path and the record to that opening; **clear filter** returns to all games.
+- Add a setup summary to **Check my setup**. The line counts ready, warning and blocked rows, and each row value uses the same green, amber or red state.
+- Refresh the panel for 360 px: the study action wraps to a full-width row, the opening sample drops under its name, and the footer keeps its label on one line.
+- Show the update check as a loading spinner, an amber newer release or a red failure.
+- Cache the study target by the saved archive, so the two-second paint does not regroup the openings.
+- Add tests for the next study target, the setup summary, the 360 px band and the doctor action.
+
 ## 1.101.83 - 2026-12-13
 
 - Read the GitHub release `tag_name` from parsed JSON, never from a text scan, so a release note that quotes an old `@version` cannot hide a new release.
