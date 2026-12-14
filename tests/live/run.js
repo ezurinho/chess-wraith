@@ -27,6 +27,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'chess-wraith.user.js');
 const FIXTURE = path.join(__dirname, 'fixture', 'index.html');
 const THEME_ORDER = ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
+// The documentation captures are refreshed on request, never by a normal run:
+// a release starts from a clean tree and this suite runs before prepare.
+const SHOTS = process.env.CHESS_SHOTS === '1';
 // The fixture's board: 1.e4 e5 2.Nf3 Nc6, so a scan has four plies and a
 // placement that is not the start position. The b8 square is empty because
 // the knight on it was the one that moved to c6.
@@ -1089,9 +1092,11 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
   assert.ok(live.overflow <= 1, `no horizontal overflow inside the panel: ${live.overflow}`);
   assert.equal(live.credit, 'made by ezur', 'the credit stays in the panel');
   assert.ok(live.side.length > 0, 'the verdict names its side');
-  await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'panel-360x800.png'), {
-    x: live.panelLeft, y: live.panelTop, width: live.panelWidth, height: live.panelHeight
-  });
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'panel-360x800.png'), {
+      x: live.panelLeft, y: live.panelTop, width: live.panelWidth, height: live.panelHeight
+    });
+  }
 
   const stats = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('stats');
@@ -1123,9 +1128,11 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
   assert.equal(stats.levelCells, 5, 'the level card keeps five bands');
   assert.match(stats.levelLabel, /Play versus account rating|No rated games/);
   assert.match(stats.levelText, /median|no rated games/);
-  await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'stats-360x800.png'), {
-    x: stats.panelLeft, y: stats.panelTop, width: stats.panelWidth, height: stats.panelHeight
-  });
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'stats-360x800.png'), {
+      x: stats.panelLeft, y: stats.panelTop, width: stats.panelWidth, height: stats.panelHeight
+    });
+  }
   await page.resetViewport();
 });
 
