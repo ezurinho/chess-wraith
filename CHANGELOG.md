@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.86 - 2026-12-14
+
+- Add a five-game block score to Stats
+
 ## 1.101.85 - 2026-12-14
 
 - Add a position verdict and paper word tabs
