@@ -733,7 +733,8 @@ const PANEL_HTML = `
           </div>
           <div class="card-actions">
             <button class="act" type="button" data-el="checkNow">check now</button>
-            <a class="act" href="${UPDATE_PAGE_URL}" target="_blank" rel="noopener noreferrer">open GitHub</a>
+            <a class="act" data-el="updateNotes" href="${UPDATE_PAGE_URL}" target="_blank" rel="noopener noreferrer">release notes</a>
+            <a class="act" data-el="updateInstall" href="${UPDATE_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer" hidden>install</a>
           </div>
         </div>
         <div class="card">
@@ -1915,6 +1916,13 @@ class WraithPanel {
         : `Download v${latest} from GitHub (manifest unverified)`;
       this.el.update.setAttribute('aria-label', `Update available: v${latest}`);
     }
+    this.el.updateInstall.hidden = !newer;
+    if (newer) this.el.updateInstall.textContent = `install v${latest}`;
+    // The notes link names the exact release being offered, not whichever
+    // release is latest when the click lands.
+    this.el.updateNotes.href = latest
+      ? UPDATE_PAGE_URL.replace('/latest', `/tag/v${latest}`)
+      : UPDATE_PAGE_URL;
     this.el.latest.textContent = latest ? latest : '–';
     const manifest = v.updateManifest;
     this.el.updateVerified.textContent = v.updateVerified && manifest ? 'verified' : 'unverified';
