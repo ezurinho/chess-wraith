@@ -38,6 +38,10 @@ npm run check
 
 `npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English and release checks, the unit tests, the syntax checks and the browser harness. The browser part needs a local Chrome or Chromium; without one it stops with "No Chrome found" and the gate fails. `npm run test:browser` runs only that part.
 
+## Updates
+
+The panel checks the release once on boot and every six hours, plus on focus when the tab has been open long enough, and names the installed and the latest version. The Updates card has **check now**, a release-notes link pinned to the release being offered, and **install vX.Y.Z**, which downloads that release's `chess-wraith.user.js` from GitHub. The card prints `verified` only when the published `update.json` names the same version, file and a 64-hex SHA-256; a mismatch is `unverified`. A failed check shows the cause in the card and keeps retrying on the same timer.
+
 ## Remove it
 
 Remove the userscript in Tampermonkey. Userscript settings stay in the site's local storage; clear site data for the site if you want those gone too.

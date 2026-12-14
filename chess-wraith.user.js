@@ -7496,7 +7496,12 @@ class WraithPanel {
       this.el.update.setAttribute('aria-label', `Update available: v${latest}`);
     }
     this.el.updateInstall.hidden = !newer;
-    if (newer) this.el.updateInstall.textContent = `install v${latest}`;
+    if (newer) {
+      this.el.updateInstall.textContent = `install v${latest}`;
+      // The download names the release the card just checked, not whichever
+      // release is latest when the click lands.
+      this.el.updateInstall.href = UPDATE_DOWNLOAD_URL.replace('/latest/download/', `/download/v${latest}/`);
+    }
     // The notes link names the exact release being offered, not whichever
     // release is latest when the click lands.
     this.el.updateNotes.href = latest

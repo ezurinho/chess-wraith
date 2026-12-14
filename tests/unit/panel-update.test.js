@@ -50,7 +50,7 @@ test('a newer release shows the pill, the install action and its notes', () => {
     assert.equal(api.panel.el.update.hidden, false, 'header pill is visible');
     assert.equal(api.panel.el.updateInstall.hidden, false, 'install action is visible');
     assert.equal(api.panel.el.updateInstall.textContent, 'install v1.101.85');
-    assert.match(api.panel.el.updateInstall.href, /releases\/latest\/download\/chess-wraith\.user\.js$/);
+    assert.match(api.panel.el.updateInstall.href, /releases\/download\/v1\.101\.85\/chess-wraith\.user\.js$/, 'install names the checked release');
     assert.match(api.panel.el.updateNotes.href, /\/releases\/tag\/v1\.101\.85$/, 'notes link names the newer tag');
     assert.equal(api.panel.el.update.getAttribute('aria-label'), 'Update available: v1.101.85');
   } finally {
