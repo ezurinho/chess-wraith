@@ -67,6 +67,36 @@ test('a stored light choice wins over the dark default', () => {
   }
 });
 
+test('Alt+1..7 picks each skin by its place in the theme row', () => {
+  const { window, api, stop } = boot();
+  try {
+    const order = ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
+    for (const [index, skin] of order.entries()) {
+      window.dispatchEvent(new window.KeyboardEvent('keydown', {
+        key: String(index + 1), code: `Digit${index + 1}`, altKey: true, bubbles: true, cancelable: true,
+      }));
+      assert.equal(api.cfg.theme, skin, `Alt+${index + 1} picks ${skin}`);
+      assert.equal(api.panel.panel.dataset.theme, skin, 'the panel repaints in that skin');
+      const saved = JSON.parse(window.localStorage.getItem(KEY));
+      assert.equal(saved.theme, skin, 'and remembers it');
+    }
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {
+      key: '0', code: 'Digit0', altKey: true, bubbles: true, cancelable: true,
+    }));
+    assert.equal(api.cfg.theme, 'rgb', 'Alt+0 is not a skin and changes nothing');
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {
+      key: '9', code: 'Digit9', altKey: true, shiftKey: true, bubbles: true, cancelable: true,
+    }));
+    assert.equal(api.cfg.theme, 'rgb', 'Alt+Shift+9 does not cycle the skins either');
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {
+      key: '2', altKey: true, ctrlKey: true, bubbles: true, cancelable: true,
+    }));
+    assert.equal(api.cfg.theme, 'rgb', 'Ctrl+Alt+2 is left to the browser');
+  } finally {
+    stop();
+  }
+});
+
 test('every label is lowercase and the motion is cheap', () => {
   const css = read('80-panel.js');
   assert.equal(/text-transform:\s*uppercase/i.test(css), false, 'no uppercase label rule');

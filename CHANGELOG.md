@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.92 - 2026-12-15
+
+- RGB skin now animates for real: one registered `--nt-hue` number drives the accent, a 1 px frame and the title in an 8 second cycle. Reduced motion freezes the hue.
+- Alt+1..7 picks a skin directly by its place in the Tune theme row; Alt+Shift+T still cycles.
+- Panel is 400 px wide again: the flat refresh rule was overriding it to 360 px and clipping the header title to "chess wra…".
+
 ## 1.101.91 - 2026-12-15
 
 - Tilt guard: stop the session after a losing streak (stopAfterLosses, default 3; 0 disables it), with the reason in the panel and the stop kept across reloads.

@@ -13,7 +13,7 @@ the first and last, and the last view is remembered across reloads.
 
 ## Themes
 
-The six themes and `Alt+Shift+T` are listed in the README's Controls table.
+The seven themes sit in the Tune view: paper, carbon (default, dark), aurora, sunset, ice, violet and rgb. `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in that row (1 paper, 2 carbon, 3 aurora, 4 sunset, 5 ice, 6 violet, 7 rgb). The RGB skin animates one registered hue (`--nt-hue`) so the accent, the 1 px frame and the title turn together; with reduced motion the hue holds still. Theme and shortcut keys are in the README's Controls table.
 
 ## Controls
 

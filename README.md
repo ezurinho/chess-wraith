@@ -3,16 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.91-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.91) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.92-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.92) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.91](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.91) · 2026-12-15**
+**[1.101.92](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.92) · 2026-12-15**
 
-- Tilt guard: stop the session after a losing streak (stopAfterLosses, default 3; 0 disables it), with the reason in the panel and the stop kept across reloads.
-- Rematch retry delay is a setting now (rematchRetryMs, default 12 s): a declined rematch moves to the next button the site offers.
-- Browser checks for the whole rematch loop: press, declined rematch to New 5 min, a dialog with no button that arms the retry, and the tilt stop.
+- RGB skin now animates for real: one registered `--nt-hue` number drives the accent, a 1 px frame and the title in an 8 second cycle. Reduced motion freezes the hue.
+- Alt+1..7 picks a skin directly by its place in the Tune theme row; Alt+Shift+T still cycles.
+- Panel is 400 px wide again: the flat refresh rule was overriding it to 360 px and clipping the header title to "chess wra…".
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -28,6 +28,7 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 ## Use
 
 - Four word tabs: Live, Tune, Info and Stats. AUTO plays the suggested move with the timing saved from your games; Stop pauses the tab and AFK keeps playing.
+- Seven skins in Tune (carbon dark by default, plus RGB with a live hue): `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in the row.
 - The Updates card checks the release and offers the install link for a newer tag. Settings and history stay per account.
 - Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. A pressed rematch waits `rematchRetryMs` (default 12 s) before it tries the next button the site offers. Both live in the saved settings.
 

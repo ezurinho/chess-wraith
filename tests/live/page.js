@@ -193,6 +193,19 @@ function createPage(cdp, sessionId, origin, exception) {
       }
     },
 
+    // Media features such as prefers-reduced-motion. The headless browser of
+    // the test machine can report reduce by default; a check that needs motion
+    // asks for no-preference and puts reduce back for its own second half.
+    async media(features) {
+      try {
+        await cdp.send('Emulation.setEmulatedMedia', { features }, sessionId);
+        await sleep(60);
+        return 'Emulation.setEmulatedMedia';
+      } catch (error) {
+        return 'Unsupported';
+      }
+    },
+
     async resetViewport() {
       try {
         // The session id is the third argument, not the params: passing it as

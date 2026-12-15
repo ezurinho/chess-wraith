@@ -232,6 +232,96 @@ check('Alt+Shift+T cycles the theme from a real key event', async (page) => {
   assert.equal((await page.saved()).theme, expected, 'and the skin survives the reload');
 });
 
+check('Alt+1..7 picks a skin directly and other digits are ignored', async (page) => {
+  // Alt is 1 in a CDP keyboard event.
+  await page.key('7', 'Digit7', 55, 1);
+  const picked = await page.evaluate(`(() => ({
+    theme: ChessWraith.config.theme,
+    dataset: ChessWraith.panel.panel.dataset.theme,
+    saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:tester') || '{}').theme
+  }))()`);
+  assert.equal(picked.theme, 'rgb', 'Alt+7 picks the seventh swatch');
+  assert.equal(picked.dataset, 'rgb', 'the panel repaints in RGB');
+  assert.equal(picked.saved, 'rgb', 'the choice is saved');
+
+  await page.key('0', 'Digit0', 48, 1);
+  const unchanged = await page.evaluate('ChessWraith.config.theme');
+  assert.equal(unchanged, 'rgb', 'Alt+0 is not a skin and changes nothing');
+
+  await page.key('2', 'Digit2', 50, 1);
+  assert.equal(await page.evaluate('ChessWraith.config.theme'), 'carbon', 'Alt+2 goes back to carbon');
+});
+
+check('the RGB skin animates its hue and stops under reduced motion', async (page) => {
+  const before = await page.evaluate('ChessWraith.config.theme');
+  const emulated = await page.media([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  await page.evaluate(`(() => {
+    ChessWraith.panel.cfg.theme = 'rgb';
+    ChessWraith.panel.setTheme('rgb');
+    return true;
+  })()`);
+  const sample = () => page.evaluate(`(() => {
+    const panel = ChessWraith.panel.panel;
+    const cs = getComputedStyle(panel);
+    return {
+      hue: Number(cs.getPropertyValue('--nt-hue')),
+      acc: cs.getPropertyValue('--acc').trim(),
+      title: getComputedStyle(panel.querySelector('.title')).color,
+      animation: cs.animationName,
+      reduced: matchMedia('(prefers-reduced-motion: reduce)').matches
+    };
+  })()`);
+  const first = await sample();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 420))');
+  const second = await sample();
+  assert.equal(first.reduced, false, `motion is emulated as ${emulated}`);
+  assert.match(first.animation, /nt-rgb-hue/, `the hue animation is attached: ${first.animation}`);
+  assert.notEqual(second.hue, first.hue, `the hue moved: ${first.hue} -> ${second.hue}`);
+  assert.notEqual(second.acc, first.acc, 'the accent colour follows the hue');
+  assert.notEqual(second.title, first.title, 'and so does the title colour');
+
+  const reducedSet = await page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const calmFirst = await sample();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 260))');
+  const calmSecond = await sample();
+  assert.equal(reducedSet, 'Emulation.setEmulatedMedia');
+  assert.equal(calmFirst.reduced, true, 'reduced motion is on');
+  assert.equal(calmFirst.animation, 'none', 'the RGB hue animation is off');
+  assert.equal(calmSecond.hue, calmFirst.hue, 'the hue holds still');
+  await page.media([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  await page.evaluate(`(() => {
+    ChessWraith.panel.cfg.theme = ${JSON.stringify(before)};
+    ChessWraith.panel.setTheme(${JSON.stringify(before)});
+    return true;
+  })()`);
+});
+
+check('the header title is not clipped at 1920', async (page) => {
+  await page.viewport(1920, 1080);
+  await page.evaluate(`(() => {
+    ChessWraith.panel.cfg.panelW = null;
+    ChessWraith.panel.cfg.panelH = null;
+    ChessWraith.panel.panel.style.width = '';
+    ChessWraith.panel.panel.style.height = '';
+    return true;
+  })()`);
+  const box = await page.evaluate(`(() => {
+    const panel = ChessWraith.panel.panel;
+    const title = panel.querySelector('.title');
+    return {
+      width: panel.getBoundingClientRect().width,
+      titleClient: title.clientWidth,
+      titleScroll: title.scrollWidth,
+      text: title.textContent
+    };
+  })()`);
+  assert.equal(box.text, 'CHESS WRAITH');
+  assert.ok(box.width >= 390, `the panel is wide: ${box.width}`);
+  assert.ok(box.titleScroll <= box.titleClient + 1,
+    `the title fits its box: ${box.titleScroll} <= ${box.titleClient}`);
+  await page.resetViewport();
+});
+
 check('a reload brings back the saved view, skin and corner', async (page) => {
   // Move the panel away from its corner first, so the reload has three things
   // to restore and not just the two that paint themselves.
@@ -1515,6 +1605,42 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
       })()`);
       await page.screenshot(path.join(ROOT, 'docs', 'renders', `page-${size.w}x${size.h}.png`));
     }
+    // RGB proof: two moments of the live skin at 1920 with motion enabled, so
+    // the docs show the hue moving instead of a static swatch.
+    await page.viewport(1920, 1080);
+    await page.media([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setTab('live');
+      p.cfg.theme = 'rgb';
+      p.setTheme('rgb');
+      p.panel.style.width = '';
+      p.panel.style.height = '';
+      const views = p.el.verdict.closest('.views');
+      if (views) views.scrollTop = 0;
+      return true;
+    })()`);
+    const rgbProbe = () => page.evaluate(`(() => {
+      const panel = ChessWraith.panel.panel;
+      const cs = getComputedStyle(panel);
+      return {
+        hue: Number(cs.getPropertyValue('--nt-hue')),
+        title: getComputedStyle(panel.querySelector('.title')).color,
+        frame: getComputedStyle(panel, '::after').borderTopColor
+      };
+    })()`);
+    const rgbA = await rgbProbe();
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'rgb-1920x1080-t0.png'));
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 1100))');
+    const rgbB = await rgbProbe();
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'rgb-1920x1080-t1.png'));
+    console.log(`rgb proof: hue ${rgbA.hue.toFixed(1)} -> ${rgbB.hue.toFixed(1)} · title ${rgbA.title} -> ${rgbB.title} · frame ${rgbA.frame} -> ${rgbB.frame}`);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.cfg.theme = 'carbon';
+      p.setTheme('carbon');
+      return true;
+    })()`);
   }
   await page.resetViewport();
 });

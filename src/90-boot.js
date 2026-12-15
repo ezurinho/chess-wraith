@@ -2225,19 +2225,45 @@ function panicStop() {
 
 const THEME_ORDER = ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'];
 
-// Alt+Shift+T cycles the seven skins without opening Tune, the same gesture
-// Nitro uses for Alt+T. It goes through the panel so the swatches and the name
-// stay in sync, and through settingsApplied so the choice survives the reload.
-function cycleTheme() {
-  const index = THEME_ORDER.indexOf(cfg.theme);
-  cfg.theme = THEME_ORDER[(index + 1) % THEME_ORDER.length];
+// Alt+1..7 picks one skin by its place in the TUNE theme row. The digit keys
+// are read from `key` first and `code` second because Alt+digit reports the
+// digit as the key on Windows and as the code on some layouts. Anything else
+// returns null, so the shortcut is ignored instead of guessed.
+function themeForShortcut(key) {
+  const text = String(key == null ? '' : key);
+  let place = 0;
+  if (/^[1-7]$/.test(text)) place = Number(text);
+  else if (/^Digit[1-7]$/.test(text)) place = Number(text.slice(5));
+  return place ? THEME_ORDER[place - 1] : null;
+}
+
+// One path for every skin change a shortcut makes: through the panel so the
+// swatches and the name stay in sync, and through settingsApplied so the
+// choice survives the reload.
+function applyThemeShortcut(theme) {
+  cfg.theme = theme;
   panel.setTheme(cfg.theme);
   settingsApplied(cfg);
   noteEvent(`theme · ${cfg.theme}`);
 }
 
+// Alt+Shift+T cycles the seven skins without opening Tune, the same gesture
+// Nitro uses for Alt+T.
+function cycleTheme() {
+  const index = THEME_ORDER.indexOf(cfg.theme);
+  applyThemeShortcut(THEME_ORDER[(index + 1) % THEME_ORDER.length]);
+}
+
 function onKeyDown(event) {
-  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+  if (!event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!event.shiftKey) {
+    const pick = themeForShortcut(event.key) || themeForShortcut(event.code);
+    if (pick) {
+      event.preventDefault();
+      applyThemeShortcut(pick);
+    }
+    return;
+  }
   const key = event.key.toLowerCase();
   if (key === 'a') {
     event.preventDefault();

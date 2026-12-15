@@ -6,11 +6,13 @@
 const PANEL_CSS = `
 :host{all:initial}
 *,*::before,*::after{box-sizing:border-box}
+@property --nt-hue{syntax:'<number>';inherits:true;initial-value:0}
 @media (prefers-reduced-motion: reduce){
   .panel *,.panel *::before,.panel *::after{
     animation-duration:.001ms !important;animation-iteration-count:1 !important;
     transition-duration:.001ms !important;scroll-behavior:auto !important;
   }
+  .panel[data-theme="rgb"],.panel[data-theme="rgb"]::after{animation:none !important}
 }
 .panel{
   --acc:#35ea86;--acc-2:#9bf7c5;
@@ -44,10 +46,15 @@ const PANEL_CSS = `
 .panel[data-theme="ice"]{--acc:#66e3ff;--acc-2:#d7f7ff;--ink:#eefaff;--ink-2:#c9e9f6;--dim:#7e97a4;--dim-2:#7a93a0;--bg-hi:rgba(8,16,24,.985);--bg-lo:rgba(4,8,14,.995)}
 .panel[data-theme="violet"]{--acc:#c08bff;--acc-2:#f0a9ff;--ink:#f7f0ff;--ink-2:#ddcbf2;--dim:#93849f;--dim-2:#8f809b;--bg-hi:rgba(18,11,27,.985);--bg-lo:rgba(8,5,14,.995)}
 .panel[data-theme="rgb"]{
-  --acc:#ff5f6d;--acc-2:#5ad1ff;
+  --nt-hue:0;
+  --acc:hsl(var(--nt-hue) 88% 64%);--acc-2:hsl(calc(var(--nt-hue) + 46) 92% 72%);
   --ink:#f6f7ff;--ink-2:#d9dcf0;--dim:#8d90a6;--dim-2:#8a8da3;
   --bg-hi:rgba(11,11,19,.985);--bg-lo:rgba(5,5,10,.995);
+  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 8s linear infinite;
 }
+.panel[data-theme="rgb"]::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:1px solid hsl(var(--nt-hue) 92% 68%);z-index:6}
+.panel[data-theme="rgb"] .title{color:hsl(var(--nt-hue) 92% 72%)}
+@keyframes nt-rgb-hue{from{--nt-hue:0}to{--nt-hue:360}}
 
 .head{position:relative;display:flex;align-items:center;gap:8px;padding:10px 11px 8px;cursor:grab;touch-action:none}
 .head:active{cursor:grabbing}
@@ -218,7 +225,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .th-sunset i{background:#ff9a5c}
 .th-ice i{background:#66e3ff}
 .th-violet i{background:#c08bff}
-.th-rgb i{background:#ff5f6d}
+.th-rgb i{background:hsl(var(--nt-hue,0) 88% 62%)}
 
 .kbd{display:inline-block;padding:1px 5px;border-radius:4px;border:1px solid var(--line-strong);background:rgba(0,0,0,.3);
   font:600 8.5px/1.5 var(--font-mono);color:var(--ink-2)}
@@ -275,7 +282,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
   --line:#293a31;--line-strong:#3b5447;
   --ink:#f2f7f4;--ink-2:#d5e5db;--dim:#9aada1;--dim-2:#9aada1;
   --card:#151d18;--bg-hi:#151d18;--bg-lo:#0d1411;
-  width:360px;border-radius:12px;
+  width:400px;max-width:calc(100vw - 32px);border-radius:12px;
   background:var(--bg-lo);border:1px solid var(--line-strong);
   box-shadow:none;font:13px/1.5 var(--font-ui);
 }
@@ -284,7 +291,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-theme="sunset"]{--acc:#f59e6b;--acc-2:#f59e6b;--bg-hi:#221512;--bg-lo:#160d0b}
 .panel[data-theme="ice"]{--acc:#67c9e8;--acc-2:#67c9e8;--bg-hi:#0f1b23;--bg-lo:#0a1319}
 .panel[data-theme="violet"]{--acc:#b79bf0;--acc-2:#b79bf0;--bg-hi:#1a1424;--bg-lo:#120d1a}
-.panel[data-theme="rgb"]{--acc:#e8818b;--acc-2:#e8818b;--bg-hi:#1c1418;--bg-lo:#130d10}
+.panel[data-theme="rgb"]{--acc:hsl(var(--nt-hue) 88% 64%);--acc-2:hsl(calc(var(--nt-hue) + 46) 92% 72%);--line:color-mix(in srgb,var(--acc) 22%,transparent);--line-strong:color-mix(in srgb,var(--acc) 40%,transparent);--bg-hi:#16111c;--bg-lo:#0c0910;animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 8s linear infinite}
 .head{padding:14px 14px 11px;gap:10px}
 .head::after{left:14px;right:14px}
 .mark{width:30px;height:30px;border-radius:8px}
@@ -912,8 +919,21 @@ function clockText(ms) {
 
 const THEME_NAMES = { paper: 'Paper', carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
 
+// @property inside a shadow root is ignored by Chrome: --nt-hue would jump
+// from 0 to 360 instead of easing, and the RGB skin would flash red to red.
+// CSS.registerProperty registers it on the document, where the shadow tree
+// inherits it, and does not depend on injected styles or the page CSP.
+function registerThemeProperties() {
+  try {
+    if (window.__cwThemeProps || !window.CSS || typeof window.CSS.registerProperty !== 'function') return;
+    window.CSS.registerProperty({ name: '--nt-hue', syntax: '<number>', inherits: true, initialValue: '0' });
+    window.__cwThemeProps = true;
+  } catch { /* already registered or browser unsupported */ }
+}
+
 class WraithPanel {
   constructor(cfg, handlers) {
+    registerThemeProperties();
     this.cfg = cfg;
     this.handlers = handlers;
     this.host = document.createElement('div');
