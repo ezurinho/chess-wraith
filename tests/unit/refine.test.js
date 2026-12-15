@@ -67,7 +67,7 @@ test('the refined list leads, dedupes and fills from the shallow search', () => 
   assert.equal(mates[0].bestUci, 'b2b4', 'a mate for the mover still sorts first');
 });
 
-test('a clear edge keeps a tight 12 cp window instead of the full slack', () => {
+test('a clear edge plays the best move instead of the full slack', () => {
   const cfg = { humanSlackCp: 40, minThinkMs: 700, maxThinkMs: 3200 };
   const edge = [line('e2e4', 90), line('d2d4', 70), line('g1f3', 50)];
   const balanced = [line('e2e4', 80), line('d2d4', 60), line('g1f3', 40)];
@@ -81,7 +81,7 @@ test('a clear edge keeps a tight 12 cp window instead of the full slack', () => 
   assert.ok(looseAtBalanced > 0, 'at +80 the near-equal alternative is still allowed');
 });
 
-test('the tighter window still plays the best move when it is the only one inside 12 cp', () => {
+test('a losing position is still defended with the best move', () => {
   const cfg = { humanSlackCp: 40, minThinkMs: 700, maxThinkMs: 3200 };
   const lines = [line('e2e4', -95), line('d2d4', -112), line('g1f3', -150)];
   const picked = api.chooseMove(lines, cfg, { rng: () => 0.99 });

@@ -11,7 +11,7 @@ It shows the evaluation, the best move and the candidate lines, and it can play 
 **[1.101.94](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.94) · 2026-12-15**
 
 - A close position gets a second, deeper look: when the top two lines are within 45 cp and the clock has at least 20 s, the engine searches two plies deeper with a longer budget (bounded to 9% of the clock), and the deeper move is the one played. The visible pause still comes from the person's delay.
-- A clear edge is converted more carefully: from +85 cp the chooser keeps a 12 cp window instead of the full human slack, so a winning position is not thrown back. The model winrate in tools/winrate.js goes from 59.5% to 68.0% and the blunder rate from 5.4% to 4.3% of moves.
+- A clear edge is converted more carefully: from +85 cp the chooser plays the best move instead of spending the full human slack, so a winning position is not thrown back. The model winrate in tools/winrate.js goes from 59.5% to 69.8% and the blunder rate from 5.4% to 4.3% of moves.
 - Browser checks cover a full auto move through the real pointer path, the deeper second search, and a promotion through the chooser.
 
 [Full changelog](CHANGELOG.md)
@@ -47,7 +47,7 @@ npm run check
 - Local Stockfish: evaluation, best move and candidate lines from the page the browser already shows.
 - Flat **Position** strip: the better side, the score and one short sentence. A missing score is a waiting state, not `0.00`.
 - Live **winning chances** graph: one point per scored position, an animated dot and reduce-motion support.
-- A decided position plays the best move: the human slack is spent only while the game is open, and from +85 cp the chooser keeps a tight 12 cp window. A close position gets a second, deeper search with a longer budget, still inside the person's pause. `tools/winrate.js` measures the chooser (3.8% to 68.0% wins in the model).
+- A decided position plays the best move: the human slack is spent only while the game is open, and from +85 cp the chooser plays the best move. A close position gets a second, deeper search with a longer budget, still inside the person's pause. `tools/winrate.js` measures the chooser (3.8% to 69.8% wins in the model).
 - Your last move is labelled by the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
 - The **Moves** card grades every move of the current game, newest first: SAN, centipawns and a lowercase quality chip. Unpriced moves in a decided position say `unrated`; a new game starts empty.
 - Openings ordered by loss per move, with win, draw and loss counts. One button switches to score.

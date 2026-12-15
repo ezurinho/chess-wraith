@@ -334,9 +334,9 @@ function chooseMove(lines, cfg, opts = {}) {
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
     if (cand.cpLoss > profile.slack + allowance) continue;
-    // Decided position: the best move, or a near-equal one inside 12 cp.
-    // The account's own opening habit keeps its usual allowance.
-    if (decisive && cand.cpLoss > Math.min(12, profile.slack) && !(cand.line.opening && opts.openingShares)) continue;
+    // Decided position: the best move, or a tie that costs nothing. The
+    // account's own opening habit keeps its usual allowance.
+    if (decisive && cand.cpLoss > 0 && !(cand.line.opening && opts.openingShares)) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);

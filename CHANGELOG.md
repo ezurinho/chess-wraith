@@ -3,7 +3,7 @@
 ## 1.101.94 - 2026-12-15
 
 - A close position gets a second, deeper look: when the top two lines are within 45 cp and the clock has at least 20 s, the engine searches two plies deeper with a longer budget (bounded to 9% of the clock), and the deeper move is the one played. The visible pause still comes from the person's delay.
-- A clear edge is converted more carefully: from +85 cp the chooser keeps a 12 cp window instead of the full human slack, so a winning position is not thrown back. The model winrate in tools/winrate.js goes from 59.5% to 68.0% and the blunder rate from 5.4% to 4.3% of moves.
+- A clear edge is converted more carefully: from +85 cp the chooser plays the best move instead of spending the full human slack, so a winning position is not thrown back. The model winrate in tools/winrate.js goes from 59.5% to 69.8% and the blunder rate from 5.4% to 4.3% of moves.
 - Browser checks cover a full auto move through the real pointer path, the deeper second search, and a promotion through the chooser.
 
 ## 1.101.93 - 2026-12-15
