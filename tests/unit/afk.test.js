@@ -237,6 +237,21 @@ test('both players are in the dialog, so the word attached to "won" decides', ()
   assert.equal(api.parseGameResult(loss, 'tester'), 'loss');
   assert.equal(api.parseGameResult('tester 1480 opponentx 1502 opponentx won', 'someoneelse'), 'loss', 'a name that is not the winner is the side that lost');
   assert.equal(api.parseGameResult('tester 1480 opponentx 1502 opponentx won', ''), null, 'no account, no verdict');
+});
+
+test('a resignation, an abandonment and a timeout name a verdict too', () => {
+  assert.equal(api.parseGameResult('opponentx resigned', 'tester'), 'win', 'the other side resigned');
+  assert.equal(api.parseGameResult('tester resigned', 'tester'), 'loss', 'the account resigned');
+  assert.equal(api.parseGameResult('tester 1480 opponentx 1502 opponentx resigned', 'tester'), 'win');
+  assert.equal(api.parseGameResult('tester 1480 opponentx 1502 tester resigned', 'tester'), 'loss');
+  assert.equal(api.parseGameResult('opponentx abandoned the game', 'tester'), 'win', 'abandoned by the opponent');
+  assert.equal(api.parseGameResult('tester abandoned', 'tester'), 'loss', 'abandoned by the account');
+  assert.equal(api.parseGameResult('opponentx timed out', 'tester'), 'win', 'the opponent flagged');
+  assert.equal(api.parseGameResult('tester timed out', 'tester'), 'loss', 'the account flagged');
+  assert.equal(api.parseGameResult('White resigned', 'anonymous', 'b'), 'win', 'a finished page names the colour');
+  assert.equal(api.parseGameResult('Black abandoned', 'anonymous', 'b'), 'loss');
+  assert.equal(api.parseGameResult('opponentx resigned', 'anonymous'), null, 'no name and no colour is no verdict');
+  assert.equal(api.parseGameResult('tester won by resignation', 'tester'), 'win', 'won still wins');
   assert.equal(api.parseGameResult('tester lost by resignation', 'tester'), 'loss');
 });
 

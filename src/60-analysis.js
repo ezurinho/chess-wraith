@@ -151,9 +151,27 @@ function depthForAccount(baseDepth, elo) {
   return clampInt(base + step, base, 22, base);
 }
 
+// Material without the kings, counted from the FEN placement. Ten men or fewer
+// is the endgame where one extra ply of conversion is worth more than a move of
+// opening theory: the same threshold phaseTimeScale already uses for search
+// time. Empty or malformed FENs are not endgames.
+function endgameMen(fen) {
+  const field = String(fen || '').split(' ')[0];
+  const men = field.match(/[prnbqkPRNBQK]/g) || [];
+  return men.filter((p) => p.toLowerCase() !== 'k').length;
+}
+
+function isEndgameFen(fen) {
+  const n = endgameMen(fen);
+  return n > 0 && n <= 10;
+}
+
 // A second, deeper look only where it can change the move: a near-even fight
 // between the top two lines, no forced mate in sight, out of the book, and
-// enough clock to pay for it. The extra search stays inside the same think
+// enough clock to pay for it. Three cases earn the extra look: close positions
+// (within 45 cp), a tactical best move (a capture or a check, 80 cp window),
+// and the endgame (90 cp window and up to +5 for the mover, where technique
+// converts or saves the game). The extra search stays inside the same think
 // time: the visible pause is still computed from the person's delay, so the
 // stronger move does not come with a robot clock.
 function refineDecision(lines, opts = {}) {
@@ -170,19 +188,24 @@ function refineDecision(lines, opts = {}) {
   const clock = Number(opts.clockSeconds);
   if (Number.isFinite(clock) && clock > 0 && clock < 20) return skip;
   const topScore = sideScore(top);
+  const endgame = opts.endgame === true;
+  const tactical = /[x+#]/.test(String(top.bestSan || ''));
   // A decided position is already played at the best move; a hopeless one is
-  // not saved by two more plies.
-  if (Math.abs(topScore) > 220) return skip;
+  // not saved by two more plies. In the endgame a +-5 score still needs exact
+  // technique, so the ceiling moves up there.
+  if (Math.abs(topScore) > (endgame ? 500 : 220)) return skip;
   const gap = topScore - sideScore(second);
-  if (gap > 45) return skip;
+  const gapLimit = endgame ? 90 : tactical ? 80 : 45;
+  if (gap > gapLimit) return skip;
   const base = clampInt(opts.baseMs, 120, 6000, 700);
-  let extraMs = clampInt(Math.round(base * 1.6), 900, 2600, 1200);
+  const cap = endgame ? 3200 : 2600;
+  let extraMs = clampInt(Math.round(base * 1.6), 900, cap, 1200);
   if (Number.isFinite(clock) && clock > 0) {
     // Keep a reserve for the rest of the game: never more than 9% of the
     // remaining clock on the second look.
     extraMs = Math.max(250, Math.min(extraMs, Math.round(clock * 90)));
   }
-  return { refine: true, extraMs, extraDepth: 2 };
+  return { refine: true, extraMs, extraDepth: endgame ? 3 : 2 };
 }
 
 // The deeper list leads and the shallow list fills the moves it did not name.

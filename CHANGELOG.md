@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.101.95 - 2026-12-15
+
+- Endgame technique: with ten or fewer men on the board the second look runs three plies deeper (not two), accepts a gap up to 90 cp and a score up to +-5, with a 3.2 s budget cap that still stays under 9% of the clock. A capture or check as the best move widens the window to 80 cp. The visible pause still comes from the person's delay.
+- A resignation, an abandonment or a timeout dialog now names a verdict and is scored: `opponentx resigned` is a win, `tester abandoned` a loss, `White resigned` works on a finished page without an account. Those games used to stay unscored while the rematch moved on.
+- A hidden tab with pause on hidden re-arms its held move at once when the tab becomes visible again, instead of waiting for the two second tick.
+- Browser checks cover two full games back to back through the real dialog, resignation/abandon/timeout scoring, a five second clock that caps the pause and skips the second look, a hidden tab holding and resuming a move, and the three-ply endgame look.
+
 ## 1.101.94 - 2026-12-15
 
 - A close position gets a second, deeper look: when the top two lines are within 45 cp and the clock has at least 20 s, the engine searches two plies deeper with a longer budget (bounded to 9% of the clock), and the deeper move is the one played. The visible pause still comes from the person's delay.

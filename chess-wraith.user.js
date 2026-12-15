@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.94
+// @version      1.101.95
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.94';
+const VERSION = '1.101.95';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -162,7 +162,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.94/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.95/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -4178,9 +4178,27 @@ function depthForAccount(baseDepth, elo) {
   return clampInt(base + step, base, 22, base);
 }
 
+// Material without the kings, counted from the FEN placement. Ten men or fewer
+// is the endgame where one extra ply of conversion is worth more than a move of
+// opening theory: the same threshold phaseTimeScale already uses for search
+// time. Empty or malformed FENs are not endgames.
+function endgameMen(fen) {
+  const field = String(fen || '').split(' ')[0];
+  const men = field.match(/[prnbqkPRNBQK]/g) || [];
+  return men.filter((p) => p.toLowerCase() !== 'k').length;
+}
+
+function isEndgameFen(fen) {
+  const n = endgameMen(fen);
+  return n > 0 && n <= 10;
+}
+
 // A second, deeper look only where it can change the move: a near-even fight
 // between the top two lines, no forced mate in sight, out of the book, and
-// enough clock to pay for it. The extra search stays inside the same think
+// enough clock to pay for it. Three cases earn the extra look: close positions
+// (within 45 cp), a tactical best move (a capture or a check, 80 cp window),
+// and the endgame (90 cp window and up to +5 for the mover, where technique
+// converts or saves the game). The extra search stays inside the same think
 // time: the visible pause is still computed from the person's delay, so the
 // stronger move does not come with a robot clock.
 function refineDecision(lines, opts = {}) {
@@ -4197,19 +4215,24 @@ function refineDecision(lines, opts = {}) {
   const clock = Number(opts.clockSeconds);
   if (Number.isFinite(clock) && clock > 0 && clock < 20) return skip;
   const topScore = sideScore(top);
+  const endgame = opts.endgame === true;
+  const tactical = /[x+#]/.test(String(top.bestSan || ''));
   // A decided position is already played at the best move; a hopeless one is
-  // not saved by two more plies.
-  if (Math.abs(topScore) > 220) return skip;
+  // not saved by two more plies. In the endgame a +-5 score still needs exact
+  // technique, so the ceiling moves up there.
+  if (Math.abs(topScore) > (endgame ? 500 : 220)) return skip;
   const gap = topScore - sideScore(second);
-  if (gap > 45) return skip;
+  const gapLimit = endgame ? 90 : tactical ? 80 : 45;
+  if (gap > gapLimit) return skip;
   const base = clampInt(opts.baseMs, 120, 6000, 700);
-  let extraMs = clampInt(Math.round(base * 1.6), 900, 2600, 1200);
+  const cap = endgame ? 3200 : 2600;
+  let extraMs = clampInt(Math.round(base * 1.6), 900, cap, 1200);
   if (Number.isFinite(clock) && clock > 0) {
     // Keep a reserve for the rest of the game: never more than 9% of the
     // remaining clock on the second look.
     extraMs = Math.max(250, Math.min(extraMs, Math.round(clock * 90)));
   }
-  return { refine: true, extraMs, extraDepth: 2 };
+  return { refine: true, extraMs, extraDepth: endgame ? 3 : 2 };
 }
 
 // The deeper list leads and the shallow list fills the moves it did not name.
@@ -5677,9 +5700,24 @@ function parseGameResult(text, account, myColor) {
     .trim()
     .toLowerCase();
   if (!line) return null;
-  if (/\byou resigned\b|\byou lost\b|\byou were checkmated\b/.test(line)) return 'loss';
+  if (/\byou resigned\b|\byou lost\b|\byou were checkmated\b|\byou abandoned\b|\byou timed out\b|\byou disconnected\b/.test(line)) return 'loss';
   if (/\byou won\b|\byou win\b/.test(line)) return 'win';
   if (/\bdraw\b|\bstalemate\b|\binsufficient material\b|\bthreefold\b|\bfifty-move\b/i.test(line)) return 'draw';
+  // A game can end without a "won/lost" verb: the dialog names the side that
+  // resigned, abandoned, disconnected or ran out of time. That is a verdict
+  // too, and returning null for it left the game unscored while the rematch
+  // moved on. The same name and colour rules as won/lost apply.
+  const left = /([a-z0-9_-]{2,})\s+(resigned|abandoned|disconnected|left the game|timed out|forfeited)\b/.exec(line);
+  if (left) {
+    const leaver = left[1];
+    if (myColor === 'w' || myColor === 'b') {
+      const colour = leaver === 'white' ? 'w' : leaver === 'black' ? 'b' : null;
+      if (colour) return colour === myColor ? 'loss' : 'win';
+    }
+    const me = normalizeAccountName(account);
+    if (!me || me === 'anonymous' || me === 'guest') return null;
+    return leaver === me ? 'loss' : 'win';
+  }
   // The dialog shows both players, so "the account name is somewhere in the
   // text" is not a test: the winner is the word attached to the verb.
   const near = /([a-z0-9_-]{2,})\s+(won|lost)\b/.exec(line);
@@ -9267,6 +9305,12 @@ function startUpdateCheck() {
   // manual click on the row skips the throttle.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkUpdate();
+    // A tab that comes back from hidden must not wait for the two-second tick
+    // to find its move: a move dropped while hidden is re-armed at once.
+    if (!document.hidden && state.autoPlay && state.snapshot && state.analysis
+      && state.analysis.fen === state.snapshot.fen && !state.autoTimer) {
+      scheduleAutoMove(state.analysis);
+    }
   });
   window.addEventListener('focus', () => checkUpdate());
   window.addEventListener('online', () => checkUpdate());
@@ -10014,7 +10058,8 @@ function scheduleAutoMove(result) {
     ply,
     clockSeconds: state.clockSeconds,
     baseMs: cfg.moveTimeMs,
-    depth: depthForAccount(cfg.maxDepth, resolveElo())
+    depth: depthForAccount(cfg.maxDepth, resolveElo()),
+    endgame: isEndgameFen(snap.fen)
   });
   const refineKey = `${snap.fen}|refine`;
   if (refine.refine && state.refinedKey !== refineKey && !result.refined) {

@@ -3,16 +3,17 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.94-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.94) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.95-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.95) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.94](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.94) · 2026-12-15**
+**[1.101.95](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.95) · 2026-12-15**
 
-- A close position gets a second, deeper look: when the top two lines are within 45 cp and the clock has at least 20 s, the engine searches two plies deeper with a longer budget (bounded to 9% of the clock), and the deeper move is the one played. The visible pause still comes from the person's delay.
-- A clear edge is converted more carefully: from +85 cp the chooser plays the best move instead of spending the full human slack, so a winning position is not thrown back. The model winrate in tools/winrate.js goes from 59.5% to 69.8% and the blunder rate from 5.4% to 4.3% of moves.
-- Browser checks cover a full auto move through the real pointer path, the deeper second search, and a promotion through the chooser.
+- Endgame technique: with ten or fewer men on the board the second look runs three plies deeper (not two), accepts a gap up to 90 cp and a score up to +-5, with a 3.2 s budget cap that still stays under 9% of the clock. A capture or check as the best move widens the window to 80 cp. The visible pause still comes from the person's delay.
+- A resignation, an abandonment or a timeout dialog now names a verdict and is scored: `opponentx resigned` is a win, `tester abandoned` a loss, `White resigned` works on a finished page without an account. Those games used to stay unscored while the rematch moved on.
+- A hidden tab with pause on hidden re-arms its held move at once when the tab becomes visible again, instead of waiting for the two second tick.
+- Browser checks cover two full games back to back through the real dialog, resignation/abandon/timeout scoring, a five second clock that caps the pause and skips the second look, a hidden tab holding and resuming a move, and the three-ply endgame look.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

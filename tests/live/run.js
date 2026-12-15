@@ -1307,6 +1307,375 @@ check('a promotion goes through the chooser and lands as a queen', async (page) 
   assert.match(after.san, /^a8=Q\+?$/, 'the log names the promotion');
 });
 
+// A game can end without "won" or "lost": a resignation, an abandonment or a
+// timeout names the side that left. Each of those is a verdict and must be
+// scored, and the next position must start a clean game.
+check('a resignation, an abandonment and a timeout are scored, not left unread', async (page) => {
+  await page.navigate();
+  const out = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    // A fresh page can restore the session of an earlier check from storage:
+    // start from a known score so the assertions read this check's games only.
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.gamesPlayed = 1;
+    state.resultGame = 0;
+    state.resultText = '';
+    state.gameOverSeen = false;
+    state.lossStreak = 0;
+    const put = (text) => {
+      const old = document.querySelector('[data-fixture-dialog]');
+      if (old) old.remove();
+      const modal = document.createElement('div');
+      modal.className = 'game-over-modal-header-component';
+      modal.setAttribute('data-fixture-dialog', '1');
+      modal.textContent = text;
+      document.body.appendChild(modal);
+    };
+    const clearAndMove = (uci) => {
+      const old = document.querySelector('[data-fixture-dialog]');
+      if (old) old.remove();
+      __fx.applyUci(uci);
+      ChessWraith.scan();
+    };
+    put('opponentx resigned');
+    ChessWraith.scan();
+    const one = { results: { ...state.results }, over: state.gameOverSeen };
+    clearAndMove('d2d4');
+    const fresh = state.gameOverSeen;
+    put('tester abandoned');
+    ChessWraith.scan();
+    const two = { results: { ...state.results }, over: state.gameOverSeen };
+    clearAndMove('g2g3');
+    put('tester 1480 opponentx 1502 opponentx timed out');
+    ChessWraith.scan();
+    const three = { results: { ...state.results }, over: state.gameOverSeen };
+    return { one, fresh, two, three };
+  })()`);
+  assert.deepEqual(out.one.results, { win: 1, loss: 0, draw: 0 }, 'a resignation of the other side is a win');
+  assert.equal(out.one.over, true);
+  assert.equal(out.fresh, false, 'the next position is a fresh game');
+  assert.deepEqual(out.two.results, { win: 1, loss: 1, draw: 0 }, 'abandoning is a loss for the account');
+  assert.deepEqual(out.three.results, { win: 2, loss: 1, draw: 0 }, 'the opponent timing out is a win');
+});
+
+// Two whole games back to back through the real dialog: win, rematch, next
+// game, loss, rematch, next game. The counters, the rematch ladder and AUTO
+// have to survive both.
+check('auto walks two games in a row: rematch, loss, rematch', async (page) => {
+  await page.navigate();
+  await page.evaluate(`(() => {
+    const w = window;
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.newGameDelayMs = [250, 250];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.gamesPlayed = 1;
+    state.resultGame = 0;
+    state.resultText = '';
+    state.lossStreak = 0;
+    w.__clicks = [];
+    const startNext = (which) => {
+      const bishop = document.querySelector('wc-chess-board .piece.wb.square-61')
+        || document.querySelector('wc-chess-board .piece.wb.square-25');
+      if (bishop) {
+        bishop.className = 'piece wb ' + (which === 1 ? 'square-25' : 'square-14');
+        bishop.style.left = which === 1 ? '12.5%' : '0%';
+        bishop.style.top = which === 1 ? '37.5%' : '50%';
+      }
+      const list = document.querySelector('wc-simple-move-list');
+      if (list) list.insertAdjacentHTML('beforeend', which === 1
+        ? '<div class="node"><span>3.</span><span>Bb5</span></div>'
+        : '<div class="node"><span>3...</span><span>Ba4</span></div>');
+    };
+    w.__showDialog = (text, which) => {
+      const old = document.querySelector('[data-fixture-dialog]');
+      if (old) old.remove();
+      const modal = document.createElement('div');
+      modal.className = 'game-over-modal-shell-container';
+      modal.setAttribute('data-fixture-dialog', '1');
+      modal.innerHTML = '<div class="game-over-modal-header-component">' + text + '</div>'
+        + '<button type="button">Rematch</button>';
+      modal.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button');
+        if (!b) return;
+        w.__clicks.push(b.textContent.trim());
+        modal.remove();
+        startNext(which);
+      });
+      document.body.appendChild(modal);
+    };
+    w.__showDialog('tester won by checkmate', 1);
+    ChessWraith.scan();
+    return true;
+  })()`);
+  let clicks = [];
+  for (let i = 0; i < 50; i += 1) {
+    clicks = await page.evaluate('window.__clicks');
+    if (clicks.length >= 1) break;
+    await sleep(100);
+  }
+  assert.deepEqual(clicks, ['Rematch'], 'the first rematch is pressed');
+  const second = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    window.__showDialog('tester 1480 opponentx 1502 opponentx won Rematch', 2);
+    ChessWraith.scan();
+    return {
+      games: state.gamesPlayed,
+      over: state.gameOverSeen,
+      results: { ...state.results },
+      streak: state.lossStreak,
+      auto: state.autoPlay
+    };
+  })()`);
+  assert.equal(second.games, 2, 'the second game starts');
+  assert.equal(second.over, true, 'the loss dialog ends the second game');
+  assert.deepEqual(second.results, { win: 1, loss: 1, draw: 0 }, 'one win and one loss');
+  assert.equal(second.streak, 1, 'the loss is on the streak');
+  assert.equal(second.auto, true, 'AUTO stays on after a loss');
+  for (let i = 0; i < 50; i += 1) {
+    clicks = await page.evaluate('window.__clicks');
+    if (clicks.length >= 2) break;
+    await sleep(100);
+  }
+  assert.deepEqual(clicks, ['Rematch', 'Rematch'], 'the second rematch is pressed too');
+  const after = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    return {
+      games: state.gamesPlayed,
+      over: state.gameOverSeen,
+      auto: state.autoPlay,
+      tried: state.rematchTried,
+      timer: state.rematchTimer === null,
+      results: { ...state.results }
+    };
+  })()`);
+  assert.equal(after.games, 3, 'the third game starts');
+  assert.equal(after.over, false, 'the finished game is forgotten');
+  assert.equal(after.auto, true, 'AUTO is still running');
+  assert.equal(after.tried, false, 'the rematch ladder reset with the new game');
+  assert.equal(after.timer, true, 'no retry timer is left behind');
+  assert.deepEqual(after.results, { win: 1, loss: 1, draw: 0 }, 'no dialog was scored twice');
+});
+
+// Time trouble: the clock on the board caps the pause and skips the second
+// look, and the move still lands before the flag falls.
+check('the board clock shortens the pause in time trouble and skips the second look', async (page) => {
+  await page.navigate();
+  const setup = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.verifyMoveMs = 60;
+    cfg.retryMoveOnce = false;
+    cfg.minThinkMs = 250;
+    cfg.maxThinkMs = 400;
+    cfg.moveTimeMs = 700;
+    cfg.newGameDelayMs = [200, 200];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.gameOverSeen = false;
+    state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.moveLog = [];
+    state.delayHistory = [];
+    state.top1Streak = 0;
+    state.refinedKey = '';
+    state.refines = 0;
+    __fx.setClock('0:05', '5:00');
+    __fx.addNodes(['a3', 'a6', 'h3', 'h6']);
+    ChessWraith.scan();
+    const scanned = { clock: state.clockSeconds, peak: state.clockPeak };
+    const moves = ChessWraith.legalMoves();
+    const mk = (uci, cp) => ({ bestUci: uci, bestSan: uci, scoreCp: cp, mateIn: null, whiteCp: cp, depth: 14, multipv: 1, pv: [uci] });
+    const lines = [mk(moves[0], 40), mk(moves[1], -5), mk(moves[2], -90)];
+    window.__reqs = [];
+    Object.defineProperty(ChessWraith.engine, 'ready', { get: () => true, configurable: true });
+    ChessWraith.engine.analyze = (req) => {
+      window.__reqs.push({ moveTimeMs: req.moveTimeMs, depth: req.depth, searchmoves: req.searchmoves || '' });
+      const out = req.searchmoves ? [mk(req.searchmoves.split(' ')[0], 20)] : lines;
+      setTimeout(() => ChessWraith.engine.onFinal({ fen: req.fen, turn: req.turn, flipped: req.flipped, lines: out, bestmove: out[0].bestUci, depth: out[0].depth, final: true, engine: 'nnue' }), 5);
+      return Promise.resolve(out);
+    };
+    ChessWraith.analyze(true);
+    return { scanned, u1: moves[0], from: __fx.pieceAt(moves[0].slice(0, 2)), clock: state.clockSeconds };
+  })()`);
+  assert.equal(setup.scanned.clock, 5, 'the five second clock is read from the page');
+  assert.equal(setup.scanned.peak, 5, 'and becomes the game peak');
+  let log = null;
+  for (let i = 0; i < 50; i += 1) {
+    log = await page.evaluate('ChessWraith.state.moveLog.length ? ChessWraith.state.moveLog[0] : null');
+    if (log) break;
+    await sleep(100);
+  }
+  assert.ok(log, 'the move still lands with five seconds on the clock');
+  const after = await page.evaluate(`(() => ({
+    to: __fx.pieceAt(${JSON.stringify(setup.u1.slice(2, 4))}),
+    delay: ChessWraith.state.lastDelayMs,
+    refines: ChessWraith.state.refines,
+    reqs: window.__reqs
+  }))()`);
+  assert.equal(after.to, setup.from, 'the piece moved on the board');
+  assert.ok(after.delay >= 250 && after.delay <= 450, `time trouble caps the pause, got ${after.delay}`);
+  assert.equal(after.refines, 0, 'no second look under 20 seconds');
+  assert.ok(after.reqs.length >= 1 && after.reqs[0].moveTimeMs > 0, 'the first search still ran');
+});
+
+// A hidden tab with pause on hidden must not move; when the tab is visible
+// again the move it held is armed at once instead of waiting on the tick.
+check('a hidden tab with pause on hidden holds the move and plays when it is back', async (page) => {
+  await page.navigate();
+  const setup = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.verifyMoveMs = 60;
+    cfg.retryMoveOnce = false;
+    cfg.minThinkMs = 250;
+    cfg.maxThinkMs = 400;
+    cfg.newGameDelayMs = [200, 200];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    cfg.pauseWhenHidden = true;
+    state.autoPlay = true;
+    state.gameOverSeen = false;
+    state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.moveLog = [];
+    state.delayHistory = [];
+    state.top1Streak = 0;
+    state.refinedKey = '';
+    __fx.addNodes(['a3', 'a6', 'h3', 'h6']);
+    ChessWraith.scan();
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+    window.__setHidden = (value) => {
+      hidden = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const moves = ChessWraith.legalMoves();
+    const mk = (uci, cp) => ({ bestUci: uci, bestSan: uci, scoreCp: cp, mateIn: null, whiteCp: cp, depth: 14, multipv: 1, pv: [uci] });
+    const lines = [mk(moves[0], 60), mk(moves[1], -100), mk(moves[2], -160)];
+    Object.defineProperty(ChessWraith.engine, 'ready', { get: () => true, configurable: true });
+    ChessWraith.engine.analyze = (req) => {
+      const out = req.searchmoves ? [mk(req.searchmoves.split(' ')[0], 20)] : lines;
+      setTimeout(() => ChessWraith.engine.onFinal({ fen: req.fen, turn: req.turn, flipped: req.flipped, lines: out, bestmove: out[0].bestUci, depth: out[0].depth, final: true, engine: 'nnue' }), 5);
+      return Promise.resolve(out);
+    };
+    document.dispatchEvent(new Event('visibilitychange'));
+    ChessWraith.analyze(true);
+    return { u1: moves[0], from: __fx.pieceAt(moves[0].slice(0, 2)) };
+  })()`);
+  await sleep(800);
+  const whileHidden = await page.evaluate(`(() => ({
+    moves: ChessWraith.state.moveLog.length,
+    armed: ChessWraith.state.autoTimer === null
+  }))()`);
+  assert.equal(whileHidden.moves, 0, 'no move is played while the tab is hidden');
+  assert.equal(whileHidden.armed, true, 'and no move timer is left armed');
+  await page.evaluate('window.__setHidden(false)');
+  let log = null;
+  for (let i = 0; i < 50; i += 1) {
+    log = await page.evaluate('ChessWraith.state.moveLog.length ? ChessWraith.state.moveLog[0] : null');
+    if (log) break;
+    await sleep(100);
+  }
+  assert.ok(log, 'the held move lands once the tab is visible again');
+  const after = await page.evaluate(`(() => ({
+    to: __fx.pieceAt(${JSON.stringify(setup.u1.slice(2, 4))}),
+    delay: ChessWraith.state.lastDelayMs
+  }))()`);
+  assert.equal(after.to, setup.from, 'the piece really moved');
+  assert.ok(after.delay >= 250, 'with a person pause');
+});
+
+// The endgame extension: a sparse board inside the endgame window asks for
+// three extra plies, not two, and the deeper move is the one played.
+check('an endgame gets the three-ply deeper look and plays its move', async (page) => {
+  await page.navigate();
+  const setup = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.verifyMoveMs = 60;
+    cfg.retryMoveOnce = false;
+    cfg.minThinkMs = 250;
+    cfg.maxThinkMs = 400;
+    cfg.moveTimeMs = 700;
+    cfg.maxDepth = 18;
+    cfg.newGameDelayMs = [200, 200];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.gameOverSeen = false;
+    state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.moveLog = [];
+    state.delayHistory = [];
+    state.top1Streak = 0;
+    state.refinedKey = '';
+    state.refines = 0;
+    __fx.setFen('7k/8/8/8/8/8/4P3/4K3');
+    __fx.addNodes(['Kf1', 'Kg8', 'Ke1', 'Kf8', 'Kd1', 'Kg8', 'Ke1', 'Kf8']);
+    ChessWraith.scan();
+    const moves = ChessWraith.legalMoves();
+    const mk = (uci, cp) => ({ bestUci: uci, bestSan: uci, scoreCp: cp, mateIn: null, whiteCp: cp, depth: 14, multipv: 1, pv: [uci] });
+    const shallow = [mk(moves[0], 150), mk(moves[1], 80), mk(moves[2], 10)];
+    const deep = [mk(moves[3], 220), mk(moves[4], 180), mk(moves[0], 150)];
+    window.__reqs = [];
+    let mainCalls = 0;
+    Object.defineProperty(ChessWraith.engine, 'ready', { get: () => true, configurable: true });
+    ChessWraith.engine.analyze = (req) => {
+      window.__reqs.push({ moveTimeMs: req.moveTimeMs, depth: req.depth, searchmoves: req.searchmoves || '' });
+      let out;
+      if (req.searchmoves) out = [mk(req.searchmoves.split(' ')[0], 20)];
+      else {
+        mainCalls += 1;
+        out = mainCalls === 1 ? shallow : deep;
+      }
+      setTimeout(() => ChessWraith.engine.onFinal({ fen: req.fen, turn: req.turn, flipped: req.flipped, lines: out, bestmove: out[0].bestUci, depth: out[0].depth, final: true, engine: 'nnue' }), 5);
+      return Promise.resolve(out);
+    };
+    ChessWraith.analyze(true);
+    return { deepMove: moves[3], from: __fx.pieceAt(moves[3].slice(0, 2)), ply: state.snapshot ? state.snapshot.plyCount : null };
+  })()`);
+  let log = null;
+  for (let i = 0; i < 50; i += 1) {
+    log = await page.evaluate('ChessWraith.state.moveLog.length ? ChessWraith.state.moveLog[0] : null');
+    if (log) break;
+    await sleep(100);
+  }
+  assert.ok(log, 'the endgame move landed');
+  await sleep(200);
+  const after = await page.evaluate(`(() => ({
+    refines: ChessWraith.state.refines,
+    reqs: window.__reqs,
+    to: __fx.pieceAt(${JSON.stringify(setup.deepMove.slice(2, 4))}),
+    san: ChessWraith.state.moveLog[0].san
+  }))()`);
+  assert.equal(after.refines, 1, 'one endgame look');
+  assert.ok(after.reqs.length >= 2, 'the endgame was searched twice');
+  assert.equal(after.reqs[1].depth - after.reqs[0].depth, 3, 'three plies deeper in the endgame');
+  assert.ok(after.reqs[1].moveTimeMs > after.reqs[0].moveTimeMs, 'with a longer budget');
+  assert.equal(after.to, setup.from, 'the deeper endgame move is the one played');
+  assert.ok(after.san && after.san.length >= 2, 'the move is named in the log');
+});
+
 check('the tilt guard stops AUTO after the configured loss streak', async (page) => {
   await page.navigate();
   const first = await page.evaluate(`(() => {

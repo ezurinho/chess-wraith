@@ -181,9 +181,24 @@ function parseGameResult(text, account, myColor) {
     .trim()
     .toLowerCase();
   if (!line) return null;
-  if (/\byou resigned\b|\byou lost\b|\byou were checkmated\b/.test(line)) return 'loss';
+  if (/\byou resigned\b|\byou lost\b|\byou were checkmated\b|\byou abandoned\b|\byou timed out\b|\byou disconnected\b/.test(line)) return 'loss';
   if (/\byou won\b|\byou win\b/.test(line)) return 'win';
   if (/\bdraw\b|\bstalemate\b|\binsufficient material\b|\bthreefold\b|\bfifty-move\b/i.test(line)) return 'draw';
+  // A game can end without a "won/lost" verb: the dialog names the side that
+  // resigned, abandoned, disconnected or ran out of time. That is a verdict
+  // too, and returning null for it left the game unscored while the rematch
+  // moved on. The same name and colour rules as won/lost apply.
+  const left = /([a-z0-9_-]{2,})\s+(resigned|abandoned|disconnected|left the game|timed out|forfeited)\b/.exec(line);
+  if (left) {
+    const leaver = left[1];
+    if (myColor === 'w' || myColor === 'b') {
+      const colour = leaver === 'white' ? 'w' : leaver === 'black' ? 'b' : null;
+      if (colour) return colour === myColor ? 'loss' : 'win';
+    }
+    const me = normalizeAccountName(account);
+    if (!me || me === 'anonymous' || me === 'guest') return null;
+    return leaver === me ? 'loss' : 'win';
+  }
   // The dialog shows both players, so "the account name is somewhere in the
   // text" is not a test: the winner is the word attached to the verb.
   const near = /([a-z0-9_-]{2,})\s+(won|lost)\b/.exec(line);

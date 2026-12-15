@@ -758,6 +758,12 @@ function startUpdateCheck() {
   // manual click on the row skips the throttle.
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkUpdate();
+    // A tab that comes back from hidden must not wait for the two-second tick
+    // to find its move: a move dropped while hidden is re-armed at once.
+    if (!document.hidden && state.autoPlay && state.snapshot && state.analysis
+      && state.analysis.fen === state.snapshot.fen && !state.autoTimer) {
+      scheduleAutoMove(state.analysis);
+    }
   });
   window.addEventListener('focus', () => checkUpdate());
   window.addEventListener('online', () => checkUpdate());
@@ -1505,7 +1511,8 @@ function scheduleAutoMove(result) {
     ply,
     clockSeconds: state.clockSeconds,
     baseMs: cfg.moveTimeMs,
-    depth: depthForAccount(cfg.maxDepth, resolveElo())
+    depth: depthForAccount(cfg.maxDepth, resolveElo()),
+    endgame: isEndgameFen(snap.fen)
   });
   const refineKey = `${snap.fen}|refine`;
   if (refine.refine && state.refinedKey !== refineKey && !result.refined) {

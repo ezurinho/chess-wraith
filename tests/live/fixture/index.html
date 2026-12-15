@@ -356,8 +356,27 @@
         return Boolean(victim) || true;
       }
 
+      function setClock(bottomText, topText) {
+        for (const [cls, text] of [['player-bottom', bottomText], ['player-top', topText]]) {
+          let box = document.querySelector('.' + cls);
+          if (text === null || text === undefined) {
+            if (box) box.remove();
+            continue;
+          }
+          if (!box) {
+            box = document.createElement('div');
+            box.className = cls;
+            box.innerHTML = '<span class="clock-component"></span>';
+            document.body.appendChild(box);
+          }
+          box.querySelector('.clock-component').textContent = String(text);
+        }
+        return true;
+      }
+
       window.__fx = {
         applyUci,
+        setClock,
         resetBoard: () => setPieces(STANDARD, []),
         setFen: (placement) => setPieces(fromPlacement(placement), []),
         addNodes: (texts) => { for (const text of texts) addNode(text); },

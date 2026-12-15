@@ -10,7 +10,7 @@ const { loadFragments } = require('./helpers.js');
 // +85 cp is the other half of the strength pass.
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '60-analysis.js'],
-  '{ CONFIG, refineDecision, mergeRefinedLines, chooseMove, styleProfile, acplBand }'
+  '{ CONFIG, refineDecision, mergeRefinedLines, chooseMove, styleProfile, acplBand, isEndgameFen, endgameMen }'
 );
 
 const line = (uci, scoreCp, extra = {}) => ({
@@ -87,6 +87,43 @@ test('a losing position is still defended with the best move', () => {
   const picked = api.chooseMove(lines, cfg, { rng: () => 0.99 });
   assert.equal(picked.line.bestUci, 'e2e4');
   assert.equal(picked.cpLoss, 0, 'a losing position is still defended with the best move');
+});
+
+test('a capture or a check gets the deeper look inside a wider gap', () => {
+  const skip = { ply: 14, clockSeconds: 180, baseMs: 1200, depth: 18 };
+  const capture = [line('e4d5', 40, { bestSan: 'exd5' }), line('d2d4', -30, { bestSan: 'd4' })];
+  const check = [line('f3e5', 35, { bestSan: 'Nxe5+' }), line('d2d4', -35, { bestSan: 'd4' })];
+  const quiet = [line('g1f3', 40, { bestSan: 'Nf3' }), line('d2d4', -30, { bestSan: 'd4' })];
+  assert.equal(api.refineDecision(capture, skip).refine, true, 'a 70 cp gap around a capture is refined');
+  assert.equal(api.refineDecision(capture, skip).extraDepth, 2);
+  assert.equal(api.refineDecision(check, skip).refine, true, 'and the same around a check');
+  assert.equal(api.refineDecision(quiet, skip).refine, false, 'a quiet move with the same gap is not');
+});
+
+test('the endgame earns a deeper look and a wider conversion window', () => {
+  const skip = { ply: 30, clockSeconds: 180, baseMs: 1200, depth: 18 };
+  const lines = [line('e2e3', 150), line('e1d1', 80), line('e2e4', 20)];
+  const plan = api.refineDecision(lines, { ...skip, endgame: true });
+  assert.equal(plan.refine, true, 'a 70 cp gap in the endgame is refined');
+  assert.equal(plan.extraDepth, 3, 'three plies deeper, not two');
+  assert.equal(plan.extraMs, 1920);
+  assert.equal(api.refineDecision(lines, skip).refine, false, 'the same gap outside the endgame is not');
+  const winning = [line('e2e3', 420), line('e1d1', 400)];
+  assert.equal(api.refineDecision(winning, { ...skip, endgame: true }).refine, true, '+4.2 is still worth exact technique');
+  assert.equal(api.refineDecision([line('e2e3', 520), line('e1d1', 500)], { ...skip, endgame: true }).refine, false, 'a decided endgame is left alone');
+  const big = api.refineDecision(lines, { ...skip, clockSeconds: 300, baseMs: 2400, endgame: true });
+  assert.equal(big.extraMs, 3200, 'the endgame budget caps at 3.2 s');
+  const wide = [line('e2e3', 150), line('e1d1', 20)];
+  assert.equal(api.refineDecision(wide, { ...skip, endgame: true }).refine, false, 'over 90 cp the move is clear');
+});
+
+test('the endgame is read from the men on the board, not the move number', () => {
+  assert.equal(api.isEndgameFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'), false);
+  assert.equal(api.isEndgameFen('r1bq1rk1/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w - - 0 1'), false);
+  assert.equal(api.endgameMen('8/5pk1/6p1/8/8/1P6/5PPP/6K1 w - - 0 30'), 6);
+  assert.equal(api.isEndgameFen('8/5pk1/6p1/8/8/1P6/5PPP/6K1 w - - 0 30'), true);
+  assert.equal(api.isEndgameFen('7k/8/8/8/8/8/4P3/4K3 w - - 0 40'), true);
+  assert.equal(api.isEndgameFen(''), false);
 });
 
 test('the profile band and the conversion floor stay aligned', () => {
