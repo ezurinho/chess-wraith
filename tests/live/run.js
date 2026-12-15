@@ -296,6 +296,72 @@ check('the RGB skin animates its hue and stops under reduced motion', async (pag
   })()`);
 });
 
+check('the Moves card grades each move newest first and clears on demand', async (page) => {
+  await page.viewport(1366, 768);
+  await page.navigate();
+  const out = await page.evaluate(`(() => {
+    const s = ChessWraith.state;
+    s.moveLog = [
+      { ply: 1, side: 'w', san: 'e4', loss: 3 },
+      { ply: 2, side: 'b', san: 'e5', loss: 12 },
+      { ply: 3, side: 'w', san: 'Nf3', loss: 45 },
+      { ply: 5, side: 'w', san: 'Bc4', loss: null }
+    ];
+    const tab = ChessWraith.panel.panel.dataset.tab;
+    // Switch without saving: the next check expects the tab the earlier checks left.
+    ChessWraith.panel.setTab('live', false);
+    ChessWraith.scan();
+    const box = ChessWraith.panel.el.moveLog;
+    const rows = Array.from(box.querySelectorAll('.mlrow'));
+    return {
+      count: ChessWraith.panel.el.moveLogCount.textContent,
+      sans: rows.map((r) => r.querySelector('.msan').textContent),
+      nums: rows.map((r) => r.querySelector('b').textContent),
+      chips: rows.map((r) => r.querySelector('.mq').textContent),
+      tones: rows.map((r) => r.querySelector('.mq').className),
+      cps: rows.map((r) => r.querySelector('.mcp').textContent),
+      anim: getComputedStyle(rows[0]).animationName,
+      fits: box.scrollWidth <= box.clientWidth + 1,
+      aria: box.getAttribute('aria-label'),
+      tab
+    };
+  })()`);
+  assert.equal(out.count, '4 this game');
+  assert.deepEqual(out.sans, ['Bc4', 'Nf3', 'e5', 'e4'], 'newest move on top');
+  assert.deepEqual(out.nums, ['3.', '2.', '1…', '1.'], 'white and black move numbers differ');
+  assert.deepEqual(out.chips, ['unrated', 'inaccuracy', 'good', 'clean']);
+  assert.deepEqual(out.tones, ['mq', 'mq warn', 'mq good', 'mq good']);
+  assert.deepEqual(out.cps, ['–', '45 cp', '12 cp', '3 cp']);
+  assert.match(out.anim, /ml-in/, 'a new row enters with a short motion');
+  assert.equal(out.fits, true, 'rows stay inside the card at 1366');
+  assert.equal(out.aria, 'Your graded moves in this game, newest first: 4');
+  // Reduced motion shortens that entrance instead of running it.
+  await page.media([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const calm = await page.evaluate(`(() => {
+    const row = ChessWraith.panel.el.moveLog.querySelector('.mlrow');
+    const cs = getComputedStyle(row);
+    return { name: cs.animationName, duration: cs.animationDuration };
+  })()`);
+  assert.equal(calm.name, 'ml-in');
+  assert.ok(parseFloat(calm.duration) <= 0.001, `reduced motion entrance is near zero, got ${calm.duration}`);
+  await page.media([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  // A new game starts from an empty list, which reads as a state not a blank card.
+  const empty = await page.evaluate(`(() => {
+    ChessWraith.state.moveLog = [];
+    ChessWraith.scan();
+    return {
+      rows: ChessWraith.panel.el.moveLog.querySelectorAll('.mlrow').length,
+      text: ChessWraith.panel.el.moveLog.textContent.trim(),
+      count: ChessWraith.panel.el.moveLogCount.textContent
+    };
+  })()`);
+  assert.equal(empty.rows, 0);
+  assert.equal(empty.text, 'no move played yet');
+  assert.equal(empty.count, 'graded live');
+  await page.evaluate(`ChessWraith.panel.setTab(${JSON.stringify(out.tab)}, false); true`);
+  await page.resetViewport();
+});
+
 check('the header title is not clipped at 1920', async (page) => {
   await page.viewport(1920, 1080);
   await page.evaluate(`(() => {
@@ -1595,14 +1661,22 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
         p.panel.style.height = '';
         // A short scored line so the docs image shows the graph, not its
         // waiting state: the same render path a real move uses.
+        const sampleLog = [
+          { ply: 1, side: 'w', san: 'e4', loss: 4 },
+          { ply: 3, side: 'w', san: 'Nf3', loss: 18 },
+          { ply: 5, side: 'w', san: 'Bc4', loss: 52 },
+          { ply: 7, side: 'w', san: 'Ng5', loss: 140 }
+        ];
         for (const [i, score] of ['+0.30', '+0.90', '+1.40', '+0.70', '+1.80', '+2.40'].entries()) {
-          p.render({ analysis: { depth: 18, lines: [{ evalText: score, bestUci: 'e2e4', depth: 18 }] }, ply: i + 1, autoPlay: true, status: 'idle', warn: '' });
+          p.render({ analysis: { depth: 18, lines: [{ evalText: score, bestUci: 'e2e4', depth: 18 }] }, ply: i + 1, autoPlay: true, status: 'idle', warn: '', moveLog: sampleLog });
         }
         p.setTheme('carbon');
         const views = p.el.verdict.closest('.views');
         if (views) views.scrollTop = 0;
         return true;
       })()`);
+      // Let the 160 ms entrance of the newest Moves row finish before the shot.
+      await page.evaluate('new Promise((resolve) => setTimeout(resolve, 260))');
       await page.screenshot(path.join(ROOT, 'docs', 'renders', `page-${size.w}x${size.h}.png`));
     }
     // RGB proof: two moments of the live skin at 1920 with motion enabled, so

@@ -195,6 +195,9 @@ const state = {
   lossRecordedFen: null,
   myCpLosses: [],
   myAcpl: 0,
+  // Every move of this game that really landed, oldest first, with the SAN and
+  // the centipawns it cost: the Moves card grades the whole game live.
+  moveLog: [],
   // An improvised move has no line to measure against; its loss is read from the
   // eval of the position after it, when that analysis arrives.
   improvisedPicks: 0,
@@ -1080,6 +1083,7 @@ function onNewGame() {
   state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
+  state.moveLog = [];
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
   state.top1Streak = 0;
@@ -1148,6 +1152,7 @@ function statusView() {
     // count to tell "no measurement" from "0 cp/move".
     acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
+    moveLog: state.moveLog.slice(),
     elo: state.effectiveElo,
     eloSource: state.eloSource,
     accountRating: accountRatingNow(),
@@ -1283,7 +1288,10 @@ async function measureLanded(info) {
   // a won game, every one of them 0 cp. Only near-balanced positions are scored.
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
-  if (loss !== null) pushMyLoss(loss);
+  if (loss !== null) {
+    if (info.entry && info.entry.loss === null) info.entry.loss = loss;
+    pushMyLoss(loss);
+  }
   // The counter used to rise on intent: a move was labelled improvised and the
   // number went up whether or not the weak move reached the board. It has to be
   // delivery - a move that cost something - or the panel reports a plan.
@@ -1768,11 +1776,31 @@ function applyAcplGuard() {
 // board only took on the fallback input mode is measured like any other. It was
 // not: the retry path returned true without setting pendingMyLoss, so the panel's
 // loss/move silently skipped every move that needed a second try.
+// One row of the Moves card: the ply, the side that moved, the SAN the board
+// would show, and a null loss until the measurement arrives. A decided position
+// is never priced later, so null stays "unrated" instead of reading as clean.
+function gradedMoveEntry(snap, move) {
+  const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null };
+  try {
+    if (snap) {
+      const legal = Chess.generateLegalMoves(snap);
+      const target = legal.find((m) => Chess.moveToUci(m) === move);
+      if (target) entry.san = Chess.formatMoveSan(snap, legal, target);
+    }
+  } catch {
+    /* keep the UCI text: a row with a raw move is better than no row */
+  }
+  return entry;
+}
+
 function settleLandedMove(grid, snap, choice, move) {
   state.autoMovedGrid = grid;
   state.moveMisses = 0;
   if (choice && choice.cpLoss === 0) state.top1Streak += 1;
   else state.top1Streak = 0;
+  const entry = gradedMoveEntry(snap, move);
+  state.moveLog.push(entry);
+  if (state.moveLog.length > 40) state.moveLog.shift();
   if (choice) {
     // Every move is measured the same way now, improvised or not: the eval of the
     // position it came from against the eval of the position it creates. The
@@ -1787,8 +1815,9 @@ function settleLandedMove(grid, snap, choice, move) {
         ? state.analysis.lines[0].whiteCp
         : null);
     if (afterFen && Number.isFinite(beforeCp)) {
-      measureLanded({ fen: afterFen, fenBefore: snap.fen, before: beforeCp, turn: snap.turn, flipped: snap.flipped, improvised: Boolean(choice.improvised) });
+      measureLanded({ fen: afterFen, fenBefore: snap.fen, before: beforeCp, turn: snap.turn, flipped: snap.flipped, improvised: Boolean(choice.improvised), entry });
     } else {
+      if (Number.isFinite(choice.cpLoss)) entry.loss = choice.cpLoss;
       pushMyLoss(choice.cpLoss);
     }
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.92
+// @version      1.101.93
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.92';
+const VERSION = '1.101.93';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -162,7 +162,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.92/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.93/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -2110,6 +2110,7 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
     isSquareAttacked,
     generateLegalMoves,
     moveToUci,
+    formatMoveSan,
     pvToSan,
     matchSanMove,
     replaySanMoves,
@@ -6134,6 +6135,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
 .line:first-child span{color:var(--ink)}
 .empty{padding:6px 1px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.movelog{display:flex;flex-direction:column;gap:1px;max-height:98px;overflow:auto;overscroll-behavior:contain}
+.mlrow{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font:600 11px/1.35 var(--font-ui)}
+.mlrow:first-child{animation:ml-in .16s ease both}
+.mlrow:last-child{border-bottom:0}
+.mlrow b{flex:0 0 30px;font:600 9px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
+.mlrow .msan{flex:1;min-width:0;font:700 11px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlrow .mq{flex:none;padding:1px 5px;border-radius:99px;border:1px solid var(--line);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;color:var(--dim)}
+.mlrow .mq.good{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+.mlrow .mq.warn{color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
+.mlrow .mq.bad{color:var(--ink-bad);border-color:color-mix(in srgb,var(--bad) 32%,transparent)}
+.mlrow .mcp{flex:0 0 auto;font:600 9px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim)}
+@keyframes ml-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 
 .rows{display:grid;gap:1px;margin-top:2px}
 .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0;font:500 11.5px/1.45 var(--font-ui);color:var(--dim);border-bottom:1px solid rgba(255,255,255,.03)}
@@ -6627,6 +6640,10 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
             <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
+        </div>
+        <div class="card" data-el="moveLogCard">
+          <div class="card-h"><span class="card-t">Moves</span><span class="card-s" data-el="moveLogCount">graded live</span></div>
+          <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -7777,6 +7794,52 @@ class WraithPanel {
       `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}.`);
   }
 
+  // The Moves card keeps every move of this game that landed: newest first,
+  // its SAN and the quality the centipawns earned. A decided position is never
+  // priced, so those rows say "unrated" instead of a clean they did not earn.
+  #paintMoveLog(log) {
+    const box = this.el.moveLog;
+    if (!box) return;
+    const entries = Array.isArray(log) ? log : [];
+    const key = entries.map((e) => `${e.ply}|${e.side}|${e.san}|${e.loss}`).join(';');
+    if (this.moveLogKey === key) return;
+    this.moveLogKey = key;
+    const count = this.el.moveLogCount;
+    if (count) count.textContent = entries.length ? `${entries.length} this game` : 'graded live';
+    box.textContent = '';
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no move played yet';
+      box.appendChild(empty);
+      box.setAttribute('aria-label', 'Your graded moves in this game: none yet');
+      return;
+    }
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const e = entries[i] || {};
+      const row = document.createElement('div');
+      row.className = 'mlrow';
+      row.setAttribute('role', 'listitem');
+      const num = document.createElement('b');
+      const n = Math.max(1, Math.ceil((Number(e.ply) || 1) / 2));
+      num.textContent = e.side === 'b' ? `${n}…` : `${n}.`;
+      const san = document.createElement('span');
+      san.className = 'msan';
+      san.textContent = String(e.san || '–');
+      const q = moveQuality(e.loss);
+      const chip = document.createElement('span');
+      chip.className = `mq${q ? ` ${q.tone}` : ''}`;
+      chip.textContent = q ? q.label : 'unrated';
+      const cp = document.createElement('span');
+      cp.className = 'mcp';
+      const scored = e.loss !== null && e.loss !== undefined && Number.isFinite(Number(e.loss));
+      cp.textContent = scored ? `${Math.round(Number(e.loss))} cp` : '–';
+      row.append(num, san, chip, cp);
+      box.appendChild(row);
+    }
+    box.setAttribute('aria-label', `Your graded moves in this game, newest first: ${entries.length}`);
+  }
+
   setTab(tab, persist = true) {
     const name = ['live', 'tune', 'info', 'stats'].includes(tab) ? tab : 'live';
     const index = { live: 0, tune: 1, info: 2, stats: 3 }[name];
@@ -7854,6 +7917,7 @@ class WraithPanel {
     }
 
     this.#paintVerdict(top, engineOffline, v);
+    this.#paintMoveLog(v.moveLog);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     // One line for the question a player asks between moves: whose move is
@@ -8585,6 +8649,9 @@ const state = {
   lossRecordedFen: null,
   myCpLosses: [],
   myAcpl: 0,
+  // Every move of this game that really landed, oldest first, with the SAN and
+  // the centipawns it cost: the Moves card grades the whole game live.
+  moveLog: [],
   // An improvised move has no line to measure against; its loss is read from the
   // eval of the position after it, when that analysis arrives.
   improvisedPicks: 0,
@@ -9470,6 +9537,7 @@ function onNewGame() {
   state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
+  state.moveLog = [];
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
   state.top1Streak = 0;
@@ -9538,6 +9606,7 @@ function statusView() {
     // count to tell "no measurement" from "0 cp/move".
     acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
+    moveLog: state.moveLog.slice(),
     elo: state.effectiveElo,
     eloSource: state.eloSource,
     accountRating: accountRatingNow(),
@@ -9673,7 +9742,10 @@ async function measureLanded(info) {
   // a won game, every one of them 0 cp. Only near-balanced positions are scored.
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
-  if (loss !== null) pushMyLoss(loss);
+  if (loss !== null) {
+    if (info.entry && info.entry.loss === null) info.entry.loss = loss;
+    pushMyLoss(loss);
+  }
   // The counter used to rise on intent: a move was labelled improvised and the
   // number went up whether or not the weak move reached the board. It has to be
   // delivery - a move that cost something - or the panel reports a plan.
@@ -10158,11 +10230,31 @@ function applyAcplGuard() {
 // board only took on the fallback input mode is measured like any other. It was
 // not: the retry path returned true without setting pendingMyLoss, so the panel's
 // loss/move silently skipped every move that needed a second try.
+// One row of the Moves card: the ply, the side that moved, the SAN the board
+// would show, and a null loss until the measurement arrives. A decided position
+// is never priced later, so null stays "unrated" instead of reading as clean.
+function gradedMoveEntry(snap, move) {
+  const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null };
+  try {
+    if (snap) {
+      const legal = Chess.generateLegalMoves(snap);
+      const target = legal.find((m) => Chess.moveToUci(m) === move);
+      if (target) entry.san = Chess.formatMoveSan(snap, legal, target);
+    }
+  } catch {
+    /* keep the UCI text: a row with a raw move is better than no row */
+  }
+  return entry;
+}
+
 function settleLandedMove(grid, snap, choice, move) {
   state.autoMovedGrid = grid;
   state.moveMisses = 0;
   if (choice && choice.cpLoss === 0) state.top1Streak += 1;
   else state.top1Streak = 0;
+  const entry = gradedMoveEntry(snap, move);
+  state.moveLog.push(entry);
+  if (state.moveLog.length > 40) state.moveLog.shift();
   if (choice) {
     // Every move is measured the same way now, improvised or not: the eval of the
     // position it came from against the eval of the position it creates. The
@@ -10177,8 +10269,9 @@ function settleLandedMove(grid, snap, choice, move) {
         ? state.analysis.lines[0].whiteCp
         : null);
     if (afterFen && Number.isFinite(beforeCp)) {
-      measureLanded({ fen: afterFen, fenBefore: snap.fen, before: beforeCp, turn: snap.turn, flipped: snap.flipped, improvised: Boolean(choice.improvised) });
+      measureLanded({ fen: afterFen, fenBefore: snap.fen, before: beforeCp, turn: snap.turn, flipped: snap.flipped, improvised: Boolean(choice.improvised), entry });
     } else {
+      if (Number.isFinite(choice.cpLoss)) entry.loss = choice.cpLoss;
       pushMyLoss(choice.cpLoss);
     }
 

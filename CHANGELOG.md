@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.93 - 2026-12-15
+
+- Add a **Moves** card to Live: every move of the current game that landed, newest first, with its SAN, the centipawns it cost and a lowercase quality chip (clean, good, inaccuracy, mistake, blunder). A decided position is never priced, so those rows read `unrated`. A new game starts from an empty list.
+- Export `Chess.formatMoveSan` on the rules module so the log names moves the way the board does.
+- Unit and browser checks cover the card, the quality scale, the row motion and its reduce-motion cut.
+
 ## 1.101.92 - 2026-12-15
 
 - RGB skin now animates for real: one registered `--nt-hue` number drives the accent, a 1 px frame and the title in an 8 second cycle. Reduced motion freezes the hue.

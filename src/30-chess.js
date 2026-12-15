@@ -1093,6 +1093,7 @@
     isSquareAttacked,
     generateLegalMoves,
     moveToUci,
+    formatMoveSan,
     pvToSan,
     matchSanMove,
     replaySanMoves,

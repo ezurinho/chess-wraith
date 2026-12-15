@@ -3,16 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.92-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.92) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.93-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.93) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.92](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.92) · 2026-12-15**
+**[1.101.93](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.93) · 2026-12-15**
 
-- RGB skin now animates for real: one registered `--nt-hue` number drives the accent, a 1 px frame and the title in an 8 second cycle. Reduced motion freezes the hue.
-- Alt+1..7 picks a skin directly by its place in the Tune theme row; Alt+Shift+T still cycles.
-- Panel is 400 px wide again: the flat refresh rule was overriding it to 360 px and clipping the header title to "chess wra…".
+- Add a **Moves** card to Live: every move of the current game that landed, newest first, with its SAN, the centipawns it cost and a lowercase quality chip (clean, good, inaccuracy, mistake, blunder). A decided position is never priced, so those rows read `unrated`. A new game starts from an empty list.
+- Export `Chess.formatMoveSan` on the rules module so the log names moves the way the board does.
+- Unit and browser checks cover the card, the quality scale, the row motion and its reduce-motion cut.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -49,6 +49,7 @@ npm run check
 - Live **winning chances** graph: one point per scored position, an animated dot and reduce-motion support.
 - A decided position plays the best move: the human slack is spent only while the game is open. `tools/winrate.js` measures the chooser (3.8% to 56.8% wins in the model).
 - Your last move is labelled by the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
+- The **Moves** card grades every move of the current game, newest first: SAN, centipawns and a lowercase quality chip. Unpriced moves in a decided position say `unrated`; a new game starts empty.
 - Openings ordered by loss per move, with win, draw and loss counts. One button switches to score.
 - White and Black records, a rating path, a pace line to the next 25 points, and Spread, Length and Blocks cards.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.

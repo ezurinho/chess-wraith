@@ -187,6 +187,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
 .line:first-child span{color:var(--ink)}
 .empty{padding:6px 1px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.movelog{display:flex;flex-direction:column;gap:1px;max-height:98px;overflow:auto;overscroll-behavior:contain}
+.mlrow{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font:600 11px/1.35 var(--font-ui)}
+.mlrow:first-child{animation:ml-in .16s ease both}
+.mlrow:last-child{border-bottom:0}
+.mlrow b{flex:0 0 30px;font:600 9px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
+.mlrow .msan{flex:1;min-width:0;font:700 11px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlrow .mq{flex:none;padding:1px 5px;border-radius:99px;border:1px solid var(--line);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;color:var(--dim)}
+.mlrow .mq.good{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+.mlrow .mq.warn{color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
+.mlrow .mq.bad{color:var(--ink-bad);border-color:color-mix(in srgb,var(--bad) 32%,transparent)}
+.mlrow .mcp{flex:0 0 auto;font:600 9px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim)}
+@keyframes ml-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 
 .rows{display:grid;gap:1px;margin-top:2px}
 .row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0;font:500 11.5px/1.45 var(--font-ui);color:var(--dim);border-bottom:1px solid rgba(255,255,255,.03)}
@@ -680,6 +692,10 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
             <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
+        </div>
+        <div class="card" data-el="moveLogCard">
+          <div class="card-h"><span class="card-t">Moves</span><span class="card-s" data-el="moveLogCount">graded live</span></div>
+          <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -1830,6 +1846,52 @@ class WraithPanel {
       `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}.`);
   }
 
+  // The Moves card keeps every move of this game that landed: newest first,
+  // its SAN and the quality the centipawns earned. A decided position is never
+  // priced, so those rows say "unrated" instead of a clean they did not earn.
+  #paintMoveLog(log) {
+    const box = this.el.moveLog;
+    if (!box) return;
+    const entries = Array.isArray(log) ? log : [];
+    const key = entries.map((e) => `${e.ply}|${e.side}|${e.san}|${e.loss}`).join(';');
+    if (this.moveLogKey === key) return;
+    this.moveLogKey = key;
+    const count = this.el.moveLogCount;
+    if (count) count.textContent = entries.length ? `${entries.length} this game` : 'graded live';
+    box.textContent = '';
+    if (entries.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no move played yet';
+      box.appendChild(empty);
+      box.setAttribute('aria-label', 'Your graded moves in this game: none yet');
+      return;
+    }
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const e = entries[i] || {};
+      const row = document.createElement('div');
+      row.className = 'mlrow';
+      row.setAttribute('role', 'listitem');
+      const num = document.createElement('b');
+      const n = Math.max(1, Math.ceil((Number(e.ply) || 1) / 2));
+      num.textContent = e.side === 'b' ? `${n}…` : `${n}.`;
+      const san = document.createElement('span');
+      san.className = 'msan';
+      san.textContent = String(e.san || '–');
+      const q = moveQuality(e.loss);
+      const chip = document.createElement('span');
+      chip.className = `mq${q ? ` ${q.tone}` : ''}`;
+      chip.textContent = q ? q.label : 'unrated';
+      const cp = document.createElement('span');
+      cp.className = 'mcp';
+      const scored = e.loss !== null && e.loss !== undefined && Number.isFinite(Number(e.loss));
+      cp.textContent = scored ? `${Math.round(Number(e.loss))} cp` : '–';
+      row.append(num, san, chip, cp);
+      box.appendChild(row);
+    }
+    box.setAttribute('aria-label', `Your graded moves in this game, newest first: ${entries.length}`);
+  }
+
   setTab(tab, persist = true) {
     const name = ['live', 'tune', 'info', 'stats'].includes(tab) ? tab : 'live';
     const index = { live: 0, tune: 1, info: 2, stats: 3 }[name];
@@ -1907,6 +1969,7 @@ class WraithPanel {
     }
 
     this.#paintVerdict(top, engineOffline, v);
+    this.#paintMoveLog(v.moveLog);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     // One line for the question a player asks between moves: whose move is
