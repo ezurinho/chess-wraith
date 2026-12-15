@@ -5647,10 +5647,9 @@ function dialogText(root) {
   return parts.join(' ');
 }
 
-function readGameResult(myColor) {
+function readGameResultText() {
   const root = gameOverRoot();
-  if (!root) return null;
-  return parseGameResult(dialogText(root).slice(0, 2000), currentAccount(), myColor);
+  return root ? dialogText(root).slice(0, 2000) : '';
 }
 
 // A rematch paints a fresh board under the old dialog for a second, so the same
@@ -6552,6 +6551,7 @@ const PANEL_HTML = `
           <span class="move-dot" aria-hidden="true"></span>
           <b data-el="moveState">no board</b>
           <span class="move-detail" data-el="moveDetail">open a game</span>
+        </div>
         <div class="verdict" data-el="verdict" data-state="idle" role="img" aria-label="Position verdict: waiting for a board">
           <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
           <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
@@ -6629,6 +6629,7 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
           <div class="themes" data-el="themes">
+            <button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button>
             <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
             <button class="theme th-aurora" type="button" data-theme-btn="aurora" aria-label="Aurora"><i></i></button>
@@ -7255,6 +7256,14 @@ class WraithPanel {
       });
     }
 
+    // One clear control next to the swatch rail: the rail picks an accent, this
+    // button picks light or dark. Its label names the theme it switches to.
+    on(this.el.themeToggle, 'click', () => {
+      this.cfg.theme = this.cfg.theme === 'paper' ? 'carbon' : 'paper';
+      this.setTheme(this.cfg.theme);
+      this.handlers.settingsApplied(this.cfg);
+    });
+
     for (const sw of this.panel.querySelectorAll('[data-toggle]')) {
       on(sw, 'click', () => {
         const key = sw.dataset.toggle;
@@ -7625,6 +7634,16 @@ class WraithPanel {
     for (const btn of this.panel.querySelectorAll('[data-theme-btn]')) {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
+    this.#paintThemeToggle();
+  }
+
+  #paintThemeToggle() {
+    const button = this.el.themeToggle;
+    if (!button) return;
+    const light = this.panel.dataset.theme === 'paper';
+    button.textContent = light ? 'dark theme' : 'light theme';
+    button.setAttribute('aria-pressed', String(light));
+    button.title = light ? 'Switch to the dark theme' : 'Switch to the light theme';
   }
 
   #paintVerdict(top, offline, view) {
@@ -8383,7 +8402,8 @@ function saveSession() {
       games: state.gamesPlayed,
       results: state.results,
       // A reload with the game still on screen must not score it again.
-      resultGame: state.resultGame
+      resultGame: state.resultGame,
+      resultText: state.resultText
     }));
   } catch (error) {
     /* storage blocked: the limit still holds for this tab */
@@ -8411,13 +8431,15 @@ function resumeSessionState() {
     clearSession();
     return;
   }
-  const next = resumeSession(readSession(), Date.now(), cfg.sessionMaxMs);
+  const stored = readSession();
+  const next = resumeSession(stored, Date.now(), cfg.sessionMaxMs);
   state.sessionStart = next.startedAt;
   state.gamesPlayed = Math.max(state.gamesPlayed, next.games);
   // Adopting a late account name runs this a second time: a stored session that
   // is not resumed (or a fresh one) must not wipe a score already counted here.
   if (next.resumed) state.results = next.results;
   if (next.resumed) state.resultGame = Math.max(state.resultGame, Number(next.resultGame) || 0);
+  if (next.resumed) state.resultText = String((stored && stored.resultText) || '');
   if (next.resumed) noteEvent(`resumed: ${next.games} games, ${Math.round((Date.now() - next.startedAt) / 60000)} min`);
   saveSession();
 }
@@ -8480,6 +8502,9 @@ const state = {
   gameOverTries: 0,
   results: { win: 0, loss: 0, draw: 0 },
   resultGame: 0,
+  // The dialog text that produced the scored result: a reload shows the same
+  // dialog and must not count it twice, while a different dialog is a new game.
+  resultText: '',
   rematchTried: false,
   rematchTimer: null,
   rematchAttempts: 0,
@@ -9270,6 +9295,7 @@ function stopForSessionLimit(limit) {
   // game 1, and a stale number would skip the result of game N once this run
   // reached it.
   state.resultGame = 0;
+  state.resultText = '';
   refreshPanel();
 }
 
@@ -9328,6 +9354,7 @@ function onNewGame() {
   state.foreignFen = null;
   state.gamesPlayed += 1;
   state.resultGame = 0;
+  state.resultText = '';
   // The account's rating is the anchor, so a long session has to follow it:
   // three games and twenty minutes is often enough to have moved, and rare
   // enough to keep the public endpoint quiet.
@@ -10268,9 +10295,13 @@ function runScan() {
       // The dialog can paint before its verdict. One read and "seen" lost the
       // game; a few scans let the text arrive without parking AUTO forever on
       // a dialog that never names a side.
-      const result = readGameResult(mySide(snapshot.flipped));
+      const text = readGameResultText();
+      const result = text ? parseGameResult(text, currentAccount(), mySide(snapshot.flipped)) : null;
+      // The same game number and the same dialog text is the dialog that was
+      // already scored; a different text is a new game on the same number.
       const alreadyScored = Number(state.gamesPlayed) > 0
-        && Number(state.resultGame) === Number(state.gamesPlayed);
+        && Number(state.resultGame) === Number(state.gamesPlayed)
+        && (!state.resultText || text === state.resultText);
       const decision = resultReadDecision(result, state.gameOverTries, alreadyScored);
       if (decision.retry) {
         state.gameOverTries += 1;
@@ -10281,8 +10312,12 @@ function runScan() {
       state.gameOverSeen = true;
       // One result per game: a lingering dialog that is scanned twice must not
       // count twice, so the game number that produced a result is remembered.
-      if (decision.score && resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: state.resultGame })) {
+      // A different dialog on the same game number is a new game, so the
+      // "already scored" guard must not block it; the text check above is what
+      // keeps a reload from counting the same dialog twice.
+      if (decision.score && resultCounts({ result, ply: snapshot.plyCount, placement: snapshot.placement, gamesPlayed: state.gamesPlayed, resultGame: alreadyScored ? state.resultGame : 0 })) {
         state.resultGame = state.gamesPlayed;
+        state.resultText = text;
         state.results[result] += 1;
         saveSession();
         // The card is built while the losses of this game are still in memory:
@@ -10669,6 +10704,7 @@ function resumeAuto() {
     state.gamesPlayed = 1;
     state.results = { win: 0, loss: 0, draw: 0 };
     state.resultGame = 0;
+    state.resultText = '';
     state.gameOverTries = 0;
     saveSession();
   }

@@ -227,10 +227,9 @@ function dialogText(root) {
   return parts.join(' ');
 }
 
-function readGameResult(myColor) {
+function readGameResultText() {
   const root = gameOverRoot();
-  if (!root) return null;
-  return parseGameResult(dialogText(root).slice(0, 2000), currentAccount(), myColor);
+  return root ? dialogText(root).slice(0, 2000) : '';
 }
 
 // A rematch paints a fresh board under the old dialog for a second, so the same

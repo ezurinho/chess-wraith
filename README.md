@@ -21,7 +21,7 @@ It shows the evaluation, the best move and the candidate lines, and it can play 
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) or Violentmonkey.
 2. Open [chess-wraith.user.js](https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js) and confirm the install.
-3. Open a game, bot match or analysis board on `https://www.chess.com`. The panel appears in the top right with AUTO on.
+3. Open a game, bot match or analysis board on `https://www.chess.com`. The panel appears in the top-right with AUTO on.
 
 The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json` and `SHA256SUMS.txt`. Check the files against `SHA256SUMS.txt` before you install them, and follow [docs/VERIFY.md](docs/VERIFY.md) to check the panel on your screen.
 
