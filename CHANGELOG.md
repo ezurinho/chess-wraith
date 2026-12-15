@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.101.96 - 2026-12-15
+
+- The Moves card shows accuracy for both sides: every measured move is priced with the lichess win% curve (eval before, eval after, drop mapped to 0-100) and averaged; a game with no measured pair shows a dash. The opponent's loss list and both accuracy lists reset with each new game.
+- A plain line under the verdict says what the best arrow does in words: `advances the pawn to e4`, `develops the knight to f3`, `takes the bishop on b5`, `castles kingside`, `checkmate`, `promotes a pawn to a queen`, `forces mate in N`. It reads the same FEN and UCI the arrow uses and never explains a stale position.
+- Reply arrow switch in Tune: the opponent's best answer (thinner, red) has its own toggle, saved like the other settings; off draws only our move.
+- Live opening name: a small offline book matches the played SAN line and shows `Ruy Lopez · book` or `no longer in book` in the Session card; unknown lines say `unknown · out of book`.
+- Browser fixtures, docs and renders refreshed; unit suite adds accuracy, move line, opening book and panel checks.
+
 ## 1.101.95 - 2026-12-15
 
 - Endgame technique: with ten or fewer men on the board the second look runs three plies deeper (not two), accepts a gap up to 90 cp and a score up to +-5, with a 3.2 s budget cap that still stays under 9% of the clock. A capture or check as the best move widens the window to 80 cp. The visible pause still comes from the person's delay.

@@ -681,6 +681,8 @@ function loadSettings(user) {
     merged.panelX = readCorner(merged.panelX);
     merged.panelY = readCorner(merged.panelY);
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
+    merged.arrows = merged.arrows !== false;
+    merged.replyArrow = merged.replyArrow !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);

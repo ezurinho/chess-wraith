@@ -142,6 +142,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .verdict-mid{position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:var(--acc);opacity:.9}
 .verdict-f{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.35 var(--font-ui);color:var(--dim)}
 .verdict-f b{flex:none;font:600 10px/1.35 var(--font-mono);color:var(--ink-2)}
+.verdict-x{font:500 11px/1.4 var(--font-ui);color:var(--ink-2);padding-top:7px;border-top:1px solid var(--line)}
+.verdict-x:empty{display:none}
+.mlacc{display:grid;gap:2px;padding:0 0 8px;margin:0 0 8px;border-bottom:1px solid var(--line)}
+.mlacc-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.mlacc-row b{font:600 10px/1.4 var(--font-mono);color:var(--ink-2)}
 .verdict[data-state="idle"] .verdict-bar i{background:var(--line-strong)}
 .verdict[data-state="loading"] .verdict-h b{color:var(--info)}
 .verdict[data-state="error"] .verdict-h b{color:var(--ink-bad)}
@@ -665,6 +670,7 @@ const PANEL_HTML = `
           <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
           <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span><b data-el="verdictCp">–</b></div>
+          <div class="verdict-x" data-el="explain">open a game to read the move</div>
         </div>
         <div class="evalgraph" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
@@ -695,6 +701,10 @@ const PANEL_HTML = `
         </div>
         <div class="card" data-el="moveLogCard">
           <div class="card-h"><span class="card-t">Moves</span><span class="card-s" data-el="moveLogCount">graded live</span></div>
+          <div class="mlacc" data-el="moveAcc">
+            <div class="mlacc-row"><span>accuracy · you</span><b data-el="accYou">–</b></div>
+            <div class="mlacc-row"><span>accuracy · rival</span><b data-el="accOpp">–</b></div>
+          </div>
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
         </div>
         <div class="card">
@@ -709,6 +719,7 @@ const PANEL_HTML = `
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
+            <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -739,6 +750,7 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Board</span><span class="card-s">drawn on the page</span></div>
           <div class="set"><span class="set-lbl">Board arrows<i>best move and the reply, on the squares</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrows" aria-checked="true" aria-label="Board arrows"></button></span></div>
+          <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
         </div>
         <div class="card">
@@ -1846,6 +1858,36 @@ class WraithPanel {
       `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}.`);
   }
 
+  // One plain line under the verdict: what the best arrow does, in words.
+  // Empty analysis falls back to the same idle copy the verdict uses.
+  #paintExplain(v, top, offline) {
+    const box = this.el.explain;
+    if (!box) return;
+    let text = top && typeof v.explain === 'string' ? v.explain : '';
+    if (!text) {
+      if (offline) text = 'the engine is not ready';
+      else if (top) text = 'waiting for a move in words';
+      else if (Number(v.ply) > 0) text = 'waiting for the engine score';
+      else text = 'open a game to read the move';
+    }
+    if (box.textContent !== text) box.textContent = text;
+  }
+
+  // Accuracy for both sides from the lichess win% curve. Null is a missing
+  // sample, not zero: a game with no measured pair shows a dash.
+  #paintAccuracy(acc) {
+    const a = acc && typeof acc === 'object' ? acc : {};
+    const fmt = (value) => (typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}%` : '–');
+    if (this.el.accYou) this.el.accYou.textContent = fmt(a.you);
+    if (this.el.accOpp) this.el.accOpp.textContent = fmt(a.opp);
+    if (this.el.moveAcc) {
+      const label = typeof a.you === 'number' || typeof a.opp === 'number'
+        ? `Accuracy this game. You ${fmt(a.you)}. Rival ${fmt(a.opp)}.`
+        : 'Accuracy this game: waiting for measured moves';
+      this.el.moveAcc.setAttribute('aria-label', label);
+    }
+  }
+
   // The Moves card keeps every move of this game that landed: newest first,
   // its SAN and the quality the centipawns earned. A decided position is never
   // priced, so those rows say "unrated" instead of a clean they did not earn.
@@ -1969,6 +2011,9 @@ class WraithPanel {
     }
 
     this.#paintVerdict(top, engineOffline, v);
+    this.#paintExplain(v, top, engineOffline);
+    this.#paintAccuracy(v.accuracy);
+    if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';

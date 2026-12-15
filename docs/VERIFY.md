@@ -82,3 +82,12 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 6. At 360 px the card stays inside the panel and the five bars do not scroll sideways. The Chromium check writes `docs/screenshots/stats-360x800.png` with this card in view.
 7. `node --test tests/unit/level-report.test.js` covers the band edges, an even sample, a missing delta, the empty archive and the doctor row.
 8. **Check my setup** has a **Level check** row with the same median and count.
+
+## Accuracy, move line and book (1.101.96)
+
+1. Open a game on Live. Under the **Position** strip, the new line reads what the best arrow does: `develops the knight to f3`, `takes the pawn on e5`, `castles kingside`, `checkmate`.
+2. The **Moves** card shows `accuracy · you` and `accuracy · rival`. Before five measured moves the value is `–`; after a real move it shows a percentage from the lichess win% curve.
+3. Tune → Board has two switches: **Board arrows** and **Reply arrow**. Turn Reply arrow off: the red reply arrow disappears and the next load keeps it off.
+4. The **Session** card row **Opening** shows the line name and `book` while the game follows the small book, then `out of book` once it leaves it. An unknown first move reads `unknown · out of book`.
+5. `node --test tests/unit/accuracy.test.js tests/unit/panel-round59.test.js` covers the helpers and panel; `npm run test:browser` runs the round 59 check in headless Chrome (44 checks total).
+6. Not checked on the live chess.com site: only the local fixture page; puzzle/daily hint-only mode is not in this release.

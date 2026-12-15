@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.95
+// @version      1.101.96
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.95';
+const VERSION = '1.101.96';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -151,6 +151,8 @@ const CONFIG = {
   showLines: 3,
   // Paint the engine's move on the board, not only in the panel.
   arrows: true,
+  // Draw the opponent's best answer too, in red and thinner than our move.
+  replyArrow: true,
   // Below the engine floor, aim the chooser at the account's own loss rate.
   levelPlay: true
 };
@@ -162,7 +164,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.95/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.96/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -866,6 +868,8 @@ function loadSettings(user) {
     merged.panelX = readCorner(merged.panelX);
     merged.panelY = readCorner(merged.panelY);
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
+    merged.arrows = merged.arrows !== false;
+    merged.replyArrow = merged.replyArrow !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
@@ -2741,12 +2745,13 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
 // lines is the engine's formatted MultiPV list. The top line is our move; its
 // second ply is the opponent's best answer, drawn thinner and red so the two
 // cannot be confused when they cross.
-function paintBoardOverlay(boardEl, lines, flipped, enabled) {
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
   const first = enabled && Array.isArray(lines) ? lines[0] : null;
   const best = first && typeof first.bestUci === 'string' ? first.bestUci : '';
-  const reply = best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
+  // The reply arrow has its own switch: some players want only their move.
+  const reply = replyEnabled !== false && best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
   if (!best) {
     if (svg) {
       svg.textContent = '';
@@ -2755,7 +2760,7 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled) {
     return;
   }
   const target = overlaySvg(boardEl);
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}`;
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -4515,6 +4520,160 @@ function computeDelay(cfg, opts = {}) {
   return Math.round(clamp(ms, 250, 9000));
 }
 
+// A move, said in words: the verdict box gives a number, and a number does not
+// tell a player what the arrow means. Pure over FEN + UCI, no engine call.
+function explainBestMove(fen, uci, opts = {}) {
+  if (typeof Chess === 'undefined' || typeof uci !== 'string' || uci.length < 4) return '';
+  let state = null;
+  let legal = [];
+  try {
+    state = Chess.parseFen(fen);
+    if (!state) return '';
+    legal = Chess.generateLegalMoves(state);
+  } catch {
+    return '';
+  }
+  const move = legal.find((m) => Chess.moveToUci(m) === uci);
+  if (!move) return '';
+  const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const kind = move.piece.toLowerCase();
+  const next = move.nextState;
+  const toSq = uci.slice(2, 4);
+  let replies = [];
+  let check = false;
+  try {
+    replies = Chess.generateLegalMoves(next);
+    check = Chess.isKingInCheck(next.grid, next.turn);
+  } catch {
+    return '';
+  }
+  if (next.isCastling) return move.toFile === 6 ? 'castles kingside' : 'castles queenside';
+  if (check && replies.length === 0) return 'checkmate';
+  const captured = next.capturedPiece ? names[String(next.capturedPiece).toLowerCase()] : '';
+  const promo = move.promotion ? names[move.promotion] : '';
+  let text = '';
+  if (captured) {
+    text = kind === 'p' ? `pawn takes the ${captured} on ${toSq}` : `takes the ${captured} on ${toSq}`;
+    if (promo) text += ` and promotes to a ${promo}`;
+  } else if (promo) {
+    text = `promotes a pawn to a ${promo}`;
+  } else if (Number.isFinite(opts.mateIn) && opts.mateIn > 0) {
+    text = `forces mate in ${opts.mateIn}`;
+  } else if (kind === 'p') {
+    text = `advances the pawn to ${toSq}`;
+  } else if (kind === 'k') {
+    text = `moves the king to ${toSq}`;
+  } else if (kind === 'n' || kind === 'b') {
+    text = `develops the ${names[kind]} to ${toSq}`;
+  } else {
+    text = `moves the ${names[kind]} to ${toSq}`;
+  }
+  if (check && replies.length > 0) text += ' with check';
+  return text;
+}
+
+// Lichess accuracy: the win% curve of the eval before and after the move, the
+// drop priced by the published curve. The panel only stores the loss in cp, so
+// both positions' white cp are passed in where they are known; a move without
+// the pair stays out of the average instead of counting as zero.
+const ACC_CP_CLAMP = 1000;
+function winPercentWhite(cp) {
+  const value = clamp(Number(cp) || 0, -ACC_CP_CLAMP, ACC_CP_CLAMP);
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * value)) - 1);
+}
+
+function moveAccuracy(turn, beforeWhiteCp, afterWhiteCp) {
+  if (typeof beforeWhiteCp !== 'number' || typeof afterWhiteCp !== 'number') return null;
+  if (!Number.isFinite(beforeWhiteCp) || !Number.isFinite(afterWhiteCp)) return null;
+  const before = winPercentWhite(beforeWhiteCp);
+  const after = winPercentWhite(afterWhiteCp);
+  const drop = turn === 'b' ? after - before : before - after;
+  if (!Number.isFinite(drop)) return null;
+  const score = 103.1668 * Math.exp(-0.04354 * Math.max(0, drop)) - 3.1669;
+  return clamp(score, 0, 100);
+}
+
+function meanAccuracy(list) {
+  const values = (Array.isArray(list) ? list : [])
+    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100);
+  if (!values.length) return null;
+  const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+  return Math.round(mean * 10) / 10;
+}
+
+// A small offline opening book: the names a player expects to see under the
+// board, matched by the longest SAN prefix. Inside a named line it says book;
+// past the last known prefix it is out of book. Unknown stays unknown.
+const OPENING_BOOK = [
+  { moves: ['e4'], name: "King's Pawn" },
+  { moves: ['e4', 'e5'], name: 'Open Game' },
+  { moves: ['e4', 'e5', 'Nf3'], name: 'King\'s Knight' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6'], name: 'Open Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], name: 'Ruy Lopez' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'], name: 'Ruy Lopez, Morphy Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nf6'], name: 'Ruy Lopez, Berlin Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'], name: 'Italian Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'], name: 'Italian Game, Giuoco Piano' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], name: 'Italian Game, Two Knights Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4'], name: 'Scotch Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nf6'], name: 'Petrov\'s Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'd6'], name: 'Philidor Defense' },
+  { moves: ['e4', 'e5', 'f4'], name: 'King\'s Gambit' },
+  { moves: ['e4', 'c5'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nf3'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nf3', 'e6'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nc3'], name: 'Sicilian Defense, Closed' },
+  { moves: ['e4', 'e6'], name: 'French Defense' },
+  { moves: ['e4', 'c6'], name: 'Caro-Kann Defense' },
+  { moves: ['e4', 'd6'], name: 'Pirc Defense' },
+  { moves: ['e4', 'd5'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'Nf6'], name: 'Alekhine\'s Defense' },
+  { moves: ['e4', 'g6'], name: 'Modern Defense' },
+  { moves: ['d4'], name: "Queen's Pawn" },
+  { moves: ['d4', 'd5'], name: 'Closed Game' },
+  { moves: ['d4', 'd5', 'c4'], name: 'Queen\'s Gambit' },
+  { moves: ['d4', 'd5', 'c4', 'e6'], name: 'Queen\'s Gambit Declined' },
+  { moves: ['d4', 'd5', 'c4', 'c6'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'dxc4'], name: 'Queen\'s Gambit Accepted' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6'], name: 'Queen\'s Gambit Declined' },
+  { moves: ['d4', 'Nf6'], name: 'Indian Game' },
+  { moves: ['d4', 'Nf6', 'c4'], name: 'Indian Game' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6'], name: 'Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nf3', 'b6'], name: 'Queen\'s Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4'], name: 'Nimzo-Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6'], name: 'King\'s Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'Bg7', 'e4', 'd6'], name: 'King\'s Indian Defense' },
+  { moves: ['d4', 'f5'], name: 'Dutch Defense' },
+  { moves: ['d4', 'e6'], name: 'Queen\'s Pawn Game' },
+  { moves: ['d4', 'd5', 'Nf3'], name: 'Queen\'s Pawn Game' },
+  { moves: ['Nf3'], name: 'Reti Opening' },
+  { moves: ['Nf3', 'd5', 'c4'], name: 'Reti Opening' },
+  { moves: ['c4'], name: 'English Opening' },
+  { moves: ['c4', 'e5'], name: 'English Opening, Reversed Sicilian' },
+  { moves: ['c4', 'c5'], name: 'English Opening, Symmetrical' }
+];
+
+function openingBook(sanMoves) {
+  const list = (Array.isArray(sanMoves) ? sanMoves : []).map(sanKey).filter(Boolean);
+  if (!list.length) return { name: '', book: false, plies: 0 };
+  let best = null;
+  for (const entry of OPENING_BOOK) {
+    if (entry.moves.length > list.length) continue;
+    if (!entry.moves.every((move, index) => list[index] === move)) continue;
+    if (!best || entry.moves.length >= best.moves.length) best = entry;
+  }
+  if (!best) return { name: 'unknown', book: false, plies: list.length };
+  return { name: best.name, book: list.length <= best.moves.length, plies: list.length };
+}
+
+function openingBookLabel(sanMoves) {
+  const info = openingBook(sanMoves);
+  if (!info.name) return '–';
+  return info.book ? `${info.name} · book` : `${info.name} · out of book`;
+}
+
 // The card after every game: what the engine saw, not what the result screen says.
 // Every number here is already computed during play (the loss of each chosen
 // move, the swing of each opponent move); this file only turns them into one
@@ -6183,6 +6342,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .verdict-mid{position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:var(--acc);opacity:.9}
 .verdict-f{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.35 var(--font-ui);color:var(--dim)}
 .verdict-f b{flex:none;font:600 10px/1.35 var(--font-mono);color:var(--ink-2)}
+.verdict-x{font:500 11px/1.4 var(--font-ui);color:var(--ink-2);padding-top:7px;border-top:1px solid var(--line)}
+.verdict-x:empty{display:none}
+.mlacc{display:grid;gap:2px;padding:0 0 8px;margin:0 0 8px;border-bottom:1px solid var(--line)}
+.mlacc-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.mlacc-row b{font:600 10px/1.4 var(--font-mono);color:var(--ink-2)}
 .verdict[data-state="idle"] .verdict-bar i{background:var(--line-strong)}
 .verdict[data-state="loading"] .verdict-h b{color:var(--info)}
 .verdict[data-state="error"] .verdict-h b{color:var(--ink-bad)}
@@ -6706,6 +6870,7 @@ const PANEL_HTML = `
           <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
           <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span><b data-el="verdictCp">–</b></div>
+          <div class="verdict-x" data-el="explain">open a game to read the move</div>
         </div>
         <div class="evalgraph" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
@@ -6736,6 +6901,10 @@ const PANEL_HTML = `
         </div>
         <div class="card" data-el="moveLogCard">
           <div class="card-h"><span class="card-t">Moves</span><span class="card-s" data-el="moveLogCount">graded live</span></div>
+          <div class="mlacc" data-el="moveAcc">
+            <div class="mlacc-row"><span>accuracy · you</span><b data-el="accYou">–</b></div>
+            <div class="mlacc-row"><span>accuracy · rival</span><b data-el="accOpp">–</b></div>
+          </div>
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
         </div>
         <div class="card">
@@ -6750,6 +6919,7 @@ const PANEL_HTML = `
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
+            <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -6780,6 +6950,7 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Board</span><span class="card-s">drawn on the page</span></div>
           <div class="set"><span class="set-lbl">Board arrows<i>best move and the reply, on the squares</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrows" aria-checked="true" aria-label="Board arrows"></button></span></div>
+          <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
         </div>
         <div class="card">
@@ -7887,6 +8058,36 @@ class WraithPanel {
       `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}.`);
   }
 
+  // One plain line under the verdict: what the best arrow does, in words.
+  // Empty analysis falls back to the same idle copy the verdict uses.
+  #paintExplain(v, top, offline) {
+    const box = this.el.explain;
+    if (!box) return;
+    let text = top && typeof v.explain === 'string' ? v.explain : '';
+    if (!text) {
+      if (offline) text = 'the engine is not ready';
+      else if (top) text = 'waiting for a move in words';
+      else if (Number(v.ply) > 0) text = 'waiting for the engine score';
+      else text = 'open a game to read the move';
+    }
+    if (box.textContent !== text) box.textContent = text;
+  }
+
+  // Accuracy for both sides from the lichess win% curve. Null is a missing
+  // sample, not zero: a game with no measured pair shows a dash.
+  #paintAccuracy(acc) {
+    const a = acc && typeof acc === 'object' ? acc : {};
+    const fmt = (value) => (typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}%` : '–');
+    if (this.el.accYou) this.el.accYou.textContent = fmt(a.you);
+    if (this.el.accOpp) this.el.accOpp.textContent = fmt(a.opp);
+    if (this.el.moveAcc) {
+      const label = typeof a.you === 'number' || typeof a.opp === 'number'
+        ? `Accuracy this game. You ${fmt(a.you)}. Rival ${fmt(a.opp)}.`
+        : 'Accuracy this game: waiting for measured moves';
+      this.el.moveAcc.setAttribute('aria-label', label);
+    }
+  }
+
   // The Moves card keeps every move of this game that landed: newest first,
   // its SAN and the quality the centipawns earned. A decided position is never
   // priced, so those rows say "unrated" instead of a clean they did not earn.
@@ -8010,6 +8211,9 @@ class WraithPanel {
     }
 
     this.#paintVerdict(top, engineOffline, v);
+    this.#paintExplain(v, top, engineOffline);
+    this.#paintAccuracy(v.accuracy);
+    if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
@@ -8742,6 +8946,10 @@ const state = {
   lossRecordedFen: null,
   myCpLosses: [],
   myAcpl: 0,
+  // Lichess-style accuracy samples for this game, one per measured move.
+  // Missing pairs stay out: a move without a before/after eval is not a zero.
+  myAccuracy: [],
+  oppAccuracy: [],
   // Every move of this game that really landed, oldest first, with the SAN and
   // the centipawns it cost: the Moves card grades the whole game live.
   moveLog: [],
@@ -9641,6 +9849,9 @@ function onNewGame() {
   state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
+  state.myAccuracy = [];
+  state.oppCpLosses = [];
+  state.oppAccuracy = [];
   state.moveLog = [];
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
@@ -9711,6 +9922,20 @@ function statusView() {
     // count to tell "no measurement" from "0 cp/move".
     acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
+    accuracy: {
+      you: meanAccuracy(state.myAccuracy),
+      opp: meanAccuracy(state.oppAccuracy),
+      youSamples: state.myAccuracy.length,
+      oppSamples: state.oppAccuracy.length
+    },
+    // What the best arrow does, in words; empty until an analysis for this
+    // exact board exists. The panel falls back to its idle copy on empty.
+    explain: state.analysis && snap && state.analysis.fen === snap.fen
+      && state.analysis.lines && state.analysis.lines[0]
+      ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
+        { mateIn: state.analysis.lines[0].mateIn })
+      : '',
+    openingBook: snap ? openingBookLabel(openingPrefix(snap)) : '',
     moveLog: state.moveLog.slice(),
     elo: state.effectiveElo,
     eloSource: state.eloSource,
@@ -9772,7 +9997,7 @@ function refreshPanel() {
     // boardEl lives on `state`, not on the snapshot: the first version of this
     // line read `snapshot.boardEl`, always undefined, and the arrows never drew
     // on a real page. `refreshPanel` is the only place that paints them.
-    paintBoardOverlay(state.boardEl, state.analysis && state.analysis.lines, state.snapshot.flipped, cfg.arrows);
+    paintBoardOverlay(state.boardEl, state.analysis && state.analysis.lines, state.snapshot.flipped, cfg.arrows, cfg.replyArrow !== false);
   }
 }
 
@@ -9798,15 +10023,24 @@ function recordOpponentLoss(result) {
   const loss = clamp(Math.round(raw), 0, 450);
   state.oppCpLosses.push(loss);
   if (state.oppCpLosses.length > 24) state.oppCpLosses.shift();
+  const acc = moveAccuracy(opp, before, after);
+  if (acc !== null) {
+    state.oppAccuracy.push(acc);
+    if (state.oppAccuracy.length > 40) state.oppAccuracy.shift();
+  }
   const avg = state.oppCpLosses.reduce((a, b) => a + b, 0) / state.oppCpLosses.length;
   state.oppEloEstimate = performanceFromAcpl(avg);
   state.effectiveElo = resolveElo();
 }
 
-function pushMyLoss(cp) {
+function pushMyLoss(cp, accuracy = null) {
   if (typeof cp !== 'number' || !Number.isFinite(cp)) return;
   state.myCpLosses.push(clamp(Math.round(cp), 0, 600));
   if (state.myCpLosses.length > 20) state.myCpLosses.shift();
+  if (typeof accuracy === 'number' && Number.isFinite(accuracy)) {
+    state.myAccuracy.push(clamp(accuracy, 0, 100));
+    if (state.myAccuracy.length > 40) state.myAccuracy.shift();
+  }
   state.myAcpl = state.myCpLosses.reduce((a, b) => a + b, 0) / state.myCpLosses.length;
   applyAcplGuard();
   refreshPanel();
@@ -9849,7 +10083,7 @@ async function measureLanded(info) {
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) {
     if (info.entry && info.entry.loss === null) info.entry.loss = loss;
-    pushMyLoss(loss);
+    pushMyLoss(loss, moveAccuracy(info.turn, start, after));
   }
   // The counter used to rise on intent: a move was labelled improvised and the
   // number went up whether or not the weak move reached the board. It has to be

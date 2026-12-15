@@ -195,6 +195,10 @@ const state = {
   lossRecordedFen: null,
   myCpLosses: [],
   myAcpl: 0,
+  // Lichess-style accuracy samples for this game, one per measured move.
+  // Missing pairs stay out: a move without a before/after eval is not a zero.
+  myAccuracy: [],
+  oppAccuracy: [],
   // Every move of this game that really landed, oldest first, with the SAN and
   // the centipawns it cost: the Moves card grades the whole game live.
   moveLog: [],
@@ -1094,6 +1098,9 @@ function onNewGame() {
   state.gameOverTries = 0;
   state.myCpLosses = [];
   state.myAcpl = 0;
+  state.myAccuracy = [];
+  state.oppCpLosses = [];
+  state.oppAccuracy = [];
   state.moveLog = [];
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
@@ -1164,6 +1171,20 @@ function statusView() {
     // count to tell "no measurement" from "0 cp/move".
     acplSamples: state.myCpLosses.length,
     lastLoss: state.myCpLosses.length ? state.myCpLosses[state.myCpLosses.length - 1] : null,
+    accuracy: {
+      you: meanAccuracy(state.myAccuracy),
+      opp: meanAccuracy(state.oppAccuracy),
+      youSamples: state.myAccuracy.length,
+      oppSamples: state.oppAccuracy.length
+    },
+    // What the best arrow does, in words; empty until an analysis for this
+    // exact board exists. The panel falls back to its idle copy on empty.
+    explain: state.analysis && snap && state.analysis.fen === snap.fen
+      && state.analysis.lines && state.analysis.lines[0]
+      ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
+        { mateIn: state.analysis.lines[0].mateIn })
+      : '',
+    openingBook: snap ? openingBookLabel(openingPrefix(snap)) : '',
     moveLog: state.moveLog.slice(),
     elo: state.effectiveElo,
     eloSource: state.eloSource,
@@ -1225,7 +1246,7 @@ function refreshPanel() {
     // boardEl lives on `state`, not on the snapshot: the first version of this
     // line read `snapshot.boardEl`, always undefined, and the arrows never drew
     // on a real page. `refreshPanel` is the only place that paints them.
-    paintBoardOverlay(state.boardEl, state.analysis && state.analysis.lines, state.snapshot.flipped, cfg.arrows);
+    paintBoardOverlay(state.boardEl, state.analysis && state.analysis.lines, state.snapshot.flipped, cfg.arrows, cfg.replyArrow !== false);
   }
 }
 
@@ -1251,15 +1272,24 @@ function recordOpponentLoss(result) {
   const loss = clamp(Math.round(raw), 0, 450);
   state.oppCpLosses.push(loss);
   if (state.oppCpLosses.length > 24) state.oppCpLosses.shift();
+  const acc = moveAccuracy(opp, before, after);
+  if (acc !== null) {
+    state.oppAccuracy.push(acc);
+    if (state.oppAccuracy.length > 40) state.oppAccuracy.shift();
+  }
   const avg = state.oppCpLosses.reduce((a, b) => a + b, 0) / state.oppCpLosses.length;
   state.oppEloEstimate = performanceFromAcpl(avg);
   state.effectiveElo = resolveElo();
 }
 
-function pushMyLoss(cp) {
+function pushMyLoss(cp, accuracy = null) {
   if (typeof cp !== 'number' || !Number.isFinite(cp)) return;
   state.myCpLosses.push(clamp(Math.round(cp), 0, 600));
   if (state.myCpLosses.length > 20) state.myCpLosses.shift();
+  if (typeof accuracy === 'number' && Number.isFinite(accuracy)) {
+    state.myAccuracy.push(clamp(accuracy, 0, 100));
+    if (state.myAccuracy.length > 40) state.myAccuracy.shift();
+  }
   state.myAcpl = state.myCpLosses.reduce((a, b) => a + b, 0) / state.myCpLosses.length;
   applyAcplGuard();
   refreshPanel();
@@ -1302,7 +1332,7 @@ async function measureLanded(info) {
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) {
     if (info.entry && info.entry.loss === null) info.entry.loss = loss;
-    pushMyLoss(loss);
+    pushMyLoss(loss, moveAccuracy(info.turn, start, after));
   }
   // The counter used to rise on intent: a move was labelled improvised and the
   // number went up whether or not the weak move reached the board. It has to be

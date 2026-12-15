@@ -63,3 +63,16 @@ test('the toggle clears it and a missing board does not throw', () => {
   assert.doesNotThrow(() => api.paintBoardOverlay(null, [{ bestUci: 'e2e4' }], false, true));
   assert.doesNotThrow(() => api.paintBoardOverlay(board, null, false, true));
 });
+
+test('the reply arrow has its own switch and defaults on', () => {
+  api.paintBoardOverlay(board, [{ bestUci: 'e2e4', pv: ['e2e4', 'e7e5'] }], false, true);
+  const svg = board.querySelector('svg[data-cw-overlay]');
+  assert.equal(svg.querySelectorAll('[data-cw-arrow]').length, 4, 'reply on: two arrows by default');
+  api.paintBoardOverlay(board, [{ bestUci: 'e2e4', pv: ['e2e4', 'e7e5'] }], false, true, false);
+  assert.equal(svg.querySelectorAll('[data-cw-arrow]').length, 2, 'reply off: only our arrow');
+  const sig = svg.getAttribute('data-sig');
+  assert.match(sig, /r0$/);
+  api.paintBoardOverlay(board, [{ bestUci: 'e2e4', pv: ['e2e4', 'e7e5'] }], false, true, true);
+  assert.equal(svg.querySelectorAll('[data-cw-arrow]').length, 4);
+  assert.notEqual(svg.getAttribute('data-sig'), sig, 'a switch repaints even with the same move');
+});

@@ -362,6 +362,61 @@ check('the Moves card grades each move newest first and clears on demand', async
   await page.resetViewport();
 });
 
+check('round 59: accuracy, move line, opening book and reply switch work in the panel', async (page) => {
+  await page.viewport(1366, 768);
+  await page.navigate();
+  const out = await page.evaluate(`(() => {
+    const W = ChessWraith;
+    const p = W.panel;
+    const tab = p.panel.dataset.tab;
+    p.setTab('live', false);
+    p.render({
+      analysis: { lines: [{ bestUci: 'g1f3', bestSan: 'Nf3', evalText: '+0.20', whiteCp: 20, mateIn: null, depth: 12, sanLine: 'Nf3 d5', pv: ['g1f3', 'd7d5'] }] },
+      explain: 'develops the knight to f3',
+      accuracy: { you: 90.5, opp: 60, youSamples: 2, oppSamples: 1 },
+      openingBook: 'Ruy Lopez · book',
+      moveLog: [],
+      ply: 5,
+      turn: 'b'
+    });
+    const box = p.panel.querySelector('[data-el="moveLogCard"]');
+    const painted = {
+      explain: p.el.explain.textContent,
+      explainVisible: getComputedStyle(p.el.explain).display !== 'none' && p.el.explain.getBoundingClientRect().height > 0,
+      accYou: p.el.accYou.textContent,
+      accOpp: p.el.accOpp.textContent,
+      accAria: p.el.moveAcc.getAttribute('aria-label'),
+      book: p.el.openingBook.textContent,
+      fits: box.scrollWidth <= box.clientWidth + 1,
+      explainFits: p.el.explain.scrollWidth <= p.el.explain.clientWidth + 1
+    };
+    const sw = p.panel.querySelector('[data-toggle="replyArrow"]');
+    const before = sw.getAttribute('aria-checked');
+    sw.click();
+    const savedOff = Object.keys(localStorage)
+      .filter((k) => k.startsWith('chess-wraith-settings-v1'))
+      .map((k) => JSON.parse(localStorage.getItem(k)))
+      .some((v) => v && v.replyArrow === false);
+    const off = { cfg: p.cfg.replyArrow, aria: sw.getAttribute('aria-checked'), savedOff };
+    sw.click();
+    const back = { cfg: p.cfg.replyArrow, aria: sw.getAttribute('aria-checked') };
+    return Object.assign({ before, off, back, tab }, painted);
+  })()`);
+  assert.equal(out.explain, 'develops the knight to f3');
+  assert.equal(out.explainVisible, true, 'the move line is rendered under the verdict');
+  assert.equal(out.accYou, '90.5%');
+  assert.equal(out.accOpp, '60.0%');
+  assert.match(out.accAria, /You 90\.5%\. Rival 60\.0%/);
+  assert.equal(out.book, 'Ruy Lopez · book');
+  assert.equal(out.before, 'true');
+  assert.deepEqual(out.off, { cfg: false, aria: 'false', savedOff: true });
+  assert.deepEqual(out.back, { cfg: true, aria: 'true' });
+  assert.equal(out.fits, true, 'accuracy rows stay inside the card');
+  assert.equal(out.explainFits, true, 'the move line stays inside the verdict');
+  await page.evaluate(`ChessWraith.panel.setTab(${JSON.stringify(out.tab)}, false); true`);
+  await page.resetViewport();
+});
+
 check('the header title is not clipped at 1920', async (page) => {
   await page.viewport(1920, 1080);
   await page.evaluate(`(() => {

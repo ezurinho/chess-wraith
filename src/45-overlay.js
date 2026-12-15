@@ -95,12 +95,13 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
 // lines is the engine's formatted MultiPV list. The top line is our move; its
 // second ply is the opponent's best answer, drawn thinner and red so the two
 // cannot be confused when they cross.
-function paintBoardOverlay(boardEl, lines, flipped, enabled) {
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
   const first = enabled && Array.isArray(lines) ? lines[0] : null;
   const best = first && typeof first.bestUci === 'string' ? first.bestUci : '';
-  const reply = best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
+  // The reply arrow has its own switch: some players want only their move.
+  const reply = replyEnabled !== false && best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
   if (!best) {
     if (svg) {
       svg.textContent = '';
@@ -109,7 +110,7 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled) {
     return;
   }
   const target = overlaySvg(boardEl);
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}`;
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';

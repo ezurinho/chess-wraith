@@ -487,3 +487,157 @@ function computeDelay(cfg, opts = {}) {
   }
   return Math.round(clamp(ms, 250, 9000));
 }
+
+// A move, said in words: the verdict box gives a number, and a number does not
+// tell a player what the arrow means. Pure over FEN + UCI, no engine call.
+function explainBestMove(fen, uci, opts = {}) {
+  if (typeof Chess === 'undefined' || typeof uci !== 'string' || uci.length < 4) return '';
+  let state = null;
+  let legal = [];
+  try {
+    state = Chess.parseFen(fen);
+    if (!state) return '';
+    legal = Chess.generateLegalMoves(state);
+  } catch {
+    return '';
+  }
+  const move = legal.find((m) => Chess.moveToUci(m) === uci);
+  if (!move) return '';
+  const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const kind = move.piece.toLowerCase();
+  const next = move.nextState;
+  const toSq = uci.slice(2, 4);
+  let replies = [];
+  let check = false;
+  try {
+    replies = Chess.generateLegalMoves(next);
+    check = Chess.isKingInCheck(next.grid, next.turn);
+  } catch {
+    return '';
+  }
+  if (next.isCastling) return move.toFile === 6 ? 'castles kingside' : 'castles queenside';
+  if (check && replies.length === 0) return 'checkmate';
+  const captured = next.capturedPiece ? names[String(next.capturedPiece).toLowerCase()] : '';
+  const promo = move.promotion ? names[move.promotion] : '';
+  let text = '';
+  if (captured) {
+    text = kind === 'p' ? `pawn takes the ${captured} on ${toSq}` : `takes the ${captured} on ${toSq}`;
+    if (promo) text += ` and promotes to a ${promo}`;
+  } else if (promo) {
+    text = `promotes a pawn to a ${promo}`;
+  } else if (Number.isFinite(opts.mateIn) && opts.mateIn > 0) {
+    text = `forces mate in ${opts.mateIn}`;
+  } else if (kind === 'p') {
+    text = `advances the pawn to ${toSq}`;
+  } else if (kind === 'k') {
+    text = `moves the king to ${toSq}`;
+  } else if (kind === 'n' || kind === 'b') {
+    text = `develops the ${names[kind]} to ${toSq}`;
+  } else {
+    text = `moves the ${names[kind]} to ${toSq}`;
+  }
+  if (check && replies.length > 0) text += ' with check';
+  return text;
+}
+
+// Lichess accuracy: the win% curve of the eval before and after the move, the
+// drop priced by the published curve. The panel only stores the loss in cp, so
+// both positions' white cp are passed in where they are known; a move without
+// the pair stays out of the average instead of counting as zero.
+const ACC_CP_CLAMP = 1000;
+function winPercentWhite(cp) {
+  const value = clamp(Number(cp) || 0, -ACC_CP_CLAMP, ACC_CP_CLAMP);
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * value)) - 1);
+}
+
+function moveAccuracy(turn, beforeWhiteCp, afterWhiteCp) {
+  if (typeof beforeWhiteCp !== 'number' || typeof afterWhiteCp !== 'number') return null;
+  if (!Number.isFinite(beforeWhiteCp) || !Number.isFinite(afterWhiteCp)) return null;
+  const before = winPercentWhite(beforeWhiteCp);
+  const after = winPercentWhite(afterWhiteCp);
+  const drop = turn === 'b' ? after - before : before - after;
+  if (!Number.isFinite(drop)) return null;
+  const score = 103.1668 * Math.exp(-0.04354 * Math.max(0, drop)) - 3.1669;
+  return clamp(score, 0, 100);
+}
+
+function meanAccuracy(list) {
+  const values = (Array.isArray(list) ? list : [])
+    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100);
+  if (!values.length) return null;
+  const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+  return Math.round(mean * 10) / 10;
+}
+
+// A small offline opening book: the names a player expects to see under the
+// board, matched by the longest SAN prefix. Inside a named line it says book;
+// past the last known prefix it is out of book. Unknown stays unknown.
+const OPENING_BOOK = [
+  { moves: ['e4'], name: "King's Pawn" },
+  { moves: ['e4', 'e5'], name: 'Open Game' },
+  { moves: ['e4', 'e5', 'Nf3'], name: 'King\'s Knight' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6'], name: 'Open Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], name: 'Ruy Lopez' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6'], name: 'Ruy Lopez, Morphy Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nf6'], name: 'Ruy Lopez, Berlin Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4'], name: 'Italian Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'], name: 'Italian Game, Giuoco Piano' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6'], name: 'Italian Game, Two Knights Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4'], name: 'Scotch Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nf6'], name: 'Petrov\'s Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'd6'], name: 'Philidor Defense' },
+  { moves: ['e4', 'e5', 'f4'], name: 'King\'s Gambit' },
+  { moves: ['e4', 'c5'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nf3'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nf3', 'e6'], name: 'Sicilian Defense' },
+  { moves: ['e4', 'c5', 'Nc3'], name: 'Sicilian Defense, Closed' },
+  { moves: ['e4', 'e6'], name: 'French Defense' },
+  { moves: ['e4', 'c6'], name: 'Caro-Kann Defense' },
+  { moves: ['e4', 'd6'], name: 'Pirc Defense' },
+  { moves: ['e4', 'd5'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'Nf6'], name: 'Alekhine\'s Defense' },
+  { moves: ['e4', 'g6'], name: 'Modern Defense' },
+  { moves: ['d4'], name: "Queen's Pawn" },
+  { moves: ['d4', 'd5'], name: 'Closed Game' },
+  { moves: ['d4', 'd5', 'c4'], name: 'Queen\'s Gambit' },
+  { moves: ['d4', 'd5', 'c4', 'e6'], name: 'Queen\'s Gambit Declined' },
+  { moves: ['d4', 'd5', 'c4', 'c6'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'dxc4'], name: 'Queen\'s Gambit Accepted' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6'], name: 'Queen\'s Gambit Declined' },
+  { moves: ['d4', 'Nf6'], name: 'Indian Game' },
+  { moves: ['d4', 'Nf6', 'c4'], name: 'Indian Game' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6'], name: 'Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nf3', 'b6'], name: 'Queen\'s Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4'], name: 'Nimzo-Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6'], name: 'King\'s Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'Bg7', 'e4', 'd6'], name: 'King\'s Indian Defense' },
+  { moves: ['d4', 'f5'], name: 'Dutch Defense' },
+  { moves: ['d4', 'e6'], name: 'Queen\'s Pawn Game' },
+  { moves: ['d4', 'd5', 'Nf3'], name: 'Queen\'s Pawn Game' },
+  { moves: ['Nf3'], name: 'Reti Opening' },
+  { moves: ['Nf3', 'd5', 'c4'], name: 'Reti Opening' },
+  { moves: ['c4'], name: 'English Opening' },
+  { moves: ['c4', 'e5'], name: 'English Opening, Reversed Sicilian' },
+  { moves: ['c4', 'c5'], name: 'English Opening, Symmetrical' }
+];
+
+function openingBook(sanMoves) {
+  const list = (Array.isArray(sanMoves) ? sanMoves : []).map(sanKey).filter(Boolean);
+  if (!list.length) return { name: '', book: false, plies: 0 };
+  let best = null;
+  for (const entry of OPENING_BOOK) {
+    if (entry.moves.length > list.length) continue;
+    if (!entry.moves.every((move, index) => list[index] === move)) continue;
+    if (!best || entry.moves.length >= best.moves.length) best = entry;
+  }
+  if (!best) return { name: 'unknown', book: false, plies: list.length };
+  return { name: best.name, book: list.length <= best.moves.length, plies: list.length };
+}
+
+function openingBookLabel(sanMoves) {
+  const info = openingBook(sanMoves);
+  if (!info.name) return '–';
+  return info.book ? `${info.name} · book` : `${info.name} · out of book`;
+}

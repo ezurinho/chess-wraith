@@ -6,14 +6,14 @@ the first and last, and the last view is remembered across reloads.
 
 | View | What it shows |
 | --- | --- |
-| Live | Evaluation and best move, the target band, the engine lines with depth, the Moves card (this game's moves newest first, SAN, centipawns and a quality chip) and the session/account cards. |
-| Tune | Target Elo, depth, think time, delay window, slack and line count, plus the seven theme swatches. |
+| Live | Evaluation and best move, the target band, the engine lines with depth, one plain line under the verdict that says what the best arrow does, the Moves card (accuracy for both sides, then this game's moves newest first with SAN, centipawns and a quality chip) and the session/account cards. The Session card names the live opening and whether it is still book or out of book. |
+| Tune | Target Elo, depth, think time, delay window, slack and line count, board arrows and reply arrow switches, plus the seven theme swatches. |
 | Info | Build and engine, keep-alive, openings, the last game, update state and the key map. The setup check opens with a one-line summary of ready, warning and blocked rows. |
 | Stats | A summary strip, a Next study band, then Form, Spread, Length, Rating and Openings cards for the last 20 games. The study band names the worst opening with two or more games; its button filters the form chart, the rating path and the record. A filtered line clears the filter. The form chart, the spread, the rating pace and the record follow the Side and Opening filters; an opening row is also a filter button. A CSV copy button sits under the table. |
 
 ## Themes
 
-The seven themes sit in the Tune view: paper, carbon (default, dark), aurora, sunset, ice, violet and rgb. `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in that row (1 paper, 2 carbon, 3 aurora, 4 sunset, 5 ice, 6 violet, 7 rgb). The RGB skin animates one registered hue (`--nt-hue`) so the accent, the 1 px frame and the title turn together; with reduced motion the hue holds still. Theme and shortcut keys are in the README's Controls table.
+The seven swatches sit in the Tune view in this order: paper, carbon (the default, dark), aurora, sunset, ice, violet and rgb. Paper is the first swatch, not the default. `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in that row (1 paper, 2 carbon, 3 aurora, 4 sunset, 5 ice, 6 violet, 7 rgb). The RGB skin animates one registered hue (`--nt-hue`) so the accent, the 1 px frame and the title turn together; with reduced motion the hue holds still. Theme and shortcut keys are in the README's Controls table.
 
 ## Controls
 
