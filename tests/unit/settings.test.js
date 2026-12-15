@@ -112,3 +112,25 @@ test('a blank or non-numeric saved corner is no corner', () => {
   assert.equal(topLeft.panelX, 0, 'the real top-left corner is a position');
   assert.equal(topLeft.panelY, 0);
 });
+
+test('the tilt guard and the rematch retry keep sane stored values', () => {
+  const { api } = harness();
+  assert.equal(api.CONFIG.stopAfterLosses, 3, 'three losses in a row stop the session by default');
+  assert.equal(api.CONFIG.rematchRetryMs, 12000, 'a pressed rematch waits 12 s before the next button');
+  const read = (extra) => {
+    const h = harness();
+    h.store.set(h.api.settingsKeyFor('alice'),
+      JSON.stringify({ anchorMigrated: true, fullAfkMigrated: true, ...extra }));
+    return h.api.loadSettings('alice');
+  };
+  assert.equal(read({ stopAfterLosses: -5 }).stopAfterLosses, 0, 'a negative limit disables the guard');
+  assert.equal(read({ stopAfterLosses: 999 }).stopAfterLosses, 50, 'the guard is capped');
+  assert.equal(read({ stopAfterLosses: 'many' }).stopAfterLosses, 3, 'junk falls back to the default');
+  assert.equal(read({ rematchRetryMs: 5 }).rematchRetryMs, 300, 'the retry floor is 300 ms');
+  assert.equal(read({ rematchRetryMs: 1e9 }).rematchRetryMs, 60000, 'the retry ceiling is one minute');
+  assert.equal(read({ stopAfterLosses: 0, sessionStopped: true, sessionStopReason: 'x' }).sessionStopped, false,
+    'with no cap armed a stored stop is cleared');
+  const tilt = read({ stopAfterLosses: 2, sessionStopped: true, sessionStopReason: 'tilt stop: 2 losses in a row' });
+  assert.equal(tilt.sessionStopped, true, 'a tilt stop survives the reload');
+  assert.match(tilt.sessionStopReason, /tilt stop/);
+});

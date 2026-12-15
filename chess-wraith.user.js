@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.90
+// @version      1.101.91
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.90';
+const VERSION = '1.101.91';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -109,6 +109,12 @@ const CONFIG = {
   // resume starts the next run.
   sessionMaxGames: 0,
   sessionMaxMs: 0,
+  // Tilt guard: stop the session after this many losses in a row. A win or a
+  // draw clears the streak. Zero disables it.
+  stopAfterLosses: 3,
+  // How long a pressed rematch waits before trying the next button the site
+  // offers (a declined rematch). Clamped by normalizeConfig.
+  rematchRetryMs: 12000,
   // Written by the cap and read on the next boot. A reload must not rearm AUTO.
   sessionStopped: false,
   sessionStopReason: '',
@@ -156,7 +162,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.90/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.91/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -837,9 +843,11 @@ function loadSettings(user) {
     // Caps are opt-in: a stored number arms one, zero (or junk) disables it.
     merged.sessionMaxGames = clampInt(merged.sessionMaxGames, 0, 200, CONFIG.sessionMaxGames);
     merged.sessionMaxMs = clampInt(merged.sessionMaxMs, 0, 24 * 60 * 60 * 1000, CONFIG.sessionMaxMs);
+    merged.stopAfterLosses = clampInt(merged.stopAfterLosses, 0, 50, CONFIG.stopAfterLosses);
+    merged.rematchRetryMs = clampInt(merged.rematchRetryMs, 300, 60000, CONFIG.rematchRetryMs);
     // A stop belongs to the cap that produced it: with no cap armed there is
     // nothing to be stopped by, so a stored stop must not keep AUTO off.
-    if (!(merged.sessionMaxGames > 0) && !(merged.sessionMaxMs > 0)) {
+    if (!(merged.sessionMaxGames > 0) && !(merged.sessionMaxMs > 0) && !(merged.stopAfterLosses > 0)) {
       merged.sessionStopped = false;
       merged.sessionStopReason = '';
     }
@@ -8572,6 +8580,9 @@ const state = {
   gameOverSeen: false,
   gameOverTries: 0,
   results: { win: 0, loss: 0, draw: 0 },
+  // Consecutive losses, across games: a win or a draw clears it. The tilt
+  // guard reads it when a game is scored.
+  lossStreak: 0,
   resultGame: 0,
   // The dialog text that produced the scored result: a reload shows the same
   // dialog and must not count it twice, while a different dialog is a new game.
@@ -9345,7 +9356,7 @@ function pressRematch() {
       return;
     }
     pressRematch();
-  }, REMATCH_RETRY_MS);
+  }, clampInt(cfg.rematchRetryMs, 300, 60000, REMATCH_RETRY_MS));
   refreshPanel();
 }
 
@@ -9362,6 +9373,7 @@ function stopForSessionLimit(limit) {
   state.sessionStart = Date.now();
   state.gamesPlayed = 1;
   state.results = { win: 0, loss: 0, draw: 0 };
+  state.lossStreak = 0;
   // The game number is part of the score, not of the clock: a new run starts at
   // game 1, and a stale number would skip the result of game N once this run
   // reached it.
@@ -10390,6 +10402,8 @@ function runScan() {
         state.resultGame = state.gamesPlayed;
         state.resultText = text;
         state.results[result] += 1;
+        if (result === 'loss') state.lossStreak = (Number(state.lossStreak) || 0) + 1;
+        else state.lossStreak = 0;
         saveSession();
         // The card is built while the losses of this game are still in memory:
         // `onNewGame` clears them, so a report made a second later would be empty.
@@ -10412,6 +10426,13 @@ function runScan() {
       clearAutoTimer();
       clearMoveRetry();
       state.moveMisses = 0;
+      // Tilt guard: a losing streak is a reason to stop, not to keep feeding
+      // games. The stop is a real stop: a reload does not rearm AUTO.
+      const tiltLimit = Number(cfg.stopAfterLosses) || 0;
+      if (tiltLimit > 0 && state.lossStreak >= tiltLimit) {
+        stopForSessionLimit({ reason: `tilt stop: ${state.lossStreak} losses in a row` });
+        return;
+      }
       if (state.autoPlay) queueRematch();
     } else if (state.autoPlay) {
       // A dialog that outlives its rematch (declined, no button, a game that
@@ -10774,6 +10795,7 @@ function resumeAuto() {
     state.sessionStart = Date.now();
     state.gamesPlayed = 1;
     state.results = { win: 0, loss: 0, draw: 0 };
+    state.lossStreak = 0;
     state.resultGame = 0;
     state.resultText = '';
     state.gameOverTries = 0;

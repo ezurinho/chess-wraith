@@ -210,6 +210,9 @@ const state = {
   gameOverSeen: false,
   gameOverTries: 0,
   results: { win: 0, loss: 0, draw: 0 },
+  // Consecutive losses, across games: a win or a draw clears it. The tilt
+  // guard reads it when a game is scored.
+  lossStreak: 0,
   resultGame: 0,
   // The dialog text that produced the scored result: a reload shows the same
   // dialog and must not count it twice, while a different dialog is a new game.
@@ -983,7 +986,7 @@ function pressRematch() {
       return;
     }
     pressRematch();
-  }, REMATCH_RETRY_MS);
+  }, clampInt(cfg.rematchRetryMs, 300, 60000, REMATCH_RETRY_MS));
   refreshPanel();
 }
 
@@ -1000,6 +1003,7 @@ function stopForSessionLimit(limit) {
   state.sessionStart = Date.now();
   state.gamesPlayed = 1;
   state.results = { win: 0, loss: 0, draw: 0 };
+  state.lossStreak = 0;
   // The game number is part of the score, not of the clock: a new run starts at
   // game 1, and a stale number would skip the result of game N once this run
   // reached it.
@@ -2028,6 +2032,8 @@ function runScan() {
         state.resultGame = state.gamesPlayed;
         state.resultText = text;
         state.results[result] += 1;
+        if (result === 'loss') state.lossStreak = (Number(state.lossStreak) || 0) + 1;
+        else state.lossStreak = 0;
         saveSession();
         // The card is built while the losses of this game are still in memory:
         // `onNewGame` clears them, so a report made a second later would be empty.
@@ -2050,6 +2056,13 @@ function runScan() {
       clearAutoTimer();
       clearMoveRetry();
       state.moveMisses = 0;
+      // Tilt guard: a losing streak is a reason to stop, not to keep feeding
+      // games. The stop is a real stop: a reload does not rearm AUTO.
+      const tiltLimit = Number(cfg.stopAfterLosses) || 0;
+      if (tiltLimit > 0 && state.lossStreak >= tiltLimit) {
+        stopForSessionLimit({ reason: `tilt stop: ${state.lossStreak} losses in a row` });
+        return;
+      }
       if (state.autoPlay) queueRematch();
     } else if (state.autoPlay) {
       // A dialog that outlives its rematch (declined, no button, a game that
@@ -2412,6 +2425,7 @@ function resumeAuto() {
     state.sessionStart = Date.now();
     state.gamesPlayed = 1;
     state.results = { win: 0, loss: 0, draw: 0 };
+    state.lossStreak = 0;
     state.resultGame = 0;
     state.resultText = '';
     state.gameOverTries = 0;

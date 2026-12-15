@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.91 - 2026-12-15
+
+- Tilt guard: stop the session after a losing streak (stopAfterLosses, default 3; 0 disables it), with the reason in the panel and the stop kept across reloads.
+- Rematch retry delay is a setting now (rematchRetryMs, default 12 s): a declined rematch moves to the next button the site offers.
+- Browser checks for the whole rematch loop: press, declined rematch to New 5 min, a dialog with no button that arms the retry, and the tilt stop.
+
 ## 1.101.90 - 2026-12-15
 
 - Play the best move in a decided position: the chooser no longer spends its human slack when the score is clear, and the engine searches deeper (18 plies, 1.2 s).

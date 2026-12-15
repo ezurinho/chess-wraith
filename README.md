@@ -3,17 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.90-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.90) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.91-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.91) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.90](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.90) · 2026-12-15**
+**[1.101.91](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.91) · 2026-12-15**
 
-- Play the best move in a decided position: the chooser no longer spends its human slack when the score is clear, and the engine searches deeper (18 plies, 1.2 s).
-- Add the winning-chances graph to Live: one point per scored position, an animated dot and reduce-motion support.
-- Wider panel and larger type: 400 px, 13 px base, roomier cards and rows.
-- Add tools/winrate.js: the chooser's model winrate went from 3.8% to 56.8% with the conversion rule.
+- Tilt guard: stop the session after a losing streak (stopAfterLosses, default 3; 0 disables it), with the reason in the panel and the stop kept across reloads.
+- Rematch retry delay is a setting now (rematchRetryMs, default 12 s): a declined rematch moves to the next button the site offers.
+- Browser checks for the whole rematch loop: press, declined rematch to New 5 min, a dialog with no button that arms the retry, and the tilt stop.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -30,6 +29,7 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 
 - Four word tabs: Live, Tune, Info and Stats. AUTO plays the suggested move with the timing saved from your games; Stop pauses the tab and AFK keeps playing.
 - The Updates card checks the release and offers the install link for a newer tag. Settings and history stay per account.
+- Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. A pressed rematch waits `rematchRetryMs` (default 12 s) before it tries the next button the site offers. Both live in the saved settings.
 
 ## Run from source
 

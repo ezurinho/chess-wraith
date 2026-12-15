@@ -658,9 +658,11 @@ function loadSettings(user) {
     // Caps are opt-in: a stored number arms one, zero (or junk) disables it.
     merged.sessionMaxGames = clampInt(merged.sessionMaxGames, 0, 200, CONFIG.sessionMaxGames);
     merged.sessionMaxMs = clampInt(merged.sessionMaxMs, 0, 24 * 60 * 60 * 1000, CONFIG.sessionMaxMs);
+    merged.stopAfterLosses = clampInt(merged.stopAfterLosses, 0, 50, CONFIG.stopAfterLosses);
+    merged.rematchRetryMs = clampInt(merged.rematchRetryMs, 300, 60000, CONFIG.rematchRetryMs);
     // A stop belongs to the cap that produced it: with no cap armed there is
     // nothing to be stopped by, so a stored stop must not keep AUTO off.
-    if (!(merged.sessionMaxGames > 0) && !(merged.sessionMaxMs > 0)) {
+    if (!(merged.sessionMaxGames > 0) && !(merged.sessionMaxMs > 0) && !(merged.stopAfterLosses > 0)) {
       merged.sessionStopped = false;
       merged.sessionStopReason = '';
     }

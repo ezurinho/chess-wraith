@@ -1,4 +1,4 @@
-const VERSION = '1.101.90';
+const VERSION = '1.101.91';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -64,6 +64,12 @@ const CONFIG = {
   // resume starts the next run.
   sessionMaxGames: 0,
   sessionMaxMs: 0,
+  // Tilt guard: stop the session after this many losses in a row. A win or a
+  // draw clears the streak. Zero disables it.
+  stopAfterLosses: 3,
+  // How long a pressed rematch waits before trying the next button the site
+  // offers (a declined rematch). Clamped by normalizeConfig.
+  rematchRetryMs: 12000,
   // Written by the cap and read on the next boot. A reload must not rearm AUTO.
   sessionStopped: false,
   sessionStopReason: '',
@@ -111,7 +117,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.90/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.91/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

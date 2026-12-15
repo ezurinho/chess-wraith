@@ -19,6 +19,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const { connect } = require('./cdp');
 const { findBrowser, launch } = require('./chrome');
 const { createPage } = require('./page');
@@ -745,6 +746,313 @@ check('a new game starts the fair-play profile from nothing', async (page) => {
   assert.equal(after.fairPlay, 'none yet', 'and the row starts from nothing');
 });
 
+check('auto play presses rematch on a real dialog and the next game starts', async (page) => {
+  await page.navigate();
+  const first = await page.evaluate(`(() => {
+    const w = window;
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.newGameDelayMs = [250, 250];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.gamesPlayed = 1;
+    state.resultGame = 0;
+    state.resultText = '';
+    state.lossStreak = 0;
+    w.__clicks = [];
+    const startNewGame = () => {
+      const bishop = document.querySelector('wc-chess-board .piece.wb.square-61');
+      if (bishop) {
+        bishop.className = 'piece wb square-25';
+        bishop.style.left = '12.5%';
+        bishop.style.top = '37.5%';
+      }
+      const list = document.querySelector('wc-simple-move-list');
+      if (list) list.insertAdjacentHTML('beforeend', '<div class="node"><span>3.</span><span>Bb5</span></div>');
+    };
+    const modal = document.createElement('div');
+    modal.className = 'game-over-modal-shell-container';
+    modal.setAttribute('data-fixture-dialog', '1');
+    modal.innerHTML = '<div class="game-over-modal-header-component">tester won by checkmate</div>'
+      + '<button type="button">Rematch</button>'
+      + '<button type="button">New 5 min</button>';
+    modal.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      w.__clicks.push(b.textContent.trim());
+      modal.remove();
+      startNewGame();
+    });
+    document.body.appendChild(modal);
+    ChessWraith.scan();
+    return { over: state.gameOverSeen, scored: state.results.win, warn: state.warn };
+  })()`);
+  assert.equal(first.over, true, 'the dialog ended the game');
+  assert.equal(first.scored, 1, 'the game was scored once');
+  let clicked = [];
+  for (let i = 0; i < 40; i += 1) {
+    clicked = await page.evaluate('window.__clicks');
+    if (clicked.length) break;
+    await sleep(100);
+  }
+  assert.deepEqual(clicked, ['Rematch'], 'the bot pressed the rematch button after its pause');
+  const after = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    return {
+      games: state.gamesPlayed,
+      over: state.gameOverSeen,
+      auto: state.autoPlay,
+      tried: state.rematchTried,
+      timer: state.rematchTimer === null,
+      win: state.results.win
+    };
+  })()`);
+  assert.equal(after.games, 2, 'the next game started');
+  assert.equal(after.over, false, 'the finished game is forgotten');
+  assert.equal(after.auto, true, 'AUTO keeps running into the next game');
+  assert.equal(after.tried, false, 'the rematch state is clean');
+  assert.equal(after.timer, true, 'no retry timer is left behind');
+  assert.equal(after.win, 1, 'the same dialog was not scored twice');
+});
+
+check('a declined rematch moves on to the next button the site offers', async (page) => {
+  await page.navigate();
+  await page.evaluate(`(() => {
+    const w = window;
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.newGameDelayMs = [250, 250];
+    cfg.newGameLongChance = 0;
+    cfg.rematchRetryMs = 400;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.gamesPlayed = 1;
+    state.resultGame = 0;
+    state.resultText = '';
+    state.lossStreak = 0;
+    w.__clicks = [];
+    const startNewGame = () => {
+      const bishop = document.querySelector('wc-chess-board .piece.wb.square-61');
+      if (bishop) {
+        bishop.className = 'piece wb square-25';
+        bishop.style.left = '12.5%';
+        bishop.style.top = '37.5%';
+      }
+      const list = document.querySelector('wc-simple-move-list');
+      if (list) list.insertAdjacentHTML('beforeend', '<div class="node"><span>3.</span><span>Bb5</span></div>');
+    };
+    const modal = document.createElement('div');
+    modal.className = 'game-over-modal-shell-container';
+    modal.setAttribute('data-fixture-dialog', '1');
+    modal.innerHTML = '<div class="game-over-modal-header-component">tester won by checkmate</div>'
+      + '<button type="button" data-act="rematch">Rematch</button>'
+      + '<button type="button" data-act="new5">New 5 min</button>';
+    modal.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      w.__clicks.push(b.textContent.trim());
+      if (b.dataset.act === 'rematch') {
+        // The site keeps the dialog open and disables the button while the
+        // opponent has not answered.
+        b.disabled = true;
+        const note = document.createElement('span');
+        note.textContent = 'waiting for opponent';
+        modal.appendChild(note);
+        return;
+      }
+      modal.remove();
+      startNewGame();
+    });
+    document.body.appendChild(modal);
+    ChessWraith.scan();
+    return true;
+  })()`);
+  let clicked = [];
+  for (let i = 0; i < 40; i += 1) {
+    clicked = await page.evaluate('window.__clicks');
+    if (clicked.length >= 2) break;
+    await sleep(100);
+  }
+  assert.deepEqual(clicked, ['Rematch', 'New 5 min'], 'the bot tried rematch, then the next button');
+  const after = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    return {
+      games: state.gamesPlayed,
+      over: state.gameOverSeen,
+      auto: state.autoPlay,
+      tried: state.rematchTried,
+      timer: state.rematchTimer === null,
+      lose: state.results.loss
+    };
+  })()`);
+  assert.equal(after.games, 2, 'the new game started from the second button');
+  assert.equal(after.over, false, 'the dialog is gone from the state');
+  assert.equal(after.auto, true, 'AUTO is still running');
+  assert.equal(after.tried, false, 'no stuck rematch flag');
+  assert.equal(after.timer, true, 'no retry timer left');
+  assert.equal(after.lose, 0, 'no phantom loss');
+});
+
+check('a dialog with no usable button arms the retry instead of parking the run', async (page) => {
+  await page.navigate();
+  await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.newGameDelayMs = [250, 250];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.gamesPlayed = 1;
+    state.resultGame = 0;
+    state.resultText = '';
+    state.lossStreak = 0;
+    const modal = document.createElement('div');
+    modal.className = 'game-over-modal-shell-container';
+    modal.setAttribute('data-fixture-dialog', '1');
+    modal.innerHTML = '<div class="game-over-modal-header-component">tester won by checkmate</div>';
+    document.body.appendChild(modal);
+    ChessWraith.scan();
+    return true;
+  })()`);
+  await sleep(700);
+  const armed = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    return {
+      tried: state.rematchTried,
+      timer: state.rematchTimer !== null,
+      warn: state.warn,
+      row: ChessWraith.panel.el.warn ? ChessWraith.panel.el.warn.textContent : ''
+    };
+  })()`);
+  assert.equal(armed.tried, true, 'the miss is recorded');
+  assert.equal(armed.timer, true, 'the cooldown ladder is armed, not a dead end');
+  assert.match(armed.warn, /no rematch button; retrying shortly/, 'the state names the cause');
+  assert.match(armed.row, /retrying shortly/, 'the warn row shows it');
+
+  const reset = await page.evaluate(`(() => {
+    const modal = document.querySelector('[data-fixture-dialog]');
+    if (modal) modal.remove();
+    const bishop = document.querySelector('wc-chess-board .piece.wb.square-61');
+    if (bishop) {
+      bishop.className = 'piece wb square-25';
+      bishop.style.left = '12.5%';
+      bishop.style.top = '37.5%';
+    }
+    const list = document.querySelector('wc-simple-move-list');
+    if (list) list.insertAdjacentHTML('beforeend', '<div class="node"><span>3.</span><span>Bb5</span></div>');
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    return {
+      over: state.gameOverSeen,
+      tried: state.rematchTried,
+      timer: state.rematchTimer === null,
+      auto: state.autoPlay
+    };
+  })()`);
+  assert.equal(reset.over, false, 'the next game is read');
+  assert.equal(reset.tried, false, 'the ladder resets with the new game');
+  assert.equal(reset.timer, true, 'the armed retry is cleared');
+  assert.equal(reset.auto, true, 'AUTO keeps playing');
+});
+
+check('the tilt guard stops AUTO after the configured loss streak', async (page) => {
+  await page.navigate();
+  const first = await page.evaluate(`(() => {
+    const w = window;
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.newGameDelayMs = [250, 250];
+    cfg.newGameLongChance = 0;
+    cfg.stopAfterLosses = 2;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.gamesPlayed = 1;
+    state.resultGame = 0;
+    state.resultText = '';
+    state.lossStreak = 0;
+    w.__clicks = [];
+    const startNewGame = () => {
+      const bishop = document.querySelector('wc-chess-board .piece.wb.square-61');
+      if (bishop) {
+        bishop.className = 'piece wb square-25';
+        bishop.style.left = '12.5%';
+        bishop.style.top = '37.5%';
+      }
+      const list = document.querySelector('wc-simple-move-list');
+      if (list) list.insertAdjacentHTML('beforeend', '<div class="node"><span>3.</span><span>Bb5</span></div>');
+    };
+    const modal = document.createElement('div');
+    modal.className = 'game-over-modal-shell-container';
+    modal.setAttribute('data-fixture-dialog', '1');
+    modal.innerHTML = '<div class="game-over-modal-header-component">' + ${JSON.stringify(LOSS_DIALOG)} + '</div>'
+      + '<button type="button">Rematch</button>';
+    modal.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      w.__clicks.push(b.textContent.trim());
+      modal.remove();
+      startNewGame();
+    });
+    document.body.appendChild(modal);
+    ChessWraith.scan();
+    return { loss: state.results.loss, streak: state.lossStreak, auto: state.autoPlay };
+  })()`);
+  assert.equal(first.loss, 1, 'the first loss is scored');
+  assert.equal(first.streak, 1, 'the streak counts one');
+  assert.equal(first.auto, true, 'one loss does not stop the session');
+  let clicked = [];
+  for (let i = 0; i < 40; i += 1) {
+    clicked = await page.evaluate('window.__clicks');
+    if (clicked.length) break;
+    await sleep(100);
+  }
+  assert.deepEqual(clicked, ['Rematch'], 'the bot asked for the next game');
+  const stopped = await page.evaluate(`(() => {
+    ChessWraith.scan();
+    const state = ChessWraith.state;
+    const second = document.createElement('div');
+    second.className = 'game-over-modal-shell-container';
+    second.setAttribute('data-fixture-dialog', '1');
+    second.innerHTML = '<div class="game-over-modal-header-component">' + ${JSON.stringify(LOSS_DIALOG)} + '</div>'
+      + '<button type="button">Rematch</button>';
+    document.body.appendChild(second);
+    ChessWraith.scan();
+    return {
+      auto: state.autoPlay,
+      stopped: ChessWraith.config.sessionStopped,
+      reason: ChessWraith.config.sessionStopReason,
+      warn: state.warn,
+      streak: state.lossStreak,
+      clicks: window.__clicks.length,
+      timer: state.rematchTimer === null
+    };
+  })()`);
+  assert.equal(stopped.auto, false, 'AUTO stopped after the second loss in a row');
+  assert.equal(stopped.stopped, true, 'the stop survives a reload');
+  assert.match(stopped.reason, /tilt stop: 2 losses in a row/, 'the reason is visible');
+  assert.match(stopped.warn, /tilt stop: 2 losses in a row/, 'the panel shows the stop');
+  assert.equal(stopped.clicks, 1, 'no rematch was requested after the tilt stop');
+  assert.equal(stopped.timer, true, 'no rematch timer is left armed');
+});
+
 check('a lost game is scored from a dialog that names the winner', async (page) => {
   await page.navigate();
   // The session score survives a reload by design, so every counts check is a
@@ -1120,6 +1428,34 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
   assert.ok(graph.third.points > graph.second.points, 'every scored position adds a point');
   assert.match(graph.third.now, /%$/, 'the graph names the live share');
   assert.match(graph.third.dot, /translate/, 'the dot is placed with a transform');
+  // The dot moves with transform in 180 ms and the area fades in 180 ms. In a
+  // headless Chrome that reports reduced motion the same rules turn both
+  // transitions off, which is the other half of the contract.
+  const built = fs.readFileSync(SCRIPT, 'utf8');
+  assert.match(built, /\.eg-dot\{fill:var\(--acc\);transition:transform \.18s/, 'the built dot animates with transform in 180 ms');
+  assert.match(built, /\.eg-area\{[^}]*transition:opacity \.18s/, 'the built area fades in 180 ms');
+  assert.match(built, /@media \(prefers-reduced-motion: reduce\)\{\.eg-dot,\.eg-area\{transition:none\}\}/, 'reduced motion turns both transitions off');
+  const graphMotion = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const dot = getComputedStyle(p.el.egDot);
+    const area = getComputedStyle(p.el.egArea);
+    return {
+      reduced: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      dotProperty: dot.transitionProperty,
+      dotDuration: dot.transitionDuration,
+      areaDuration: area.transitionDuration
+    };
+  })()`);
+  if (graphMotion.reduced) {
+    // The reduce-motion block caps every transition at .001 ms and turns the
+    // graph ones off; either way the dot moves in a microsecond, not 180 ms.
+    assert.ok(parseFloat(graphMotion.dotDuration) <= 0.001, `reduced motion removes the dot transition: ${graphMotion.dotDuration}`);
+    assert.ok(parseFloat(graphMotion.areaDuration) <= 0.001, `reduced motion removes the area transition: ${graphMotion.areaDuration}`);
+  } else {
+    assert.match(graphMotion.dotProperty, /transform/, 'the graph dot animates with transform');
+    assert.match(graphMotion.dotDuration, /0\.18s/, 'the dot takes 180 ms');
+    assert.match(graphMotion.areaDuration, /0\.18s/, 'the area fades in 180 ms');
+  }
 
   const stats = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('stats');
