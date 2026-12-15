@@ -1126,6 +1126,187 @@ check('a dialog with no usable button arms the retry instead of parking the run'
   assert.equal(reset.auto, true, 'AUTO keeps playing');
 });
 
+// A whole move through the real pointer path: the stub engine answers, the
+// chooser arms the move, the drag/click lands on the fixture board, the board
+// is read back, and the move is logged. This is the flow a real game uses.
+check('auto plays a move through the real pointer path and the board takes it', async (page) => {
+  await page.navigate();
+  const setup = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.verifyMoveMs = 60;
+    cfg.retryMoveOnce = false;
+    cfg.minThinkMs = 250;
+    cfg.maxThinkMs = 400;
+    cfg.newGameDelayMs = [200, 200];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.gameOverSeen = false;
+    state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.moveLog = [];
+    state.delayHistory = [];
+    state.top1Streak = 0;
+    state.refinedKey = '';
+    const moves = ChessWraith.legalMoves();
+    const u1 = moves[0];
+    const mk = (uci, cp) => ({ bestUci: uci, bestSan: uci, scoreCp: cp, mateIn: null, whiteCp: cp, depth: 14, multipv: 1, pv: [uci] });
+    const shallow = [mk(u1, 20), mk(moves[1], -30), mk(moves[2], -85)];
+    window.__reqs = [];
+    Object.defineProperty(ChessWraith.engine, 'ready', { get: () => true, configurable: true });
+    ChessWraith.engine.analyze = (req) => {
+      window.__reqs.push({ moveTimeMs: req.moveTimeMs, depth: req.depth, searchmoves: req.searchmoves || '' });
+      const lines = req.searchmoves ? [mk(req.searchmoves.split(' ')[0], 20)] : shallow;
+      setTimeout(() => ChessWraith.engine.onFinal({ fen: req.fen, turn: req.turn, flipped: req.flipped, lines: lines, bestmove: lines[0].bestUci, depth: lines[0].depth, final: true, engine: 'nnue' }), 5);
+      return Promise.resolve(lines);
+    };
+    ChessWraith.analyze(true);
+    return { u1: u1, from: __fx.pieceAt(u1.slice(0, 2)) };
+  })()`);
+  let log = null;
+  for (let i = 0; i < 60; i += 1) {
+    log = await page.evaluate('ChessWraith.state.moveLog.length ? ChessWraith.state.moveLog[0] : null');
+    if (log) break;
+    await sleep(100);
+  }
+  assert.ok(log, 'the auto move landed');
+  const after = await page.evaluate(`(() => ({
+    to: __fx.pieceAt(${JSON.stringify(setup.u1.slice(2, 4))}),
+    delay: ChessWraith.state.lastDelayMs,
+    reqs: window.__reqs,
+    san: ChessWraith.state.moveLog[0].san,
+    side: ChessWraith.state.moveLog[0].side
+  }))()`);
+  assert.equal(after.to, setup.from, 'the piece really moved on the board');
+  assert.ok(after.delay >= 250, 'the pause is a person pause');
+  assert.ok(after.san && after.san.length >= 2, 'the move is named in the log');
+  assert.equal(after.side, 'w');
+  assert.ok(after.reqs.length >= 1 && after.reqs[0].moveTimeMs > 0, 'the search was asked');
+});
+
+// The critical extension: a close position asks the engine a second time with
+// two extra plies and a longer budget, and the deeper move is the one played.
+check('a close position gets the deeper second search and plays its move', async (page) => {
+  await page.navigate();
+  const setup = await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.verifyMoveMs = 60;
+    cfg.retryMoveOnce = false;
+    cfg.minThinkMs = 250;
+    cfg.maxThinkMs = 400;
+    cfg.newGameDelayMs = [200, 200];
+    cfg.newGameLongChance = 0;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.gameOverSeen = false;
+    state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.moveLog = [];
+    state.delayHistory = [];
+    state.top1Streak = 0;
+    state.refinedKey = '';
+    state.refines = 0;
+    __fx.addNodes(['a3', 'a6', 'h3', 'h6']);
+    ChessWraith.scan();
+    const moves = ChessWraith.legalMoves();
+    const mk = (uci, cp) => ({ bestUci: uci, bestSan: uci, scoreCp: cp, mateIn: null, whiteCp: cp, depth: 14, multipv: 1, pv: [uci] });
+    const shallow = [mk(moves[0], 20), mk(moves[1], -10), mk(moves[2], -85)];
+    const deep = [mk(moves[3], 150), mk(moves[4], 120), mk(moves[5], -50)];
+    window.__reqs = [];
+    Object.defineProperty(ChessWraith.engine, 'ready', { get: () => true, configurable: true });
+    ChessWraith.engine.analyze = (req) => {
+      window.__reqs.push({ moveTimeMs: req.moveTimeMs, depth: req.depth, searchmoves: req.searchmoves || '' });
+      const lines = req.searchmoves ? [mk(req.searchmoves.split(' ')[0], 20)] : (req.moveTimeMs > cfg.moveTimeMs ? deep : shallow);
+      setTimeout(() => ChessWraith.engine.onFinal({ fen: req.fen, turn: req.turn, flipped: req.flipped, lines: lines, bestmove: lines[0].bestUci, depth: lines[0].depth, final: true, engine: 'nnue' }), 5);
+      return Promise.resolve(lines);
+    };
+    ChessWraith.analyze(true);
+    return { deepMove: moves[3], from: __fx.pieceAt(moves[3].slice(0, 2)), ply: state.snapshot ? state.snapshot.plyCount : null };
+  })()`);
+  assert.equal(setup.ply, 8, 'the position is out of the opening');
+  let log = null;
+  for (let i = 0; i < 60; i += 1) {
+    log = await page.evaluate('ChessWraith.state.moveLog.length ? ChessWraith.state.moveLog[0] : null');
+    if (log) break;
+    await sleep(100);
+  }
+  assert.ok(log, 'the refined move landed');
+  await sleep(250);
+  const after = await page.evaluate(`(() => ({
+    refines: ChessWraith.state.refines,
+    reqs: window.__reqs,
+    to: __fx.pieceAt(${JSON.stringify(setup.deepMove.slice(2, 4))}),
+    san: ChessWraith.state.moveLog[0].san
+  }))()`);
+  assert.equal(after.refines, 1, 'one deeper look for this position');
+  assert.ok(after.reqs.length >= 2, 'the engine was asked twice');
+  assert.ok(after.reqs[1].depth > after.reqs[0].depth, 'the second search is deeper');
+  assert.ok(after.reqs[1].moveTimeMs > after.reqs[0].moveTimeMs, 'and it has a longer budget');
+  assert.equal(after.to, setup.from, 'the deeper move is the one played');
+  assert.ok(after.san && after.san.length >= 2, 'the move is named in the log');
+});
+
+// A promotion is a move plus a dialog: the pawn reaches the last rank, the
+// chooser opens, the queen is clicked, and the board reads a queen.
+check('a promotion goes through the chooser and lands as a queen', async (page) => {
+  await page.navigate();
+  await page.evaluate(`(() => {
+    const state = ChessWraith.state;
+    const cfg = ChessWraith.config;
+    cfg.verifyMoveMs = 80;
+    cfg.retryMoveOnce = false;
+    cfg.minThinkMs = 250;
+    cfg.maxThinkMs = 400;
+    cfg.sessionMaxGames = 0;
+    cfg.sessionMaxMs = 0;
+    cfg.stopAfterLosses = 0;
+    cfg.sessionStopped = false;
+    state.autoPlay = true;
+    state.gameOverSeen = false;
+    state.gamesPlayed = 1;
+    state.results = { win: 0, loss: 0, draw: 0 };
+    state.moveLog = [];
+    state.delayHistory = [];
+    state.top1Streak = 0;
+    state.refinedKey = '';
+    __fx.setFen('7k/P7/8/8/8/8/8/4K3');
+    __fx.addNodes(['a3', 'a6']);
+    ChessWraith.scan();
+    const mk = (uci, cp) => ({ bestUci: uci, bestSan: uci, scoreCp: cp, mateIn: null, whiteCp: cp, depth: 14, multipv: 1, pv: [uci] });
+    const lines = [mk('a7a8q', 900)];
+    Object.defineProperty(ChessWraith.engine, 'ready', { get: () => true, configurable: true });
+    ChessWraith.engine.analyze = (req) => {
+      setTimeout(() => ChessWraith.engine.onFinal({ fen: req.fen, turn: req.turn, flipped: req.flipped, lines: lines, bestmove: lines[0].bestUci, depth: lines[0].depth, final: true, engine: 'nnue' }), 5);
+      return Promise.resolve(lines);
+    };
+    ChessWraith.analyze(true);
+  })()`);
+  let log = null;
+  for (let i = 0; i < 60; i += 1) {
+    log = await page.evaluate('ChessWraith.state.moveLog.length ? ChessWraith.state.moveLog[0] : null');
+    if (log) break;
+    await sleep(100);
+  }
+  assert.ok(log, 'the promotion landed');
+  const after = await page.evaluate(`(() => ({
+    queen: __fx.pieceAt('a8'),
+    pending: __fx.pendingPromotion(),
+    san: ChessWraith.state.moveLog[0].san,
+    warn: ChessWraith.state.warn
+  }))()`);
+  assert.equal(after.queen, 'wq', 'the pawn is a queen on a8');
+  assert.equal(after.pending, false, 'the chooser is closed');
+  assert.match(after.san, /^a8=Q\+?$/, 'the log names the promotion');
+});
+
 check('the tilt guard stops AUTO after the configured loss streak', async (page) => {
   await page.navigate();
   const first = await page.evaluate(`(() => {

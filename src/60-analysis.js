@@ -151,6 +151,56 @@ function depthForAccount(baseDepth, elo) {
   return clampInt(base + step, base, 22, base);
 }
 
+// A second, deeper look only where it can change the move: a near-even fight
+// between the top two lines, no forced mate in sight, out of the book, and
+// enough clock to pay for it. The extra search stays inside the same think
+// time: the visible pause is still computed from the person's delay, so the
+// stronger move does not come with a robot clock.
+function refineDecision(lines, opts = {}) {
+  const skip = { refine: false, extraMs: 0, extraDepth: 0 };
+  if (!Array.isArray(lines) || lines.length < 2) return skip;
+  const top = lines[0];
+  const second = lines[1];
+  if (!top || !top.bestUci || !second || !second.bestUci) return skip;
+  if (top.mateIn !== null && top.mateIn !== undefined) return skip;
+  if (second.mateIn !== null && second.mateIn !== undefined) return skip;
+  const ply = Number.isFinite(Number(opts.ply)) ? Number(opts.ply) : 0;
+  // An opening book move is the account's habit, not a calculation.
+  if (ply < 8) return skip;
+  const clock = Number(opts.clockSeconds);
+  if (Number.isFinite(clock) && clock > 0 && clock < 20) return skip;
+  const topScore = sideScore(top);
+  // A decided position is already played at the best move; a hopeless one is
+  // not saved by two more plies.
+  if (Math.abs(topScore) > 220) return skip;
+  const gap = topScore - sideScore(second);
+  if (gap > 45) return skip;
+  const base = clampInt(opts.baseMs, 120, 6000, 700);
+  let extraMs = clampInt(Math.round(base * 1.6), 900, 2600, 1200);
+  if (Number.isFinite(clock) && clock > 0) {
+    // Keep a reserve for the rest of the game: never more than 9% of the
+    // remaining clock on the second look.
+    extraMs = Math.max(250, Math.min(extraMs, Math.round(clock * 90)));
+  }
+  return { refine: true, extraMs, extraDepth: 2 };
+}
+
+// The deeper list leads and the shallow list fills the moves it did not name.
+// Kept in score order, because the chooser assumes the first line is the best.
+function mergeRefinedLines(baseLines, refinedLines) {
+  const base = Array.isArray(baseLines) ? baseLines.filter((line) => line && line.bestUci) : [];
+  const refined = Array.isArray(refinedLines) ? refinedLines.filter((line) => line && line.bestUci) : [];
+  if (!refined.length) return base;
+  const seen = new Set();
+  const merged = [];
+  for (const line of refined.concat(base)) {
+    if (!line || !line.bestUci || seen.has(line.bestUci)) continue;
+    seen.add(line.bestUci);
+    merged.push(line);
+  }
+  return merged.sort((a, b) => sideScore(b) - sideScore(a));
+}
+
 function weightedPick(items) {
   const total = items.reduce((acc, item) => acc + item.weight, 0);
   if (!(total > 0)) return items[0] || null;
@@ -215,7 +265,11 @@ function chooseMove(lines, cfg, opts = {}) {
   // a 30 cp drift in a -4 position is the difference between fighting and
   // resigning. When the score is clear the chooser plays the best move, and the
   // only variation left is between moves that cost nothing.
-  const decisive = Math.abs(bestScore) >= 120;
+  // A clear edge (about +85 cp for the mover) is not thrown back with a loose
+  // move: the normal slack turns into a tight 12 cp window, while balanced
+  // positions keep the full variety. Human players also tighten up once they
+  // are winning, so this is the stronger move without a robotic look.
+  const decisive = Math.abs(bestScore) >= 85;
   // A move the search never saw, because it is not good enough to be in the top
   // N. This is what a beginner's move actually is.
   // `length > 5` was a proxy for "there is something to choose from", and it
@@ -280,8 +334,9 @@ function chooseMove(lines, cfg, opts = {}) {
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
     if (cand.cpLoss > profile.slack + allowance) continue;
-    // Decided position: only the best move, or a tie that costs nothing.
-    if (decisive && cand.cpLoss > 0) continue;
+    // Decided position: the best move, or a near-equal one inside 12 cp.
+    // The account's own opening habit keeps its usual allowance.
+    if (decisive && cand.cpLoss > Math.min(12, profile.slack) && !(cand.line.opening && opts.openingShares)) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);

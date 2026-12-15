@@ -255,6 +255,10 @@ const state = {
   probedKey: '',
   probeLine: null,
   probeSpentMs: 0,
+  // One deeper look per critical position: the fen that already had it, and how
+  // many times this session the second search changed the plan.
+  refinedKey: '',
+  refines: 0,
   // How many times a restricted search has been asked this session: the only
   // Learned from this account's games, then carried across reloads.
   accountRatings: null,
@@ -768,8 +772,9 @@ function registerButler() {
     engine,
     panel,
     openingShares: () => openingShares(),
-  chooseMove: (lines, opts) => chooseMove(lines, cfg, { top1Streak: state.top1Streak, oppElo: state.oppEloEstimate, ...(opts || {}) }),
+      chooseMove: (lines, opts) => chooseMove(lines, cfg, { top1Streak: state.top1Streak, oppElo: state.oppEloEstimate, ...(opts || {}) }),
     computeDelay: (opts) => computeDelay(cfg, opts),
+    refineDecision: (lines, opts) => refineDecision(lines, opts),
     phaseTime: (fen, ply) => phaseMoveTime(cfg.moveTimeMs, fen, ply),
     // "Why did it not rematch?" answered without reading the source: what the
     // picker would press right now, and what it would press after a decline.
@@ -1087,6 +1092,7 @@ function onNewGame() {
   state.improvisedPicks = 0;
   state.lossRecordedFen = null;
   state.top1Streak = 0;
+  state.refinedKey = '';
   // The fair-play profile is this game's, not the session's: an earlier
   // opponent's fixed delays must not keep this game looking varied.
   resetFairPlay(state.delayHistory);
@@ -1433,6 +1439,49 @@ function probeOpeningMove(probe, result) {
     });
 }
 
+// The critical extension: two extra plies and a longer budget on the positions
+// where the top moves are close. Bounded by the clock and skipped when the
+// position moved on. Returns the merged result, or null when the look could
+// not run (the caller falls back to the shallow list).
+async function refineSearch(snap, result, plan) {
+  if (!state.autoPlay || state.gameOverSeen || !engine || !engine.ready) return null;
+  const anchor = resolveElo();
+  const levelTarget = levelPlayTarget(accountRatingNow() || state.boardRating || 0, cfg);
+  const baseDepth = depthForAccount(cfg.maxDepth, anchor);
+  const request = {
+    fen: snap.fen,
+    uciMoves: snap.uciMoves,
+    turn: snap.turn,
+    flipped: snap.flipped,
+    depth: Math.min(22, baseDepth + plan.extraDepth),
+    clockSeconds: state.clockSeconds,
+    moveTimeMs: plan.extraMs,
+    multiPv: Math.max(1, levelTarget > 0 ? Math.max(cfg.multiPv, 10) : cfg.multiPv),
+    elo: anchor,
+    skill: 20
+  };
+  let deep = null;
+  try {
+    deep = await engine.analyze(request);
+  } catch {
+    deep = null;
+  }
+  if (!Array.isArray(deep) || !deep.some((line) => line && line.bestUci)) return null;
+  if (!state.snapshot || state.snapshot.fen !== snap.fen) return null;
+  if (!state.autoPlay || state.gameOverSeen) return null;
+  const refined = {
+    ...result,
+    lines: mergeRefinedLines(result.lines, deep),
+    refined: true,
+    depth: request.depth
+  };
+  state.refines += 1;
+  if (state.analysis && state.analysis.fen === snap.fen) state.analysis = refined;
+  noteEvent(`refined: depth ${request.depth} · ${request.moveTimeMs} ms`);
+  refreshPanel();
+  return refined;
+}
+
 function scheduleAutoMove(result) {
   clearAutoTimer();
   const snap = state.snapshot;
@@ -1450,6 +1499,22 @@ function scheduleAutoMove(result) {
   if (isPromotionWindowOpen() || hasPremove(state.boardEl)) return;
 
   const ply = plyOf(snap);
+  // Close top lines and a healthy clock: one deeper, longer look before the
+  // move is chosen. The pace is unchanged: the pause comes from computeDelay.
+  const refine = refineDecision(result.lines, {
+    ply,
+    clockSeconds: state.clockSeconds,
+    baseMs: cfg.moveTimeMs,
+    depth: depthForAccount(cfg.maxDepth, resolveElo())
+  });
+  const refineKey = `${snap.fen}|refine`;
+  if (refine.refine && state.refinedKey !== refineKey && !result.refined) {
+    state.refinedKey = refineKey;
+    refineSearch(snap, result, refine).then((next) => {
+      scheduleAutoMove(next || { ...result, refined: true });
+    });
+    return;
+  }
   const shares = ply < OPENING_PLIES ? openingShares() : null;
   // The account's move when the search never offered it: one extra search so the
   // repertoire can be played, not only reordered.

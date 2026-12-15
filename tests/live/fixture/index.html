@@ -38,6 +38,36 @@
     border-radius: 6px;
     z-index: 10;
   }
+  /* Promotion chooser: painted after a pawn drop on the last rank, as the site does. */
+  .promotion-window {
+    position: fixed;
+    left: 540px;
+    top: 120px;
+    z-index: 50;
+    display: flex;
+    gap: 4px;
+    padding: 6px;
+    background: #1b1a18;
+    border-radius: 6px;
+  }
+  .promotion-window .promotion-piece.wq {
+    position: static;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.92);
+    cursor: pointer;
+  }
+  .promotion-window .promotion-piece.wn,
+  .promotion-window .promotion-piece.wr,
+  .promotion-window .promotion-piece.wb {
+    position: static;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.55);
+    cursor: pointer;
+  }
 </style>
 <script>
   // The page is a fixture, not chess.com: no request leaves it, and a refused
@@ -52,7 +82,7 @@
       } catch (error) {
         url = '';
       }
-      if (/^https?:/i.test(url) && !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/i.test(url)) {
+      if (/^https?:/i.test(url) && !/^https?:\/\/(127\.0\.0\.1|localhost)(:|$)/i.test(url)) {
         return Promise.resolve(new Response('', { status: 404, statusText: 'offline fixture' }));
       }
       return real(input, init);
@@ -116,6 +146,226 @@
       piece.style.left = `${(Number(m[1]) - 1) * 12.5}%`;
       piece.style.top = `${(8 - Number(m[2])) * 12.5}%`;
     }
+  </script>
+
+  <script>
+    // A tiny board the pointer can actually play on. The userscript drags and
+    // clicks real pieces through real pointer geometry; this listener moves the
+    // piece, removes the captured one, and paints the promotion chooser when a
+    // pawn reaches the last rank. It knows no rules: the userscript's own move
+    // generator decides which moves are legal, the same way chess.com does.
+    (() => {
+      const board = document.querySelector('wc-chess-board');
+      const list = document.querySelector('wc-simple-move-list');
+      const FILES = 'abcdefgh';
+      const PIECES = { 1: 'k', 2: 'q', 3: 'r', 4: 'b', 5: 'n', 6: 'p' };
+      let selected = null;
+      let pending = null;
+      const promotionWindow = () => board.querySelector('.promotion-window');
+
+      function pieceSquare(el) {
+        const m = /square-([1-8])([1-8])/.exec(el.className);
+        if (m) return { file: Number(m[1]) - 1, rank: Number(m[2]) };
+        const left = Number.parseFloat(el.style.left) || 0;
+        const top = Number.parseFloat(el.style.top) || 0;
+        return { file: Math.round(left / 12.5), rank: 8 - Math.round(top / 12.5) };
+      }
+
+      function squareName(file, rank) {
+        return FILES[file] + rank;
+      }
+
+      function pieces() {
+        return Array.from(board.querySelectorAll('.piece')).filter((el) => !el.closest('.promotion-window'));
+      }
+
+      function pieceAt(sq) {
+        return pieces().find((el) => {
+          const p = pieceSquare(el);
+          return squareName(p.file, p.rank) === sq;
+        }) || null;
+      }
+
+      function place(el, sq) {
+        const file = FILES.indexOf(sq[0]);
+        const rank = Number(sq[1]);
+        for (const cls of Array.from(el.classList)) {
+          if (/^square-[1-8][1-8]$/.test(cls)) el.classList.remove(cls);
+        }
+        el.classList.add(`square-${file + 1}${rank}`);
+        el.style.left = `${file * 12.5}%`;
+        el.style.top = `${(8 - rank) * 12.5}%`;
+      }
+
+      function colorOf(el) {
+        return Array.from(el.classList).find((c) => /^[wb][prnbqk]$/.test(c)) || 'wp';
+      }
+
+      function addNode(text) {
+        if (!list) return;
+        const node = document.createElement('div');
+        node.className = 'node';
+        const span = document.createElement('span');
+        span.textContent = text;
+        node.appendChild(span);
+        list.appendChild(node);
+      }
+
+      function naSan(pieceClass, fromSq, toSq, capture, promo) {
+        const kind = pieceClass[1] || 'p';
+        const letter = kind === 'p' ? '' : kind.toUpperCase();
+        const fromFile = kind === 'p' && capture ? fromSq[0] : '';
+        return `${letter}${fromFile}${capture ? 'x' : ''}${toSq}${promo ? `=${promo.toUpperCase()}` : ''}`;
+      }
+
+      function finishMove(el, fromSq, toSq, promo) {
+        const color = colorOf(el)[0];
+        const victim = pieceAt(toSq);
+        if (victim) victim.remove();
+        if (promo) {
+          for (const cls of Array.from(el.classList)) {
+            if (/^[wb][prnbqk]$/.test(cls)) el.classList.remove(cls);
+          }
+          el.classList.add(`${color}${promo}`);
+        }
+        place(el, toSq);
+        addNode(naSan(colorOf(el), fromSq, toSq, Boolean(victim), promo));
+      }
+
+      function showPromotion(el, fromSq, toSq) {
+        pending = { el, fromSq, toSq };
+        const win = document.createElement('div');
+        win.className = 'promotion-window';
+        win.innerHTML = '<div class="piece promotion-piece wq"></div>'
+          + '<div class="piece promotion-piece wn"></div>'
+          + '<div class="piece promotion-piece wr"></div>'
+          + '<div class="piece promotion-piece wb"></div>';
+        win.addEventListener('click', (ev) => {
+          const pick = ev.target.closest('.promotion-piece');
+          if (!pick || !pending) return;
+          const promo = /promotion-piece\s+w([qrbn])/.exec(pick.className);
+          const move = pending;
+          pending = null;
+          win.remove();
+          finishMove(move.el, move.fromSq, move.toSq, promo ? promo[1] : 'q');
+        });
+        board.appendChild(win);
+      }
+
+      function playMove(fromSq, toSq) {
+        const el = pieceAt(fromSq);
+        if (!el || fromSq === toSq) return false;
+        const code = colorOf(el);
+        const reachesLast = code[1] === 'p' && ((code[0] === 'w' && toSq[1] === '8') || (code[0] === 'b' && toSq[1] === '1'));
+        if (code[0] === 'w' && reachesLast) {
+          showPromotion(el, fromSq, toSq);
+          return true;
+        }
+        finishMove(el, fromSq, toSq, null);
+        return true;
+      }
+
+      function squareFromEvent(ev) {
+        const rect = board.getBoundingClientRect();
+        const col = Math.floor(((ev.clientX - rect.left) / rect.width) * 8);
+        const row = Math.floor(((ev.clientY - rect.top) / rect.height) * 8);
+        if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+        return squareName(col, 8 - row);
+      }
+
+      board.addEventListener('pointerdown', (ev) => {
+        if (promotionWindow()) return;
+        const sq = squareFromEvent(ev);
+        if (!sq) return;
+        if (selected && selected.sq !== sq) {
+          const from = selected.sq;
+          selected = null;
+          playMove(from, sq);
+          return;
+        }
+        if (!selected && pieceAt(sq)) selected = { sq };
+      });
+      board.addEventListener('pointerup', (ev) => {
+        if (promotionWindow()) return;
+        const sq = squareFromEvent(ev);
+        if (!sq) return;
+        if (selected && selected.sq !== sq) {
+          const from = selected.sq;
+          selected = null;
+          playMove(from, sq);
+        }
+      });
+
+      const STANDARD = {
+        a8: 'br', b8: 'bn', c8: 'bb', d8: 'bq', e8: 'bk', f8: 'bb', g8: 'bn', h8: 'br',
+        a7: 'bp', b7: 'bp', c7: 'bp', d7: 'bp', e7: 'bp', f7: 'bp', g7: 'bp', h7: 'bp',
+        a2: 'wp', b2: 'wp', c2: 'wp', d2: 'wp', e2: 'wp', f2: 'wp', g2: 'wp', h2: 'wp',
+        a1: 'wr', b1: 'wn', c1: 'wb', d1: 'wq', e1: 'wk', f1: 'wb', g1: 'wn', h1: 'wr'
+      };
+
+      function setPieces(map, nodes) {
+        selected = null;
+        pending = null;
+        const win = promotionWindow();
+        if (win) win.remove();
+        for (const el of pieces()) el.remove();
+        for (const [sq, code] of Object.entries(map)) {
+          const el = document.createElement('div');
+          el.className = `piece ${code}`;
+          place(el, sq);
+          board.appendChild(el);
+        }
+        if (list) list.innerHTML = '';
+        for (const text of nodes || []) addNode(text);
+      }
+
+      function fromPlacement(placement) {
+        const map = {};
+        const rows = String(placement || '').split('/');
+        rows.forEach((row, i) => {
+          let file = 0;
+          for (const ch of row) {
+            if (/\d/.test(ch)) { file += Number(ch); continue; }
+            const rank = 8 - i;
+            map[squareName(file, rank)] = (ch === ch.toUpperCase() ? 'w' : 'b') + ch.toLowerCase();
+            file += 1;
+          }
+        });
+        return map;
+      }
+
+      // Straight-line helper for tests: apply a UCI move with no chooser dialog.
+      function applyUci(uci) {
+        if (!uci || uci.length < 4) return false;
+        const fromSq = uci.slice(0, 2);
+        const toSq = uci.slice(2, 4);
+        const el = pieceAt(fromSq);
+        if (!el) return false;
+        if (uci.length >= 5) {
+          const victim = pieceAt(toSq);
+          finishMove(el, fromSq, toSq, uci[4].toLowerCase());
+          return Boolean(victim) || true;
+        }
+        if (colorOf(el)[1] === 'p' && (toSq[1] === '8' || toSq[1] === '1')) {
+          const victim = pieceAt(toSq);
+          finishMove(el, fromSq, toSq, 'q');
+          return true;
+        }
+        const victim = pieceAt(toSq);
+        finishMove(el, fromSq, toSq, null);
+        return Boolean(victim) || true;
+      }
+
+      window.__fx = {
+        applyUci,
+        resetBoard: () => setPieces(STANDARD, []),
+        setFen: (placement) => setPieces(fromPlacement(placement), []),
+        addNodes: (texts) => { for (const text of texts) addNode(text); },
+        pendingPromotion: () => Boolean(promotionWindow()),
+        pieceAt: (sq) => { const el = pieceAt(sq); return el ? colorOf(el) : null; },
+        selected: () => Boolean(selected)
+      };
+    })();
   </script>
 </body>
 </html>
