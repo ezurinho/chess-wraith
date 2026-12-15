@@ -1098,6 +1098,29 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
     });
   }
 
+  const graph = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setTab('live');
+    const draw = (evalText, ply) => {
+      p.render({ analysis: { lines: [{ evalText, bestUci: 'e2e4' }] }, ply, autoPlay: true, status: 'idle', warn: '' });
+      return {
+        points: p.el.egLine.getAttribute('points').trim().split(/\\s+/).length,
+        now: p.el.egNow.textContent,
+        state: p.el.evalGraph.dataset.state,
+        dot: p.el.egDot.style.transform
+      };
+    };
+    const first = draw('+0.20', 2);
+    const second = draw('+2.40', 4);
+    const third = draw('-1.10', 6);
+    return { first, second, third };
+  })()`);
+  assert.equal(graph.first.state, 'ready', 'the graph leaves the idle state on a score');
+  assert.ok(graph.second.points > graph.first.points, 'a new score adds a point');
+  assert.ok(graph.third.points > graph.second.points, 'every scored position adds a point');
+  assert.match(graph.third.now, /%$/, 'the graph names the live share');
+  assert.match(graph.third.dot, /translate/, 'the dot is placed with a transform');
+
   const stats = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('stats');
     const views = ChessWraith.panel.el.chart.closest('.views');
@@ -1132,6 +1155,30 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
     await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'stats-360x800.png'), {
       x: stats.panelLeft, y: stats.panelTop, width: stats.panelWidth, height: stats.panelHeight
     });
+    // Full-page docs renders: the panel on the live tab at the two desktop
+    // widths the owner checks. The graph and the verdict must fit the panel.
+    for (const size of [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }]) {
+      await page.viewport(size.w, size.h);
+      await page.evaluate(`(() => {
+        const p = ChessWraith.panel;
+        p.setTab('live');
+        p.cfg.theme = 'carbon';
+        p.cfg.panelW = null;
+        p.cfg.panelH = null;
+        p.panel.style.width = '';
+        p.panel.style.height = '';
+        // A short scored line so the docs image shows the graph, not its
+        // waiting state: the same render path a real move uses.
+        for (const [i, score] of ['+0.30', '+0.90', '+1.40', '+0.70', '+1.80', '+2.40'].entries()) {
+          p.render({ analysis: { depth: 18, lines: [{ evalText: score, bestUci: 'e2e4', depth: 18 }] }, ply: i + 1, autoPlay: true, status: 'idle', warn: '' });
+        }
+        p.setTheme('carbon');
+        const views = p.el.verdict.closest('.views');
+        if (views) views.scrollTop = 0;
+        return true;
+      })()`);
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `page-${size.w}x${size.h}.png`));
+    }
   }
   await page.resetViewport();
 });

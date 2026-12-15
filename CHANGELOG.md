@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.101.90 - 2026-12-15
+
+- Play the best move in a decided position: the chooser no longer spends its human slack when the score is clear, and the engine searches deeper (18 plies, 1.2 s).
+- Add the winning-chances graph to Live: one point per scored position, an animated dot and reduce-motion support.
+- Wider panel and larger type: 400 px, 13 px base, roomier cards and rows.
+- Add tools/winrate.js: the chooser's model winrate went from 3.8% to 56.8% with the conversion rule.
+
 ## 1.101.89 - 2026-12-14
 
 - Write the documentation captures only when asked

@@ -404,3 +404,21 @@ test('time already spent thinking is not spent twice', () => {
     Math.random = real;
   }
 });
+
+test('a decided position keeps the best move instead of a plausible drift', () => {
+  // +250 for the side to move: a 30 cp "human" pick is how a won game becomes
+  // a draw. The chooser may only play the best move or a move that costs 0.
+  const lines = [line('e2e4', 250), line('d2d4', 220), line('a2a3', 120)];
+  for (let i = 0; i < 200; i++) {
+    const pick = api.chooseMove(lines, baseCfg, { top1Streak: 4 });
+    assert.equal(pick.line.bestUci, 'e2e4');
+    assert.equal(pick.cpLoss, 0);
+  }
+  // The same rule on the other side of the board: -250 and the best move is
+  // the only way back into the game.
+  const losing = [line('e2e4', -250), line('d2d4', -280)];
+  for (let i = 0; i < 100; i++) {
+    const pick = api.chooseMove(losing, baseCfg, { top1Streak: 0 });
+    assert.equal(pick.line.bestUci, 'e2e4');
+  }
+});

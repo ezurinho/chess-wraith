@@ -28,13 +28,13 @@ const PANEL_CSS = `
   --font-ui:ui-sans-serif,-apple-system,'Segoe UI',system-ui,sans-serif;
   --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   position:fixed;top:16px;right:16px;z-index:2147483000;
-  display:flex;flex-direction:column;width:360px;max-width:calc(100vw - 32px);
+  display:flex;flex-direction:column;width:400px;max-width:calc(100vw - 32px);
   max-height:calc(100vh - 32px);overflow:hidden;
   color:var(--ink);
   background:var(--bg-lo);
   border:1px solid var(--line-strong);border-radius:13px;
   box-shadow:none;
-  font:12px/1.4 var(--font-mono);-webkit-font-smoothing:antialiased;user-select:none;
+  font:13px/1.45 var(--font-mono);-webkit-font-smoothing:antialiased;user-select:none;
   animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both;
 }
 @keyframes nt-boot{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
@@ -63,10 +63,10 @@ const PANEL_CSS = `
 @keyframes nt-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .mark .dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;outline:2px solid var(--bg-hi)}
 .brand{flex:1 1 auto;min-width:0}
-.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12.5px/1.15 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--ink)}
+.title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12px/1.15 var(--font-ui);letter-spacing:.07em;text-transform:lowercase;color:var(--ink)}
 .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;font:600 8.5px/1 var(--font-ui);letter-spacing:.13em;text-transform:lowercase;color:var(--dim-2)}
 .sub b{color:var(--acc);font-weight:700}
-.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:28px;height:24px;padding:0 5px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8.5px/1 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.txtbtn{all:unset;flex:none;display:grid;place-items:center;min-width:26px;height:24px;padding:0 4px;border-radius:6px;cursor:pointer;color:var(--dim);background:rgba(255,255,255,.04);border:1px solid var(--line);font:700 8px/1 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
 .txtbtn:hover{color:var(--acc-2);background:var(--acc-dim);border-color:var(--line-strong)}
 .txtbtn:active{transform:scale(.95)}
 .txtbtn.stop{color:var(--ink-bad)}
@@ -98,7 +98,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .tab:focus-visible{outline:2px solid var(--acc);outline-offset:-3px}
 .tab:active{transform:translateY(1px)}
 
-.views{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 11px 11px;scrollbar-gutter:stable}
+.views{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 15px 15px;scrollbar-gutter:stable}
 .views::-webkit-scrollbar{width:6px}
 .views::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--acc) 22%,transparent);border-radius:99px}
 .view{display:none}
@@ -117,7 +117,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 
 .hero{display:grid;grid-template-columns:1fr 1px 1fr;align-items:center;padding:8px 2px 9px}
 .stat{text-align:center;min-width:0}
-.stat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 26px/1 var(--font-mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .25s}
+.stat b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 30px/1 var(--font-mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .25s}
 .stat b.good{color:var(--acc)}
 .stat b.bad{color:var(--ink-bad)}
 .stat b.mid{font-size:20px}
@@ -126,10 +126,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .stat span{display:block;margin-top:5px;font:700 8px/1 var(--font-ui);letter-spacing:.17em;text-transform:lowercase;color:var(--dim)}
 .sep{display:block;width:1px;height:34px;background:var(--line-strong)}
 
-.verdict{display:grid;gap:5px;margin:0 0 11px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.verdict{display:grid;gap:7px;margin:0 0 11px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card)}
 .verdict-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .verdict-h span{font:700 8px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--dim-2)}
-.verdict-h b{font:800 16px/1.1 var(--font-ui);letter-spacing:.02em;color:var(--ink)}
+.verdict-h b{font:800 18px/1.1 var(--font-ui);letter-spacing:.02em;color:var(--ink)}
 .verdict-bar{position:relative;height:8px;border-radius:2px;background:var(--verdict-black);border:1px solid var(--line-strong);overflow:hidden}
 .verdict-bar i{display:block;height:100%;width:50%;background:var(--verdict-white);transition:width .25s}
 .verdict-mid{position:absolute;left:50%;top:-1px;bottom:-1px;width:1px;background:var(--acc);opacity:.9}
@@ -139,27 +139,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .verdict[data-state="loading"] .verdict-h b{color:var(--info)}
 .verdict[data-state="error"] .verdict-h b{color:var(--ink-bad)}
 
-.card{position:relative;margin-bottom:9px;padding:9px 10px 10px;border-radius:10px;
+/* Winning chances: the same read as the bar, drawn over the game. The dot
+   moves with a short transform transition; the area fades in on the first
+   score. No gradient, no glow. */
+.evalgraph{margin:0 0 11px;padding:9px 10px 6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.eg-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:3px}
+.eg-h span{font:700 9px/1 var(--font-ui);letter-spacing:.12em;text-transform:lowercase;color:var(--dim-2)}
+.eg-h b{font:700 11px/1 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.eg-svg{display:block;width:100%;height:48px;overflow:visible}
+.eg-mid{stroke:var(--line-strong);stroke-width:.6;stroke-dasharray:2 3}
+.eg-area{fill:var(--acc);opacity:.14;transition:opacity .18s ease}
+.eg-line{fill:none;stroke:var(--acc);stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.eg-dot{fill:var(--acc);transition:transform .18s cubic-bezier(.2,.9,.25,1)}
+.evalgraph[data-state="idle"] .eg-line,.evalgraph[data-state="idle"] .eg-dot{opacity:.35}
+@media (prefers-reduced-motion: reduce){.eg-dot,.eg-area{transition:none}}
+
+.card{position:relative;margin-bottom:11px;padding:12px 13px 12px;border-radius:11px;
   background:var(--card);border:1px solid var(--line);
   transition:border-color .2s,transform .18s}
 .card:last-child{margin-bottom:2px}
 .card:hover{border-color:var(--line-strong);box-shadow:none}
 .card::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:99px;
   background:var(--acc);opacity:.85}
-.card-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;margin-bottom:7px}
-.card-t{font:800 9px/1 var(--font-ui);letter-spacing:.19em;text-transform:lowercase;color:var(--ink-2)}
-.card-s{font:600 8.5px/1.2 var(--font-ui);letter-spacing:.05em;color:var(--dim-2)}
+.card-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;margin-bottom:9px}
+.card-t{font:800 10px/1 var(--font-ui);letter-spacing:.16em;text-transform:lowercase;color:var(--ink-2)}
+.card-s{font:600 9.5px/1.2 var(--font-ui);letter-spacing:.04em;color:var(--dim-2)}
 .card-age{margin-left:auto;font:600 8px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
 .panel[data-state="running"] .card-s.live{color:var(--acc)}
 
-.move-status{display:flex;align-items:center;gap:6px;margin:0 1px 7px;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.025);border:1px solid var(--line);font:600 9px/1.2 var(--font-ui);color:var(--dim);transition:border-color .2s,background .2s}
+.move-status{display:flex;align-items:center;gap:7px;margin:0 1px 9px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid var(--line);font:600 10px/1.2 var(--font-ui);color:var(--dim);transition:border-color .2s,background .2s}
 .move-status b{flex:none;font-weight:700;color:var(--ink-2)}
 .move-status .move-detail{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 8.5px/1.2 var(--font-mono);color:var(--dim-2)}
 .move-dot{width:5px;height:5px;border-radius:50%;background:var(--dim-2);flex:none}
 .move-status[data-tone="you"] .move-dot{background:var(--acc)}
 .move-status[data-tone="warn"] .move-dot{background:var(--warn)}
 .lines{display:flex;flex-direction:column;gap:3px}
-.line{display:flex;gap:6px;font:11px/1.45 var(--font-mono);white-space:nowrap;overflow:hidden}
+.line{display:flex;gap:8px;font:12px/1.5 var(--font-mono);white-space:nowrap;overflow:hidden}
 .line b{flex:none;min-width:44px;font-weight:700;color:var(--dim-2);font-variant-numeric:tabular-nums}
 .line:first-child b{color:var(--acc)}
 .line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
@@ -167,9 +182,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .empty{padding:6px 1px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 
 .rows{display:grid;gap:1px;margin-top:2px}
-.row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2.5px 0;font:500 10.5px/1.45 var(--font-ui);color:var(--dim);border-bottom:1px solid rgba(255,255,255,.03)}
+.row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:4px 0;font:500 11.5px/1.45 var(--font-ui);color:var(--dim);border-bottom:1px solid rgba(255,255,255,.03)}
 .row:last-child{border-bottom:0}
-.row b{font:600 11px/1.45 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.row b{font:600 12px/1.45 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .row b.good{color:var(--acc)}
 .row b.warn{color:var(--ink-warn)}
 .row b.bad{color:var(--ink-bad)}
@@ -229,9 +244,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-collapsed="true"] .body{display:none}
 .panel[data-collapsed="true"] .head{border-bottom:0}
 .panel[data-collapsed="true"] .head::after{display:none}
-.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
+.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 6px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
 .upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
 .upd svg{width:10px;height:10px;flex:none}
+/* Icon only: the title needs the room, and the label is in the tooltip. */
+.upd span{display:none}
 .themes .theme-toggle{flex:0 0 auto;height:22px;padding:0 8px}
 .theme-toggle{flex:none;padding:5px 10px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--ink-2);font:700 8.5px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,transform .12s}
 .theme-toggle:hover{color:var(--ink);border-color:var(--acc)}
@@ -629,6 +646,15 @@ const PANEL_HTML = `
           <div class="verdict-h"><span>Position</span><b data-el="verdictSide">Waiting</b></div>
           <div class="verdict-bar" aria-hidden="true"><i data-el="verdictFill"></i><span class="verdict-mid"></span></div>
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span><b data-el="verdictCp">–</b></div>
+        </div>
+        <div class="evalgraph" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
+          <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
+          <svg class="eg-svg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
+            <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
+            <path class="eg-area" data-el="egArea" d=""></path>
+            <polyline class="eg-line" data-el="egLine" points=""></polyline>
+            <circle class="eg-dot" data-el="egDot" r="2.4" cx="0" cy="0"></circle>
+          </svg>
         </div>
         <div class="hero">
           <div class="stat"><b data-el="eval">–</b><span>Eval</span></div>
@@ -1749,6 +1775,39 @@ class WraithPanel {
     this.el.verdictFill.style.width = `${read.state === 'ready' ? read.share : 50}%`;
     this.el.verdict.setAttribute('aria-label',
       `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.`);
+    this.#paintEvalGraph(read, view);
+  }
+
+  // The graph keeps one point per scored position, oldest first, and the last
+  // point is the live score. A new game (ply 0) starts a new line.
+  #paintEvalGraph(read, view) {
+    const box = this.el.evalGraph;
+    if (!box) return;
+    const ready = read.state === 'ready';
+    if (!ready) {
+      box.dataset.state = 'idle';
+      this.el.egNow.textContent = '–';
+      box.setAttribute('aria-label', 'Winning chances over the game: waiting for a board');
+      return;
+    }
+    if (Number(view && view.ply) === 0) this.evalHistory = [];
+    if (!Array.isArray(this.evalHistory)) this.evalHistory = [];
+    const share = Math.max(0, Math.min(100, Number(read.share) || 50));
+    const last = this.evalHistory[this.evalHistory.length - 1];
+    if (last === undefined || Math.abs(last - share) > 0.4) this.evalHistory.push(share);
+    if (this.evalHistory.length > 80) this.evalHistory.shift();
+    const hist = this.evalHistory;
+    const n = hist.length;
+    const x = (i) => (n === 1 ? 200 : (i / (n - 1)) * 200);
+    const y = (v) => 44 - (v / 100) * 44;
+    const points = hist.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    this.el.egLine.setAttribute('points', points);
+    this.el.egArea.setAttribute('d', `M0,44 L${points.split(' ').join(' L')} L200,44 Z`);
+    this.el.egDot.style.transform = `translate(${x(n - 1).toFixed(1)}px, ${y(hist[n - 1]).toFixed(1)}px)`;
+    this.el.egNow.textContent = `${Math.round(share)}%`;
+    box.dataset.state = 'ready';
+    box.setAttribute('aria-label',
+      `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}.`);
   }
 
   setTab(tab, persist = true) {

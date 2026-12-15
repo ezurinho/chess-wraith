@@ -210,6 +210,12 @@ function chooseMove(lines, cfg, opts = {}) {
   if (legal.length === 0) return { line: best, cpLoss: 0, reason: 'best' };
 
   const target = profile.level || 0;
+  // A decided position is not the place for a human-looking drift: a 30 cp
+  // "plausible" move in a +4 position is how a won game turns into a draw, and
+  // a 30 cp drift in a -4 position is the difference between fighting and
+  // resigning. When the score is clear the chooser plays the best move, and the
+  // only variation left is between moves that cost nothing.
+  const decisive = Math.abs(bestScore) >= 120;
   // A move the search never saw, because it is not good enough to be in the top
   // N. This is what a beginner's move actually is.
   // `length > 5` was a proxy for "there is something to choose from", and it
@@ -235,7 +241,7 @@ function chooseMove(lines, cfg, opts = {}) {
   const chance = target > 0
     ? improvisationChance(target)
     : clamp((band - spread / 2) / 300, 0, 0.95);
-  if (chance > 0 && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
+  if (chance > 0 && !decisive && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {
       const pool = opts.improvise.filter((c) => c && c.uci && c.uci !== best.bestUci);
@@ -274,6 +280,8 @@ function chooseMove(lines, cfg, opts = {}) {
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
     if (cand.cpLoss > profile.slack + allowance) continue;
+    // Decided position: only the best move, or a tie that costs nothing.
+    if (decisive && cand.cpLoss > 0) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);
@@ -291,7 +299,9 @@ function chooseMove(lines, cfg, opts = {}) {
     // Repeatedly taking #1 is the one pattern that reads as a machine. Once the
     // streak reaches three, a near-equal alternative gets a nudge, not a mandate.
     if ((opts.top1Streak || 0) >= 3 && cand.index === 0 && cand.cpLoss === 0) weight *= 0.35;
-    if (cand.index > 0 && cand.cpLoss >= 8) weight *= 1.35;
+    // The nudge toward a different move only reaches moves that cost almost
+    // nothing: a 30 cp "variety" pick is a blunder with a nicer name.
+    if (cand.index > 0 && cand.cpLoss >= 8) weight *= decisive ? 0.2 : 1.1;
     // The account's own opening habits, counted from its published games. A
     // repertoire is the most stable thing about a player's games, and four first
     // moves at 25% each is the opposite of a repertoire.
