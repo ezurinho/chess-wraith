@@ -77,9 +77,12 @@ const CONFIG = {
   sessionStopped: false,
   sessionStopReason: '',
 
-  // Rematch is part of AUTO, not a separate switch: a finished game always asks
+  // Next game is part of AUTO, not a separate switch: a finished game always asks
   // for the next one. AFK only decides whether the tab keeps playing while hidden.
   autoRematch: true,
+  // Auto-next, not auto-rematch: the button ladder asks for a new game (new
+  // opponent). Turn this on to press Rematch first like the old behaviour did.
+  preferRematch: false,
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,

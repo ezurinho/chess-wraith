@@ -789,7 +789,7 @@ function registerButler() {
     // "Why did it not rematch?" answered without reading the source: what the
     // picker would press right now, and what it would press after a decline.
     rematchButton: (skip) => {
-      const el = findRematchButton(skip);
+      const el = findRematchButton(skip, cfg.preferRematch);
       return el ? (el.textContent || '').trim() : null;
     },
     scan: () => runScan(),
@@ -973,9 +973,9 @@ function stopRematch(reason) {
 // rematch the opponent never accepts otherwise leaves the session parked on a
 // dead dialog with no way back.
 function pressRematch() {
-  const button = findRematchButton(state.rematchTriedTexts);
+  const button = findRematchButton(state.rematchTriedTexts, cfg.preferRematch);
   if (!button) {
-    stopRematch('no rematch button; retrying shortly');
+    stopRematch('no next game button; retrying shortly');
     return;
   }
   const text = (button.textContent || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -986,7 +986,7 @@ function pressRematch() {
   state.warn = '';
   scheduleScan(900);
   if (state.rematchAttempts >= 3) {
-    stopRematch('rematch declined; retrying shortly');
+    stopRematch('next game declined; retrying shortly');
     return;
   }
   state.rematchTimer = setTimeout(() => {
@@ -998,7 +998,7 @@ function pressRematch() {
     if (!hasGameOverModal()) {
       // Waiting for the scan would park the run: a page without the dialog never
       // enters the game-over branch. Arm the ladder and keep looking for it.
-      state.warn = 'rematch dialog closed; retrying shortly';
+      state.warn = 'next game dialog closed; retrying shortly';
       refreshPanel();
       scheduleRematchRetry();
       return;

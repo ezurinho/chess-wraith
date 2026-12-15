@@ -3,8 +3,11 @@
 // one a person would press, and keep the tab from being frozen while you are
 // not looking. Nothing here guesses at account data.
 
-const REMATCH_PRIORITY = [
-  'rematch',
+// Auto-next, not auto-rematch: the script asks the site for the next game
+// instead of a rematch against the same opponent. Rematch is still in the
+// ladder but only reachable when the user turns `preferRematch` on.
+const NEXT_GAME_PRIORITY = [
+  'next game',
   'new 5 min',
   'new 3 min',
   'new 10 min',
@@ -14,11 +17,13 @@ const REMATCH_PRIORITY = [
   'new 30 min'
 ];
 
-// Pure: given the visible candidates, which one would a person press? Rematch
-// first (same opponent, same clock), then the shortest new game. Disabled
-// candidates are ignored, and the list order is only a tie-breaker. `skipTexts`
-// is how a declined rematch moves on to the next button the site offers.
-function pickRematchButton(candidates, skipTexts) {
+const REMATCH_PRIORITY = ['rematch', ...NEXT_GAME_PRIORITY];
+
+// Pure: given the visible candidates, which one would a person press? The
+// shortest new game by default; Rematch first only with `preferRematch`.
+// Disabled candidates are ignored, and the list order is only a tie-breaker.
+// `skipTexts` is how a declined button moves on to the next one the site offers.
+function pickRematchButton(candidates, skipTexts, preferRematch = false) {
   if (!Array.isArray(candidates) || candidates.length === 0) return -1;
   const skip = new Set(
     (Array.isArray(skipTexts) ? skipTexts : [])
@@ -34,7 +39,8 @@ function pickRematchButton(candidates, skipTexts) {
     .filter((item) => item.text && !item.disabled && !skip.has(item.text));
   if (usable.length === 0) return -1;
 
-  for (const wanted of REMATCH_PRIORITY) {
+  const ladder = preferRematch === true ? REMATCH_PRIORITY : NEXT_GAME_PRIORITY;
+  for (const wanted of ladder) {
     const exact = usable.find((item) => item.text === wanted);
     if (exact) return exact.index;
     const partial = usable.find((item) => item.text.includes(wanted));
@@ -157,13 +163,13 @@ function visibleButtons() {
 
 // The element to click, or null. Kept separate from pickRematchButton so the
 // decision itself stays testable without a DOM.
-function findRematchButton(skipTexts) {
+function findRematchButton(skipTexts, preferRematch = false) {
   const nodes = visibleButtons();
   const candidates = nodes.map((el) => ({
     text: (el.textContent || '').trim(),
     disabled: Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true'
   }));
-  const index = pickRematchButton(candidates, skipTexts);
+  const index = pickRematchButton(candidates, skipTexts, preferRematch);
   return index >= 0 ? nodes[index] : null;
 }
 

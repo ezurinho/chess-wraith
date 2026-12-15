@@ -68,13 +68,15 @@ test('the rematch cooldown backs off instead of hammering the table', () => {
   assert.equal(api.rematchCooldownMs('x'), base);
 });
 
-test('rematch wins over a new game when both are offered', () => {
+test('auto next picks the new game, not the rematch, when both are offered', () => {
   const index = api.pickRematchButton([
     { text: 'New 5 min' },
     { text: 'Rematch' },
     { text: 'Game Review' }
   ]);
-  assert.equal(index, 1);
+  assert.equal(index, 0);
+  const none = api.pickRematchButton([{ text: 'Rematch' }, { text: 'Game Review' }]);
+  assert.equal(none, -1, 'a lone rematch is never pressed by default');
 });
 
 test('a disabled rematch is skipped, not pressed', () => {
@@ -83,6 +85,8 @@ test('a disabled rematch is skipped, not pressed', () => {
     { text: 'New 5 min' }
   ]);
   assert.equal(index, 1);
+  const preferred = api.pickRematchButton([{ text: 'New 5 min' }, { text: 'Rematch' }], [], true);
+  assert.equal(preferred, 1, 'preferRematch keeps the old rematch-first order');
 });
 
 test('the shortest new game is preferred over the longest', () => {
@@ -101,17 +105,19 @@ test('unrelated buttons are never chosen', () => {
 });
 
 test('button text is matched regardless of case and extra spaces', () => {
-  const index = api.pickRematchButton([{ text: '  REMATCH  ' }]);
+  const index = api.pickRematchButton([{ text: '  NEW 5 MIN  ' }]);
   assert.equal(index, 0);
+  assert.equal(api.pickRematchButton([{ text: '  REMATCH  ' }], [], true), 0);
 });
 
-test('a declined rematch moves on to the next button the site offers', () => {
-  const candidates = [{ text: 'Rematch' }, { text: 'Game Review' }, { text: 'New 5 min' }];
-  assert.equal(api.pickRematchButton(candidates), 0, 'the first attempt is the rematch');
-  assert.equal(api.pickRematchButton(candidates, ['rematch']), 2, 'the second is a new game');
-  assert.equal(api.pickRematchButton(candidates, ['  REMATCH ']), 2, 'the skip is normalised');
-  assert.equal(api.pickRematchButton(candidates, ['rematch', 'new 5 min']), -1, 'nothing left to press');
-  assert.equal(api.pickRematchButton(candidates, null), 0, 'no skip list keeps the old behaviour');
+test('a declined next game moves on to the next button the site offers', () => {
+  const candidates = [{ text: 'Rematch' }, { text: 'New 3 min' }, { text: 'Game Review' }, { text: 'New 5 min' }];
+  assert.equal(api.pickRematchButton(candidates), 3, 'the first attempt is the shortest new game');
+  assert.equal(api.pickRematchButton(candidates, ['new 5 min']), 1, 'the second is the next new game');
+  assert.equal(api.pickRematchButton(candidates, ['  NEW 5 MIN ']), 1, 'the skip is normalised');
+  assert.equal(api.pickRematchButton(candidates, ['new 5 min', 'new 3 min']), -1, 'nothing left to press');
+  assert.equal(api.pickRematchButton(candidates, null), 3, 'no skip list picks the shortest new game');
+  assert.equal(api.pickRematchButton(candidates, [], true), 0, 'preferRematch starts with the rematch');
 });
 
 test('the retry pause gives the opponent time to answer without idling', () => {

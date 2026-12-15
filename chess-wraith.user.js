@@ -122,9 +122,12 @@ const CONFIG = {
   sessionStopped: false,
   sessionStopReason: '',
 
-  // Rematch is part of AUTO, not a separate switch: a finished game always asks
+  // Next game is part of AUTO, not a separate switch: a finished game always asks
   // for the next one. AFK only decides whether the tab keeps playing while hidden.
   autoRematch: true,
+  // Auto-next, not auto-rematch: the button ladder asks for a new game (new
+  // opponent). Turn this on to press Rematch first like the old behaviour did.
+  preferRematch: false,
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,
@@ -876,6 +879,7 @@ function loadSettings(user) {
     merged.replyArrow = merged.replyArrow !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);
+  merged.preferRematch = Boolean(merged.preferRematch);
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
     merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)
@@ -5705,8 +5709,11 @@ function saveReportHistory(user, list) {
 // one a person would press, and keep the tab from being frozen while you are
 // not looking. Nothing here guesses at account data.
 
-const REMATCH_PRIORITY = [
-  'rematch',
+// Auto-next, not auto-rematch: the script asks the site for the next game
+// instead of a rematch against the same opponent. Rematch is still in the
+// ladder but only reachable when the user turns `preferRematch` on.
+const NEXT_GAME_PRIORITY = [
+  'next game',
   'new 5 min',
   'new 3 min',
   'new 10 min',
@@ -5716,11 +5723,13 @@ const REMATCH_PRIORITY = [
   'new 30 min'
 ];
 
-// Pure: given the visible candidates, which one would a person press? Rematch
-// first (same opponent, same clock), then the shortest new game. Disabled
-// candidates are ignored, and the list order is only a tie-breaker. `skipTexts`
-// is how a declined rematch moves on to the next button the site offers.
-function pickRematchButton(candidates, skipTexts) {
+const REMATCH_PRIORITY = ['rematch', ...NEXT_GAME_PRIORITY];
+
+// Pure: given the visible candidates, which one would a person press? The
+// shortest new game by default; Rematch first only with `preferRematch`.
+// Disabled candidates are ignored, and the list order is only a tie-breaker.
+// `skipTexts` is how a declined button moves on to the next one the site offers.
+function pickRematchButton(candidates, skipTexts, preferRematch = false) {
   if (!Array.isArray(candidates) || candidates.length === 0) return -1;
   const skip = new Set(
     (Array.isArray(skipTexts) ? skipTexts : [])
@@ -5736,7 +5745,8 @@ function pickRematchButton(candidates, skipTexts) {
     .filter((item) => item.text && !item.disabled && !skip.has(item.text));
   if (usable.length === 0) return -1;
 
-  for (const wanted of REMATCH_PRIORITY) {
+  const ladder = preferRematch === true ? REMATCH_PRIORITY : NEXT_GAME_PRIORITY;
+  for (const wanted of ladder) {
     const exact = usable.find((item) => item.text === wanted);
     if (exact) return exact.index;
     const partial = usable.find((item) => item.text.includes(wanted));
@@ -5859,13 +5869,13 @@ function visibleButtons() {
 
 // The element to click, or null. Kept separate from pickRematchButton so the
 // decision itself stays testable without a DOM.
-function findRematchButton(skipTexts) {
+function findRematchButton(skipTexts, preferRematch = false) {
   const nodes = visibleButtons();
   const candidates = nodes.map((el) => ({
     text: (el.textContent || '').trim(),
     disabled: Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true'
   }));
-  const index = pickRematchButton(candidates, skipTexts);
+  const index = pickRematchButton(candidates, skipTexts, preferRematch);
   return index >= 0 ? nodes[index] : null;
 }
 
@@ -9565,7 +9575,7 @@ function registerButler() {
     // "Why did it not rematch?" answered without reading the source: what the
     // picker would press right now, and what it would press after a decline.
     rematchButton: (skip) => {
-      const el = findRematchButton(skip);
+      const el = findRematchButton(skip, cfg.preferRematch);
       return el ? (el.textContent || '').trim() : null;
     },
     scan: () => runScan(),
@@ -9749,9 +9759,9 @@ function stopRematch(reason) {
 // rematch the opponent never accepts otherwise leaves the session parked on a
 // dead dialog with no way back.
 function pressRematch() {
-  const button = findRematchButton(state.rematchTriedTexts);
+  const button = findRematchButton(state.rematchTriedTexts, cfg.preferRematch);
   if (!button) {
-    stopRematch('no rematch button; retrying shortly');
+    stopRematch('no next game button; retrying shortly');
     return;
   }
   const text = (button.textContent || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -9762,7 +9772,7 @@ function pressRematch() {
   state.warn = '';
   scheduleScan(900);
   if (state.rematchAttempts >= 3) {
-    stopRematch('rematch declined; retrying shortly');
+    stopRematch('next game declined; retrying shortly');
     return;
   }
   state.rematchTimer = setTimeout(() => {
@@ -9774,7 +9784,7 @@ function pressRematch() {
     if (!hasGameOverModal()) {
       // Waiting for the scan would park the run: a page without the dialog never
       // enters the game-over branch. Arm the ladder and keep looking for it.
-      state.warn = 'rematch dialog closed; retrying shortly';
+      state.warn = 'next game dialog closed; retrying shortly';
       refreshPanel();
       scheduleRematchRetry();
       return;

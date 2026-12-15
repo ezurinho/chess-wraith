@@ -30,7 +30,8 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 - Four word tabs: Live, Tune, Info and Stats. AUTO plays the suggested move with the timing saved from your games; Stop pauses the tab and AFK keeps playing.
 - Seven skins in Tune (carbon dark by default, plus RGB with a live hue): `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in the row. The Board card also has the reply arrow switch: off draws only your move.
 - The Updates card checks the release and offers the install link for a newer tag. Settings and history stay per account.
-- Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. A pressed rematch waits `rematchRetryMs` (default 12 s) before it tries the next button the site offers. Both live in the saved settings.
+- Auto next, not auto rematch: when a game ends the script asks chess.com for the next game (the shortest `new X min` / `new game` / `play again` button) instead of pressing Rematch. Rematch is only pressed when `preferRematch` is turned on in the saved settings. A pressed button waits `rematchRetryMs` (default 12 s) before it tries the next one the site offers.
+- Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. It lives in the saved settings.
 
 ## Run from source
 

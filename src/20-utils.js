@@ -686,6 +686,7 @@ function loadSettings(user) {
     merged.replyArrow = merged.replyArrow !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     merged.autoRematch = Boolean(merged.autoRematch);
+  merged.preferRematch = Boolean(merged.preferRematch);
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
     merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)

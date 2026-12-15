@@ -76,15 +76,16 @@ test('a finished game with AFK on presses the button a person would press', asyn
     '<div class="board-modal-component"><div class="game-over-modal-shell-container">' +
     '<div class="game-over-modal-header-component"><div class="game-over-modal-title-component">tester won</div>' +
     '<div class="game-over-modal-subtitle-component">by checkmate</div></div>' +
-    '<button class="cc-button-component">Rematch</button></div></div></div>');
+    '<button class="cc-button-component">Rematch</button>' +
+    '<button class="cc-button-component">New 5 min</button></div></div></div>');
   try {
     api.cfg.autoRematch = true;
     // The first scan may already have seen the dialog while AFK was off; make
-    // the next one a fresh transition, which is what queues the rematch.
+    // the next one a fresh transition, which is what queues the next game.
     api.state.gameOverSeen = false;
     const pressed = [];
-    const button = window.document.querySelector('.game-over-modal-shell-container .cc-button-component');
-    button.addEventListener('click', () => pressed.push(button.textContent));
+    const buttons = window.document.querySelectorAll('.game-over-modal-shell-container .cc-button-component');
+    buttons.forEach((el) => el.addEventListener('click', () => pressed.push(el.textContent.trim())));
     assert.equal(api.isGameOverDom(), true, 'the dialog is found');
     assert.equal(api.scanBoard('w').gameOver, true, 'the scan sees a finished game');
     // The human delay is 1.7–4.2 s and the scan runs every 2 s; the budget has
@@ -92,7 +93,7 @@ test('a finished game with AFK on presses the button a person would press', asyn
     const ok = await until(() => pressed.length > 0, 15000);
     assert.ok(ok, `no rematch; afk=${api.cfg.autoRematch} warn=${api.state.warn} seen=${api.state.gameOverSeen} tried=${api.state.rematchTried}` +
       ` scanning=${Boolean(api.state.analysis)} thinking=${api.state.thinking} lastScanAt=${api.state.lastScanAt} modal=${window.document.querySelectorAll('.game-over-modal-title-component').length}`);
-    assert.deepEqual(pressed, ['Rematch'], 'the first choice, not a random button');
+    assert.deepEqual(pressed, ['New 5 min'], 'auto next picks the new game, never the rematch');
     // `gameOverSeen` and the rematch counters are deliberately not asserted: a
     // rematch starts the next game, and whichever pass notices it first resets
     // them. The observable outcome is the single press (above), the score and
@@ -102,7 +103,7 @@ test('a finished game with AFK on presses the button a person would press', asyn
     const stored = JSON.parse(window.localStorage.getItem('chess-wraith-session-v1:tester'));
     assert.deepEqual({ ...stored.results }, { win: 1, loss: 0, draw: 0 }, 'and the score is in the session, not just in memory');
     const last = api.state.events[api.state.events.length - 1];
-    assert.match(last.text, /rematch/i, 'the press landed in the history');
+    assert.match(last.text, /new 5 min/i, 'the press landed in the history');
     assert.ok(api.state.events.length <= 5, 'and the history stays short');
   } finally {
     stop();
@@ -221,7 +222,7 @@ test('a game over with no button waits instead of ending the night', async () =>
     '<div class="game-over-modal-subtitle-component">by checkmate</div></div></div></div></div>';
   const { api, stop } = boot(html);
   try {
-    assert.equal(await until(() => api.state.events.some((item) => /no rematch button/.test(item.text)), 15000), true,
+    assert.equal(await until(() => api.state.events.some((item) => /no next game button/.test(item.text)), 15000), true,
       'the missing button is reported');
     assert.equal(api.state.autoPlay, true, 'AUTO stays on with nothing to press');
     assert.equal(api.cfg.sessionStopped, false, 'and nothing is recorded as a stop');
@@ -249,7 +250,7 @@ test('a dialog dismissed without a board change keeps the ladder going', async (
     api.cfg.newGameDelayMs = [20, 30];
     api.cfg.newGameLongChance = 0;
     api.cfg.newGameLongMs = [20, 30];
-    assert.equal(await until(() => api.state.events.some((item) => /no rematch button/.test(item.text)), 15000), true,
+    assert.equal(await until(() => api.state.events.some((item) => /no next game button/.test(item.text)), 15000), true,
       'the dialog with no usable button was reached');
     // A person closes the dialog without starting a game: the board is unchanged,
     // so no scan enters the game-over branch ever again.
@@ -271,7 +272,8 @@ test('a dialog dismissed right after the press still gets later rungs', async ()
     '<div class="board-modal-component"><div class="game-over-modal-shell-container">' +
     '<div class="game-over-modal-header-component"><div class="game-over-modal-title-component">tester won</div>' +
     '<div class="game-over-modal-subtitle-component">by checkmate</div></div>' +
-    '<button class="cc-button-component">Rematch</button></div></div></div>';
+    '<button class="cc-button-component">Rematch</button>' +
+    '<button class="cc-button-component">New 5 min</button></div></div></div>';
   const { window, api, stop } = boot(html, null, {}, (source) =>
     source
       .replace('const REMATCH_RETRY_MS = 12000;', 'const REMATCH_RETRY_MS = 300;')
@@ -285,9 +287,10 @@ test('a dialog dismissed right after the press still gets later rungs', async ()
     api.cfg.newGameLongChance = 0;
     api.cfg.newGameLongMs = [20, 30];
     const pressed = [];
-    const button = window.document.querySelector('.game-over-modal-shell-container .cc-button-component');
-    button.addEventListener('click', () => pressed.push(button.textContent));
+    const buttons = window.document.querySelectorAll('.game-over-modal-shell-container .cc-button-component');
+    buttons.forEach((el) => el.addEventListener('click', () => pressed.push(el.textContent.trim())));
     assert.equal(await until(() => pressed.length > 0, 15000), true, 'the site button was pressed');
+    assert.deepEqual(pressed, ['New 5 min'], 'and it was the new game, not the rematch');
     // The page closes the dialog between the press and the next game starting:
     // the window where the old code marked the game tried and stopped for good.
     window.document.querySelectorAll('.board-modal-container-container').forEach((node) => node.remove());
