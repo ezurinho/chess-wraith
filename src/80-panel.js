@@ -751,6 +751,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Board</span><span class="card-s">drawn on the page</span></div>
           <div class="set"><span class="set-lbl">Board arrows<i>best move and the reply, on the squares</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrows" aria-checked="true" aria-label="Board arrows"></button></span></div>
           <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
+          <div class="set"><span class="set-lbl">Blunder shield<i>no loose move that throws the result</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="blunderShield" aria-checked="true" aria-label="Blunder shield"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
         </div>
         <div class="card">

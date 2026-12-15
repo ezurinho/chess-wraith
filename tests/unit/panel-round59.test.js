@@ -53,6 +53,34 @@ test('the reply arrow switch is on by default, saves and survives a reload', () 
   }
 });
 
+test('the blunder shield switch is on by default, saves and survives a reload', () => {
+  const { window, api, stop } = boot();
+  try {
+    api.state.autoPlay = false;
+    const sw = api.panel.panel.querySelector('[data-toggle="blunderShield"]');
+    assert.ok(sw, 'the Tune board card has a blunder shield switch');
+    assert.equal(sw.getAttribute('aria-checked'), 'true');
+    assert.equal(api.cfg.blunderShield, true);
+    sw.dispatchEvent(new window.Event('click', { bubbles: true }));
+    assert.equal(api.cfg.blunderShield, false);
+    assert.equal(sw.getAttribute('aria-checked'), 'false');
+    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).blunderShield, false);
+    sw.dispatchEvent(new window.Event('click', { bubbles: true }));
+    assert.equal(api.cfg.blunderShield, true);
+  } finally {
+    stop();
+  }
+  const second = boot((store) => store.setItem(KEY, JSON.stringify({ blunderShield: false })));
+  try {
+    second.api.state.autoPlay = false;
+    assert.equal(second.api.cfg.blunderShield, false, 'a saved false is read back');
+    const sw = second.api.panel.panel.querySelector('[data-toggle="blunderShield"]');
+    assert.equal(sw.getAttribute('aria-checked'), 'false', 'and the switch shows it');
+  } finally {
+    second.stop();
+  }
+});
+
 test('the line under the verdict explains the best move in words', () => {
   const { api, stop } = boot();
   try {

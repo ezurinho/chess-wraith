@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.101.97 - 2026-12-15
+
+- Blunder shield (on by default, switch in Tune): the chooser removes any non-book move that loses 25 cp or more before the weighted pick, so the human slack is spent only on near-equal moves. Weak-account level play keeps its deliberate misses. In the seeded chooser model, win rate goes from 68.7% to 86.4% and the blunder rate (>=25 cp) from 4.4% to 0.0% (model regression signal, not a rating claim; no real Chess.com game was played).
+- The live winning-chances graph and the automatic next match/rematch ladder are covered by the existing real-browser checks; this round adds a real-switch check for the shield in Tune.
+- Docs: docs/ROUND60.md; unit checks for the shield, its saved switch and the level-play exemption.
+
 ## 1.101.96 - 2026-12-15
 
 - The Moves card shows accuracy for both sides: every measured move is priced with the lichess win% curve (eval before, eval after, drop mapped to 0-100) and averaged; a game with no measured pair shows a dash. The opponent's loss list and both accuracy lists reset with each new game.

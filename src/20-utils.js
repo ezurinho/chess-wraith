@@ -647,6 +647,7 @@ function loadSettings(user) {
     merged.minThinkMs = clampInt(merged.minThinkMs, 250, 6000, CONFIG.minThinkMs);
     merged.maxThinkMs = clampInt(merged.maxThinkMs, 400, 15000, CONFIG.maxThinkMs);
     merged.humanSlackCp = clampInt(merged.humanSlackCp, 0, 300, CONFIG.humanSlackCp);
+    merged.blunderShield = merged.blunderShield !== false;
     merged.clockFloorSeconds = clampInt(merged.clockFloorSeconds, 3, 120, CONFIG.clockFloorSeconds);
     merged.autoPlayOnLoad = Boolean(merged.autoPlayOnLoad);
     merged.alwaysAuto = Boolean(merged.alwaysAuto);

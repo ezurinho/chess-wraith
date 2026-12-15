@@ -258,6 +258,17 @@ function myLossFromWhiteCp(side, before, after) {
   return clamp(Math.round(raw), 0, 600);
 }
 
+// A move is a blunder here when it gives up at least 25 cp: the same line the
+// chooser model (tools/winrate.js) uses for its blunder rate; the panel's own
+// move badge puts >100 cp in its top band. The shield still lets the chooser spend
+// its human slack on near-equal moves (0-24 cp), which is the variety that
+// keeps the play human, but never on a move the panel would grade as a blunder.
+const BLUNDER_LOSS_CP = 25;
+
+function isBlunderMove(cpLoss) {
+  return Number(cpLoss) >= BLUNDER_LOSS_CP;
+}
+
 function chooseMove(lines, cfg, opts = {}) {
   if (!Array.isArray(lines) || lines.length === 0) return null;
   const best = lines[0];
@@ -293,6 +304,10 @@ function chooseMove(lines, cfg, opts = {}) {
   // positions keep the full variety. Human players also tighten up once they
   // are winning, so this is the stronger move without a robotic look.
   const decisive = Math.abs(bestScore) >= 85;
+  // Blunder shield: once the chooser has found a safe position, it does not
+  // hand the game back for the sake of variety. A weak-account model keeps
+  // its deliberate misses; every real account gets the guard by default.
+  const shield = cfg.blunderShield !== false && target === 0;
   // A move the search never saw, because it is not good enough to be in the top
   // N. This is what a beginner's move actually is.
   // `length > 5` was a proxy for "there is something to choose from", and it
@@ -356,10 +371,15 @@ function chooseMove(lines, cfg, opts = {}) {
     // search never offered: the slack is the wrong ruler for it, and a bounded
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
+    const bookMove = Boolean(cand.line.opening && opts.openingShares);
     if (cand.cpLoss > profile.slack + allowance) continue;
     // Decided position: the best move, or a tie that costs nothing. The
     // account's own opening habit keeps its usual allowance.
-    if (decisive && cand.cpLoss > 0 && !(cand.line.opening && opts.openingShares)) continue;
+    if (decisive && cand.cpLoss > 0 && !bookMove) continue;
+    // The shield vetoes a loose move that changes the result, not one that
+    // only changes the number: a 30 cp drift in a quiet game can stay, a 30 cp
+    // drift that drops ten points of winning chances cannot.
+    if (shield && !bookMove && isBlunderMove(cand.cpLoss)) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);

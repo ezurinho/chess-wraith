@@ -1,4 +1,4 @@
-const VERSION = '1.101.96';
+const VERSION = '1.101.97';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -48,6 +48,9 @@ const CONFIG = {
   minThinkMs: 700,
   maxThinkMs: 4200,
   humanSlackCp: 40,
+  // Never spend the human slack on a move that throws away ten points of
+  // winning chances or more. Off keeps the looser human model.
+  blunderShield: true,
   clockFloorSeconds: 12,
   verifyMoveMs: 1400,
   retryMoveOnce: true,
@@ -119,7 +122,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.96/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.97/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

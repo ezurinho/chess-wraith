@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.101.96
+// @version      1.101.97
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.101.96';
+const VERSION = '1.101.97';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -93,6 +93,9 @@ const CONFIG = {
   minThinkMs: 700,
   maxThinkMs: 4200,
   humanSlackCp: 40,
+  // Never spend the human slack on a move that throws away ten points of
+  // winning chances or more. Off keeps the looser human model.
+  blunderShield: true,
   clockFloorSeconds: 12,
   verifyMoveMs: 1400,
   retryMoveOnce: true,
@@ -164,7 +167,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.96/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.101.97/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -834,6 +837,7 @@ function loadSettings(user) {
     merged.minThinkMs = clampInt(merged.minThinkMs, 250, 6000, CONFIG.minThinkMs);
     merged.maxThinkMs = clampInt(merged.maxThinkMs, 400, 15000, CONFIG.maxThinkMs);
     merged.humanSlackCp = clampInt(merged.humanSlackCp, 0, 300, CONFIG.humanSlackCp);
+    merged.blunderShield = merged.blunderShield !== false;
     merged.clockFloorSeconds = clampInt(merged.clockFloorSeconds, 3, 120, CONFIG.clockFloorSeconds);
     merged.autoPlayOnLoad = Boolean(merged.autoPlayOnLoad);
     merged.alwaysAuto = Boolean(merged.alwaysAuto);
@@ -4290,6 +4294,17 @@ function myLossFromWhiteCp(side, before, after) {
   return clamp(Math.round(raw), 0, 600);
 }
 
+// A move is a blunder here when it gives up at least 25 cp: the same line the
+// chooser model (tools/winrate.js) uses for its blunder rate; the panel's own
+// move badge puts >100 cp in its top band. The shield still lets the chooser spend
+// its human slack on near-equal moves (0-24 cp), which is the variety that
+// keeps the play human, but never on a move the panel would grade as a blunder.
+const BLUNDER_LOSS_CP = 25;
+
+function isBlunderMove(cpLoss) {
+  return Number(cpLoss) >= BLUNDER_LOSS_CP;
+}
+
 function chooseMove(lines, cfg, opts = {}) {
   if (!Array.isArray(lines) || lines.length === 0) return null;
   const best = lines[0];
@@ -4325,6 +4340,10 @@ function chooseMove(lines, cfg, opts = {}) {
   // positions keep the full variety. Human players also tighten up once they
   // are winning, so this is the stronger move without a robotic look.
   const decisive = Math.abs(bestScore) >= 85;
+  // Blunder shield: once the chooser has found a safe position, it does not
+  // hand the game back for the sake of variety. A weak-account model keeps
+  // its deliberate misses; every real account gets the guard by default.
+  const shield = cfg.blunderShield !== false && target === 0;
   // A move the search never saw, because it is not good enough to be in the top
   // N. This is what a beginner's move actually is.
   // `length > 5` was a proxy for "there is something to choose from", and it
@@ -4388,10 +4407,15 @@ function chooseMove(lines, cfg, opts = {}) {
     // search never offered: the slack is the wrong ruler for it, and a bounded
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
+    const bookMove = Boolean(cand.line.opening && opts.openingShares);
     if (cand.cpLoss > profile.slack + allowance) continue;
     // Decided position: the best move, or a tie that costs nothing. The
     // account's own opening habit keeps its usual allowance.
-    if (decisive && cand.cpLoss > 0 && !(cand.line.opening && opts.openingShares)) continue;
+    if (decisive && cand.cpLoss > 0 && !bookMove) continue;
+    // The shield vetoes a loose move that changes the result, not one that
+    // only changes the number: a 30 cp drift in a quiet game can stay, a 30 cp
+    // drift that drops ten points of winning chances cannot.
+    if (shield && !bookMove && isBlunderMove(cand.cpLoss)) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);
@@ -6951,6 +6975,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Board</span><span class="card-s">drawn on the page</span></div>
           <div class="set"><span class="set-lbl">Board arrows<i>best move and the reply, on the squares</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrows" aria-checked="true" aria-label="Board arrows"></button></span></div>
           <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
+          <div class="set"><span class="set-lbl">Blunder shield<i>no loose move that throws the result</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="blunderShield" aria-checked="true" aria-label="Blunder shield"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
         </div>
         <div class="card">

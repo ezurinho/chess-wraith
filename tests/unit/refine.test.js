@@ -10,7 +10,7 @@ const { loadFragments } = require('./helpers.js');
 // +85 cp is the other half of the strength pass.
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '60-analysis.js'],
-  '{ CONFIG, refineDecision, mergeRefinedLines, chooseMove, styleProfile, acplBand, isEndgameFen, endgameMen }'
+  '{ CONFIG, refineDecision, mergeRefinedLines, chooseMove, styleProfile, acplBand, isEndgameFen, endgameMen, isBlunderMove }'
 );
 
 const line = (uci, scoreCp, extra = {}) => ({
@@ -132,4 +132,25 @@ test('the profile band and the conversion floor stay aligned', () => {
   assert.ok(api.acplBand(1500) > api.acplBand(2000));
   assert.ok(profile.slack >= 40);
   assert.equal(api.CONFIG.maxDepth, 18, 'the configured cap stays under the engine ceiling');
+});
+
+
+test('the blunder shield keeps the human slack away from a 25 cp or worse move', () => {
+  const lines = [line('e2e4', 20), line('d2d4', -10), line('g1f3', -40)];
+  const rng = () => 0.999;
+  for (let i = 0; i < 60; i += 1) {
+    const pick = api.chooseMove(lines, { humanSlackCp: 40, blunderShield: true }, { rng });
+    assert.ok(pick.cpLoss < 25, `shield let a blunder through: ${pick.cpLoss}`);
+  }
+  const loose = [];
+  for (let i = 0; i < 60; i += 1) {
+    loose.push(api.chooseMove(lines, { humanSlackCp: 40, blunderShield: false }, { rng }).cpLoss);
+  }
+  assert.ok(loose.some((cp) => cp >= 25), 'without the shield the loose move can still be chosen');
+  assert.equal(api.isBlunderMove(24), false);
+  assert.equal(api.isBlunderMove(25), true);
+  // A weak-account model keeps its deliberate level play; the shield is for
+  // real accounts, not for a 600 Elo simulation.
+  const beginner = { humanSlackCp: 40, blunderShield: true, levelPlay: true };
+  assert.ok(api.styleProfile(beginner, { accountElo: 600 }).level > 0, 'level target still armed');
 });

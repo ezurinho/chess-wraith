@@ -400,7 +400,14 @@ check('round 59: accuracy, move line, opening book and reply switch work in the 
     const off = { cfg: p.cfg.replyArrow, aria: sw.getAttribute('aria-checked'), savedOff };
     sw.click();
     const back = { cfg: p.cfg.replyArrow, aria: sw.getAttribute('aria-checked') };
-    return Object.assign({ before, off, back, tab }, painted);
+    const shield = p.panel.querySelector('[data-toggle="blunderShield"]');
+    const shieldBefore = shield.getAttribute('aria-checked');
+    shield.click();
+    const shieldOff = { cfg: p.cfg.blunderShield, aria: shield.getAttribute('aria-checked') };
+    shield.click();
+    const shieldBack = shield.getAttribute('aria-checked');
+    const shieldFits = shield.closest('.set').scrollWidth <= shield.closest('.set').clientWidth + 1;
+    return Object.assign({ before, off, back, shieldBefore, shieldOff, shieldBack, shieldFits, tab }, painted);
   })()`);
   assert.equal(out.explain, 'develops the knight to f3');
   assert.equal(out.explainVisible, true, 'the move line is rendered under the verdict');
@@ -413,6 +420,10 @@ check('round 59: accuracy, move line, opening book and reply switch work in the 
   assert.deepEqual(out.back, { cfg: true, aria: 'true' });
   assert.equal(out.fits, true, 'accuracy rows stay inside the card');
   assert.equal(out.explainFits, true, 'the move line stays inside the verdict');
+  assert.equal(out.shieldBefore, 'true', 'the blunder shield starts on');
+  assert.deepEqual(out.shieldOff, { cfg: false, aria: 'false' }, 'a real click turns the shield off');
+  assert.equal(out.shieldBack, 'true', 'and turns it back on');
+  assert.equal(out.shieldFits, true, 'the shield row stays inside the card');
   await page.evaluate(`ChessWraith.panel.setTab(${JSON.stringify(out.tab)}, false); true`);
   await page.resetViewport();
 });
@@ -480,8 +491,9 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
-  // to grow in both directions without touching the screen edge.
-  await page.viewport(1600, 1240);
+  // to grow in both directions without touching the screen edge. Tune grew one
+  // row with the blunder shield switch, so the window grows with it.
+  await page.viewport(1600, 1400);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
