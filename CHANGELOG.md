@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.105.0 - 2026-12-16
+
+- feat: opening leaks card and per-game opening tip
+
 ## 1.104.0 - 2026-12-16
 
 - feat: Conversion card (won and blown winning leads with a saved peak lead) and Phases card (loss and errors by phase across reviewed games)
