@@ -2638,6 +2638,145 @@ check('round 71: Threats and Pieces cards paint and fit', async (page) => {
   await page.resetViewport();
 });
 
+check('round 72: Study plan, Clean games and the stats JSON copy work in the panel', async (page) => {
+  await page.navigate();
+  const archive = [
+    { result: 'win', color: 'white', opening: 'e4', at: 1000, myAcpl: 45, review: {
+      errors: 0, blunder: 0, accuracy: 92,
+      phases: { opening: { lost: 0, errors: 0, moves: 4 }, middle: { lost: 0, errors: 0, moves: 4 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 3, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+    } },
+    { result: 'loss', color: 'white', opening: 'e4', at: 2000, myAcpl: 105, review: {
+      errors: 3, blunder: 2, accuracy: 58,
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 320, errors: 3, moves: 3 },
+      phases: { opening: { lost: 20, errors: 0, moves: 4 }, middle: { lost: 320, errors: 3, moves: 3 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 4, under30: { moves: 3, errors: 2, blunders: 1, lost: 200, accuracy: 50, accuracyMoves: 3 }, under15: { moves: 1, errors: 1, blunders: 1, lost: 100, accuracy: 20, accuracyMoves: 1 } }
+    } },
+    { result: 'loss', color: 'white', opening: 'e4', at: 3000, myAcpl: 100, review: {
+      errors: 2, blunder: 1, accuracy: 62,
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 200, errors: 2, moves: 2 },
+      phases: { opening: { lost: 10, errors: 0, moves: 3 }, middle: { lost: 200, errors: 2, moves: 2 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 2, under30: { moves: 1, errors: 0, blunders: 0, lost: 0, accuracy: 80, accuracyMoves: 1 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+    } },
+    { result: 'win', color: 'black', opening: 'd4', at: 4000, myAcpl: 55, review: {
+      errors: 0, blunder: 0, accuracy: 88,
+      phases: { opening: { lost: 0, errors: 0, moves: 3 }, middle: { lost: 0, errors: 0, moves: 3 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 2, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+    } }
+  ];
+  const wide = await page.evaluate(`(() => {
+    const archive = ${JSON.stringify(archive)};
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const planRows = [...el.studyPlan.querySelectorAll('.plan-row')];
+    const bestRows = [...el.bestGames.querySelectorAll('.best-row')];
+    return {
+      planSamples: el.planSamples.textContent,
+      planSummary: el.planSummary.textContent,
+      planTitles: planRows.map((row) => row.querySelector('b').textContent),
+      planFirstOpening: planRows[0].dataset.opening,
+      planRowCount: planRows.length,
+      planFits: el.studyPlan.closest('.card').scrollWidth <= el.studyPlan.closest('.card').clientWidth + 1,
+      cleanSamples: el.cleanSamples.textContent,
+      cleanSummary: el.cleanSummary.textContent,
+      cleanCurrent: el.cleanCurrent.textContent,
+      cleanBest: el.cleanBest.textContent,
+      cleanLast: el.cleanLast.textContent,
+      bestHeads: bestRows.map((row) => row.querySelector('.wr-head').textContent),
+      bestMetas: bestRows.map((row) => row.querySelector('.wr-meta').textContent),
+      bestFits: el.bestGames.closest('.card').scrollWidth <= el.bestGames.closest('.card').clientWidth + 1,
+      copyLabel: el.copyStatsJson.textContent
+    };
+  })()`);
+  assert.equal(wide.planSamples, '4 reviewed');
+  assert.equal(wide.planSummary, '3 from 4 reviewed');
+  assert.deepEqual(wide.planTitles, ['review e4', 'drill middle game', 'steady the middle game']);
+  assert.equal(wide.planFirstOpening, 'e4');
+  assert.equal(wide.planRowCount, 3);
+  assert.equal(wide.planFits, true, 'the Study plan card fits at 1366');
+  assert.equal(wide.cleanSamples, '4 reviewed');
+  assert.equal(wide.cleanSummary, 'clean run 1 · best 1');
+  assert.equal(wide.cleanCurrent, '1');
+  assert.equal(wide.cleanBest, '1');
+  assert.equal(wide.cleanLast, 'd4 · win · 88%');
+  assert.ok(wide.bestHeads[0].includes('92%'), 'the best reviewed game leads');
+  assert.ok(wide.bestHeads[0].includes('0 blunders'));
+  assert.equal(wide.bestMetas[0], '0 err');
+  assert.ok(wide.bestHeads[1].includes('88%'));
+  assert.equal(wide.bestFits, true, 'the Clean games card fits at 1366');
+  assert.equal(wide.copyLabel, 'copy json');
+
+  // Stats renders at three sizes with the new cards visible; every PNG is
+  // committed as proof, and the narrow one proves the rows do not overflow.
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setTab('stats');
+      const card = p.el.studyPlan.closest('.card');
+      const views = p.el.studyPlan.closest('.views');
+      const target = window.innerWidth === 1920 ? card : (window.innerWidth === 390 ? card : p.el.bestGames.closest('.card'));
+      views.scrollTop = 0;
+      views.scrollTop = target.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      void views.offsetHeight;
+      const row = p.el.studyPlan.querySelector('.plan-row');
+      return {
+        vw: window.innerWidth,
+        overflow: views.scrollWidth - views.clientWidth,
+        cardOverflow: card.scrollWidth - card.clientWidth,
+        rowOverflow: row ? row.scrollWidth - row.clientWidth : 0
+      };
+    })()`);
+    assert.equal(fit.vw, w);
+    assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
+    assert.ok(fit.cardOverflow <= 1, `the Study plan card fits at ${w}`);
+    assert.ok(fit.rowOverflow <= 1, `a Study plan row fits at ${w}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-plan-${w}x${h}.png`));
+  }
+  await page.resetViewport();
+
+  const copied = await page.evaluate(`(async () => {
+    const el = ChessWraith.panel.el;
+    el.studyPlan.querySelector('.plan-row').click();
+    const after = {
+      opening: el.statsOpening.value,
+      games: el.statsGames.textContent,
+      planTitles: [...el.studyPlan.querySelectorAll('.plan-row b')].map((node) => node.textContent)
+    };
+    ChessWraith.config.sessionStopped = false;
+    ChessWraith.config.sessionStopReason = '';
+    ChessWraith.state.warn = '';
+    let captured = '';
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: (text) => { captured = String(text); return Promise.resolve(); } },
+        configurable: true
+      });
+    } catch (error) { captured = ''; }
+    el.copyStatsJson.click();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    ChessWraith.panel.render(ChessWraith.panel.lastView);
+    const footer = el.warn.textContent;
+    el.filterClear.click();
+    return { after, captured, footer, cleared: el.statsOpening.value };
+  })()`);
+  assert.equal(copied.after.opening, 'e4', 'a plan row with an opening filters Stats');
+  assert.equal(copied.after.games, '3');
+  assert.ok(copied.after.planTitles.includes('review e4'), 'the filtered plan keeps the leak inside the active opening');
+  assert.match(copied.footer, /^stats json copied \(3\)$/);
+  if (copied.captured) {
+    const parsed = JSON.parse(copied.captured);
+    assert.equal(parsed.schema, 'chess-wraith-stats');
+    assert.equal(parsed.filter.opening, 'e4');
+    assert.equal(parsed.games, 3);
+    assert.equal(parsed.rows.length, 3);
+  }
+  assert.equal(copied.cleared, 'all');
+});
+
 check('the panel fits 1920, 1366, 1280 and 1024 wide screens', async (page) => {
   await page.navigate();
   const sizes = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }];

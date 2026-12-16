@@ -849,6 +849,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyReviews,
+    copyStatsJson,
     copyFen,
     copyPgn,
     copyAnnotatedPgn,
@@ -2589,6 +2590,30 @@ async function copyReviews() {
   });
 }
 
+// The Stats view for the current filter as one JSON document: the same summary,
+// cards and study plan the panel paints, never a second calculation.
+async function copyStatsJson() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  if (!list.length) {
+    state.warn = 'no games to copy yet';
+    refreshPanel();
+    return;
+  }
+  const filter = panel && panel.filter ? panel.filter : { color: 'all', opening: 'all' };
+  const filtered = filterReports(list, filter.color, filter.opening);
+  if (!filtered.length) {
+    state.warn = 'no games match this filter';
+    refreshPanel();
+    return;
+  }
+  const json = statsJson(filtered, filter);
+  await copyConfirmed(json, {
+    label: 'chess-wraith stats json',
+    done: `stats json copied (${filtered.length})`,
+    empty: 'no games match this filter',
+  });
+}
+
 // The position is what another engine or a Lichess analysis board needs: the
 // panel reads it off the board, so the FEN it shows is the FEN it copies.
 async function copyFen() {
@@ -2734,6 +2759,7 @@ const panel = new WraithPanel(cfg, {
   copyReport,
   copyStats,
   copyReviews,
+  copyStatsJson,
   copyFen,
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,

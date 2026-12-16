@@ -1746,6 +1746,170 @@ function readReportHistory(user) {
   }
 }
 
+// Blunder-free streak and the best reviewed games in the filter. A clean game
+// is a reviewed game with zero blunders; unreviewed games are skipped instead
+// of breaking or extending the run. Rows sort by accuracy (highest first),
+// then fewest blunders, then fewest errors, then newest.
+function reportBestGames(list, limit = 3) {
+  const reviewed = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  let current = 0;
+  let best = 0;
+  let lastClean = null;
+  const rows = [];
+  for (const item of reviewed) {
+    const review = item.review;
+    const blunders = reportCount(review.blunder) ?? 0;
+    const errors = reportCount(review.errors) ?? 0;
+    const accuracy = typeof review.accuracy === 'number' && Number.isFinite(review.accuracy)
+      ? review.accuracy
+      : null;
+    if (blunders === 0) {
+      current += 1;
+      if (current > best) best = current;
+      lastClean = {
+        opening: reportLabel(item.opening, 'unknown', 24),
+        result: item.result,
+        accuracy,
+        at: reportPositive(item.at, 0)
+      };
+    } else {
+      current = 0;
+    }
+    rows.push({
+      result: item.result,
+      color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
+      opening: reportLabel(item.opening, 'unknown', 24),
+      accuracy,
+      errors,
+      blunders,
+      at: reportPositive(item.at, 0)
+    });
+  }
+  const acc = (row) => (row.accuracy === null ? -1 : row.accuracy);
+  rows.sort((a, b) => acc(b) - acc(a)
+    || a.blunders - b.blunders
+    || a.errors - b.errors
+    || b.at - a.at);
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 3;
+  return {
+    games: reviewed.length,
+    current,
+    best,
+    lastClean,
+    rows: rows.slice(0, cap),
+    label: reviewed.length
+      ? `clean run ${current} · best ${best}`
+      : 'no reviewed games yet'
+  };
+}
+
+// Next study actions from the player's own games only. Each rule needs a real
+// sample: an opening leak needs two games, a repeated pattern two games, a
+// weak phase two errors and time trouble at least three graded moves under
+// 30 s. Fewer than that is not a plan and the card says so.
+function reportStudyPlan(list, limit = 3) {
+  const games = reportGames(list);
+  const reviewed = games.filter((item) => item.review && typeof item.review === 'object');
+  const items = [];
+  const leaks = reportOpeningLeaks(list);
+  if (leaks.length) {
+    const row = leaks[0];
+    items.push({
+      key: `opening:${row.opening}`,
+      title: `review ${row.opening}`,
+      detail: `${row.losses} loss${row.losses === 1 ? '' : 'es'} in ${row.games} games (${row.lossRate}%) · ${row.advice}`,
+      opening: row.opening,
+      weight: 100 + row.losses * 10
+    });
+  }
+  const pattern = reportCostlyPattern(list);
+  if (pattern && pattern.games >= 2) {
+    items.push({
+      key: `pattern:${pattern.key}`,
+      title: `drill ${pattern.label}`,
+      detail: `${pattern.lost} cp lost across ${pattern.games} games · ${pattern.errors} error${pattern.errors === 1 ? '' : 's'}`,
+      weight: 90 + pattern.games
+    });
+  }
+  const phases = reportPhases(list);
+  if (phases.worst && phases.worst.errors >= 2) {
+    items.push({
+      key: `phase:${phases.worst.key}`,
+      title: `steady the ${phases.worst.label}`,
+      detail: `${phases.worst.share ?? 0}% of the loss · ${phases.worst.errors} errors in ${phases.games} reviewed game${phases.games === 1 ? '' : 's'}`,
+      weight: 60 + phases.worst.errors * 5
+    });
+  }
+  const time = reportTimePressure(list);
+  if (time.under30.moves >= 3 && time.under30.errors > 0) {
+    items.push({
+      key: 'time:under30',
+      title: 'protect the clock under 30 s',
+      detail: `${time.under30.accuracy === null ? '–' : `${time.under30.accuracy}%`} accuracy · ${time.under30.errors} error${time.under30.errors === 1 ? '' : 's'} in ${time.under30.moves} moves`,
+      weight: 70 + time.under30.errors * 5
+    });
+  }
+  items.sort((a, b) => b.weight - a.weight || a.key.localeCompare(b.key));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 3;
+  const out = items.slice(0, cap);
+  return {
+    games: games.length,
+    reviewed: reviewed.length,
+    items: out,
+    label: out.length
+      ? `${out.length} from ${reviewed.length} reviewed`
+      : reviewed.length ? 'no repeated leak yet' : 'no reviewed games yet',
+    detail: reviewed.length
+      ? `${reviewed.length} reviewed game${reviewed.length === 1 ? '' : 's'} in this filter.`
+      : 'Finish a game with graded moves to build a study plan.'
+  };
+}
+
+// One compact JSON copy of the Stats view for the current filter. It carries
+// the same numbers the cards show; missing samples stay null, never zero.
+function statsJson(list, meta = {}) {
+  const games = reportGames(list);
+  const filter = meta && typeof meta === 'object' ? meta : {};
+  const clean = (value) => JSON.parse(JSON.stringify(value ?? null));
+  return JSON.stringify({
+    schema: 'chess-wraith-stats',
+    version: 1,
+    generated_at: new Date().toISOString(),
+    filter: {
+      color: ['white', 'black'].includes(filter.color) ? filter.color : 'all',
+      opening: typeof filter.opening === 'string' && filter.opening ? filter.opening : 'all'
+    },
+    games: games.length,
+    summary: clean(reportSummary(games)),
+    sides: clean(reportSideRows(games)),
+    opening_leaks: clean(reportOpeningLeaks(games)),
+    accuracy: clean(reportAccuracy(games)),
+    time_pressure: clean(reportTimePressure(games)),
+    conversion: clean(reportConversion(games)),
+    phases: clean(reportPhases(games)),
+    clean_streak: clean(reportBestGames(games)),
+    study_plan: clean(reportStudyPlan(games)),
+    rows: games.map((item) => ({
+      at: item.at,
+      result: item.result,
+      color: item.color,
+      opening: item.opening,
+      moves: item.moves,
+      my_acpl: item.myAcpl,
+      opp_acpl: item.oppAcpl,
+      my_perf: item.myPerf,
+      rating: item.rating,
+      opp_rating: item.oppRating,
+      peak_cp: item.peakCp,
+      blunders: item.blunders,
+      accuracy: item.review ? item.review.accuracy : null,
+      errors: item.review ? item.review.errors : null,
+      review_blunders: item.review ? item.review.blunder : null,
+      pattern: item.review && item.review.pattern ? item.review.pattern.label : null
+    }))
+  }, null, 2);
+}
+
 function saveReportHistory(user, list) {
   try {
     const kept = Array.isArray(list) ? list.slice(-REPORT_HISTORY_LIMIT) : [];

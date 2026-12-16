@@ -6804,6 +6804,170 @@ function readReportHistory(user) {
   }
 }
 
+// Blunder-free streak and the best reviewed games in the filter. A clean game
+// is a reviewed game with zero blunders; unreviewed games are skipped instead
+// of breaking or extending the run. Rows sort by accuracy (highest first),
+// then fewest blunders, then fewest errors, then newest.
+function reportBestGames(list, limit = 3) {
+  const reviewed = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  let current = 0;
+  let best = 0;
+  let lastClean = null;
+  const rows = [];
+  for (const item of reviewed) {
+    const review = item.review;
+    const blunders = reportCount(review.blunder) ?? 0;
+    const errors = reportCount(review.errors) ?? 0;
+    const accuracy = typeof review.accuracy === 'number' && Number.isFinite(review.accuracy)
+      ? review.accuracy
+      : null;
+    if (blunders === 0) {
+      current += 1;
+      if (current > best) best = current;
+      lastClean = {
+        opening: reportLabel(item.opening, 'unknown', 24),
+        result: item.result,
+        accuracy,
+        at: reportPositive(item.at, 0)
+      };
+    } else {
+      current = 0;
+    }
+    rows.push({
+      result: item.result,
+      color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
+      opening: reportLabel(item.opening, 'unknown', 24),
+      accuracy,
+      errors,
+      blunders,
+      at: reportPositive(item.at, 0)
+    });
+  }
+  const acc = (row) => (row.accuracy === null ? -1 : row.accuracy);
+  rows.sort((a, b) => acc(b) - acc(a)
+    || a.blunders - b.blunders
+    || a.errors - b.errors
+    || b.at - a.at);
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 3;
+  return {
+    games: reviewed.length,
+    current,
+    best,
+    lastClean,
+    rows: rows.slice(0, cap),
+    label: reviewed.length
+      ? `clean run ${current} · best ${best}`
+      : 'no reviewed games yet'
+  };
+}
+
+// Next study actions from the player's own games only. Each rule needs a real
+// sample: an opening leak needs two games, a repeated pattern two games, a
+// weak phase two errors and time trouble at least three graded moves under
+// 30 s. Fewer than that is not a plan and the card says so.
+function reportStudyPlan(list, limit = 3) {
+  const games = reportGames(list);
+  const reviewed = games.filter((item) => item.review && typeof item.review === 'object');
+  const items = [];
+  const leaks = reportOpeningLeaks(list);
+  if (leaks.length) {
+    const row = leaks[0];
+    items.push({
+      key: `opening:${row.opening}`,
+      title: `review ${row.opening}`,
+      detail: `${row.losses} loss${row.losses === 1 ? '' : 'es'} in ${row.games} games (${row.lossRate}%) · ${row.advice}`,
+      opening: row.opening,
+      weight: 100 + row.losses * 10
+    });
+  }
+  const pattern = reportCostlyPattern(list);
+  if (pattern && pattern.games >= 2) {
+    items.push({
+      key: `pattern:${pattern.key}`,
+      title: `drill ${pattern.label}`,
+      detail: `${pattern.lost} cp lost across ${pattern.games} games · ${pattern.errors} error${pattern.errors === 1 ? '' : 's'}`,
+      weight: 90 + pattern.games
+    });
+  }
+  const phases = reportPhases(list);
+  if (phases.worst && phases.worst.errors >= 2) {
+    items.push({
+      key: `phase:${phases.worst.key}`,
+      title: `steady the ${phases.worst.label}`,
+      detail: `${phases.worst.share ?? 0}% of the loss · ${phases.worst.errors} errors in ${phases.games} reviewed game${phases.games === 1 ? '' : 's'}`,
+      weight: 60 + phases.worst.errors * 5
+    });
+  }
+  const time = reportTimePressure(list);
+  if (time.under30.moves >= 3 && time.under30.errors > 0) {
+    items.push({
+      key: 'time:under30',
+      title: 'protect the clock under 30 s',
+      detail: `${time.under30.accuracy === null ? '–' : `${time.under30.accuracy}%`} accuracy · ${time.under30.errors} error${time.under30.errors === 1 ? '' : 's'} in ${time.under30.moves} moves`,
+      weight: 70 + time.under30.errors * 5
+    });
+  }
+  items.sort((a, b) => b.weight - a.weight || a.key.localeCompare(b.key));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 3;
+  const out = items.slice(0, cap);
+  return {
+    games: games.length,
+    reviewed: reviewed.length,
+    items: out,
+    label: out.length
+      ? `${out.length} from ${reviewed.length} reviewed`
+      : reviewed.length ? 'no repeated leak yet' : 'no reviewed games yet',
+    detail: reviewed.length
+      ? `${reviewed.length} reviewed game${reviewed.length === 1 ? '' : 's'} in this filter.`
+      : 'Finish a game with graded moves to build a study plan.'
+  };
+}
+
+// One compact JSON copy of the Stats view for the current filter. It carries
+// the same numbers the cards show; missing samples stay null, never zero.
+function statsJson(list, meta = {}) {
+  const games = reportGames(list);
+  const filter = meta && typeof meta === 'object' ? meta : {};
+  const clean = (value) => JSON.parse(JSON.stringify(value ?? null));
+  return JSON.stringify({
+    schema: 'chess-wraith-stats',
+    version: 1,
+    generated_at: new Date().toISOString(),
+    filter: {
+      color: ['white', 'black'].includes(filter.color) ? filter.color : 'all',
+      opening: typeof filter.opening === 'string' && filter.opening ? filter.opening : 'all'
+    },
+    games: games.length,
+    summary: clean(reportSummary(games)),
+    sides: clean(reportSideRows(games)),
+    opening_leaks: clean(reportOpeningLeaks(games)),
+    accuracy: clean(reportAccuracy(games)),
+    time_pressure: clean(reportTimePressure(games)),
+    conversion: clean(reportConversion(games)),
+    phases: clean(reportPhases(games)),
+    clean_streak: clean(reportBestGames(games)),
+    study_plan: clean(reportStudyPlan(games)),
+    rows: games.map((item) => ({
+      at: item.at,
+      result: item.result,
+      color: item.color,
+      opening: item.opening,
+      moves: item.moves,
+      my_acpl: item.myAcpl,
+      opp_acpl: item.oppAcpl,
+      my_perf: item.myPerf,
+      rating: item.rating,
+      opp_rating: item.oppRating,
+      peak_cp: item.peakCp,
+      blunders: item.blunders,
+      accuracy: item.review ? item.review.accuracy : null,
+      errors: item.review ? item.review.errors : null,
+      review_blunders: item.review ? item.review.blunder : null,
+      pattern: item.review && item.review.pattern ? item.review.pattern.label : null
+    }))
+  }, null, 2);
+}
+
 function saveReportHistory(user, list) {
   try {
     const kept = Array.isArray(list) ? list.slice(-REPORT_HISTORY_LIMIT) : [];
@@ -8389,6 +8553,21 @@ const PANEL_HTML = `
           <div class="worst-list" data-el="worstGames" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
+          <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
+          <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Clean games</span><span class="card-s" data-el="cleanSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>blunder-free streak</span><b data-el="cleanSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Current</span><b data-el="cleanCurrent">–</b></div>
+            <div class="row"><span>Best</span><b data-el="cleanBest">–</b></div>
+            <div class="row"><span>Last clean</span><b data-el="cleanLast">–</b></div>
+          </div>
+          <div class="worst-list" data-el="bestGames" aria-label="No reviewed games yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -8405,6 +8584,7 @@ const PANEL_HTML = `
           <div class="opening-list" data-el="statsOpenings" aria-label="Openings by loss per move, worst first"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
+            <button class="act" type="button" data-el="copyStatsJson" title="Copy the stats view for this filter as JSON">copy json</button>
           </div>
         </div>
         <div class="card">
@@ -9100,6 +9280,135 @@ class WraithPanel {
       : 'No reviewed games yet');
   }
 
+  // Next study actions from the filter's own games. Rows with an opening
+  // filter Stats, matching the leak and worst-game rows; the rest are text.
+  paintStudyPlan(data, opening) {
+    const d = data || reportStudyPlan([]);
+    if (this.el.planSamples) this.el.planSamples.textContent = d.reviewed ? `${d.reviewed} reviewed` : 'from your games';
+    if (this.el.planSummary) {
+      this.el.planSummary.textContent = d.label;
+      this.el.planSummary.title = d.detail;
+    }
+    const box = this.el.studyPlan;
+    if (!box) return;
+    const items = Array.isArray(d.items) ? d.items : [];
+    const key = `${opening || 'all'}|${JSON.stringify(items)}|${d.label}`;
+    if (this.planKey === key) return;
+    this.planKey = key;
+    const nodes = [];
+    for (const item of items) {
+      const line = document.createElement(item.opening ? 'button' : 'div');
+      line.className = 'worst-row plan-row';
+      if (item.opening) {
+        line.type = 'button';
+        line.dataset.opening = item.opening;
+        if (opening === item.opening) line.setAttribute('aria-current', 'true');
+        line.title = `Filter Stats by ${item.opening}`;
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === item.opening ? 'all' : item.opening;
+          this.render(this.lastView);
+        });
+      } else {
+        line.dataset.unknown = 'true';
+      }
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const title = document.createElement('b');
+      title.textContent = item.title;
+      head.appendChild(title);
+      const detail = document.createElement('i');
+      detail.textContent = item.detail;
+      main.append(head, detail);
+      line.appendChild(main);
+      line.setAttribute('aria-label', `${item.title}. ${item.detail}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = d.reviewed ? 'no repeated leak yet' : 'finish a reviewed game to build a plan';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', items.length
+      ? `Study plan: ${items.map((item) => item.title).join(', ')}`
+      : 'No study plan yet');
+  }
+
+  // Blunder-free streak and best reviewed games in the filter. A best row with
+  // a known opening is a filter button, matching the worst games above.
+  paintBestGames(data, opening) {
+    const d = data || reportBestGames(null);
+    if (this.el.cleanSamples) this.el.cleanSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (this.el.cleanSummary) {
+      this.el.cleanSummary.textContent = d.games ? d.label : '–';
+      this.el.cleanSummary.title = 'Reviewed games with zero blunders in a row, current and best.';
+    }
+    if (this.el.cleanCurrent) this.el.cleanCurrent.textContent = d.games ? String(d.current) : '–';
+    if (this.el.cleanBest) this.el.cleanBest.textContent = d.games ? String(d.best) : '–';
+    if (this.el.cleanLast) {
+      this.el.cleanLast.textContent = d.lastClean
+        ? `${d.lastClean.opening} · ${d.lastClean.result}${d.lastClean.accuracy === null ? '' : ` · ${d.lastClean.accuracy}%`}`
+        : (d.games ? 'none yet' : '–');
+      this.el.cleanLast.title = d.lastClean
+        ? 'Newest reviewed game with zero blunders.'
+        : 'No reviewed game with zero blunders yet.';
+    }
+    const box = this.el.bestGames;
+    if (!box) return;
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const key = `${opening || 'all'}|${JSON.stringify(rows)}`;
+    if (this.bestKey === key) return;
+    this.bestKey = key;
+    const nodes = [];
+    for (const row of rows) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'worst-row best-row';
+      line.dataset.opening = row.opening;
+      const known = row.opening && row.opening !== 'unknown';
+      if (!known) line.dataset.unknown = 'true';
+      if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
+      line.title = known ? `Filter Stats by ${row.opening}` : 'No opening label stored for this game';
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = row.opening;
+      const detail = document.createElement('span');
+      detail.textContent = `${row.result} · ${row.accuracy === null ? '–' : `${row.accuracy}%`} · ${row.blunders} blunder${row.blunders === 1 ? '' : 's'}`;
+      head.append(name, detail);
+      main.appendChild(head);
+      if (known) {
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+          this.render(this.lastView);
+        });
+      }
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = `${row.errors} err`;
+      line.append(main, meta);
+      line.setAttribute('aria-label', `${row.opening}, ${row.result}, ${row.accuracy === null ? 'no accuracy' : `${row.accuracy}% accuracy`}, ${row.blunders} blunders, ${row.errors} errors${known ? ', click to filter' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no reviewed games yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', rows.length
+      ? `Best reviewed games: ${rows.slice(0, 3).map((row) => `${row.opening} ${row.accuracy === null ? 'no accuracy' : `${row.accuracy}%`}`).join(', ')}`
+      : 'No reviewed games yet');
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
@@ -9169,6 +9478,9 @@ class WraithPanel {
     });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
+    });
+    on(this.el.copyStatsJson, 'click', () => {
+      if (this.handlers.copyStatsJson) this.handlers.copyStatsJson();
     });
     const refilter = () => this.render(this.lastView);
     on(this.el.statsColor, 'change', refilter);
@@ -10187,6 +10499,7 @@ class WraithPanel {
     }
     const color = this.el.statsColor ? this.el.statsColor.value : 'all';
     const opening = this.el.statsOpening ? this.el.statsOpening.value : 'all';
+    this.filter = { color, opening };
     // One study target from the whole archive, not from the current filter: a
     // filter must not hide the leak that needs the next session. The archive
     // changes by append, so the grouping is reused on a two-second paint.
@@ -10332,6 +10645,8 @@ class WraithPanel {
     this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
+    this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
+    this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -11386,6 +11701,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyReviews,
+    copyStatsJson,
     copyFen,
     copyPgn,
     copyAnnotatedPgn,
@@ -13126,6 +13442,30 @@ async function copyReviews() {
   });
 }
 
+// The Stats view for the current filter as one JSON document: the same summary,
+// cards and study plan the panel paints, never a second calculation.
+async function copyStatsJson() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  if (!list.length) {
+    state.warn = 'no games to copy yet';
+    refreshPanel();
+    return;
+  }
+  const filter = panel && panel.filter ? panel.filter : { color: 'all', opening: 'all' };
+  const filtered = filterReports(list, filter.color, filter.opening);
+  if (!filtered.length) {
+    state.warn = 'no games match this filter';
+    refreshPanel();
+    return;
+  }
+  const json = statsJson(filtered, filter);
+  await copyConfirmed(json, {
+    label: 'chess-wraith stats json',
+    done: `stats json copied (${filtered.length})`,
+    empty: 'no games match this filter',
+  });
+}
+
 // The position is what another engine or a Lichess analysis board needs: the
 // panel reads it off the board, so the FEN it shows is the FEN it copies.
 async function copyFen() {
@@ -13271,6 +13611,7 @@ const panel = new WraithPanel(cfg, {
   copyReport,
   copyStats,
   copyReviews,
+  copyStatsJson,
   copyFen,
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,

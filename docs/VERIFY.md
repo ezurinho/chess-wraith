@@ -101,3 +101,12 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 5. Reload the page: the review card, the strip and the Form row come back from the saved game report and history.
 6. `node --test tests/unit/game-review.test.js` covers phases, pieces, counts, accuracy, time pressure, clean games, storage round-trip and the panel; `npm run test:browser` checks the real result dialog writes the review and paints the card.
 7. Not checked on a live chess.com game: the flow is verified with the local fixture page and synthetic graded moves; real-game accuracy and winrate are not claimed.
+
+## Study plan and Clean games (1.109.0)
+
+1. Finish at least two reviewed games in one opening. Stats → **Study plan** shows up to three rows (for example `review e4`, `drill middle game`, `steady the middle game`), each with the numbers that caused it. A fresh account says `no reviewed games yet` and `finish a reviewed game to build a plan`.
+2. Click an opening row in Study plan: the Opening filter switches to it, the cards repaint for that subset, and **clear filter** returns to all games.
+3. Stats → **Clean games** shows current and best blunder-free streak, the newest clean game (opening, result, accuracy) and up to three best reviewed games. A game with `review: null` stays out of the streak and the rows.
+4. Press **copy json** in the Openings card: the footer reads `stats json copied (N)`, and the copied text parses as JSON with `schema: chess-wraith-stats`, the active filter and the same study plan.
+5. `node --test tests/unit/study-best.test.js` covers the helpers; `npm run test:browser` runs round 71 with the panel checks at 1920, 1440 and 390 px.
+6. Not checked on a live chess.com game: only the local fixture page.
