@@ -69,6 +69,7 @@ npm run check
 - A **Time trouble** card in Stats adds up the revisited time-pressure buckets of every reviewed game in the filter: moves under 30 seconds and under 15 seconds with their accuracy, errors and blunders. Games stored before the bucket existed are not samples, and `no timed moves yet` is an honest empty state. A `copy reviews` button beside it copies only the reviewed games as CSV, including the error split, worst move, costliest pattern and both time buckets.
 - A **Worst games** card in Stats lists the reviewed games in the filter by error count, then lowest accuracy, then newest; each row names the opening, result, accuracy, errors and saved pattern, and clicking a known opening filters Stats by it.
 - The Moves card has a **copy annotated PGN** button: the game as PGN with `{ 80 cp · mistake }` comments on every graded move and the standard `?!` / `?` / `??` NAG numbers on inaccuracies, mistakes and blunders, plus `[Annotator "Chess Wraith"]` and `[Accuracy "<value>"]` when the finished game was measured. The plain `copy PGN` button keeps its old move text and headers.
+- A **Drill queue** card in Stats turns the Study plan's real leaks into a spaced review list stored per account. Each drill shows `due now` or `in Nd` and its box; `done` advances 1, 3, 7, 14 and 30 days, `again` resets it to today, and an opening drill filters Stats when clicked.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.
 
 ## What it does not do

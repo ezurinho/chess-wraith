@@ -6928,6 +6928,128 @@ function reportStudyPlan(list, limit = 3) {
   };
 }
 
+// Spaced drills: the study plan names today's leaks; this queue turns them
+// into a small SRS list persisted per account. A finished drill moves through
+// 1, 3, 7, 14 and 30 days; "again" sends it back to today. It never invents
+// a drill without the same real samples the plan already requires.
+const DRILL_DAY_MS = 24 * 60 * 60 * 1000;
+const DRILL_INTERVALS = [1, 3, 7, 14, 30];
+const DRILL_STATE_LIMIT = 100;
+
+function drillStateKey(user) {
+  const name = normalizeAccountName(user);
+  return `${STORAGE_KEY}:drills:${name || 'anonymous'}`;
+}
+
+function cleanDrillEntry(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const box = Number(value.box);
+  const due = Number(value.due);
+  const reps = Number(value.reps);
+  const lapses = Number(value.lapses);
+  if (![box, due, reps, lapses].some((n) => Number.isFinite(n))) return null;
+  return {
+    box: Number.isFinite(box) ? Math.max(0, Math.min(DRILL_INTERVALS.length, Math.trunc(box))) : 0,
+    due: Number.isFinite(due) && due > 0 ? Math.trunc(due) : 0,
+    reps: Number.isFinite(reps) && reps > 0 ? Math.min(9999, Math.trunc(reps)) : 0,
+    lapses: Number.isFinite(lapses) && lapses > 0 ? Math.min(9999, Math.trunc(lapses)) : 0
+  };
+}
+
+function cleanDrillState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return {};
+  const out = {};
+  let count = 0;
+  for (const key of Object.keys(state)) {
+    if (count >= DRILL_STATE_LIMIT) break;
+    if (!key || key.length > 80 || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    const entry = cleanDrillEntry(state[key]);
+    if (!entry) continue;
+    out[key] = entry;
+    count += 1;
+  }
+  return out;
+}
+
+function readDrillState(user) {
+  try {
+    const raw = localStorage.getItem(drillStateKey(user));
+    if (!raw) return {};
+    return cleanDrillState(JSON.parse(raw));
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveDrillState(user, state) {
+  try {
+    const clean = cleanDrillState(state);
+    if (!Object.keys(clean).length) localStorage.removeItem(drillStateKey(user));
+    else localStorage.setItem(drillStateKey(user), JSON.stringify(clean));
+  } catch (error) {
+    /* storage blocked: the queue still shows, without persistence */
+  }
+}
+
+// Advance or reset one drill without mutating the stored state.
+function drillMark(state, key, action, now = Date.now()) {
+  const next = Object.assign({}, cleanDrillState(state));
+  if (typeof key !== 'string' || !key) return next;
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const prev = next[key] || { box: 0, due: 0, reps: 0, lapses: 0 };
+  if (action === 'again') {
+    next[key] = { box: 0, due: at, reps: prev.reps, lapses: prev.lapses + 1 };
+  } else {
+    const box = Math.min(DRILL_INTERVALS.length, prev.box + 1);
+    const days = DRILL_INTERVALS[box - 1];
+    next[key] = { box, due: at + days * DRILL_DAY_MS, reps: prev.reps + 1, lapses: prev.lapses };
+  }
+  return next;
+}
+
+function reportDrillQueue(list, state = {}, now = Date.now()) {
+  const plan = reportStudyPlan(list, 10);
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = plan.items.map((item) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, item.key) ? saved[item.key] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      key: item.key,
+      title: item.title,
+      detail: item.detail,
+      opening: item.opening || '',
+      weight: Number(item.weight) || 0,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return b.weight - a.weight || a.key.localeCompare(b.key);
+    return a.due - b.due || b.weight - a.weight || a.key.localeCompare(b.key);
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no drills yet',
+    detail: cards.length
+      ? `${cards.length} drill${cards.length === 1 ? '' : 's'} from this filter. done advances 1, 3, 7, 14 and 30 days; again resets to today.`
+      : plan.detail
+  };
+}
+
 const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
 
 function reportTimeClass(value) {
@@ -8027,6 +8149,23 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .worst-row .wr-head span{font:500 10.5px/1.45 var(--font-mono);color:var(--dim)}
 .worst-row .wr-meta{font:600 10px/1.45 var(--font-mono);color:var(--ink-2);white-space:nowrap;text-align:right}
 .worst-row i{display:block;font:500 10.5px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2);overflow-wrap:anywhere}
+.drill-list{display:grid;gap:2px;margin-top:2px}
+.drill-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:start;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);font:500 11px/1.45 var(--font-ui);color:var(--dim)}
+.drill-row:last-child{border-bottom:0}
+.drill-main{display:grid;gap:2px;min-width:0}
+.drill-title{all:unset;box-sizing:border-box;min-width:0;font:600 11px/1.45 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
+button.drill-title{cursor:pointer}
+button.drill-title:hover{color:var(--acc)}
+button.drill-title:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.drill-title[aria-current="true"]{color:var(--acc)}
+.drill-detail{font:500 10.5px/1.4 var(--font-ui);color:var(--dim-2);overflow-wrap:anywhere}
+.drill-meta{font:600 9px/1.4 var(--font-mono);color:var(--dim);text-transform:lowercase}
+.drill-row[data-status="due"] .drill-meta{color:var(--acc)}
+.drill-acts{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.drill-btn{all:unset;box-sizing:border-box;padding:4px 7px;border-radius:6px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8.5px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.drill-btn:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-dim)}
+.drill-btn:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (max-width:420px){.drill-row{grid-template-columns:minmax(0,1fr)}.drill-acts{justify-content:flex-start}}
 .review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
 .review-tip[hidden]{display:none}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
@@ -8681,6 +8820,11 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Drill queue</span><span class="card-s" data-el="drillSamples">from your games</span></div>
+          <div class="spread-cap"><span>spaced review</span><b data-el="drillSummary">–</b></div>
+          <div class="drill-list" data-el="drillList" aria-label="No drills yet"></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Clean games</span><span class="card-s" data-el="cleanSamples">reviewed games</span></div>
@@ -9482,6 +9626,98 @@ class WraithPanel {
     box.setAttribute('aria-label', items.length
       ? `Study plan: ${items.map((item) => item.title).join(', ')}`
       : 'No study plan yet');
+  }
+
+  // Spaced drills from the same filtered leaks as the Study plan. Each row
+  // persists a due date and box per account; done advances the interval and
+  // again resets the drill to today. Opening rows also filter Stats.
+  paintDrills(data, opening, account) {
+    const d = data || reportDrillQueue([]);
+    if (this.el.drillSamples) this.el.drillSamples.textContent = d.total ? d.label : 'from your games';
+    if (this.el.drillSummary) {
+      const next = (d.cards || []).find((card) => card.status === 'scheduled');
+      this.el.drillSummary.textContent = d.total
+        ? (d.due ? `${d.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      this.el.drillSummary.title = d.detail;
+    }
+    const box = this.el.drillList;
+    if (!box) return;
+    const cards = Array.isArray(d.cards) ? d.cards : [];
+    const key = `${account || ''}|${opening || 'all'}|${JSON.stringify(cards)}`;
+    if (this.drillKey === key) return;
+    this.drillKey = key;
+    const nodes = [];
+    for (const card of cards) {
+      const row = document.createElement('div');
+      row.className = 'drill-row';
+      row.dataset.key = card.key;
+      row.dataset.status = card.status;
+      const main = document.createElement('div');
+      main.className = 'drill-main';
+      if (card.opening) {
+        const title = document.createElement('button');
+        title.type = 'button';
+        title.className = 'drill-title';
+        title.textContent = card.title;
+        title.title = `Filter Stats by ${card.opening}`;
+        if (opening === card.opening) title.setAttribute('aria-current', 'true');
+        title.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === card.opening ? 'all' : card.opening;
+          this.render(this.lastView);
+        });
+        main.appendChild(title);
+      } else {
+        const title = document.createElement('b');
+        title.className = 'drill-title';
+        title.textContent = card.title;
+        main.appendChild(title);
+      }
+      const detail = document.createElement('span');
+      detail.className = 'drill-detail';
+      detail.textContent = card.detail;
+      const meta = document.createElement('span');
+      meta.className = 'drill-meta';
+      meta.textContent = `${card.dueLabel} · box ${card.box}/5`;
+      main.append(detail, meta);
+      const acts = document.createElement('div');
+      acts.className = 'drill-acts';
+      const done = document.createElement('button');
+      done.type = 'button';
+      done.className = 'drill-btn';
+      done.textContent = 'done';
+      done.title = 'Advance the spaced review: 1, 3, 7, 14 and 30 days.';
+      done.setAttribute('aria-label', `Mark ${card.title} done`);
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'drill-btn';
+      again.textContent = 'again';
+      again.title = 'Reset this drill to due today.';
+      again.setAttribute('aria-label', `Reset ${card.title}`);
+      const mark = (action) => {
+        const acct = account || '';
+        const current = readDrillState(acct);
+        saveDrillState(acct, drillMark(current, card.key, action, Date.now()));
+        this.render(this.lastView);
+      };
+      done.addEventListener('click', () => mark('done'));
+      again.addEventListener('click', () => mark('again'));
+      acts.append(done, again);
+      row.append(main, acts);
+      row.setAttribute('aria-label', `${card.title}. ${card.detail}. ${card.dueLabel}.`);
+      nodes.push(row);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = d.total ? 'no drills yet' : 'finish a reviewed game to build a drill queue';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', cards.length
+      ? `Drill queue: ${cards.map((card) => `${card.title} ${card.dueLabel}`).join(', ')}`
+      : 'No drills yet');
   }
 
   // Blunder-free streak and best reviewed games in the filter. A best row with
@@ -10845,6 +11081,7 @@ class WraithPanel {
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
+    this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), Date.now()) : null, opening, v.account);
     this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
     this.paintTimeControls(history ? reportTimeControls(filtered) : null);
     this.paintRecords(history ? reportRecords(filtered) : null);

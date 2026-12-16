@@ -2888,6 +2888,133 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
   await page.resetViewport();
 });
 
+check('round 74: the Drill queue paints, saves spaced review and fits three sizes', async (page) => {
+  await page.navigate();
+  const now = Date.now();
+  const archive = [
+    { result: 'loss', color: 'white', opening: 'e4', myAcpl: 120, at: now - 3 * 86400000, review: {
+      errors: 3, blunder: 2, accuracy: 55,
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 300, errors: 3, moves: 3 },
+      phases: { opening: { lost: 20, errors: 0, moves: 4 }, middle: { lost: 300, errors: 3, moves: 3 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 4, under30: { moves: 3, errors: 2, blunders: 1, lost: 200, accuracy: 50, accuracyMoves: 3 }, under15: { moves: 1, errors: 1, blunders: 1, lost: 100, accuracy: 20, accuracyMoves: 1 } }
+    } },
+    { result: 'loss', color: 'white', opening: 'e4', myAcpl: 110, at: now - 2 * 86400000, review: {
+      errors: 2, blunder: 1, accuracy: 62,
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 200, errors: 2, moves: 2 },
+      phases: { opening: { lost: 10, errors: 0, moves: 3 }, middle: { lost: 200, errors: 2, moves: 2 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 4, under30: { moves: 1, errors: 0, blunders: 0, lost: 0, accuracy: 80, accuracyMoves: 1 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+    } },
+    { result: 'win', color: 'white', opening: 'd4', myAcpl: 50, at: now - 86400000, review: {
+      errors: 0, blunder: 0, accuracy: 92,
+      phases: { opening: { lost: 0, errors: 0, moves: 3 }, middle: { lost: 0, errors: 0, moves: 3 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 3, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+    } }
+  ];
+  const out = await page.evaluate(`(() => {
+    const archive = ${JSON.stringify(archive)};
+    Object.keys(window.localStorage).filter((key) => key.includes(':drills:')).forEach((key) => window.localStorage.removeItem(key));
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const rows = () => [...el.drillList.querySelectorAll('.drill-row')];
+    const first = rows()[0];
+    const before = {
+      samples: el.drillSamples.textContent,
+      summary: el.drillSummary.textContent,
+      rows: rows().length,
+      firstKey: first.dataset.key,
+      firstTitle: first.querySelector('.drill-title').textContent,
+      firstMeta: first.querySelector('.drill-meta').textContent,
+      firstButtons: [...first.querySelectorAll('.drill-btn')].map((node) => node.textContent)
+    };
+    first.querySelectorAll('.drill-btn')[0].click();
+    const afterDone = {
+      samples: el.drillSamples.textContent,
+      summary: el.drillSummary.textContent,
+      rows: rows().length,
+      firstKey: rows()[0].dataset.key,
+      e4Meta: rows().find((row) => row.dataset.key === 'opening:e4').querySelector('.drill-meta').textContent,
+      saved: JSON.parse(window.localStorage.getItem('chess-wraith-settings-v1:drills:tester'))
+    };
+    const e4 = rows().find((row) => row.dataset.key === 'opening:e4');
+    e4.querySelectorAll('.drill-btn')[1].click();
+    const afterAgain = {
+      samples: el.drillSamples.textContent,
+      summary: el.drillSummary.textContent,
+      e4Meta: rows().find((row) => row.dataset.key === 'opening:e4').querySelector('.drill-meta').textContent,
+      saved: JSON.parse(window.localStorage.getItem('chess-wraith-settings-v1:drills:tester'))
+    };
+    rows().find((row) => row.dataset.key === 'opening:e4').querySelector('.drill-title').click();
+    const filtered = {
+      opening: el.statsOpening.value,
+      current: rows().find((row) => row.dataset.key === 'opening:e4').querySelector('.drill-title').getAttribute('aria-current'),
+      rows: rows().length,
+      filterLine: !el.filterLine.hidden
+    };
+    el.filterClear.click();
+    return { before, afterDone, afterAgain, filtered };
+  })()`);
+  assert.equal(out.before.samples, '4 due · 0 scheduled');
+  assert.equal(out.before.summary, '4 due now');
+  assert.equal(out.before.rows, 4);
+  assert.equal(out.before.firstKey, 'opening:e4');
+  assert.equal(out.before.firstTitle, 'review e4');
+  assert.match(out.before.firstMeta, /^due now · box 0\/5$/);
+  assert.deepEqual(out.before.firstButtons, ['done', 'again']);
+  assert.equal(out.afterDone.samples, '3 due · 1 scheduled');
+  assert.equal(out.afterDone.summary, '3 due now');
+  assert.equal(out.afterDone.firstKey, 'pattern:phase:middle');
+  assert.match(out.afterDone.e4Meta, /^in 1d · box 1\/5$/);
+  assert.equal(out.afterDone.saved['opening:e4'].box, 1);
+  assert.equal(out.afterAgain.samples, '4 due · 0 scheduled');
+  assert.equal(out.afterAgain.summary, '4 due now');
+  assert.match(out.afterAgain.e4Meta, /^due now · box 0\/5$/);
+  assert.equal(out.afterAgain.saved['opening:e4'].box, 0);
+  assert.equal(out.afterAgain.saved['opening:e4'].lapses, 1);
+  assert.equal(out.filtered.opening, 'e4');
+  assert.equal(out.filtered.current, 'true');
+  assert.equal(out.filtered.filterLine, true);
+
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.cfg.panelW = null;
+      p.cfg.panelH = null;
+      p.panel.style.width = '';
+      p.panel.style.height = '';
+      p.setTab('stats', false);
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 320))');
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.drillList.closest('.card');
+      const views = p.el.drillList.closest('.views');
+      views.scrollTop = 0;
+      views.scrollTop = card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      void views.offsetHeight;
+      const row = p.el.drillList.querySelector('.drill-row');
+      return {
+        vw: window.innerWidth,
+        overflow: views.scrollWidth - views.clientWidth,
+        cardOverflow: card.scrollWidth - card.clientWidth,
+        rowOverflow: row ? row.scrollWidth - row.clientWidth : 0
+      };
+    })()`);
+    assert.equal(fit.vw, w);
+    assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
+    assert.ok(fit.cardOverflow <= 1, `the Drill queue card fits at ${w}`);
+    assert.ok(fit.rowOverflow <= 1, `a drill row fits at ${w}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-drill-${w}x${h}.png`));
+    }
+  }
+  await page.resetViewport();
+});
+
 check('the panel fits 1920, 1366, 1280 and 1024 wide screens', async (page) => {
   await page.navigate();
   const sizes = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }];

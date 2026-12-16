@@ -1870,6 +1870,128 @@ function reportStudyPlan(list, limit = 3) {
   };
 }
 
+// Spaced drills: the study plan names today's leaks; this queue turns them
+// into a small SRS list persisted per account. A finished drill moves through
+// 1, 3, 7, 14 and 30 days; "again" sends it back to today. It never invents
+// a drill without the same real samples the plan already requires.
+const DRILL_DAY_MS = 24 * 60 * 60 * 1000;
+const DRILL_INTERVALS = [1, 3, 7, 14, 30];
+const DRILL_STATE_LIMIT = 100;
+
+function drillStateKey(user) {
+  const name = normalizeAccountName(user);
+  return `${STORAGE_KEY}:drills:${name || 'anonymous'}`;
+}
+
+function cleanDrillEntry(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const box = Number(value.box);
+  const due = Number(value.due);
+  const reps = Number(value.reps);
+  const lapses = Number(value.lapses);
+  if (![box, due, reps, lapses].some((n) => Number.isFinite(n))) return null;
+  return {
+    box: Number.isFinite(box) ? Math.max(0, Math.min(DRILL_INTERVALS.length, Math.trunc(box))) : 0,
+    due: Number.isFinite(due) && due > 0 ? Math.trunc(due) : 0,
+    reps: Number.isFinite(reps) && reps > 0 ? Math.min(9999, Math.trunc(reps)) : 0,
+    lapses: Number.isFinite(lapses) && lapses > 0 ? Math.min(9999, Math.trunc(lapses)) : 0
+  };
+}
+
+function cleanDrillState(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return {};
+  const out = {};
+  let count = 0;
+  for (const key of Object.keys(state)) {
+    if (count >= DRILL_STATE_LIMIT) break;
+    if (!key || key.length > 80 || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    const entry = cleanDrillEntry(state[key]);
+    if (!entry) continue;
+    out[key] = entry;
+    count += 1;
+  }
+  return out;
+}
+
+function readDrillState(user) {
+  try {
+    const raw = localStorage.getItem(drillStateKey(user));
+    if (!raw) return {};
+    return cleanDrillState(JSON.parse(raw));
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveDrillState(user, state) {
+  try {
+    const clean = cleanDrillState(state);
+    if (!Object.keys(clean).length) localStorage.removeItem(drillStateKey(user));
+    else localStorage.setItem(drillStateKey(user), JSON.stringify(clean));
+  } catch (error) {
+    /* storage blocked: the queue still shows, without persistence */
+  }
+}
+
+// Advance or reset one drill without mutating the stored state.
+function drillMark(state, key, action, now = Date.now()) {
+  const next = Object.assign({}, cleanDrillState(state));
+  if (typeof key !== 'string' || !key) return next;
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const prev = next[key] || { box: 0, due: 0, reps: 0, lapses: 0 };
+  if (action === 'again') {
+    next[key] = { box: 0, due: at, reps: prev.reps, lapses: prev.lapses + 1 };
+  } else {
+    const box = Math.min(DRILL_INTERVALS.length, prev.box + 1);
+    const days = DRILL_INTERVALS[box - 1];
+    next[key] = { box, due: at + days * DRILL_DAY_MS, reps: prev.reps + 1, lapses: prev.lapses };
+  }
+  return next;
+}
+
+function reportDrillQueue(list, state = {}, now = Date.now()) {
+  const plan = reportStudyPlan(list, 10);
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = plan.items.map((item) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, item.key) ? saved[item.key] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      key: item.key,
+      title: item.title,
+      detail: item.detail,
+      opening: item.opening || '',
+      weight: Number(item.weight) || 0,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return b.weight - a.weight || a.key.localeCompare(b.key);
+    return a.due - b.due || b.weight - a.weight || a.key.localeCompare(b.key);
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no drills yet',
+    detail: cards.length
+      ? `${cards.length} drill${cards.length === 1 ? '' : 's'} from this filter. done advances 1, 3, 7, 14 and 30 days; again resets to today.`
+      : plan.detail
+  };
+}
+
 const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
 
 function reportTimeClass(value) {

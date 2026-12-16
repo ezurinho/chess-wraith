@@ -119,3 +119,13 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 4. Change the Side or Opening filter: both cards repaint from the filtered games only. The CSV copy gains a `time_class` column at the end, and `copy json` carries `time_controls` and `records` for the same filtered archive.
 5. `node --test tests/unit/time-records.test.js` covers the class validation, grouping, tie rules, streaks, missing values and CSV/JSON; `npm run test:browser` drives round 73 in headless Chrome at 1920, 1440 and 390 px (55 checks total).
 6. Not checked on a live chess.com game: the flow uses the local fixture page and recorded games; the clock class must be saved with each new game report.
+
+## Drill queue (1.111.0)
+
+1. Finish at least two reviewed games in one opening. Stats -> **Drill queue** shows the same real leaks as the Study plan (for example `review e4`, `drill middle game`, `steady the middle game`, `protect the clock under 30 s`), each with `due now`, `box 0/5`, `done` and `again`.
+2. Press **done** on a drill: the header count moves one card from due to scheduled, the row says `in 1d · box 1/5`, and the same action saves under the signed-in account. Reload the page: the scheduled row stays scheduled.
+3. Press **again** on that row: it returns to `due now` and `box 0/5`, and the lapse count grows. Reload the page: the reset stays.
+4. Press the title of an opening drill: Stats filters to that opening, the row gets the current state, and **clear filter** returns to all games.
+5. With fewer than two reviewed games or no repeated leak, the card says `no drills yet` instead of inventing a drill. `copy json` keeps the existing Study plan and filters.
+6. `node --test tests/unit/drill-queue.test.js` covers the queue, intervals, reset, storage cleanup and panel clicks; `npm run test:browser` runs round 74 in headless Chrome at 1920, 1440 and 390 px (56 checks total).
+7. Not checked on a live Chess.com game: the browser harness uses the local fixture page with synthetic graded moves.
