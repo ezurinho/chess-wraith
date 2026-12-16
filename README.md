@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.108.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.108.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.109.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.109.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.108.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.108.0) · 2026-12-16**
+**[1.109.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.109.0) · 2026-12-16**
 
-- feat: Threats card for loose pieces in Live and Pieces card in Stats
-- The Threats card reads the board grid for undefended pieces and pieces attacked by something cheaper, names the square and material at stake (`knight c3 (3)`) for both sides, and says `no board` when the grid cannot be read; the Pieces card adds up the piece rows stored with every review (old reviews have none and are skipped, never zero).
+- feat: Study plan card ranks next actions from the filtered games' own leaks; Clean games card tracks the blunder-free streak and best reviewed games; copy json exports the active Stats view as chess-wraith-stats JSON.
+- Study rules need real samples (two games for an opening leak or repeated pattern, two errors for a weak phase, three timed moves under 30 s with an error); short archives get an honest empty state.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

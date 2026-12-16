@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.109.0 - 2026-12-16
+
+- feat: Study plan card ranks next actions from the filtered games' own leaks; Clean games card tracks the blunder-free streak and best reviewed games; copy json exports the active Stats view as chess-wraith-stats JSON.
+- Study rules need real samples (two games for an opening leak or repeated pattern, two errors for a weak phase, three timed moves under 30 s with an error); short archives get an honest empty state.
+
 ## 1.108.0 - 2026-12-16
 
 - feat: Threats card for loose pieces in Live and Pieces card in Stats
