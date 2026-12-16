@@ -969,7 +969,7 @@ check('a new game starts the fair-play profile from nothing', async (page) => {
   assert.equal(after.fairPlay, 'none yet', 'and the row starts from nothing');
 });
 
-check('auto play presses rematch on a real dialog and the next game starts', async (page) => {
+check('auto play presses the new game button on a real dialog and the next game starts', async (page) => {
   await page.navigate();
   const first = await page.evaluate(`(() => {
     const w = window;
@@ -1023,7 +1023,7 @@ check('auto play presses rematch on a real dialog and the next game starts', asy
     if (clicked.length) break;
     await sleep(100);
   }
-  assert.deepEqual(clicked, ['Rematch'], 'the bot pressed the rematch button after its pause');
+  assert.deepEqual(clicked, ['New 5 min'], 'the bot pressed the new game button after its pause, not the rematch');
   const after = await page.evaluate(`(() => {
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -1044,7 +1044,7 @@ check('auto play presses rematch on a real dialog and the next game starts', asy
   assert.equal(after.win, 1, 'the same dialog was not scored twice');
 });
 
-check('a declined rematch moves on to the next button the site offers', async (page) => {
+check('a declined next game moves on to the next button the site offers', async (page) => {
   await page.navigate();
   await page.evaluate(`(() => {
     const w = window;
@@ -1079,17 +1079,17 @@ check('a declined rematch moves on to the next button the site offers', async (p
     modal.setAttribute('data-fixture-dialog', '1');
     modal.innerHTML = '<div class="game-over-modal-header-component">tester won by checkmate</div>'
       + '<button type="button" data-act="rematch">Rematch</button>'
-      + '<button type="button" data-act="new5">New 5 min</button>';
+      + '<button type="button" data-act="new5">New 5 min</button>'
+      + '<button type="button" data-act="new10">New 10 min</button>';
     modal.addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (!b) return;
       w.__clicks.push(b.textContent.trim());
-      if (b.dataset.act === 'rematch') {
-        // The site keeps the dialog open and disables the button while the
-        // opponent has not answered.
+      if (b.dataset.act === 'new5') {
+        // The site keeps the dialog open and disables the button after a press.
         b.disabled = true;
         const note = document.createElement('span');
-        note.textContent = 'waiting for opponent';
+        note.textContent = 'starting the game';
         modal.appendChild(note);
         return;
       }
@@ -1106,7 +1106,7 @@ check('a declined rematch moves on to the next button the site offers', async (p
     if (clicked.length >= 2) break;
     await sleep(100);
   }
-  assert.deepEqual(clicked, ['Rematch', 'New 5 min'], 'the bot tried rematch, then the next button');
+  assert.deepEqual(clicked, ['New 5 min', 'New 10 min'], 'the bot tried the shortest new game, then the next button');
   const after = await page.evaluate(`(() => {
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -1164,7 +1164,7 @@ check('a dialog with no usable button arms the retry instead of parking the run'
   })()`);
   assert.equal(armed.tried, true, 'the miss is recorded');
   assert.equal(armed.timer, true, 'the cooldown ladder is armed, not a dead end');
-  assert.match(armed.warn, /no rematch button; retrying shortly/, 'the state names the cause');
+  assert.match(armed.warn, /no next game button; retrying shortly/, 'the state names the cause');
   assert.match(armed.row, /retrying shortly/, 'the warn row shows it');
 
   const reset = await page.evaluate(`(() => {
@@ -1428,7 +1428,7 @@ check('a resignation, an abandonment and a timeout are scored, not left unread',
 // Two whole games back to back through the real dialog: win, rematch, next
 // game, loss, rematch, next game. The counters, the rematch ladder and AUTO
 // have to survive both.
-check('auto walks two games in a row: rematch, loss, rematch', async (page) => {
+check('auto walks two games in a row: next game, loss, next game', async (page) => {
   await page.navigate();
   await page.evaluate(`(() => {
     const w = window;
@@ -1467,7 +1467,7 @@ check('auto walks two games in a row: rematch, loss, rematch', async (page) => {
       modal.className = 'game-over-modal-shell-container';
       modal.setAttribute('data-fixture-dialog', '1');
       modal.innerHTML = '<div class="game-over-modal-header-component">' + text + '</div>'
-        + '<button type="button">Rematch</button>';
+        + '<button type="button">New 5 min</button>';
       modal.addEventListener('click', (ev) => {
         const b = ev.target.closest('button');
         if (!b) return;
@@ -1487,7 +1487,7 @@ check('auto walks two games in a row: rematch, loss, rematch', async (page) => {
     if (clicks.length >= 1) break;
     await sleep(100);
   }
-  assert.deepEqual(clicks, ['Rematch'], 'the first rematch is pressed');
+  assert.deepEqual(clicks, ['New 5 min'], 'the first next game is pressed');
   const second = await page.evaluate(`(() => {
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -1511,7 +1511,7 @@ check('auto walks two games in a row: rematch, loss, rematch', async (page) => {
     if (clicks.length >= 2) break;
     await sleep(100);
   }
-  assert.deepEqual(clicks, ['Rematch', 'Rematch'], 'the second rematch is pressed too');
+  assert.deepEqual(clicks, ['New 5 min', 'New 5 min'], 'the second next game is pressed too');
   const after = await page.evaluate(`(() => {
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -1776,7 +1776,7 @@ check('the tilt guard stops AUTO after the configured loss streak', async (page)
     modal.className = 'game-over-modal-shell-container';
     modal.setAttribute('data-fixture-dialog', '1');
     modal.innerHTML = '<div class="game-over-modal-header-component">' + ${JSON.stringify(LOSS_DIALOG)} + '</div>'
-      + '<button type="button">Rematch</button>';
+      + '<button type="button">New 5 min</button>';
     modal.addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (!b) return;
@@ -1797,7 +1797,7 @@ check('the tilt guard stops AUTO after the configured loss streak', async (page)
     if (clicked.length) break;
     await sleep(100);
   }
-  assert.deepEqual(clicked, ['Rematch'], 'the bot asked for the next game');
+  assert.deepEqual(clicked, ['New 5 min'], 'the bot asked for the next game');
   const stopped = await page.evaluate(`(() => {
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -1805,7 +1805,7 @@ check('the tilt guard stops AUTO after the configured loss streak', async (page)
     second.className = 'game-over-modal-shell-container';
     second.setAttribute('data-fixture-dialog', '1');
     second.innerHTML = '<div class="game-over-modal-header-component">' + ${JSON.stringify(LOSS_DIALOG)} + '</div>'
-      + '<button type="button">Rematch</button>';
+      + '<button type="button">New 5 min</button>';
     document.body.appendChild(second);
     ChessWraith.scan();
     return {
