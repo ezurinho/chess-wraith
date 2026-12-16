@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.111.0 - 2026-12-16
+
+- chess 1.111.0: Drill queue card turns Study plan leaks into a per-account spaced review with done (1, 3, 7, 14, 30 days), again reset and opening filter
+
 ## 1.110.0 - 2026-12-16
 
 - chess 1.110.0: time controls and records cards, time_class CSV and stats JSON
