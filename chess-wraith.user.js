@@ -614,6 +614,16 @@ function gameReview(log) {
       ? { lost: g.lost, errors: g.errors, moves: g.moves }
       : { lost: 0, errors: 0, moves: 0 };
   }
+  // The same rows for the piece that moved. A piece with no graded move keeps
+  // its zero; the archive adds these up across games to name the piece that
+  // keeps costing material.
+  const pieces = {};
+  for (const key of ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king']) {
+    const g = groups.get('piece:' + key);
+    pieces[key] = g
+      ? { lost: g.lost, errors: g.errors, moves: g.moves }
+      : { lost: 0, errors: 0, moves: 0 };
+  }
   return {
     moves: entries.length,
     scored,
@@ -623,6 +633,7 @@ function gameReview(log) {
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
     phases,
+    pieces,
     timePressure: {
       timed: timePressure.timed,
       under30: packTimeBucket(timePressure.under30),
@@ -4940,6 +4951,111 @@ function openingBookLabel(sanMoves) {
   return info.book ? `${info.name} · book` : `${info.name} · out of book`;
 }
 
+// Hanging pieces are the single most common way a won game turns: a piece left
+// where it can be taken for nothing or for less than it is worth. Attackers are
+// read straight from the board grid the rules engine already parsed. A piece is
+// loose when the other side attacks it and either nothing defends it or the
+// cheapest attacker is worth less than it is. Pins and x-ray defenders are not
+// modelled, so a pinned defender can hide a loose piece; the line names the
+// material at stake, not the engine's verdict.
+const THREAT_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const THREAT_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const THREAT_FILES = 'abcdefgh';
+const KNIGHT_DELTAS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const SLIDE_RAYS = [
+  [1, 0, 'r'], [-1, 0, 'r'], [0, 1, 'r'], [0, -1, 'r'],
+  [1, 1, 'b'], [1, -1, 'b'], [-1, 1, 'b'], [-1, -1, 'b']
+];
+
+// Every piece of `byColor` that attacks the target square, cheapest first. The
+// same board grid the move generator uses, so a threat cannot disagree with a
+// legal move about what stands where.
+function squareAttackers(grid, toFile, toRank, byColor) {
+  if (!grid || toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) return [];
+  const at = (file, rank) => (file >= 0 && file < 8 && rank >= 0 && rank < 8 ? grid[rank][file] : null);
+  const is = (piece, kind) => Boolean(piece)
+    && (piece === piece.toUpperCase() ? 'w' : 'b') === byColor
+    && piece.toLowerCase() === kind;
+  const found = [];
+  // A white pawn sits one rank below the square it attacks; a black pawn one above.
+  const pawnRank = toRank + (byColor === 'w' ? -1 : 1);
+  for (const file of [toFile - 1, toFile + 1]) {
+    if (is(at(file, pawnRank), 'p')) found.push('p');
+  }
+  for (const [df, dr] of KNIGHT_DELTAS) {
+    if (is(at(toFile + df, toRank + dr), 'n')) { found.push('n'); break; }
+  }
+  for (const [df, dr] of SLIDE_RAYS) {
+    const diagonal = df !== 0 && dr !== 0;
+    let file = toFile + df;
+    let rank = toRank + dr;
+    while (file >= 0 && file < 8 && rank >= 0 && rank < 8) {
+      const piece = grid[rank][file];
+      if (piece) {
+        const kind = piece.toLowerCase();
+        const mine = (piece === piece.toUpperCase() ? 'w' : 'b') === byColor;
+        if (mine && (kind === (diagonal ? 'b' : 'r') || kind === 'q')) found.push(kind);
+        break;
+      }
+      file += df;
+      rank += dr;
+    }
+  }
+  let king = false;
+  for (let df = -1; df <= 1; df++) {
+    for (let dr = -1; dr <= 1; dr++) {
+      if (!df && !dr) continue;
+      if (is(at(toFile + df, toRank + dr), 'k')) king = true;
+    }
+  }
+  if (king) found.push('k');
+  return found.sort((a, b) => THREAT_VALUE[a] - THREAT_VALUE[b]);
+}
+
+function hangingPieces(fen, side, limit = 6) {
+  const state = typeof Chess === 'undefined' || !Chess.parseFen ? null : Chess.parseFen(String(fen || ''));
+  if (!state || !state.grid) return [];
+  const mine = side === 'b' ? 'b' : 'w';
+  const theirs = mine === 'w' ? 'b' : 'w';
+  const rows = [];
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const piece = state.grid[rank][file];
+      if (!piece) continue;
+      const color = piece === piece.toUpperCase() ? 'w' : 'b';
+      if (color !== mine) continue;
+      const kind = piece.toLowerCase();
+      if (kind === 'k') continue;
+      const attackers = squareAttackers(state.grid, file, rank, theirs);
+      if (!attackers.length) continue;
+      const defenders = squareAttackers(state.grid, file, rank, mine);
+      const value = THREAT_VALUE[kind];
+      // A defended piece attacked by something cheaper still loses the difference.
+      const loss = defenders.length ? Math.max(0, value - THREAT_VALUE[attackers[0]]) : value;
+      if (loss <= 0) continue;
+      rows.push({
+        square: `${THREAT_FILES[file]}${rank + 1}`,
+        piece: kind,
+        name: THREAT_NAME[kind],
+        value,
+        loss,
+        defended: defenders.length > 0,
+        attacker: THREAT_NAME[attackers[0]]
+      });
+    }
+  }
+  rows.sort((a, b) => b.loss - a.loss || b.value - a.value || a.square.localeCompare(b.square));
+  const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 6;
+  return rows.slice(0, cap);
+}
+
+function threatSummary(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return 'none';
+  const shown = list.slice(0, 2).map((row) => `${row.name} ${row.square} (${row.loss})`);
+  return list.length > 2 ? `${shown.join(', ')} +${list.length - 2}` : shown.join(', ');
+}
+
 // The card after every game: what the engine saw, not what the result screen says.
 // Every number here is already computed during play (the loss of each chosen
 // move, the swing of each opponent move); this file only turns them into one
@@ -5532,6 +5648,23 @@ function readReview(value) {
     }
     if (usable) phases = clean;
   }
+  // Piece rows from storage carry the same rule as phases: zero stays zero
+  // and a missing or junk row is zero, never a negative or a NaN.
+  let pieces = null;
+  if (value.pieces && typeof value.pieces === 'object' && !Array.isArray(value.pieces)) {
+    const clean = {};
+    let usable = false;
+    for (const key of PIECE_KEYS) {
+      const p = value.pieces[key];
+      const source = p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+      const lost = source ? reportCount(source.lost) : null;
+      const errors = source ? reportCount(source.errors) : null;
+      const moves = source ? reportCount(source.moves) : null;
+      if (lost !== null || errors !== null || moves !== null) usable = true;
+      clean[key] = { lost: lost ?? 0, errors: errors ?? 0, moves: moves ?? 0 };
+    }
+    if (usable) pieces = clean;
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -5547,6 +5680,7 @@ function readReview(value) {
     accuracy,
     worst,
     phases,
+    pieces,
     timePressure,
     pattern
   };
@@ -6264,6 +6398,7 @@ function reportConversion(list) {
 // carries its own phase rows, so the archive only adds them up; a game without
 // a review is not a sample, and a phase with no graded move keeps its zero.
 const PHASE_KEYS = ['opening', 'middle', 'endgame'];
+const PIECE_KEYS = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 function reportPhases(list) {
   const totals = {
     opening: { lost: 0, errors: 0, moves: 0 },
@@ -6304,6 +6439,51 @@ function reportPhases(list) {
     detail: games
       ? `${rows[0].lost} opening · ${rows[1].lost} middle game · ${rows[2].lost} endgame centipawns over ${games} reviewed game${games === 1 ? '' : 's'}.`
       : 'Finish a game with graded moves to see the phase breakdown.'
+  };
+}
+
+// Errors by the piece that moved, added up across the reviewed games in the
+// filter. A review stored before the piece rows existed is not a sample, and a
+// piece with no graded move keeps its zero instead of disappearing.
+function reportPieces(list) {
+  const totals = {};
+  for (const key of PIECE_KEYS) totals[key] = { lost: 0, errors: 0, moves: 0 };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const pieces = item.review && item.review.pieces;
+    if (!pieces || typeof pieces !== 'object') continue;
+    games += 1;
+    for (const key of PIECE_KEYS) {
+      const row = pieces[key];
+      if (!row || typeof row !== 'object') continue;
+      totals[key].lost += reportCount(row.lost) ?? 0;
+      totals[key].errors += reportCount(row.errors) ?? 0;
+      totals[key].moves += reportCount(row.moves) ?? 0;
+    }
+  }
+  const totalLost = PIECE_KEYS.reduce((sum, key) => sum + totals[key].lost, 0);
+  const rows = PIECE_KEYS.map((key) => ({
+    key,
+    label: REVIEW_PIECE_NAMES[key],
+    lost: totals[key].lost,
+    errors: totals[key].errors,
+    moves: totals[key].moves,
+    share: totalLost > 0 ? Math.round((totals[key].lost / totalLost) * 100) : null
+  }));
+  const spot = rows.slice().sort((a, b) => b.lost - a.lost || b.errors - a.errors || a.key.localeCompare(b.key))[0] || null;
+  return {
+    games,
+    totalLost,
+    rows,
+    worst: spot && spot.lost > 0 ? spot : null,
+    label: games && totalLost > 0
+      ? `${spot.label} · ${spot.share}% of the loss`
+      : games ? 'clean games' : 'no reviewed games',
+    detail: !games
+      ? 'Finish a game with graded moves to see the piece breakdown.'
+      : totalLost > 0
+        ? `Most loss came from ${spot.label}: ${spot.lost} centipawns over ${spot.moves} graded move${spot.moves === 1 ? '' : 's'}, ${spot.errors} error${spot.errors === 1 ? '' : 's'} (${spot.share}% of the total).`
+        : 'No centipawns lost with any piece in the reviewed games.'
   };
 }
 
@@ -7933,6 +8113,13 @@ const PANEL_HTML = `
             <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
           </div>
         </div>
+        <div class="card" data-el="threatCard">
+          <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>
+          <div class="rows">
+            <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper">–</b></div>
+            <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper">–</b></div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Account</span><span class="card-s">profile only</span></div>
           <div class="rows">
@@ -8162,6 +8349,18 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
             <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
             <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Pieces</span><span class="card-s" data-el="pieceSamples">loss by piece moved</span></div>
+          <div class="spread-cap"><span>loss by piece moved</span><b data-el="pieceSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Pawn</span><b data-el="piecePawn">–</b></div>
+            <div class="row"><span>Knight</span><b data-el="pieceKnight">–</b></div>
+            <div class="row"><span>Bishop</span><b data-el="pieceBishop">–</b></div>
+            <div class="row"><span>Rook</span><b data-el="pieceRook">–</b></div>
+            <div class="row"><span>Queen</span><b data-el="pieceQueen">–</b></div>
+            <div class="row"><span>King</span><b data-el="pieceKing">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -8699,6 +8898,73 @@ class WraithPanel {
       el.title = graded
         ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
         : `No graded move in the ${row.label} across the reviewed games.`;
+    }
+  }
+
+  // Errors by the piece that moved, added up across the reviewed games in the
+  // filter. A piece with no graded move reads as no moves, never as a clean one.
+  paintPieces(data) {
+    const d = data || reportPieces([]);
+    if (this.el.pieceSamples) {
+      this.el.pieceSamples.textContent = d.games ? `${d.games} reviewed` : 'loss by piece moved';
+    }
+    if (this.el.pieceSummary) {
+      this.el.pieceSummary.textContent = d.games ? d.label : '–';
+      this.el.pieceSummary.title = d.detail;
+    }
+    const cells = [
+      [this.el.piecePawn, d.rows[0]],
+      [this.el.pieceKnight, d.rows[1]],
+      [this.el.pieceBishop, d.rows[2]],
+      [this.el.pieceRook, d.rows[3]],
+      [this.el.pieceQueen, d.rows[4]],
+      [this.el.pieceKing, d.rows[5]]
+    ];
+    for (const [el, row] of cells) {
+      if (!el || !row) continue;
+      const graded = d.games > 0 && row.moves > 0;
+      el.textContent = graded
+        ? `${row.lost} cp · ${row.errors} err · ${row.share ?? 0}%`
+        : (d.games ? 'no moves' : '–');
+      el.title = graded
+        ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
+        : `No graded ${row.label.replace(/ moves$/, '')} move in the reviewed games.`;
+    }
+  }
+
+  // Loose pieces on the current board: what the opponent can take from us and
+  // what we can take from them. No readable board reads as no board, never as
+  // a clean position.
+  paintThreats(data) {
+    const has = Boolean(data && (Array.isArray(data.you) || Array.isArray(data.them)));
+    const you = has && Array.isArray(data.you) ? data.you : [];
+    const them = has && Array.isArray(data.them) ? data.them : [];
+    if (this.el.threatCard) this.el.threatCard.dataset.state = has ? (you.length ? 'watch' : 'ok') : 'none';
+    if (this.el.threatState) {
+      this.el.threatState.textContent = has
+        ? (you.length ? `${you.length} hanging` : 'none hanging')
+        : 'no board';
+    }
+    const detail = (rows) => rows
+      .map((row) => `${row.name} ${row.square} (${row.loss} for a ${row.attacker}, ${row.defended ? 'defended' : 'undefended'})`)
+      .join('; ');
+    if (this.el.threatMine) {
+      this.el.threatMine.textContent = has ? threatSummary(you) : '–';
+      this.el.threatMine.className = has ? (you.length ? 'warn' : 'good') : '';
+      this.el.threatMine.title = !has
+        ? 'Open a game to read the threats.'
+        : you.length
+          ? `Attacked and not held: ${detail(you)}.`
+          : 'No loose piece on your side of the board.';
+    }
+    if (this.el.threatTheirs) {
+      this.el.threatTheirs.textContent = has ? threatSummary(them) : '–';
+      this.el.threatTheirs.className = has && them.length ? 'good' : '';
+      this.el.threatTheirs.title = !has
+        ? 'Open a game to read the threats.'
+        : them.length
+          ? `Loose on their side: ${detail(them)}.`
+          : 'No loose piece on their side of the board.';
     }
   }
 
@@ -9809,6 +10075,7 @@ class WraithPanel {
     this.el.clockLeftCard.textContent = plan.active ? `${Math.round(plan.clock)}s` : '–';
     this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
     this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
+    this.paintThreats(v.threats);
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
     this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
     this.el.warn.title = warn;
@@ -10061,6 +10328,7 @@ class WraithPanel {
     this.paintRivals(history ? reportRivals(filtered) : null);
     this.paintConversion(history ? reportConversion(filtered) : null);
     this.paintPhases(history ? reportPhases(filtered) : null);
+    this.paintPieces(history ? reportPieces(filtered) : null);
     this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
@@ -11462,6 +11730,15 @@ function statusView() {
         { mateIn: state.analysis.lines[0].mateIn })
       : '',
     openingBook: snap ? openingBookLabel(openingPrefix(snap)) : '',
+    // Hanging pieces on the current board: ours first (what the opponent can
+    // take), then theirs (loose material we can take). Null when there is no
+    // readable board, so the panel says no board instead of none loose.
+    threats: snap && snap.fen
+      ? {
+        you: hangingPieces(snap.fen, side),
+        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w')
+      }
+      : null,
     moveLog: state.moveLog.slice(),
     elo: state.effectiveElo,
     eloSource: state.eloSource,

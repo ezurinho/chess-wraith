@@ -423,6 +423,16 @@ function gameReview(log) {
       ? { lost: g.lost, errors: g.errors, moves: g.moves }
       : { lost: 0, errors: 0, moves: 0 };
   }
+  // The same rows for the piece that moved. A piece with no graded move keeps
+  // its zero; the archive adds these up across games to name the piece that
+  // keeps costing material.
+  const pieces = {};
+  for (const key of ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king']) {
+    const g = groups.get('piece:' + key);
+    pieces[key] = g
+      ? { lost: g.lost, errors: g.errors, moves: g.moves }
+      : { lost: 0, errors: 0, moves: 0 };
+  }
   return {
     moves: entries.length,
     scored,
@@ -432,6 +442,7 @@ function gameReview(log) {
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
     phases,
+    pieces,
     timePressure: {
       timed: timePressure.timed,
       under30: packTimeBucket(timePressure.under30),

@@ -1193,6 +1193,15 @@ function statusView() {
         { mateIn: state.analysis.lines[0].mateIn })
       : '',
     openingBook: snap ? openingBookLabel(openingPrefix(snap)) : '',
+    // Hanging pieces on the current board: ours first (what the opponent can
+    // take), then theirs (loose material we can take). Null when there is no
+    // readable board, so the panel says no board instead of none loose.
+    threats: snap && snap.fen
+      ? {
+        you: hangingPieces(snap.fen, side),
+        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w')
+      }
+      : null,
     moveLog: state.moveLog.slice(),
     elo: state.effectiveElo,
     eloSource: state.eloSource,

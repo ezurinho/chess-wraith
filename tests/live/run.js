@@ -2564,6 +2564,130 @@ check('round 70: Time trouble, Worst games and the review CSV work in the panel'
   await page.resetViewport();
 });
 
+check('round 71: Threats and Pieces cards paint and fit', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const loose = [{ square: 'c3', piece: 'n', name: 'knight', value: 3, loss: 3, defended: false, attacker: 'pawn' }];
+    ChessWraith.panel.setTab('live', false);
+    ChessWraith.panel.render(Object.assign({}, ChessWraith.panel.lastView, { threats: { you: loose, them: [] } }));
+    const el = ChessWraith.panel.el;
+    const tCard = el.threatCard;
+    const liveFits = tCard.scrollWidth <= tCard.clientWidth + 1;
+    const live = {
+      state: el.threatState.textContent,
+      mine: el.threatMine.textContent,
+      theirs: el.threatTheirs.textContent,
+      cardState: el.threatCard.dataset.state
+    };
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: 1000, review: {
+        errors: 2, inaccuracy: 1, mistake: 0, blunder: 1, accuracy: 70,
+        pieces: { pawn: { lost: 20, errors: 0, moves: 4 }, knight: { lost: 260, errors: 2, moves: 3 } }
+      } },
+      { result: 'win', color: 'white', opening: 'e4', at: 2000, review: {
+        errors: 0, accuracy: 92,
+        pieces: { pawn: { lost: 10, errors: 0, moves: 5 }, knight: { lost: 60, errors: 1, moves: 2 } }
+      } }
+    ];
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const pCard = el.pieceSummary.closest('.card');
+    return {
+      live,
+      liveFits,
+      summary: el.pieceSummary.textContent,
+      samples: el.pieceSamples.textContent,
+      pawn: el.piecePawn.textContent,
+      knight: el.pieceKnight.textContent,
+      queen: el.pieceQueen.textContent,
+      fits: pCard.scrollWidth <= pCard.clientWidth + 1
+    };
+  })()`);
+  assert.equal(wide.live.state, '1 hanging');
+  assert.equal(wide.live.mine, 'knight c3 (3)');
+  assert.equal(wide.live.theirs, 'none');
+  assert.equal(wide.live.cardState, 'watch');
+  assert.equal(wide.liveFits, true, 'the Threats card fits the panel at 1366');
+  assert.equal(wide.samples, '2 reviewed');
+  assert.equal(wide.summary, 'knight moves · 91% of the loss');
+  assert.equal(wide.pawn, '30 cp · 0 err · 9%');
+  assert.equal(wide.knight, '320 cp · 3 err · 91%');
+  assert.equal(wide.queen, 'no moves');
+  assert.equal(wide.fits, true, 'the Pieces card fits the panel at 1366');
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    const el = ChessWraith.panel.el;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const pCard = el.pieceSummary.closest('.card');
+    const piecesFits = pCard.scrollWidth <= pCard.clientWidth + 1;
+    const loose = [{ square: 'c3', piece: 'n', name: 'knight', value: 3, loss: 3, defended: false, attacker: 'pawn' }];
+    ChessWraith.panel.setTab('live', false);
+    ChessWraith.panel.render(Object.assign({}, ChessWraith.panel.lastView, { threats: { you: loose, them: [] } }));
+    return {
+      vw: window.innerWidth,
+      piecesFits,
+      threatFits: el.threatCard.scrollWidth <= el.threatCard.clientWidth + 1,
+      mine: el.threatMine.textContent
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.piecesFits, true, 'the Pieces card holds 360 px');
+  assert.equal(narrow.threatFits, true, 'the Threats card holds 360 px');
+  assert.equal(narrow.mine, 'knight c3 (3)');
+  await page.resetViewport();
+});
+
+check('the panel fits 1920, 1366, 1280 and 1024 wide screens', async (page) => {
+  await page.navigate();
+  const sizes = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }];
+  for (const size of sizes) {
+    await page.viewport(size.w, size.h);
+    const info = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.cfg.panelW = null;
+      p.cfg.panelH = null;
+      p.panel.style.width = '';
+      p.panel.style.height = '';
+      const measure = (tab) => {
+        p.setTab(tab, false);
+        const box = p.panel.getBoundingClientRect();
+        const views = p.el.chart.closest('.views');
+        const cards = [...views.querySelectorAll('.card')];
+        const bad = cards.filter((card) => {
+          const r = card.getBoundingClientRect();
+          return r.width > 0 && r.right > box.right + 1;
+        }).length;
+        return {
+          panelLeft: box.left,
+          panelRight: box.right,
+          overflow: views.scrollWidth - views.clientWidth,
+          bad
+        };
+      };
+      p.setTab('live', false);
+      const live = measure('live');
+      const threat = p.el.threatCard.getBoundingClientRect();
+      const next = p.el.threatCard.nextElementSibling;
+      const gap = next ? next.getBoundingClientRect().top - threat.bottom : 1;
+      const stats = measure('stats');
+      p.setTab('live', false);
+      return { live, stats, gap, vw: window.innerWidth };
+    })()`);
+    assert.equal(info.vw, size.w, `the screen is really ${size.w} px`);
+    assert.ok(info.live.panelLeft >= -0.5 && info.live.panelRight <= size.w + 0.5, 'the panel fits the screen');
+    assert.ok(info.live.overflow <= 1, `no Live overflow at ${size.w}: ${info.live.overflow}`);
+    assert.equal(info.live.bad, 0, `no Live card crosses the panel at ${size.w}`);
+    assert.ok(info.stats.overflow <= 1, `no Stats overflow at ${size.w}: ${info.stats.overflow}`);
+    assert.equal(info.stats.bad, 0, `no Stats card crosses the panel at ${size.w}`);
+    assert.ok(info.gap >= 0, 'the Threats card does not overlap the next card');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `panel-${size.w}x${size.h}.png`));
+    }
+  }
+  await page.resetViewport();
+});
+
 check('the setup check opens with a summary and fifteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {

@@ -590,6 +590,23 @@ function readReview(value) {
     }
     if (usable) phases = clean;
   }
+  // Piece rows from storage carry the same rule as phases: zero stays zero
+  // and a missing or junk row is zero, never a negative or a NaN.
+  let pieces = null;
+  if (value.pieces && typeof value.pieces === 'object' && !Array.isArray(value.pieces)) {
+    const clean = {};
+    let usable = false;
+    for (const key of PIECE_KEYS) {
+      const p = value.pieces[key];
+      const source = p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+      const lost = source ? reportCount(source.lost) : null;
+      const errors = source ? reportCount(source.errors) : null;
+      const moves = source ? reportCount(source.moves) : null;
+      if (lost !== null || errors !== null || moves !== null) usable = true;
+      clean[key] = { lost: lost ?? 0, errors: errors ?? 0, moves: moves ?? 0 };
+    }
+    if (usable) pieces = clean;
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -605,6 +622,7 @@ function readReview(value) {
     accuracy,
     worst,
     phases,
+    pieces,
     timePressure,
     pattern
   };
@@ -1322,6 +1340,7 @@ function reportConversion(list) {
 // carries its own phase rows, so the archive only adds them up; a game without
 // a review is not a sample, and a phase with no graded move keeps its zero.
 const PHASE_KEYS = ['opening', 'middle', 'endgame'];
+const PIECE_KEYS = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 function reportPhases(list) {
   const totals = {
     opening: { lost: 0, errors: 0, moves: 0 },
@@ -1362,6 +1381,51 @@ function reportPhases(list) {
     detail: games
       ? `${rows[0].lost} opening · ${rows[1].lost} middle game · ${rows[2].lost} endgame centipawns over ${games} reviewed game${games === 1 ? '' : 's'}.`
       : 'Finish a game with graded moves to see the phase breakdown.'
+  };
+}
+
+// Errors by the piece that moved, added up across the reviewed games in the
+// filter. A review stored before the piece rows existed is not a sample, and a
+// piece with no graded move keeps its zero instead of disappearing.
+function reportPieces(list) {
+  const totals = {};
+  for (const key of PIECE_KEYS) totals[key] = { lost: 0, errors: 0, moves: 0 };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const pieces = item.review && item.review.pieces;
+    if (!pieces || typeof pieces !== 'object') continue;
+    games += 1;
+    for (const key of PIECE_KEYS) {
+      const row = pieces[key];
+      if (!row || typeof row !== 'object') continue;
+      totals[key].lost += reportCount(row.lost) ?? 0;
+      totals[key].errors += reportCount(row.errors) ?? 0;
+      totals[key].moves += reportCount(row.moves) ?? 0;
+    }
+  }
+  const totalLost = PIECE_KEYS.reduce((sum, key) => sum + totals[key].lost, 0);
+  const rows = PIECE_KEYS.map((key) => ({
+    key,
+    label: REVIEW_PIECE_NAMES[key],
+    lost: totals[key].lost,
+    errors: totals[key].errors,
+    moves: totals[key].moves,
+    share: totalLost > 0 ? Math.round((totals[key].lost / totalLost) * 100) : null
+  }));
+  const spot = rows.slice().sort((a, b) => b.lost - a.lost || b.errors - a.errors || a.key.localeCompare(b.key))[0] || null;
+  return {
+    games,
+    totalLost,
+    rows,
+    worst: spot && spot.lost > 0 ? spot : null,
+    label: games && totalLost > 0
+      ? `${spot.label} · ${spot.share}% of the loss`
+      : games ? 'clean games' : 'no reviewed games',
+    detail: !games
+      ? 'Finish a game with graded moves to see the piece breakdown.'
+      : totalLost > 0
+        ? `Most loss came from ${spot.label}: ${spot.lost} centipawns over ${spot.moves} graded move${spot.moves === 1 ? '' : 's'}, ${spot.errors} error${spot.errors === 1 ? '' : 's'} (${spot.share}% of the total).`
+        : 'No centipawns lost with any piece in the reviewed games.'
   };
 }
 

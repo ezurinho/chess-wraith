@@ -773,6 +773,13 @@ const PANEL_HTML = `
             <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
           </div>
         </div>
+        <div class="card" data-el="threatCard">
+          <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>
+          <div class="rows">
+            <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper">–</b></div>
+            <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper">–</b></div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Account</span><span class="card-s">profile only</span></div>
           <div class="rows">
@@ -1002,6 +1009,18 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
             <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
             <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Pieces</span><span class="card-s" data-el="pieceSamples">loss by piece moved</span></div>
+          <div class="spread-cap"><span>loss by piece moved</span><b data-el="pieceSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Pawn</span><b data-el="piecePawn">–</b></div>
+            <div class="row"><span>Knight</span><b data-el="pieceKnight">–</b></div>
+            <div class="row"><span>Bishop</span><b data-el="pieceBishop">–</b></div>
+            <div class="row"><span>Rook</span><b data-el="pieceRook">–</b></div>
+            <div class="row"><span>Queen</span><b data-el="pieceQueen">–</b></div>
+            <div class="row"><span>King</span><b data-el="pieceKing">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -1539,6 +1558,73 @@ class WraithPanel {
       el.title = graded
         ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
         : `No graded move in the ${row.label} across the reviewed games.`;
+    }
+  }
+
+  // Errors by the piece that moved, added up across the reviewed games in the
+  // filter. A piece with no graded move reads as no moves, never as a clean one.
+  paintPieces(data) {
+    const d = data || reportPieces([]);
+    if (this.el.pieceSamples) {
+      this.el.pieceSamples.textContent = d.games ? `${d.games} reviewed` : 'loss by piece moved';
+    }
+    if (this.el.pieceSummary) {
+      this.el.pieceSummary.textContent = d.games ? d.label : '–';
+      this.el.pieceSummary.title = d.detail;
+    }
+    const cells = [
+      [this.el.piecePawn, d.rows[0]],
+      [this.el.pieceKnight, d.rows[1]],
+      [this.el.pieceBishop, d.rows[2]],
+      [this.el.pieceRook, d.rows[3]],
+      [this.el.pieceQueen, d.rows[4]],
+      [this.el.pieceKing, d.rows[5]]
+    ];
+    for (const [el, row] of cells) {
+      if (!el || !row) continue;
+      const graded = d.games > 0 && row.moves > 0;
+      el.textContent = graded
+        ? `${row.lost} cp · ${row.errors} err · ${row.share ?? 0}%`
+        : (d.games ? 'no moves' : '–');
+      el.title = graded
+        ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
+        : `No graded ${row.label.replace(/ moves$/, '')} move in the reviewed games.`;
+    }
+  }
+
+  // Loose pieces on the current board: what the opponent can take from us and
+  // what we can take from them. No readable board reads as no board, never as
+  // a clean position.
+  paintThreats(data) {
+    const has = Boolean(data && (Array.isArray(data.you) || Array.isArray(data.them)));
+    const you = has && Array.isArray(data.you) ? data.you : [];
+    const them = has && Array.isArray(data.them) ? data.them : [];
+    if (this.el.threatCard) this.el.threatCard.dataset.state = has ? (you.length ? 'watch' : 'ok') : 'none';
+    if (this.el.threatState) {
+      this.el.threatState.textContent = has
+        ? (you.length ? `${you.length} hanging` : 'none hanging')
+        : 'no board';
+    }
+    const detail = (rows) => rows
+      .map((row) => `${row.name} ${row.square} (${row.loss} for a ${row.attacker}, ${row.defended ? 'defended' : 'undefended'})`)
+      .join('; ');
+    if (this.el.threatMine) {
+      this.el.threatMine.textContent = has ? threatSummary(you) : '–';
+      this.el.threatMine.className = has ? (you.length ? 'warn' : 'good') : '';
+      this.el.threatMine.title = !has
+        ? 'Open a game to read the threats.'
+        : you.length
+          ? `Attacked and not held: ${detail(you)}.`
+          : 'No loose piece on your side of the board.';
+    }
+    if (this.el.threatTheirs) {
+      this.el.threatTheirs.textContent = has ? threatSummary(them) : '–';
+      this.el.threatTheirs.className = has && them.length ? 'good' : '';
+      this.el.threatTheirs.title = !has
+        ? 'Open a game to read the threats.'
+        : them.length
+          ? `Loose on their side: ${detail(them)}.`
+          : 'No loose piece on their side of the board.';
     }
   }
 
@@ -2649,6 +2735,7 @@ class WraithPanel {
     this.el.clockLeftCard.textContent = plan.active ? `${Math.round(plan.clock)}s` : '–';
     this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
     this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
+    this.paintThreats(v.threats);
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
     this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
     this.el.warn.title = warn;
@@ -2901,6 +2988,7 @@ class WraithPanel {
     this.paintRivals(history ? reportRivals(filtered) : null);
     this.paintConversion(history ? reportConversion(filtered) : null);
     this.paintPhases(history ? reportPhases(filtered) : null);
+    this.paintPieces(history ? reportPieces(filtered) : null);
     this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);

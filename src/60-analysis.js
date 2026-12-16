@@ -671,3 +671,108 @@ function openingBookLabel(sanMoves) {
   if (!info.name) return '–';
   return info.book ? `${info.name} · book` : `${info.name} · out of book`;
 }
+
+// Hanging pieces are the single most common way a won game turns: a piece left
+// where it can be taken for nothing or for less than it is worth. Attackers are
+// read straight from the board grid the rules engine already parsed. A piece is
+// loose when the other side attacks it and either nothing defends it or the
+// cheapest attacker is worth less than it is. Pins and x-ray defenders are not
+// modelled, so a pinned defender can hide a loose piece; the line names the
+// material at stake, not the engine's verdict.
+const THREAT_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const THREAT_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const THREAT_FILES = 'abcdefgh';
+const KNIGHT_DELTAS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+const SLIDE_RAYS = [
+  [1, 0, 'r'], [-1, 0, 'r'], [0, 1, 'r'], [0, -1, 'r'],
+  [1, 1, 'b'], [1, -1, 'b'], [-1, 1, 'b'], [-1, -1, 'b']
+];
+
+// Every piece of `byColor` that attacks the target square, cheapest first. The
+// same board grid the move generator uses, so a threat cannot disagree with a
+// legal move about what stands where.
+function squareAttackers(grid, toFile, toRank, byColor) {
+  if (!grid || toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) return [];
+  const at = (file, rank) => (file >= 0 && file < 8 && rank >= 0 && rank < 8 ? grid[rank][file] : null);
+  const is = (piece, kind) => Boolean(piece)
+    && (piece === piece.toUpperCase() ? 'w' : 'b') === byColor
+    && piece.toLowerCase() === kind;
+  const found = [];
+  // A white pawn sits one rank below the square it attacks; a black pawn one above.
+  const pawnRank = toRank + (byColor === 'w' ? -1 : 1);
+  for (const file of [toFile - 1, toFile + 1]) {
+    if (is(at(file, pawnRank), 'p')) found.push('p');
+  }
+  for (const [df, dr] of KNIGHT_DELTAS) {
+    if (is(at(toFile + df, toRank + dr), 'n')) { found.push('n'); break; }
+  }
+  for (const [df, dr] of SLIDE_RAYS) {
+    const diagonal = df !== 0 && dr !== 0;
+    let file = toFile + df;
+    let rank = toRank + dr;
+    while (file >= 0 && file < 8 && rank >= 0 && rank < 8) {
+      const piece = grid[rank][file];
+      if (piece) {
+        const kind = piece.toLowerCase();
+        const mine = (piece === piece.toUpperCase() ? 'w' : 'b') === byColor;
+        if (mine && (kind === (diagonal ? 'b' : 'r') || kind === 'q')) found.push(kind);
+        break;
+      }
+      file += df;
+      rank += dr;
+    }
+  }
+  let king = false;
+  for (let df = -1; df <= 1; df++) {
+    for (let dr = -1; dr <= 1; dr++) {
+      if (!df && !dr) continue;
+      if (is(at(toFile + df, toRank + dr), 'k')) king = true;
+    }
+  }
+  if (king) found.push('k');
+  return found.sort((a, b) => THREAT_VALUE[a] - THREAT_VALUE[b]);
+}
+
+function hangingPieces(fen, side, limit = 6) {
+  const state = typeof Chess === 'undefined' || !Chess.parseFen ? null : Chess.parseFen(String(fen || ''));
+  if (!state || !state.grid) return [];
+  const mine = side === 'b' ? 'b' : 'w';
+  const theirs = mine === 'w' ? 'b' : 'w';
+  const rows = [];
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const piece = state.grid[rank][file];
+      if (!piece) continue;
+      const color = piece === piece.toUpperCase() ? 'w' : 'b';
+      if (color !== mine) continue;
+      const kind = piece.toLowerCase();
+      if (kind === 'k') continue;
+      const attackers = squareAttackers(state.grid, file, rank, theirs);
+      if (!attackers.length) continue;
+      const defenders = squareAttackers(state.grid, file, rank, mine);
+      const value = THREAT_VALUE[kind];
+      // A defended piece attacked by something cheaper still loses the difference.
+      const loss = defenders.length ? Math.max(0, value - THREAT_VALUE[attackers[0]]) : value;
+      if (loss <= 0) continue;
+      rows.push({
+        square: `${THREAT_FILES[file]}${rank + 1}`,
+        piece: kind,
+        name: THREAT_NAME[kind],
+        value,
+        loss,
+        defended: defenders.length > 0,
+        attacker: THREAT_NAME[attackers[0]]
+      });
+    }
+  }
+  rows.sort((a, b) => b.loss - a.loss || b.value - a.value || a.square.localeCompare(b.square));
+  const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 6;
+  return rows.slice(0, cap);
+}
+
+function threatSummary(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return 'none';
+  const shown = list.slice(0, 2).map((row) => `${row.name} ${row.square} (${row.loss})`);
+  return list.length > 2 ? `${shown.join(', ')} +${list.length - 2}` : shown.join(', ');
+}
