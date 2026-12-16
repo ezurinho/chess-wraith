@@ -3,16 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.97-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.97) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.101.98-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.98) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.97](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.97) · 2026-12-15**
+**[1.101.98](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.98) · 2026-12-16**
 
-- Blunder shield (on by default, switch in Tune): the chooser removes any non-book move that loses 25 cp or more before the weighted pick, so the human slack is spent only on near-equal moves. Weak-account level play keeps its deliberate misses. In the seeded chooser model, win rate goes from 68.7% to 86.4% and the blunder rate (>=25 cp) from 4.4% to 0.0% (model regression signal, not a rating claim; no real Chess.com game was played).
-- The live winning-chances graph and the automatic next match/rematch ladder are covered by the existing real-browser checks; this round adds a real-switch check for the shield in Tune.
-- Docs: docs/ROUND60.md; unit checks for the shield, its saved switch and the level-play exemption.
+- test: live browser checks follow the auto-next ladder (new game button, no rematch)
+- feat: auto next instead of auto rematch — the button ladder asks for a new game, preferRematch opt-in
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

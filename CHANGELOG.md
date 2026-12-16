@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.101.98 - 2026-12-16
+
+- test: live browser checks follow the auto-next ladder (new game button, no rematch)
+- feat: auto next instead of auto rematch — the button ladder asks for a new game, preferRematch opt-in
+
 ## 1.101.97 - 2026-12-15
 
 - Blunder shield (on by default, switch in Tune): the chooser removes any non-book move that loses 25 cp or more before the weighted pick, so the human slack is spent only on near-equal moves. Weak-account level play keeps its deliberate misses. In the seeded chooser model, win rate goes from 68.7% to 86.4% and the blunder rate (>=25 cp) from 4.4% to 0.0% (model regression signal, not a rating claim; no real Chess.com game was played).
