@@ -50,7 +50,7 @@ const PANEL_CSS = `
   --acc:hsl(var(--nt-hue) 88% 64%);--acc-2:hsl(calc(var(--nt-hue) + 46) 92% 72%);
   --ink:#f6f7ff;--ink-2:#d9dcf0;--dim:#8d90a6;--dim-2:#8a8da3;
   --bg-hi:rgba(11,11,19,.985);--bg-lo:rgba(5,5,10,.995);
-  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 8s linear infinite;
+  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 6s linear infinite;
 }
 .panel[data-theme="rgb"]::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:1px solid hsl(var(--nt-hue) 92% 68%);z-index:6}
 .panel[data-theme="rgb"] .title{color:hsl(var(--nt-hue) 92% 72%)}
@@ -839,6 +839,7 @@ const PANEL_HTML = `
             <div class="row"><span>Accuracy</span><b data-el="reviewAccuracy">–</b></div>
             <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
+            <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
           </div>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
@@ -954,6 +955,25 @@ const PANEL_HTML = `
           <div class="spread-cap"><span>score by rival strength</span><b data-el="rivalSummary">–</b></div>
           <div class="rival-chart" data-el="rivalChart" role="img" aria-label="No rated rivals yet"></div>
           <div class="block-axis" aria-hidden="true"><span>stronger</span><span>even</span><span>weaker</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Conversion</span><span class="card-s" data-el="convSamples">led by 3+ pawns</span></div>
+          <div class="spread-cap"><span>won after leading</span><b data-el="convSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Winning leads</span><b data-el="convLeads">–</b></div>
+            <div class="row"><span>Converted</span><b data-el="convWon">–</b></div>
+            <div class="row"><span>Blown</span><b data-el="convBlown">–</b></div>
+            <div class="row"><span>Worst slip</span><b data-el="convWorst">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Phases</span><span class="card-s" data-el="phaseSamples">opening · middle · endgame</span></div>
+          <div class="spread-cap"><span>loss by phase</span><b data-el="phaseSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
+            <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
+            <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
@@ -1399,13 +1419,83 @@ class WraithPanel {
     box.replaceChildren(...nodes);
   }
 
+  // Blown wins: only games with a recorded peak count. A lead of three pawns
+  // or more that did not end in a win is the number the card is named for.
+  paintConversion(data) {
+    const d = data || reportConversion([]);
+    if (this.el.convSamples) {
+      this.el.convSamples.textContent = d.games
+        ? `${d.games} game${d.games === 1 ? '' : 's'} read`
+        : 'led by 3+ pawns';
+    }
+    if (this.el.convSummary) {
+      this.el.convSummary.textContent = d.leads ? `${d.rate}%` : '–';
+      this.el.convSummary.title = d.leads
+        ? `Won ${d.won} of ${d.leads} games that reached a winning lead. ${d.detail}`
+        : 'A game needs a recorded peak of +3.00 or more on your turn.';
+    }
+    if (this.el.convLeads) {
+      this.el.convLeads.textContent = d.leads ? String(d.leads) : '–';
+      this.el.convLeads.title = 'Games in this filter where your side led by three pawns or more on your own turn.';
+    }
+    if (this.el.convWon) {
+      this.el.convWon.textContent = d.leads ? `${d.won} · ${d.rate}%` : '–';
+      this.el.convWon.title = 'Winning leads converted into a win.';
+    }
+    if (this.el.convBlown) {
+      this.el.convBlown.textContent = d.leads ? `${d.blown}${d.blown ? ` (${d.drew}D ${d.lost}L)` : ''}` : '–';
+      this.el.convBlown.title = 'Games led by three pawns or more and drawn or lost.';
+    }
+    if (this.el.convWorst) {
+      this.el.convWorst.textContent = d.worst ? `${leadText(d.worst.peakCp)} ${d.worst.result}` : '–';
+      this.el.convWorst.title = d.worst
+        ? `Biggest lead given away: ${leadText(d.worst.peakCp)}, finished ${d.worst.result}.`
+        : 'No winning lead given away in this filter.';
+    }
+  }
+
+  // Errors by phase: the reviewed games in the filter add up their phase rows.
+  // A phase with no graded move reads as zero loss, not as a missing sample.
+  paintPhases(data) {
+    const d = data || reportPhases([]);
+    if (this.el.phaseSamples) {
+      this.el.phaseSamples.textContent = d.games
+        ? `${d.games} reviewed`
+        : 'opening · middle · endgame';
+    }
+    if (this.el.phaseSummary) {
+      this.el.phaseSummary.textContent = d.games ? (d.worst ? d.label : 'no loss') : '–';
+      this.el.phaseSummary.title = d.games ? d.detail : 'Finish a game with graded moves to see the phase breakdown.';
+    }
+    const cells = [
+      [this.el.phaseOpening, d.rows[0]],
+      [this.el.phaseMiddle, d.rows[1]],
+      [this.el.phaseEndgame, d.rows[2]]
+    ];
+    for (const [el, row] of cells) {
+      if (!el || !row) continue;
+      const graded = d.games > 0 && row.moves > 0;
+      el.textContent = graded
+        ? `${row.lost} cp · ${row.errors} err · ${row.share ?? 0}%`
+        : (d.games ? 'no loss' : '–');
+      el.title = graded
+        ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
+        : `No graded move in the ${row.label} across the reviewed games.`;
+    }
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
     const view = this.lastView || {};
     const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
-    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null, level: archive ? reportLevel(archive) : null, rivals: archive ? reportRivals(archive) : null }));
+    const rows = doctorRows(Object.assign({}, view, {
+      sessions: archive ? reportSessions(archive) : null,
+      level: archive ? reportLevel(archive) : null,
+      rivals: archive ? reportRivals(archive) : null,
+      conversion: archive ? reportConversion(archive) : null
+    }));
     const counts = doctorSummary(rows);
     if (this.el.doctorLine) {
       this.el.doctorLine.hidden = false;
@@ -2055,6 +2145,13 @@ class WraithPanel {
     this.el.reviewGame.textContent = rep && rep.result
       ? `${rep.result}${rep.at ? ` · ${eventLabel(rep.at, Date.now())}` : ''}`
       : 'none yet';
+    // Peak lead is a report field, not a review field: it is shown with or
+    // without a graded move list, because the engine read the position either way.
+    const peak = rep && Number.isFinite(rep.peakCp) ? rep.peakCp : null;
+    this.el.reviewPeak.textContent = peak === null ? '–' : leadText(peak);
+    this.el.reviewPeak.title = peak === null
+      ? 'No engine read on your turns in the last finished game.'
+      : `Best position in the last finished game from your side: ${leadText(peak)}. A lead of +3.0 or more counts as a winning lead in Stats.`;
     if (!review) {
       this.el.reviewErrors.textContent = '–';
       this.el.reviewErrors.className = '';
@@ -2596,6 +2693,8 @@ class WraithPanel {
     this.paintSessions(history ? reportSessions(filtered) : null);
     this.paintLevel(history ? reportLevel(filtered) : null);
     this.paintRivals(history ? reportRivals(filtered) : null);
+    this.paintConversion(history ? reportConversion(filtered) : null);
+    this.paintPhases(history ? reportPhases(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

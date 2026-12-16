@@ -383,6 +383,16 @@ function gameReview(log) {
       || b.moves - a.moves
       || lensOrder[a.lens] - lensOrder[b.lens]
       || a.key.localeCompare(b.key))[0] || null;
+  // The same phase groups the pattern competes over, one row per phase. A
+  // phase with no graded move keeps its zero: an untouched endgame is not a
+  // missing sample, it is a game that ended before the endgame.
+  const phases = {};
+  for (const key of ['opening', 'middle', 'endgame']) {
+    const g = groups.get('phase:' + key);
+    phases[key] = g
+      ? { lost: g.lost, errors: g.errors, moves: g.moves }
+      : { lost: 0, errors: 0, moves: 0 };
+  }
   return {
     moves: entries.length,
     scored,
@@ -391,6 +401,7 @@ function gameReview(log) {
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
+    phases,
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null

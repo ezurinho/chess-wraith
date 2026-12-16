@@ -574,6 +574,16 @@ function gameReview(log) {
       || b.moves - a.moves
       || lensOrder[a.lens] - lensOrder[b.lens]
       || a.key.localeCompare(b.key))[0] || null;
+  // The same phase groups the pattern competes over, one row per phase. A
+  // phase with no graded move keeps its zero: an untouched endgame is not a
+  // missing sample, it is a game that ended before the endgame.
+  const phases = {};
+  for (const key of ['opening', 'middle', 'endgame']) {
+    const g = groups.get('phase:' + key);
+    phases[key] = g
+      ? { lost: g.lost, errors: g.errors, moves: g.moves }
+      : { lost: 0, errors: 0, moves: 0 };
+  }
   return {
     moves: entries.length,
     scored,
@@ -582,6 +592,7 @@ function gameReview(log) {
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
+    phases,
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null
@@ -5002,6 +5013,9 @@ function gameReport(input) {
     samples: mine.length,
     color: o.color === 'black' ? 'black' : o.color === 'white' ? 'white' : 'unknown',
     opening: reportLabel(o.opening, 'unknown', 24),
+    // The best position the account reached on its own turn. Null when the
+    // engine never scored a turn; a negative peak means it never got level.
+    peakCp: reportPeakCp(o.peakCp),
     review,
     at: reportPositive(o.at, Date.now())
   };
@@ -5274,6 +5288,61 @@ function reportLabel(value, fallback, max) {
   return text || fallback;
 }
 
+// A lead is winning from three pawns up on the account's own turn, the same
+// edge the engine treats as decided. The ceiling keeps a forced mate or a
+// runaway eval from becoming an absurd number in the archive.
+const CONVERSION_LEAD_CP = 300;
+const PEAK_CP_CAP = 2000;
+
+// The account's advantage in centipawns from one engine line, or null when the
+// line carries no score. A forced mate counts as the ceiling: it is a win, not
+// a number another move can outbid. `side` is the account's colour.
+function leadForSide(line, side) {
+  if (!line || typeof line !== 'object') return null;
+  const sign = side === 'b' ? -1 : 1;
+  const mate = line.whiteMate;
+  if (typeof mate === 'number' && Number.isFinite(mate) && mate !== 0) {
+    return (mate > 0 ? 1 : -1) === sign ? PEAK_CP_CAP : -PEAK_CP_CAP;
+  }
+  const raw = line.whiteCp;
+  if (raw === null || raw === undefined || typeof raw === 'boolean' || typeof raw === 'object') return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const cp = Number(raw);
+  if (!Number.isFinite(cp)) return null;
+  return Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(cp * sign)));
+}
+
+// The peak is the best position ever reached, never the latest one: a game that
+// was once +5 and then gave it back still had +5 in hand. A missing previous
+// peak stays null until a real score arrives.
+function peakLeadUpdate(prev, lead) {
+  const known = Number.isFinite(prev) ? prev : null;
+  if (typeof lead !== 'number' || !Number.isFinite(lead)) return known;
+  const clamped = Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(lead)));
+  return known === null ? clamped : Math.max(known, clamped);
+}
+
+// Stored peak: a real number inside the cap, or null when the game had no
+// engine read. Zero is a reading (never led), not a missing sample.
+function reportPeakCp(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    return Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(value)));
+  }
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(number)));
+}
+
+// The readable lead, in pawns with a sign: `+4.2`, `-1.0`. Used by the panel
+// and the copy report so both spell the number the same way.
+function leadText(cp) {
+  if (typeof cp !== 'number' || !Number.isFinite(cp)) return '';
+  const pawns = cp / 100;
+  return `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)}`;
+}
+
 // Stored review is untrusted JSON like every other field: counts keep zero,
 // labels stay short text, and a row without a usable count, worst move or
 // pattern reads as no review instead of a fake clean game.
@@ -5316,6 +5385,23 @@ function readReview(value) {
     }
   }
   if (inaccuracy === null && mistake === null && blunder === null && !worst && !pattern) return null;
+  // Phase rows from storage: counts keep zero, anything unusable reads as zero,
+  // and an object with nothing usable at all is no phase breakdown.
+  let phases = null;
+  if (value.phases && typeof value.phases === 'object' && !Array.isArray(value.phases)) {
+    const clean = {};
+    let usable = false;
+    for (const key of ['opening', 'middle', 'endgame']) {
+      const p = value.phases[key];
+      const source = p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+      const lost = source ? reportCount(source.lost) : null;
+      const errors = source ? reportCount(source.errors) : null;
+      const moves = source ? reportCount(source.moves) : null;
+      if (lost !== null || errors !== null || moves !== null) usable = true;
+      clean[key] = { lost: lost ?? 0, errors: errors ?? 0, moves: moves ?? 0 };
+    }
+    if (usable) phases = clean;
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -5330,6 +5416,7 @@ function readReview(value) {
     errors,
     accuracy,
     worst,
+    phases,
     pattern
   };
 }
@@ -5354,6 +5441,7 @@ function readReport(user) {
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
       opening: reportLabel(parsed.opening, 'unknown', 24),
+      peakCp: reportPeakCp(parsed.peakCp),
       review: readReview(parsed.review),
       at: reportPositive(parsed.at, 0)
     };
@@ -5746,7 +5834,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders', 'peak_cp']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -5766,7 +5854,8 @@ function reportCsv(list) {
       item.delta ?? '',
       item.samples ?? '',
       item.oppRating ?? '',
-      item.blunders ?? ''
+      item.blunders ?? '',
+      item.peakCp ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -5969,6 +6058,88 @@ function reportRivals(list) {
   };
 }
 
+// Blown wins: the account led by three pawns or more on its own turn and did
+// not win. Only a game with a recorded peak counts; a game with no engine read
+// is not a lead and not a blow. A draw after a winning lead is still a blown
+// win, because the half point left is the same mistake.
+function reportConversion(list) {
+  const games = reportGames(list).filter((item) => Number.isFinite(item.peakCp));
+  const leads = games.filter((item) => item.peakCp >= CONVERSION_LEAD_CP);
+  const won = leads.filter((item) => item.result === 'win').length;
+  const drew = leads.filter((item) => item.result === 'draw').length;
+  const lost = leads.filter((item) => item.result === 'loss').length;
+  const blown = drew + lost;
+  const rate = leads.length ? Math.round((won / leads.length) * 100) : null;
+  const slip = leads
+    .filter((item) => item.result !== 'win')
+    .slice()
+    .sort((a, b) => b.peakCp - a.peakCp)[0] || null;
+  return {
+    games: games.length,
+    leads: leads.length,
+    won,
+    drew,
+    lost,
+    blown,
+    rate,
+    worst: slip ? { peakCp: slip.peakCp, result: slip.result } : null,
+    best: games.length ? Math.max(...games.map((item) => item.peakCp)) : null,
+    label: leads.length
+      ? `converted ${won} of ${leads.length} · ${rate}%`
+      : 'no winning lead yet',
+    detail: leads.length
+      ? `${won} won · ${drew} drawn · ${lost} lost after a winning lead.`
+      : 'A game needs a recorded peak of +3.00 or more on your turn.'
+  };
+}
+
+// Errors by phase across the reviewed games in the filter. Each review already
+// carries its own phase rows, so the archive only adds them up; a game without
+// a review is not a sample, and a phase with no graded move keeps its zero.
+const PHASE_KEYS = ['opening', 'middle', 'endgame'];
+function reportPhases(list) {
+  const totals = {
+    opening: { lost: 0, errors: 0, moves: 0 },
+    middle: { lost: 0, errors: 0, moves: 0 },
+    endgame: { lost: 0, errors: 0, moves: 0 }
+  };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const phases = item.review && item.review.phases;
+    if (!phases || typeof phases !== 'object') continue;
+    games += 1;
+    for (const key of PHASE_KEYS) {
+      const row = phases[key];
+      if (!row || typeof row !== 'object') continue;
+      totals[key].lost += reportCount(row.lost) ?? 0;
+      totals[key].errors += reportCount(row.errors) ?? 0;
+      totals[key].moves += reportCount(row.moves) ?? 0;
+    }
+  }
+  const totalLost = PHASE_KEYS.reduce((sum, key) => sum + totals[key].lost, 0);
+  const rows = PHASE_KEYS.map((key) => ({
+    key,
+    label: REVIEW_PHASE_NAMES[key],
+    lost: totals[key].lost,
+    errors: totals[key].errors,
+    moves: totals[key].moves,
+    share: totalLost > 0 ? Math.round((totals[key].lost / totalLost) * 100) : null
+  }));
+  const spot = rows.slice().sort((a, b) => b.lost - a.lost || a.key.localeCompare(b.key))[0] || null;
+  return {
+    games,
+    totalLost,
+    rows,
+    worst: spot && spot.lost > 0 ? spot : null,
+    label: games && totalLost > 0
+      ? `${spot.label} · ${spot.share}% of the loss`
+      : games ? 'clean games' : 'no reviewed games',
+    detail: games
+      ? `${rows[0].lost} opening · ${rows[1].lost} middle game · ${rows[2].lost} endgame centipawns over ${games} reviewed game${games === 1 ? '' : 's'}.`
+      : 'Finish a game with graded moves to see the phase breakdown.'
+  };
+}
+
 function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
@@ -6039,6 +6210,14 @@ function doctorRows(v = {}, now = Date.now()) {
       state: rivals.games ? 'ok' : 'warn'
     });
   }
+  const conversion = v.conversion && Number.isFinite(v.conversion.leads) ? v.conversion : null;
+  if (conversion) {
+    rows.splice(rows.length - 1, 0, {
+      label: 'Conversion',
+      value: conversion.leads ? conversion.label : 'no winning lead yet',
+      state: conversion.leads ? (conversion.blown ? 'warn' : 'ok') : 'warn'
+    });
+  }
   return rows;
 }
 
@@ -6090,6 +6269,7 @@ function readReportHistory(user) {
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
         opening: reportLabel(item.opening, 'unknown', 24),
+        peakCp: reportPeakCp(item.peakCp),
         review: readReview(item.review),
         at: reportPositive(item.at, 0)
       }));
@@ -6684,7 +6864,7 @@ const PANEL_CSS = `
   --acc:hsl(var(--nt-hue) 88% 64%);--acc-2:hsl(calc(var(--nt-hue) + 46) 92% 72%);
   --ink:#f6f7ff;--ink-2:#d9dcf0;--dim:#8d90a6;--dim-2:#8a8da3;
   --bg-hi:rgba(11,11,19,.985);--bg-lo:rgba(5,5,10,.995);
-  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 8s linear infinite;
+  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 6s linear infinite;
 }
 .panel[data-theme="rgb"]::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:1px solid hsl(var(--nt-hue) 92% 68%);z-index:6}
 .panel[data-theme="rgb"] .title{color:hsl(var(--nt-hue) 92% 72%)}
@@ -7473,6 +7653,7 @@ const PANEL_HTML = `
             <div class="row"><span>Accuracy</span><b data-el="reviewAccuracy">–</b></div>
             <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
+            <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
           </div>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
@@ -7588,6 +7769,25 @@ const PANEL_HTML = `
           <div class="spread-cap"><span>score by rival strength</span><b data-el="rivalSummary">–</b></div>
           <div class="rival-chart" data-el="rivalChart" role="img" aria-label="No rated rivals yet"></div>
           <div class="block-axis" aria-hidden="true"><span>stronger</span><span>even</span><span>weaker</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Conversion</span><span class="card-s" data-el="convSamples">led by 3+ pawns</span></div>
+          <div class="spread-cap"><span>won after leading</span><b data-el="convSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Winning leads</span><b data-el="convLeads">–</b></div>
+            <div class="row"><span>Converted</span><b data-el="convWon">–</b></div>
+            <div class="row"><span>Blown</span><b data-el="convBlown">–</b></div>
+            <div class="row"><span>Worst slip</span><b data-el="convWorst">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Phases</span><span class="card-s" data-el="phaseSamples">opening · middle · endgame</span></div>
+          <div class="spread-cap"><span>loss by phase</span><b data-el="phaseSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
+            <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
+            <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
@@ -8033,13 +8233,83 @@ class WraithPanel {
     box.replaceChildren(...nodes);
   }
 
+  // Blown wins: only games with a recorded peak count. A lead of three pawns
+  // or more that did not end in a win is the number the card is named for.
+  paintConversion(data) {
+    const d = data || reportConversion([]);
+    if (this.el.convSamples) {
+      this.el.convSamples.textContent = d.games
+        ? `${d.games} game${d.games === 1 ? '' : 's'} read`
+        : 'led by 3+ pawns';
+    }
+    if (this.el.convSummary) {
+      this.el.convSummary.textContent = d.leads ? `${d.rate}%` : '–';
+      this.el.convSummary.title = d.leads
+        ? `Won ${d.won} of ${d.leads} games that reached a winning lead. ${d.detail}`
+        : 'A game needs a recorded peak of +3.00 or more on your turn.';
+    }
+    if (this.el.convLeads) {
+      this.el.convLeads.textContent = d.leads ? String(d.leads) : '–';
+      this.el.convLeads.title = 'Games in this filter where your side led by three pawns or more on your own turn.';
+    }
+    if (this.el.convWon) {
+      this.el.convWon.textContent = d.leads ? `${d.won} · ${d.rate}%` : '–';
+      this.el.convWon.title = 'Winning leads converted into a win.';
+    }
+    if (this.el.convBlown) {
+      this.el.convBlown.textContent = d.leads ? `${d.blown}${d.blown ? ` (${d.drew}D ${d.lost}L)` : ''}` : '–';
+      this.el.convBlown.title = 'Games led by three pawns or more and drawn or lost.';
+    }
+    if (this.el.convWorst) {
+      this.el.convWorst.textContent = d.worst ? `${leadText(d.worst.peakCp)} ${d.worst.result}` : '–';
+      this.el.convWorst.title = d.worst
+        ? `Biggest lead given away: ${leadText(d.worst.peakCp)}, finished ${d.worst.result}.`
+        : 'No winning lead given away in this filter.';
+    }
+  }
+
+  // Errors by phase: the reviewed games in the filter add up their phase rows.
+  // A phase with no graded move reads as zero loss, not as a missing sample.
+  paintPhases(data) {
+    const d = data || reportPhases([]);
+    if (this.el.phaseSamples) {
+      this.el.phaseSamples.textContent = d.games
+        ? `${d.games} reviewed`
+        : 'opening · middle · endgame';
+    }
+    if (this.el.phaseSummary) {
+      this.el.phaseSummary.textContent = d.games ? (d.worst ? d.label : 'no loss') : '–';
+      this.el.phaseSummary.title = d.games ? d.detail : 'Finish a game with graded moves to see the phase breakdown.';
+    }
+    const cells = [
+      [this.el.phaseOpening, d.rows[0]],
+      [this.el.phaseMiddle, d.rows[1]],
+      [this.el.phaseEndgame, d.rows[2]]
+    ];
+    for (const [el, row] of cells) {
+      if (!el || !row) continue;
+      const graded = d.games > 0 && row.moves > 0;
+      el.textContent = graded
+        ? `${row.lost} cp · ${row.errors} err · ${row.share ?? 0}%`
+        : (d.games ? 'no loss' : '–');
+      el.title = graded
+        ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
+        : `No graded move in the ${row.label} across the reviewed games.`;
+    }
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
     const view = this.lastView || {};
     const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
-    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null, level: archive ? reportLevel(archive) : null, rivals: archive ? reportRivals(archive) : null }));
+    const rows = doctorRows(Object.assign({}, view, {
+      sessions: archive ? reportSessions(archive) : null,
+      level: archive ? reportLevel(archive) : null,
+      rivals: archive ? reportRivals(archive) : null,
+      conversion: archive ? reportConversion(archive) : null
+    }));
     const counts = doctorSummary(rows);
     if (this.el.doctorLine) {
       this.el.doctorLine.hidden = false;
@@ -8689,6 +8959,13 @@ class WraithPanel {
     this.el.reviewGame.textContent = rep && rep.result
       ? `${rep.result}${rep.at ? ` · ${eventLabel(rep.at, Date.now())}` : ''}`
       : 'none yet';
+    // Peak lead is a report field, not a review field: it is shown with or
+    // without a graded move list, because the engine read the position either way.
+    const peak = rep && Number.isFinite(rep.peakCp) ? rep.peakCp : null;
+    this.el.reviewPeak.textContent = peak === null ? '–' : leadText(peak);
+    this.el.reviewPeak.title = peak === null
+      ? 'No engine read on your turns in the last finished game.'
+      : `Best position in the last finished game from your side: ${leadText(peak)}. A lead of +3.0 or more counts as a winning lead in Stats.`;
     if (!review) {
       this.el.reviewErrors.textContent = '–';
       this.el.reviewErrors.className = '';
@@ -9230,6 +9507,8 @@ class WraithPanel {
     this.paintSessions(history ? reportSessions(filtered) : null);
     this.paintLevel(history ? reportLevel(filtered) : null);
     this.paintRivals(history ? reportRivals(filtered) : null);
+    this.paintConversion(history ? reportConversion(filtered) : null);
+    this.paintPhases(history ? reportPhases(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -9591,6 +9870,10 @@ const state = {
   // Every move of this game that really landed, oldest first, with the SAN and
   // the centipawns it cost: the Moves card grades the whole game live.
   moveLog: [],
+  // The best position this game reached on the account's own turn, in
+  // centipawns from its side. Null until the engine scores one; the report
+  // keeps it so a lead thrown away shows up in Stats as a blown win.
+  peakLead: null,
   // An improvised move has no line to measure against; its loss is read from the
   // eval of the position after it, when that analysis arrives.
   improvisedPicks: 0,
@@ -10502,6 +10785,7 @@ function onNewGame() {
   // would rate a 1-minute game as rapid and pace it like a 10-minute one.
   state.clockPeak = 0;
   state.tempoSamples = [];
+  state.peakLead = null;
   // The old game's arrow is not this game's plan.
   paintBoardOverlay(state.boardEl, null, false, true);
   // A new game re-arms AUTO unless the tab was explicitly stopped: autoPlayOnLoad
@@ -10794,9 +11078,22 @@ function onFinal(result) {
   if (result.fen !== (state.snapshot && state.snapshot.fen)) return;
   state.analysis = result;
   state.thinking = false;
+  notePeakLead(result);
   recordOpponentLoss(result);
   refreshPanel();
   if (state.autoPlay) scheduleAutoMove(result);
+}
+
+// Keep the best lead the account reached on its own turn. The evaluation of the
+// position before its move is the honest measure of what it had in hand; a
+// stale result for another position is not this game's lead.
+function notePeakLead(result) {
+  const snap = state.snapshot;
+  if (!snap || !result || !Array.isArray(result.lines) || !result.lines.length) return;
+  if (result.fen && snap.fen && result.fen !== snap.fen) return;
+  const lead = leadForSide(result.lines[0], mySide(snap.flipped));
+  if (lead === null) return;
+  state.peakLead = peakLeadUpdate(state.peakLead, lead);
 }
 
 // The guard raises slack for this session only; the user's saved setting is
@@ -10906,6 +11203,7 @@ async function refineSearch(snap, result, plan) {
   };
   state.refines += 1;
   if (state.analysis && state.analysis.fen === snap.fen) state.analysis = refined;
+  notePeakLead(refined);
   noteEvent(`refined: depth ${request.depth} · ${request.moveTimeMs} ms`);
   refreshPanel();
   return refined;
@@ -11572,6 +11870,7 @@ function runScan() {
           moveLog: state.moveLog.slice(),
           rating: anchoredRating(),
           oppRating: state.opponentRating,
+          peakCp: state.peakLead,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
           opening: openingPrefix(snapshot)[0] || 'unknown',
           at: Date.now()
@@ -11854,7 +12153,7 @@ function reportText() {
       : '',
     `settings depth ${cfg.maxDepth}${depthForAccount(cfg.maxDepth, state.effectiveElo) > cfg.maxDepth ? `->${depthForAccount(cfg.maxDepth, state.effectiveElo)}` : ''} · ${cfg.moveTimeMs} ms · slack ${cfg.humanSlackCp}${state.slackBoost ? `+${state.slackBoost}` : ''} cp · auto ${state.autoPlay ? 'on' : 'paused'} · afk ${cfg.afkKeepAlive || !cfg.pauseWhenHidden ? 'on' : 'off'} · theme ${cfg.theme}`,
     state.lastReport
-      ? `last game ${state.lastReport.result || '?'}${state.lastReport.moves ? ' · ' + state.lastReport.moves + (state.lastReport.moves === 1 ? ' move' : ' moves') : ''} · you ${state.lastReport.myAcpl ?? '–'} cp/move${state.lastReport.myPerf ? ' (like ' + state.lastReport.myPerf + ')' : ''} · rival ${state.lastReport.oppAcpl ?? '–'}${state.lastReport.oppPerf ? ' (like ' + state.lastReport.oppPerf + ')' : ''} · account ${state.lastReport.rating ?? '–'}${Number.isFinite(state.lastReport.delta) ? ' (' + (state.lastReport.delta >= 0 ? '+' : '') + state.lastReport.delta + ')' : ''}`
+      ? `last game ${state.lastReport.result || '?'}${state.lastReport.moves ? ' · ' + state.lastReport.moves + (state.lastReport.moves === 1 ? ' move' : ' moves') : ''} · you ${state.lastReport.myAcpl ?? '–'} cp/move${state.lastReport.myPerf ? ' (like ' + state.lastReport.myPerf + ')' : ''} · rival ${state.lastReport.oppAcpl ?? '–'}${state.lastReport.oppPerf ? ' (like ' + state.lastReport.oppPerf + ')' : ''} · account ${state.lastReport.rating ?? '–'}${Number.isFinite(state.lastReport.delta) ? ' (' + (state.lastReport.delta >= 0 ? '+' : '') + state.lastReport.delta + ')' : ''}${Number.isFinite(state.lastReport.peakCp) ? ' · peak ' + leadText(state.lastReport.peakCp) : ''}`
       : '',
     state.lastReport && state.lastReport.review
       ? `review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'} (${state.lastReport.review.inaccuracy} inacc · ${state.lastReport.review.mistake} mistake · ${state.lastReport.review.blunder} blunder)${Number.isFinite(state.lastReport.review.accuracy) ? ` · accuracy ${state.lastReport.review.accuracy}%` : ''}${state.lastReport.review.pattern ? ` · costliest ${state.lastReport.review.pattern.label} (${state.lastReport.review.pattern.lost} cp)` : ''}${state.lastReport.review.worst ? ` · worst ${moveNumberLabel(state.lastReport.review.worst.ply, state.lastReport.review.worst.side)} ${state.lastReport.review.worst.san} ${state.lastReport.review.worst.loss} cp` : ''}`
@@ -12088,6 +12387,7 @@ engine.onError = (message) => {
 engine.onProgress = (result) => {
   if (!state.snapshot || result.fen !== state.snapshot.fen) return;
   state.analysis = result;
+  notePeakLead(result);
   refreshPanel();
 };
 

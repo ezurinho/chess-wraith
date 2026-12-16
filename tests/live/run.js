@@ -2232,7 +2232,79 @@ check('round 64: the Game review card and Costly pattern row paint and fit', asy
   await page.resetViewport();
 });
 
-check('the setup check opens with a summary and fourteen rows', async (page) => {
+check('round 65: the Conversion and Phases cards paint and fit', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const phases = {
+      opening: { lost: 14, errors: 0, moves: 6 },
+      middle: { lost: 370, errors: 3, moves: 6 },
+      endgame: { lost: 30, errors: 0, moves: 6 }
+    };
+    ChessWraith.state.lastReport = { result: 'loss', at: Date.now(), peakCp: 650, review: null };
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: 1000, peakCp: 800, review: { errors: 0, inaccuracy: 0, mistake: 0, blunder: 0, phases } },
+      { result: 'draw', color: 'white', opening: 'e4', at: 2000, peakCp: 500, review: { errors: 1, inaccuracy: 0, mistake: 1, blunder: 0, phases: { opening: { lost: 0, errors: 0, moves: 1 }, middle: { lost: 0, errors: 0, moves: 1 }, endgame: { lost: 0, errors: 0, moves: 1 } } } },
+      { result: 'loss', color: 'white', opening: 'e4', at: 3000, peakCp: 650 }
+    ];
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const conversionCard = el.convSummary.closest('.card');
+    const phaseCard = el.phaseSummary.closest('.card');
+    return {
+      summary: el.convSummary.textContent,
+      leads: el.convLeads.textContent,
+      won: el.convWon.textContent,
+      blown: el.convBlown.textContent,
+      worst: el.convWorst.textContent,
+      phaseSummary: el.phaseSummary.textContent,
+      opening: el.phaseOpening.textContent,
+      middle: el.phaseMiddle.textContent,
+      endgame: el.phaseEndgame.textContent,
+      convFits: conversionCard.scrollWidth <= conversionCard.clientWidth + 1,
+      phaseFits: phaseCard.scrollWidth <= phaseCard.clientWidth + 1
+    };
+  })()`);
+  assert.equal(wide.summary, '33%');
+  assert.equal(wide.leads, '3');
+  assert.equal(wide.won, '1 · 33%');
+  assert.equal(wide.blown, '2 (1D 1L)');
+  assert.equal(wide.worst, '+6.5 loss');
+  assert.equal(wide.phaseSummary, 'middle game · 89% of the loss');
+  assert.match(wide.opening, /^14 cp · 0 err · 3%$/);
+  assert.match(wide.middle, /^370 cp · 3 err · 89%$/);
+  assert.match(wide.endgame, /^30 cp · 0 err · 7%$/);
+  assert.equal(wide.convFits, true, 'the Conversion card fits the panel at 1366');
+  assert.equal(wide.phaseFits, true, 'the Phases card fits the panel at 1366');
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const conversionCard = el.convSummary.closest('.card');
+    const phaseCard = el.phaseSummary.closest('.card');
+    const row = el.convBlown.closest('.row');
+    return {
+      vw: window.innerWidth,
+      convFits: conversionCard.scrollWidth <= conversionCard.clientWidth + 1,
+      phaseFits: phaseCard.scrollWidth <= phaseCard.clientWidth + 1,
+      rowFits: row.scrollWidth <= row.clientWidth + 1,
+      reviewPeak: (() => {
+        ChessWraith.panel.setTab('info', false);
+        ChessWraith.scan();
+        return el.reviewPeak.textContent;
+      })()
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.convFits, true, 'the Conversion card holds 360 px');
+  assert.equal(narrow.phaseFits, true, 'the Phases card holds 360 px');
+  assert.equal(narrow.rowFits, true, 'a conversion row wraps instead of overflowing at 360');
+  assert.equal(narrow.reviewPeak, '+6.5', 'the review card shows the peak lead of the last game');
+  await page.resetViewport();
+});
+
+check('the setup check opens with a summary and fifteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('info');
@@ -2250,7 +2322,7 @@ check('the setup check opens with a summary and fourteen rows', async (page) => 
   })()`);
   assert.equal(info.hidden, false, 'the rows open');
   assert.equal(info.summaryHidden, false, 'the summary opens with them');
-  assert.equal(info.rows, 14);
+  assert.equal(info.rows, 15);
   assert.match(info.summary, /need a look|Setup ready|blocked/);
   assert.ok(['ok', 'warn', 'bad'].includes(info.state));
   assert.equal(info.expanded, 'true');

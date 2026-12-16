@@ -102,14 +102,14 @@ test('the per-game report carries the rival rating and never a made-up one', () 
   assert.equal(api.gameReport({ result: 'win' }).oppRating, null);
 });
 
-test('the CSV export ends each row with the rival rating column', () => {
+test('the CSV export carries the rival rating column', () => {
   const csv = api.reportCsv([
     { result: 'win', at: 1700000000000, rating: 1200, oppRating: 1310 },
     { result: 'loss', at: 1700000001000, rating: 1200 }
   ]);
   const rows = csv.split('\r\n');
   const head = rows[0].split(',');
-  assert.equal(head.at(-2), 'opp_rating');
+  assert.ok(head.indexOf('opp_rating') >= 0, 'the export carries an opp_rating column');
   assert.equal(rows[1].split(',')[head.indexOf('opp_rating')], '1310');
   assert.equal(rows[2].split(',')[head.indexOf('opp_rating')], '', 'a missing rival rating is an empty cell');
 });

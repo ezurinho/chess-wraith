@@ -106,6 +106,9 @@ function gameReport(input) {
     samples: mine.length,
     color: o.color === 'black' ? 'black' : o.color === 'white' ? 'white' : 'unknown',
     opening: reportLabel(o.opening, 'unknown', 24),
+    // The best position the account reached on its own turn. Null when the
+    // engine never scored a turn; a negative peak means it never got level.
+    peakCp: reportPeakCp(o.peakCp),
     review,
     at: reportPositive(o.at, Date.now())
   };
@@ -378,6 +381,61 @@ function reportLabel(value, fallback, max) {
   return text || fallback;
 }
 
+// A lead is winning from three pawns up on the account's own turn, the same
+// edge the engine treats as decided. The ceiling keeps a forced mate or a
+// runaway eval from becoming an absurd number in the archive.
+const CONVERSION_LEAD_CP = 300;
+const PEAK_CP_CAP = 2000;
+
+// The account's advantage in centipawns from one engine line, or null when the
+// line carries no score. A forced mate counts as the ceiling: it is a win, not
+// a number another move can outbid. `side` is the account's colour.
+function leadForSide(line, side) {
+  if (!line || typeof line !== 'object') return null;
+  const sign = side === 'b' ? -1 : 1;
+  const mate = line.whiteMate;
+  if (typeof mate === 'number' && Number.isFinite(mate) && mate !== 0) {
+    return (mate > 0 ? 1 : -1) === sign ? PEAK_CP_CAP : -PEAK_CP_CAP;
+  }
+  const raw = line.whiteCp;
+  if (raw === null || raw === undefined || typeof raw === 'boolean' || typeof raw === 'object') return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const cp = Number(raw);
+  if (!Number.isFinite(cp)) return null;
+  return Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(cp * sign)));
+}
+
+// The peak is the best position ever reached, never the latest one: a game that
+// was once +5 and then gave it back still had +5 in hand. A missing previous
+// peak stays null until a real score arrives.
+function peakLeadUpdate(prev, lead) {
+  const known = Number.isFinite(prev) ? prev : null;
+  if (typeof lead !== 'number' || !Number.isFinite(lead)) return known;
+  const clamped = Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(lead)));
+  return known === null ? clamped : Math.max(known, clamped);
+}
+
+// Stored peak: a real number inside the cap, or null when the game had no
+// engine read. Zero is a reading (never led), not a missing sample.
+function reportPeakCp(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    return Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(value)));
+  }
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return Math.max(-PEAK_CP_CAP, Math.min(PEAK_CP_CAP, Math.round(number)));
+}
+
+// The readable lead, in pawns with a sign: `+4.2`, `-1.0`. Used by the panel
+// and the copy report so both spell the number the same way.
+function leadText(cp) {
+  if (typeof cp !== 'number' || !Number.isFinite(cp)) return '';
+  const pawns = cp / 100;
+  return `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)}`;
+}
+
 // Stored review is untrusted JSON like every other field: counts keep zero,
 // labels stay short text, and a row without a usable count, worst move or
 // pattern reads as no review instead of a fake clean game.
@@ -420,6 +478,23 @@ function readReview(value) {
     }
   }
   if (inaccuracy === null && mistake === null && blunder === null && !worst && !pattern) return null;
+  // Phase rows from storage: counts keep zero, anything unusable reads as zero,
+  // and an object with nothing usable at all is no phase breakdown.
+  let phases = null;
+  if (value.phases && typeof value.phases === 'object' && !Array.isArray(value.phases)) {
+    const clean = {};
+    let usable = false;
+    for (const key of ['opening', 'middle', 'endgame']) {
+      const p = value.phases[key];
+      const source = p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+      const lost = source ? reportCount(source.lost) : null;
+      const errors = source ? reportCount(source.errors) : null;
+      const moves = source ? reportCount(source.moves) : null;
+      if (lost !== null || errors !== null || moves !== null) usable = true;
+      clean[key] = { lost: lost ?? 0, errors: errors ?? 0, moves: moves ?? 0 };
+    }
+    if (usable) phases = clean;
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -434,6 +509,7 @@ function readReview(value) {
     errors,
     accuracy,
     worst,
+    phases,
     pattern
   };
 }
@@ -458,6 +534,7 @@ function readReport(user) {
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
       opening: reportLabel(parsed.opening, 'unknown', 24),
+      peakCp: reportPeakCp(parsed.peakCp),
       review: readReview(parsed.review),
       at: reportPositive(parsed.at, 0)
     };
@@ -850,7 +927,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders', 'peak_cp']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -870,7 +947,8 @@ function reportCsv(list) {
       item.delta ?? '',
       item.samples ?? '',
       item.oppRating ?? '',
-      item.blunders ?? ''
+      item.blunders ?? '',
+      item.peakCp ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -1073,6 +1151,88 @@ function reportRivals(list) {
   };
 }
 
+// Blown wins: the account led by three pawns or more on its own turn and did
+// not win. Only a game with a recorded peak counts; a game with no engine read
+// is not a lead and not a blow. A draw after a winning lead is still a blown
+// win, because the half point left is the same mistake.
+function reportConversion(list) {
+  const games = reportGames(list).filter((item) => Number.isFinite(item.peakCp));
+  const leads = games.filter((item) => item.peakCp >= CONVERSION_LEAD_CP);
+  const won = leads.filter((item) => item.result === 'win').length;
+  const drew = leads.filter((item) => item.result === 'draw').length;
+  const lost = leads.filter((item) => item.result === 'loss').length;
+  const blown = drew + lost;
+  const rate = leads.length ? Math.round((won / leads.length) * 100) : null;
+  const slip = leads
+    .filter((item) => item.result !== 'win')
+    .slice()
+    .sort((a, b) => b.peakCp - a.peakCp)[0] || null;
+  return {
+    games: games.length,
+    leads: leads.length,
+    won,
+    drew,
+    lost,
+    blown,
+    rate,
+    worst: slip ? { peakCp: slip.peakCp, result: slip.result } : null,
+    best: games.length ? Math.max(...games.map((item) => item.peakCp)) : null,
+    label: leads.length
+      ? `converted ${won} of ${leads.length} · ${rate}%`
+      : 'no winning lead yet',
+    detail: leads.length
+      ? `${won} won · ${drew} drawn · ${lost} lost after a winning lead.`
+      : 'A game needs a recorded peak of +3.00 or more on your turn.'
+  };
+}
+
+// Errors by phase across the reviewed games in the filter. Each review already
+// carries its own phase rows, so the archive only adds them up; a game without
+// a review is not a sample, and a phase with no graded move keeps its zero.
+const PHASE_KEYS = ['opening', 'middle', 'endgame'];
+function reportPhases(list) {
+  const totals = {
+    opening: { lost: 0, errors: 0, moves: 0 },
+    middle: { lost: 0, errors: 0, moves: 0 },
+    endgame: { lost: 0, errors: 0, moves: 0 }
+  };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const phases = item.review && item.review.phases;
+    if (!phases || typeof phases !== 'object') continue;
+    games += 1;
+    for (const key of PHASE_KEYS) {
+      const row = phases[key];
+      if (!row || typeof row !== 'object') continue;
+      totals[key].lost += reportCount(row.lost) ?? 0;
+      totals[key].errors += reportCount(row.errors) ?? 0;
+      totals[key].moves += reportCount(row.moves) ?? 0;
+    }
+  }
+  const totalLost = PHASE_KEYS.reduce((sum, key) => sum + totals[key].lost, 0);
+  const rows = PHASE_KEYS.map((key) => ({
+    key,
+    label: REVIEW_PHASE_NAMES[key],
+    lost: totals[key].lost,
+    errors: totals[key].errors,
+    moves: totals[key].moves,
+    share: totalLost > 0 ? Math.round((totals[key].lost / totalLost) * 100) : null
+  }));
+  const spot = rows.slice().sort((a, b) => b.lost - a.lost || a.key.localeCompare(b.key))[0] || null;
+  return {
+    games,
+    totalLost,
+    rows,
+    worst: spot && spot.lost > 0 ? spot : null,
+    label: games && totalLost > 0
+      ? `${spot.label} · ${spot.share}% of the loss`
+      : games ? 'clean games' : 'no reviewed games',
+    detail: games
+      ? `${rows[0].lost} opening · ${rows[1].lost} middle game · ${rows[2].lost} endgame centipawns over ${games} reviewed game${games === 1 ? '' : 's'}.`
+      : 'Finish a game with graded moves to see the phase breakdown.'
+  };
+}
+
 function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
@@ -1143,6 +1303,14 @@ function doctorRows(v = {}, now = Date.now()) {
       state: rivals.games ? 'ok' : 'warn'
     });
   }
+  const conversion = v.conversion && Number.isFinite(v.conversion.leads) ? v.conversion : null;
+  if (conversion) {
+    rows.splice(rows.length - 1, 0, {
+      label: 'Conversion',
+      value: conversion.leads ? conversion.label : 'no winning lead yet',
+      state: conversion.leads ? (conversion.blown ? 'warn' : 'ok') : 'warn'
+    });
+  }
   return rows;
 }
 
@@ -1194,6 +1362,7 @@ function readReportHistory(user) {
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
         opening: reportLabel(item.opening, 'unknown', 24),
+        peakCp: reportPeakCp(item.peakCp),
         review: readReview(item.review),
         at: reportPositive(item.at, 0)
       }));

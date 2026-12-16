@@ -140,9 +140,10 @@ test('a stored blunder count keeps its zero and the summary divides by the games
     ]);
     const rows = csv.split('\r\n');
     const head = rows[0].split(',');
-    assert.equal(head.at(-1), 'blunders');
-    assert.equal(rows[1].split(',').at(-1), '0', 'a zero blunder count exports as zero');
-    assert.equal(rows[2].split(',').at(-1), '', 'a missing count is an empty cell');
+    const col = head.indexOf('blunders');
+    assert.ok(col >= 0, 'the export carries a blunders column');
+    assert.equal(rows[1].split(',')[col], '0', 'a zero blunder count exports as zero');
+    assert.equal(rows[2].split(',')[col], '', 'a missing count is an empty cell');
     const summary = api.reportSummary([
       { result: 'win', blunders: 0 },
       { result: 'loss', blunders: 2 },

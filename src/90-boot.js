@@ -202,6 +202,10 @@ const state = {
   // Every move of this game that really landed, oldest first, with the SAN and
   // the centipawns it cost: the Moves card grades the whole game live.
   moveLog: [],
+  // The best position this game reached on the account's own turn, in
+  // centipawns from its side. Null until the engine scores one; the report
+  // keeps it so a lead thrown away shows up in Stats as a blown win.
+  peakLead: null,
   // An improvised move has no line to measure against; its loss is read from the
   // eval of the position after it, when that analysis arrives.
   improvisedPicks: 0,
@@ -1113,6 +1117,7 @@ function onNewGame() {
   // would rate a 1-minute game as rapid and pace it like a 10-minute one.
   state.clockPeak = 0;
   state.tempoSamples = [];
+  state.peakLead = null;
   // The old game's arrow is not this game's plan.
   paintBoardOverlay(state.boardEl, null, false, true);
   // A new game re-arms AUTO unless the tab was explicitly stopped: autoPlayOnLoad
@@ -1405,9 +1410,22 @@ function onFinal(result) {
   if (result.fen !== (state.snapshot && state.snapshot.fen)) return;
   state.analysis = result;
   state.thinking = false;
+  notePeakLead(result);
   recordOpponentLoss(result);
   refreshPanel();
   if (state.autoPlay) scheduleAutoMove(result);
+}
+
+// Keep the best lead the account reached on its own turn. The evaluation of the
+// position before its move is the honest measure of what it had in hand; a
+// stale result for another position is not this game's lead.
+function notePeakLead(result) {
+  const snap = state.snapshot;
+  if (!snap || !result || !Array.isArray(result.lines) || !result.lines.length) return;
+  if (result.fen && snap.fen && result.fen !== snap.fen) return;
+  const lead = leadForSide(result.lines[0], mySide(snap.flipped));
+  if (lead === null) return;
+  state.peakLead = peakLeadUpdate(state.peakLead, lead);
 }
 
 // The guard raises slack for this session only; the user's saved setting is
@@ -1517,6 +1535,7 @@ async function refineSearch(snap, result, plan) {
   };
   state.refines += 1;
   if (state.analysis && state.analysis.fen === snap.fen) state.analysis = refined;
+  notePeakLead(refined);
   noteEvent(`refined: depth ${request.depth} · ${request.moveTimeMs} ms`);
   refreshPanel();
   return refined;
@@ -2183,6 +2202,7 @@ function runScan() {
           moveLog: state.moveLog.slice(),
           rating: anchoredRating(),
           oppRating: state.opponentRating,
+          peakCp: state.peakLead,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
           opening: openingPrefix(snapshot)[0] || 'unknown',
           at: Date.now()
@@ -2465,7 +2485,7 @@ function reportText() {
       : '',
     `settings depth ${cfg.maxDepth}${depthForAccount(cfg.maxDepth, state.effectiveElo) > cfg.maxDepth ? `->${depthForAccount(cfg.maxDepth, state.effectiveElo)}` : ''} · ${cfg.moveTimeMs} ms · slack ${cfg.humanSlackCp}${state.slackBoost ? `+${state.slackBoost}` : ''} cp · auto ${state.autoPlay ? 'on' : 'paused'} · afk ${cfg.afkKeepAlive || !cfg.pauseWhenHidden ? 'on' : 'off'} · theme ${cfg.theme}`,
     state.lastReport
-      ? `last game ${state.lastReport.result || '?'}${state.lastReport.moves ? ' · ' + state.lastReport.moves + (state.lastReport.moves === 1 ? ' move' : ' moves') : ''} · you ${state.lastReport.myAcpl ?? '–'} cp/move${state.lastReport.myPerf ? ' (like ' + state.lastReport.myPerf + ')' : ''} · rival ${state.lastReport.oppAcpl ?? '–'}${state.lastReport.oppPerf ? ' (like ' + state.lastReport.oppPerf + ')' : ''} · account ${state.lastReport.rating ?? '–'}${Number.isFinite(state.lastReport.delta) ? ' (' + (state.lastReport.delta >= 0 ? '+' : '') + state.lastReport.delta + ')' : ''}`
+      ? `last game ${state.lastReport.result || '?'}${state.lastReport.moves ? ' · ' + state.lastReport.moves + (state.lastReport.moves === 1 ? ' move' : ' moves') : ''} · you ${state.lastReport.myAcpl ?? '–'} cp/move${state.lastReport.myPerf ? ' (like ' + state.lastReport.myPerf + ')' : ''} · rival ${state.lastReport.oppAcpl ?? '–'}${state.lastReport.oppPerf ? ' (like ' + state.lastReport.oppPerf + ')' : ''} · account ${state.lastReport.rating ?? '–'}${Number.isFinite(state.lastReport.delta) ? ' (' + (state.lastReport.delta >= 0 ? '+' : '') + state.lastReport.delta + ')' : ''}${Number.isFinite(state.lastReport.peakCp) ? ' · peak ' + leadText(state.lastReport.peakCp) : ''}`
       : '',
     state.lastReport && state.lastReport.review
       ? `review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'} (${state.lastReport.review.inaccuracy} inacc · ${state.lastReport.review.mistake} mistake · ${state.lastReport.review.blunder} blunder)${Number.isFinite(state.lastReport.review.accuracy) ? ` · accuracy ${state.lastReport.review.accuracy}%` : ''}${state.lastReport.review.pattern ? ` · costliest ${state.lastReport.review.pattern.label} (${state.lastReport.review.pattern.lost} cp)` : ''}${state.lastReport.review.worst ? ` · worst ${moveNumberLabel(state.lastReport.review.worst.ply, state.lastReport.review.worst.side)} ${state.lastReport.review.worst.san} ${state.lastReport.review.worst.loss} cp` : ''}`
@@ -2699,6 +2719,7 @@ engine.onError = (message) => {
 engine.onProgress = (result) => {
   if (!state.snapshot || result.fen !== state.snapshot.fen) return;
   state.analysis = result;
+  notePeakLead(result);
   refreshPanel();
 };
 
