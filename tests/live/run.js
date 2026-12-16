@@ -2879,7 +2879,9 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
     assert.ok(fit.tcOverflow <= 1, `the Time controls card fits at ${w}`);
     assert.ok(fit.recOverflow <= 1, `the Records card fits at ${w}`);
     await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
-    await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-time-${w}x${h}.png`));
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-time-${w}x${h}.png`));
+    }
   }
   await page.resetViewport();
 });
