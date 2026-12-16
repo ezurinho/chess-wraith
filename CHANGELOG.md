@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.100 - 2026-12-16
+
+- feat: clock reserve guard, live clock card and auto-next only — rematch switch removed
+
 ## 1.101.99 - 2026-12-16
 
 - feat: Rivals card in Stats (opponent rating in the archive, CSV and PGN) and a Session card in Tune (rematch first, tilt guard, game cap)
