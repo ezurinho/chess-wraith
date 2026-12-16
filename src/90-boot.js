@@ -2218,6 +2218,7 @@ function runScan() {
           oppRating: state.opponentRating,
           peakCp: state.peakLead,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
+          timeClass: Number(state.clockPeak) > 0 ? timeClassFromSeconds(Number(state.clockPeak)) : null,
           opening: openingPrefix(snapshot)[0] || 'unknown',
           at: Date.now()
         });

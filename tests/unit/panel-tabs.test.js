@@ -115,8 +115,8 @@ test('the stats export button copies the report CSV and reports the count', asyn
     assert.equal(api.panel.el.copyStats.title, 'Copy the last 20 games as CSV');
     api.panel.el.copyStats.dispatchEvent(new window.Event('click', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.match(copied, /^at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples,opp_rating,blunders,accuracy,peak_cp\r\n/);
-    assert.match(copied, /,win,,,32,12,30,1800,1200,133,1667,10,1240,,,$/m);
+    assert.match(copied, /^at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples,opp_rating,blunders,accuracy,peak_cp,time_class\r\n/);
+    assert.match(copied, /,win,,,32,12,30,1800,1200,133,1667,10,1240,,,,$/m);
     assert.match(api.state.warn, /stats copied \(1 game\)/);
     // The engine handshake may land after the click; it must not erase the note.
     api.engine.onReady('ready');

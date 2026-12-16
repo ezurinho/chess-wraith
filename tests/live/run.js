@@ -2777,6 +2777,113 @@ check('round 72: Study plan, Clean games and the stats JSON copy work in the pan
   assert.equal(copied.cleared, 'all');
 });
 
+check('round 73: Time controls and Records cards paint, fit and survive a filter', async (page) => {
+  await page.navigate();
+  const now = Date.now();
+  const archive = [
+    { result: 'win', color: 'white', opening: 'e4', timeClass: 'blitz', myAcpl: 45, at: now - 30 * 3600000, review: { errors: 0, blunder: 0, accuracy: 92 } },
+    { result: 'loss', color: 'white', opening: 'e4', timeClass: 'blitz', myAcpl: 105, at: now - 29 * 3600000, review: { errors: 2, blunder: 1, accuracy: 58 } },
+    { result: 'win', color: 'black', opening: 'd4', timeClass: 'rapid', myAcpl: 60, at: now - 28 * 3600000, review: { errors: 1, blunder: 0, accuracy: 80 } },
+    { result: 'win', color: 'black', opening: 'd4', timeClass: 'rapid', myAcpl: 55, at: now - 4 * 3600000, review: { errors: 0, blunder: 0, accuracy: 85 } },
+    { result: 'win', color: 'white', opening: 'e4', timeClass: null, myAcpl: 70, at: now - 2 * 3600000, review: null }
+  ];
+  const wide = await page.evaluate(`(() => {
+    ChessWraith.state.reportHistory = ${JSON.stringify(archive)};
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const tcCard = el.tcSummary.closest('.card');
+    const recCard = el.recSummary.closest('.card');
+    return {
+      tcSamples: el.tcSamples.textContent,
+      tcSummary: el.tcSummary.textContent,
+      tcBullet: el.tcBullet.textContent,
+      tcBlitz: el.tcBlitz.textContent,
+      tcRapid: el.tcRapid.textContent,
+      tcDaily: el.tcDaily.textContent,
+      tcBlitzTitle: el.tcBlitz.title,
+      tcFits: tcCard.scrollWidth <= tcCard.clientWidth + 1,
+      recSummary: el.recSummary.textContent,
+      recStreak: el.recStreak.textContent,
+      recUnbeaten: el.recUnbeaten.textContent,
+      recBestAcpl: el.recBestAcpl.textContent,
+      recBestAcc: el.recBestAcc.textContent,
+      recBestDay: el.recBestDay.textContent,
+      recFits: recCard.scrollWidth <= recCard.clientWidth + 1
+    };
+  })()`);
+  assert.equal(wide.tcSamples, '4 games');
+  assert.equal(wide.tcSummary, 'best rapid · 100%');
+  assert.equal(wide.tcBullet, '–', 'a class with no game is a dash');
+  assert.equal(wide.tcBlitz, '50% · 2g');
+  assert.equal(wide.tcRapid, '100% · 2g');
+  assert.equal(wide.tcDaily, '–');
+  assert.match(wide.tcBlitzTitle, /1W 0D 1L · score 50% · 75% accuracy · 75 cp/);
+  assert.equal(wide.tcFits, true, 'the Time controls card fits at 1366');
+  assert.equal(wide.recSummary, 'win streak 3 · unbeaten 3');
+  assert.equal(wide.recStreak, '3');
+  assert.equal(wide.recUnbeaten, '3');
+  assert.equal(wide.recBestAcpl, '45 cp · e4');
+  assert.equal(wide.recBestAcc, '92% · e4');
+  assert.match(wide.recBestDay, /^2W · \d\d-\d\d$/);
+  assert.equal(wide.recFits, true, 'the Records card fits at 1366');
+
+  const filtered = await page.evaluate(`(() => {
+    const el = ChessWraith.panel.el;
+    el.statsOpening.value = 'd4';
+    ChessWraith.panel.render(ChessWraith.panel.lastView);
+    const out = {
+      tcSamples: el.tcSamples.textContent,
+      tcBlitz: el.tcBlitz.textContent,
+      tcRapid: el.tcRapid.textContent,
+      recSummary: el.recSummary.textContent,
+      recBestAcpl: el.recBestAcpl.textContent
+    };
+    el.filterClear.click();
+    return out;
+  })()`);
+  assert.equal(filtered.tcSamples, '2 games', 'only the filtered time class stays in the table');
+  assert.equal(filtered.tcBlitz, '–');
+  assert.equal(filtered.tcRapid, '100% · 2g');
+  assert.equal(filtered.recSummary, 'win streak 2 · unbeaten 2');
+  assert.equal(filtered.recBestAcpl, '55 cp · d4', 'a filtered best game comes from the filter only');
+
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.cfg.panelW = null;
+      p.cfg.panelH = null;
+      p.panel.style.width = '';
+      p.panel.style.height = '';
+      p.setTab('stats', false);
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 320))');
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.tcSummary.closest('.card');
+      const views = p.el.tcSummary.closest('.views');
+      views.scrollTop = 0;
+      views.scrollTop = card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      void views.offsetHeight;
+      return {
+        vw: window.innerWidth,
+        overflow: views.scrollWidth - views.clientWidth,
+        tcOverflow: card.scrollWidth - card.clientWidth,
+        recOverflow: p.el.recSummary.closest('.card').scrollWidth - p.el.recSummary.closest('.card').clientWidth
+      };
+    })()`);
+    assert.equal(fit.vw, w);
+    assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
+    assert.ok(fit.tcOverflow <= 1, `the Time controls card fits at ${w}`);
+    assert.ok(fit.recOverflow <= 1, `the Records card fits at ${w}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-time-${w}x${h}.png`));
+  }
+  await page.resetViewport();
+});
+
 check('the panel fits 1920, 1366, 1280 and 1024 wide screens', async (page) => {
   await page.navigate();
   const sizes = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }];

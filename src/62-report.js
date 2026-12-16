@@ -105,6 +105,9 @@ function gameReport(input) {
     delta: myPerf !== null && rating !== null ? myPerf - rating : null,
     samples: mine.length,
     color: o.color === 'black' ? 'black' : o.color === 'white' ? 'white' : 'unknown',
+    // The clock class the game was played at. Old reports have no field and
+    // stay out of the time-control table instead of being guessed.
+    timeClass: reportTimeClass(o.timeClass),
     opening: reportLabel(o.opening, 'unknown', 24),
     // The best position the account reached on its own turn. Null when the
     // engine never scored a turn; a negative peak means it never got level.
@@ -647,6 +650,7 @@ function readReport(user) {
       delta: reportNumberOrNull(parsed.delta),
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
+      timeClass: reportTimeClass(parsed.timeClass),
       opening: reportLabel(parsed.opening, 'unknown', 24),
       peakCp: reportPeakCp(parsed.peakCp),
       review: readReview(parsed.review),
@@ -1041,7 +1045,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders', 'accuracy', 'peak_cp']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders', 'accuracy', 'peak_cp', 'time_class']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -1063,7 +1067,8 @@ function reportCsv(list) {
       item.oppRating ?? '',
       item.blunders ?? '',
       reportAccuracyCell(item),
-      item.peakCp ?? ''
+      item.peakCp ?? '',
+      reportTimeClass(item.timeClass) ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -1865,6 +1870,123 @@ function reportStudyPlan(list, limit = 3) {
   };
 }
 
+const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
+
+function reportTimeClass(value) {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return TIME_CLASSES.includes(text) ? text : null;
+}
+
+// One row per time class, filled only by games that stored one. A game stored
+// before the field existed is not a sample: guessing from a missing clock would
+// invent a bullet game out of a rapid one.
+function reportTimeControls(list) {
+  const rows = TIME_CLASSES.map((key) => ({
+    key, label: key[0].toUpperCase() + key.slice(1), games: 0, wins: 0, draws: 0, losses: 0, score: 0, accuracy: null, acpl: null
+  }));
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  const acc = new Map();
+  const acpl = new Map();
+  for (const item of reportGames(list)) {
+    const cls = reportTimeClass(item.timeClass);
+    if (!cls) continue;
+    const row = byKey.get(cls);
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else row.losses += 1;
+    if (item.review && typeof item.review.accuracy === 'number' && Number.isFinite(item.review.accuracy)) {
+      if (!acc.has(cls)) acc.set(cls, []);
+      acc.get(cls).push(item.review.accuracy);
+    }
+    if (typeof item.myAcpl === 'number' && Number.isFinite(item.myAcpl)) {
+      if (!acpl.has(cls)) acpl.set(cls, []);
+      acpl.get(cls).push(item.myAcpl);
+    }
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+    const a = acc.get(row.key) || [];
+    row.accuracy = a.length ? Math.round(meanOf(a) * 10) / 10 : null;
+    const c = acpl.get(row.key) || [];
+    row.acpl = c.length ? Math.round(meanOf(c)) : null;
+  }
+  const played = rows.filter((row) => row.games > 0);
+  const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games
+    || TIME_CLASSES.indexOf(a.key) - TIME_CLASSES.indexOf(b.key))[0] || null;
+  return {
+    games: played.reduce((total, row) => total + row.games, 0),
+    rows,
+    best,
+    label: best ? `best ${best.key} · ${best.score}%` : 'no time class saved',
+    detail: best
+      ? `${best.games} game${best.games === 1 ? '' : 's'} in ${best.key} scored ${best.score}%${best.accuracy === null ? '' : `, ${best.accuracy}% accuracy`}.`
+      : 'New games save the time class from the clock. Old games stay out instead of being guessed.'
+  };
+}
+
+// Personal records from the games in the filter. A missing rating, ACPL or
+// review is skipped, never a zero; a draw counts as half a point nowhere here,
+// because these are runs and single-game marks.
+function reportRecords(list) {
+  const games = reportGames(list);
+  let winRun = 0;
+  let winStreak = 0;
+  let unbeatenRun = 0;
+  let unbeatenStreak = 0;
+  let bestAcpl = null;
+  let bestAccuracy = null;
+  const days = new Map();
+  for (const item of games) {
+    if (item.result === 'win') {
+      winRun += 1;
+      if (winRun > winStreak) winStreak = winRun;
+    } else {
+      winRun = 0;
+    }
+    if (item.result === 'win' || item.result === 'draw') {
+      unbeatenRun += 1;
+      if (unbeatenRun > unbeatenStreak) unbeatenStreak = unbeatenRun;
+    } else {
+      unbeatenRun = 0;
+    }
+    if (typeof item.myAcpl === 'number' && Number.isFinite(item.myAcpl)
+      && (bestAcpl === null || item.myAcpl < bestAcpl.acpl)) {
+      bestAcpl = { acpl: Math.round(item.myAcpl), opening: reportLabel(item.opening, 'unknown', 24), result: item.result };
+    }
+    if (item.review && typeof item.review.accuracy === 'number' && Number.isFinite(item.review.accuracy)
+      && (bestAccuracy === null || item.review.accuracy > bestAccuracy.accuracy)) {
+      bestAccuracy = { accuracy: item.review.accuracy, opening: reportLabel(item.opening, 'unknown', 24), result: item.result };
+    }
+    const at = Number(item.at);
+    if (Number.isFinite(at) && at > 0) {
+      const d = new Date(at);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const row = days.get(key) || { date: key, games: 0, wins: 0 };
+      row.games += 1;
+      if (item.result === 'win') row.wins += 1;
+      days.set(key, row);
+    }
+  }
+  const bestDay = [...days.values()].filter((row) => row.wins > 0)
+    .sort((a, b) => b.wins - a.wins || b.games - a.games || b.date.localeCompare(a.date))[0] || null;
+  const label = games.length
+    ? `win streak ${winStreak} · unbeaten ${unbeatenStreak}`
+    : 'no games yet';
+  return {
+    games: games.length,
+    winStreak,
+    unbeatenStreak,
+    bestAcpl,
+    bestAccuracy,
+    bestDay,
+    label,
+    detail: games.length
+      ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`
+      : 'Finish a game to start the record book.'
+  };
+}
+
 // One compact JSON copy of the Stats view for the current filter. It carries
 // the same numbers the cards show; missing samples stay null, never zero.
 function statsJson(list, meta = {}) {
@@ -1889,11 +2011,14 @@ function statsJson(list, meta = {}) {
     phases: clean(reportPhases(games)),
     clean_streak: clean(reportBestGames(games)),
     study_plan: clean(reportStudyPlan(games)),
+    time_controls: clean(reportTimeControls(games)),
+    records: clean(reportRecords(games)),
     rows: games.map((item) => ({
       at: item.at,
       result: item.result,
       color: item.color,
       opening: item.opening,
+      time_class: item.timeClass ?? null,
       moves: item.moves,
       my_acpl: item.myAcpl,
       opp_acpl: item.oppAcpl,

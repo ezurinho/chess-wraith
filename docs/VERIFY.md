@@ -110,3 +110,12 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 4. Press **copy json** in the Openings card: the footer reads `stats json copied (N)`, and the copied text parses as JSON with `schema: chess-wraith-stats`, the active filter and the same study plan.
 5. `node --test tests/unit/study-best.test.js` covers the helpers; `npm run test:browser` runs round 71 with the panel checks at 1920, 1440 and 390 px.
 6. Not checked on a live chess.com game: only the local fixture page.
+
+## Time controls and Records (1.110.0)
+
+1. Finish games in more than one time control. Stats → **Time controls** shows one row per class (`Bullet`, `Blitz`, `Rapid`, `Daily`) with `score% · Ng`, for example `50% · 2g`, and the header names the best class and its score (`best rapid · 100%`). A class with no saved game shows `–`, and games saved before the clock class existed (or with junk) stay out instead of being guessed.
+2. Hover a class row: the title shows wins, draws, losses, score, accuracy and ACPL over the games that carry them. The best class leads by score, then by sample size, with ties in bullet, blitz, rapid, daily order.
+3. Stats → **Records** shows the longest win streak, longest unbeaten streak (draws count as unbeaten), cleanest ACPL game (with opening), best reviewed accuracy and the local day with the most wins (`2W · MM-DD`). Missing ACPL, accuracy or timestamp rows are skipped, never zero; a fresh account shows `no games yet`.
+4. Change the Side or Opening filter: both cards repaint from the filtered games only. The CSV copy gains a `time_class` column at the end, and `copy json` carries `time_controls` and `records` for the same filtered archive.
+5. `node --test tests/unit/time-records.test.js` covers the class validation, grouping, tie rules, streaks, missing values and CSV/JSON; `npm run test:browser` drives round 73 in headless Chrome at 1920, 1440 and 390 px (55 checks total).
+6. Not checked on a live chess.com game: the flow uses the local fixture page and recorded games; the clock class must be saved with each new game report.

@@ -1064,6 +1064,27 @@ const PANEL_HTML = `
           <div class="worst-list" data-el="bestGames" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Time controls</span><span class="card-s" data-el="tcSamples">saved clock class</span></div>
+          <div class="spread-cap"><span>score by time class</span><b data-el="tcSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Bullet</span><b data-el="tcBullet">–</b></div>
+            <div class="row"><span>Blitz</span><b data-el="tcBlitz">–</b></div>
+            <div class="row"><span>Rapid</span><b data-el="tcRapid">–</b></div>
+            <div class="row"><span>Daily</span><b data-el="tcDaily">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Records</span><span class="card-s">saved games</span></div>
+          <div class="spread-cap"><span>personal bests</span><b data-el="recSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Win streak</span><b data-el="recStreak">–</b></div>
+            <div class="row"><span>Unbeaten</span><b data-el="recUnbeaten">–</b></div>
+            <div class="row"><span>Best game</span><b data-el="recBestAcpl">–</b></div>
+            <div class="row"><span>Best accuracy</span><b data-el="recBestAcc">–</b></div>
+            <div class="row"><span>Best day</span><b data-el="recBestDay">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -1903,6 +1924,59 @@ class WraithPanel {
     box.setAttribute('aria-label', rows.length
       ? `Best reviewed games: ${rows.slice(0, 3).map((row) => `${row.opening} ${row.accuracy === null ? 'no accuracy' : `${row.accuracy}%`}`).join(', ')}`
       : 'No reviewed games yet');
+  }
+
+  // Time class rows from the stored field only. A class with no games stays a
+  // dash; the best class is named by score, then by sample size.
+  paintTimeControls(data) {
+    const d = data || reportTimeControls([]);
+    if (this.el.tcSamples) {
+      this.el.tcSamples.textContent = d.games ? `${d.games} game${d.games === 1 ? '' : 's'}` : 'saved clock class';
+    }
+    if (this.el.tcSummary) {
+      this.el.tcSummary.textContent = d.games ? d.label : '–';
+      this.el.tcSummary.title = d.detail;
+    }
+    const refs = { bullet: 'tcBullet', blitz: 'tcBlitz', rapid: 'tcRapid', daily: 'tcDaily' };
+    for (const row of d.rows) {
+      const node = this.el[refs[row.key]];
+      if (!node) continue;
+      node.textContent = row.games ? `${row.score}% · ${row.games}g` : '–';
+      node.className = row.games ? (d.best && d.best.key === row.key ? 'good' : '') : '';
+      node.title = row.games
+        ? `${row.wins}W ${row.draws}D ${row.losses}L · score ${row.score}%${row.accuracy === null ? '' : ` · ${row.accuracy}% accuracy`}${row.acpl === null ? '' : ` · ${row.acpl} cp`} across ${row.games} game${row.games === 1 ? '' : 's'}.`
+        : 'No saved game with this time class yet.';
+    }
+  }
+
+  // Personal records from the saved games: streaks, cleanest ACPL game, best
+  // accuracy and the day with most wins. Empty states stay dashes.
+  paintRecords(data) {
+    const d = data || reportRecords([]);
+    if (this.el.recSummary) {
+      this.el.recSummary.textContent = d.games ? d.label : '–';
+      this.el.recSummary.title = d.detail;
+    }
+    if (this.el.recStreak) this.el.recStreak.textContent = d.games ? String(d.winStreak) : '–';
+    if (this.el.recUnbeaten) this.el.recUnbeaten.textContent = d.games ? String(d.unbeatenStreak) : '–';
+    if (this.el.recBestAcpl) {
+      this.el.recBestAcpl.textContent = d.bestAcpl ? `${d.bestAcpl.acpl} cp · ${d.bestAcpl.opening}` : '–';
+      this.el.recBestAcpl.title = d.bestAcpl
+        ? `Lowest mean centipawn loss in this filter: ${d.bestAcpl.acpl} cp, ${d.bestAcpl.result} as ${d.bestAcpl.opening}.`
+        : 'No game with graded moves yet.';
+    }
+    if (this.el.recBestAcc) {
+      this.el.recBestAcc.textContent = d.bestAccuracy ? `${d.bestAccuracy.accuracy}% · ${d.bestAccuracy.opening}` : '–';
+      this.el.recBestAcc.title = d.bestAccuracy
+        ? `Highest reviewed accuracy in this filter: ${d.bestAccuracy.accuracy}%, ${d.bestAccuracy.result} as ${d.bestAccuracy.opening}.`
+        : 'No reviewed game yet.';
+    }
+    if (this.el.recBestDay) {
+      this.el.recBestDay.textContent = d.bestDay ? `${d.bestDay.wins}W · ${d.bestDay.date.slice(5)}` : '–';
+      this.el.recBestDay.title = d.bestDay
+        ? `Most wins in one local day: ${d.bestDay.wins} in ${d.bestDay.games} game${d.bestDay.games === 1 ? '' : 's'} on ${d.bestDay.date}.`
+        : 'No win saved yet.';
+    }
   }
 
   paintDoctor() {
@@ -3143,6 +3217,8 @@ class WraithPanel {
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
     this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
+    this.paintTimeControls(history ? reportTimeControls(filtered) : null);
+    this.paintRecords(history ? reportRecords(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

@@ -113,7 +113,7 @@ test('the CSV copy carries accuracy before peak_cp and leaves a missing review e
   ]);
   const rows = csv.split('\r\n');
   const head = rows[0].split(',');
-  assert.equal(rows[0], 'at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples,opp_rating,blunders,accuracy,peak_cp');
+  assert.equal(rows[0], 'at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples,opp_rating,blunders,accuracy,peak_cp,time_class');
   const col = head.indexOf('accuracy');
   assert.equal(col, head.indexOf('peak_cp') - 1, 'accuracy sits before peak_cp');
   assert.equal(rows[1].split(',')[col], '78.4');
