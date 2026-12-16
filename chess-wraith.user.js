@@ -4788,6 +4788,9 @@ function gameReport(input) {
     myPerf,
     oppPerf,
     rating,
+    // The rival's published rating as the page showed it. Kept so the archive
+    // can split the record by opponent strength; null on a page with no rating.
+    oppRating: reportPositive(o.oppRating, null),
     // How far above the account the play sat. Null when either side is missing:
     // a delta against an unknown rating is a made-up number.
     delta: myPerf !== null && rating !== null ? myPerf - rating : null,
@@ -5071,6 +5074,7 @@ function readReport(user) {
       myPerf: reportNumberOrNull(parsed.myPerf),
       oppPerf: reportNumberOrNull(parsed.oppPerf),
       rating: reportPositive(parsed.rating, null),
+      oppRating: reportPositive(parsed.oppRating, null),
       delta: reportNumberOrNull(parsed.delta),
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
@@ -5412,7 +5416,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -5430,7 +5434,8 @@ function reportCsv(list) {
       item.oppPerf ?? '',
       item.rating ?? '',
       item.delta ?? '',
-      item.samples ?? ''
+      item.samples ?? '',
+      item.oppRating ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -5477,8 +5482,9 @@ function pgnFromUci(uciMoves, opts = {}) {
   const pad = (value) => String(value).padStart(2, '0');
   const date = `${when.getUTCFullYear()}.${pad(when.getUTCMonth() + 1)}.${pad(when.getUTCDate())}`;
   const result = ['1-0', '0-1', '1/2-1/2', '*'].includes(opts.result) ? opts.result : '*';
-  // Supplemental tags follow the seven-tag roster. A rating only goes on the
-  // side the panel actually measured; the other player's rating is not known.
+  // Supplemental tags follow the seven-tag roster. A rating only goes on a
+  // side the panel actually measured: our own from the account, the rival's
+  // from the player row when the page showed one.
   const eloTag = (name, value) => {
     const number = Number(value);
     return Number.isFinite(number) && number > 0
@@ -5577,6 +5583,61 @@ function reportLevel(list) {
   };
 }
 
+// Three bands around the account rating, by opponent strength. A rival rated
+// 100 or more above the account is stronger; within 99 either way is even.
+// A game without both ratings is not a band, it is an unrated rival.
+const RIVAL_BANDS = [
+  { key: 'stronger', label: 'stronger', from: 100, to: Infinity },
+  { key: 'even', label: 'even', from: -99, to: 99 },
+  { key: 'weaker', label: 'weaker', from: -Infinity, to: -100 }
+];
+
+function reportRivals(list) {
+  const rows = RIVAL_BANDS.map((band) => ({
+    key: band.key, label: band.label, games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  }));
+  let games = 0;
+  let unknown = 0;
+  let diffSum = 0;
+  for (const item of Array.isArray(list) ? list : []) {
+    const result = reportResult(item && item.result);
+    if (!result) continue;
+    const mine = reportPositive(item.rating, null);
+    const theirs = reportPositive(item.oppRating, null);
+    if (mine === null || theirs === null) {
+      unknown += 1;
+      continue;
+    }
+    const diff = theirs - mine;
+    const index = RIVAL_BANDS.findIndex((band) => diff >= band.from && diff <= band.to);
+    if (index < 0) continue;
+    const row = rows[index];
+    row.games += 1;
+    if (result === 'win') row.wins += 1;
+    else if (result === 'draw') row.draws += 1;
+    else row.losses += 1;
+    games += 1;
+    diffSum += diff;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const average = games ? Math.round(diffSum / games) : null;
+  return {
+    games,
+    unknown,
+    rows,
+    average,
+    max: rows.reduce((top, row) => Math.max(top, row.games), 0),
+    label: games
+      ? `rivals average ${average > 0 ? '+' : ''}${average} · ${games} game${games === 1 ? '' : 's'}`
+      : 'no rated rivals',
+    detail: games
+      ? `${rows[0].games} stronger · ${rows[1].games} even · ${rows[2].games} weaker.`
+      : 'A game needs both ratings and a result.'
+  };
+}
+
 function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
@@ -5638,6 +5699,15 @@ function doctorRows(v = {}, now = Date.now()) {
       state: level.games ? 'ok' : 'warn'
     });
   }
+  // Same rule: the row exists only when the panel hands the archive over.
+  const rivals = v.rivals && Array.isArray(v.rivals.rows) ? v.rivals : null;
+  if (rivals) {
+    rows.splice(rows.length - 1, 0, {
+      label: 'Rivals',
+      value: rivals.games ? rivals.label : 'no rated rivals',
+      state: rivals.games ? 'ok' : 'warn'
+    });
+  }
   return rows;
 }
 
@@ -5683,6 +5753,7 @@ function readReportHistory(user) {
         myPerf: reportNumberOrNull(item.myPerf),
         oppPerf: reportNumberOrNull(item.oppPerf),
         rating: reportPositive(item.rating, null),
+        oppRating: reportPositive(item.oppRating, null),
         delta: reportNumberOrNull(item.delta),
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
@@ -6720,6 +6791,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .level-chart{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-items:end;
   height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
 .level-chart .block-cell b{font-size:10px}
+/* Rivals: score by opponent strength against the account rating. */
+.rival-chart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:end;
+  height:60px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.rival-chart .block-cell b{font-size:10px}
 .block-cell.zero i{background:var(--line-strong)}
 .block-axis{display:flex;justify-content:space-between;margin:5px 0 0;
   font:600 8px/1 var(--font-ui);letter-spacing:.05em;color:var(--dim-2);text-transform:lowercase}
@@ -6996,6 +7071,12 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game and stops</span></div>
+          <div class="set"><span class="set-lbl">Rematch first<i>press Rematch instead of a new game</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="preferRematch" aria-checked="false" aria-label="Rematch first"></button></span></div>
+          <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
+          <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
           <div class="themes" data-el="themes">
             <button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button>
@@ -7142,6 +7223,12 @@ const PANEL_HTML = `
           <div class="spread-cap"><span>play vs account</span><b data-el="levelMedian">-</b></div>
           <div class="level-chart" data-el="levelChart" role="img" aria-label="No rated games yet"></div>
           <div class="block-axis" aria-hidden="true"><span>below</span><span>level</span><span>above</span></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Rivals</span><span class="card-s" data-el="rivalSamples">opponent - account</span></div>
+          <div class="spread-cap"><span>score by rival strength</span><b data-el="rivalSummary">–</b></div>
+          <div class="rival-chart" data-el="rivalChart" role="img" aria-label="No rated rivals yet"></div>
+          <div class="block-axis" aria-hidden="true"><span>stronger</span><span>even</span><span>weaker</span></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
@@ -7548,13 +7635,52 @@ class WraithPanel {
     box.replaceChildren(...nodes);
   }
 
+  // Three bands of rival strength against the account rating. The bar is the
+  // score in that band; the count and the games go in the label and the title.
+  // A game missing either rating is not a band, it is an unrated rival.
+  paintRivals(rivals) {
+    const box = this.el.rivalChart;
+    if (!box) return;
+    const data = rivals || reportRivals([]);
+    if (this.el.rivalSummary) {
+      this.el.rivalSummary.textContent = data.games ? data.label : 'stronger or weaker';
+    }
+    if (this.el.rivalSamples) {
+      this.el.rivalSamples.textContent = data.games
+        ? `${data.games} game${data.games === 1 ? '' : 's'}`
+        : 'opponent - account';
+    }
+    box.setAttribute('aria-label', data.games
+      ? `Score by opponent strength over ${data.games} game${data.games === 1 ? '' : 's'}. ${data.detail} Rivals average ${data.average > 0 ? '+' : ''}${data.average} rating points.`
+      : 'No rated rivals yet. A game needs both ratings and a result.');
+    const key = `${data.games}|${data.rows.map((row) => `${row.games}:${row.score}`).join(',')}`;
+    if (this.rivalKey === key) return;
+    this.rivalKey = key;
+    const nodes = data.rows.map((row) => {
+      const cell = document.createElement('div');
+      cell.className = `block-cell${row.games ? '' : ' zero'}`;
+      const record = `${row.wins}W ${row.draws}D ${row.losses}L`;
+      cell.title = row.games
+        ? `${row.label} · ${row.score}% in ${row.games} game${row.games === 1 ? '' : 's'} (${record})`
+        : `${row.label} · no games`;
+      cell.setAttribute('aria-hidden', 'true');
+      const score = document.createElement('b');
+      score.textContent = row.games ? `${row.score}%` : '–';
+      const bar = document.createElement('i');
+      bar.style.height = row.games ? `${Math.max(3, Math.round(row.score * 0.5))}px` : '1px';
+      cell.append(score, bar);
+      return cell;
+    });
+    box.replaceChildren(...nodes);
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
     if (this.el.doctorBtn) this.el.doctorBtn.setAttribute('aria-expanded', 'true');
     const view = this.lastView || {};
     const archive = Array.isArray(view.reportHistory) ? view.reportHistory : null;
-    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null, level: archive ? reportLevel(archive) : null }));
+    const rows = doctorRows(Object.assign({}, view, { sessions: archive ? reportSessions(archive) : null, level: archive ? reportLevel(archive) : null, rivals: archive ? reportRivals(archive) : null }));
     const counts = doctorSummary(rows);
     if (this.el.doctorLine) {
       this.el.doctorLine.hidden = false;
@@ -7687,7 +7813,7 @@ class WraithPanel {
     for (const key of ['targetElo', 'maxDepth', 'moveTimeMs']) {
       bindNumber(this.el[{ targetElo: 'elo', maxDepth: 'depthInput', moveTimeMs: 'movetime' }[key]], key, true);
     }
-    for (const [el, key] of [[this.el.mint, 'minThinkMs'], [this.el.maxt, 'maxThinkMs'], [this.el.slack, 'humanSlackCp'], [this.el.showLines, 'showLines']]) {
+    for (const [el, key] of [[this.el.mint, 'minThinkMs'], [this.el.maxt, 'maxThinkMs'], [this.el.slack, 'humanSlackCp'], [this.el.showLines, 'showLines'], [this.el.stopLosses, 'stopAfterLosses'], [this.el.sessionGames, 'sessionMaxGames']]) {
       bindNumber(el, key, false);
     }
 
@@ -8629,6 +8755,7 @@ class WraithPanel {
     this.paintBlocks(history ? reportBlocks(filtered) : null);
     this.paintSessions(history ? reportSessions(filtered) : null);
     this.paintLevel(history ? reportLevel(filtered) : null);
+    this.paintRivals(history ? reportRivals(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -8780,6 +8907,8 @@ class WraithPanel {
     }
     if (this.el.elo && document.activeElement !== this.el.elo) this.el.elo.value = String(this.cfg.targetElo);
     if (this.el.slack && document.activeElement !== this.el.slack) this.el.slack.value = String(this.cfg.humanSlackCp);
+    if (this.el.stopLosses && document.activeElement !== this.el.stopLosses) this.el.stopLosses.value = String(this.cfg.stopAfterLosses);
+    if (this.el.sessionGames && document.activeElement !== this.el.sessionGames) this.el.sessionGames.value = String(this.cfg.sessionMaxGames);
     this.setTheme(this.cfg.theme || 'carbon');
   }
 }
@@ -10960,6 +11089,7 @@ function runScan() {
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
           rating: anchoredRating(),
+          oppRating: state.opponentRating,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
           opening: openingPrefix(snapshot)[0] || 'unknown',
           at: Date.now()
@@ -11337,13 +11467,14 @@ async function copyPgn() {
   // end time and rating travel with it; a live game keeps today's copy time.
   const known = result !== '*' && state.lastReport ? state.lastReport : null;
   const elo = known && Number.isFinite(known.rating) ? known.rating : null;
+  const rival = known && Number.isFinite(known.oppRating) ? known.oppRating : null;
   const text = pgnFromUci(snap && snap.uciMoves, {
     white: mine === 'w' ? user : '',
     black: mine === 'b' ? user : '',
     at: known && known.at ? known.at : Date.now(),
     result,
-    whiteElo: mine === 'w' ? elo : null,
-    blackElo: mine === 'b' ? elo : null
+    whiteElo: mine === 'w' ? elo : rival,
+    blackElo: mine === 'b' ? elo : rival
   });
   await copyConfirmed(text, {
     label: 'chess-wraith PGN',
@@ -11398,6 +11529,14 @@ function settingsChanged(next) {
 // already in flight is still valid; killing it on a theme click was a bug.
 function settingsApplied(next) {
   Object.assign(cfg, next);
+  // The Tune controls can drop every cap to zero. A stored stop belongs to the
+  // cap that produced it, so with no cap armed the stop is cleared, the same
+  // rule the next load applies.
+  if (!(cfg.sessionMaxGames > 0) && !(cfg.sessionMaxMs > 0) && !(cfg.stopAfterLosses > 0)
+    && cfg.sessionStopped) {
+    cfg.sessionStopped = false;
+    cfg.sessionStopReason = '';
+  }
   saveSettings(cfg);
   resolveElo();
   refreshPanel();

@@ -306,9 +306,10 @@ test('the mounted setup check fills its live status rows', () => {
     api.panel.el.doctorBtn.click();
     assert.equal(box.hidden, false);
     assert.equal(api.panel.el.doctorBtn.getAttribute('aria-expanded'), 'true');
-    assert.equal(box.querySelectorAll('.row').length, 13);
+    assert.equal(box.querySelectorAll('.row').length, 14);
     assert.match(box.textContent, /Installed\d+\.\d+\.\d+/);
     assert.match(box.textContent, /Data needed/);
+    assert.match(box.textContent, /Rivals/, 'the archive hands over a rivals row');
   } finally {
     stop();
   }

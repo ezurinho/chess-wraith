@@ -2174,6 +2174,7 @@ function runScan() {
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
           rating: anchoredRating(),
+          oppRating: state.opponentRating,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
           opening: openingPrefix(snapshot)[0] || 'unknown',
           at: Date.now()
@@ -2551,13 +2552,14 @@ async function copyPgn() {
   // end time and rating travel with it; a live game keeps today's copy time.
   const known = result !== '*' && state.lastReport ? state.lastReport : null;
   const elo = known && Number.isFinite(known.rating) ? known.rating : null;
+  const rival = known && Number.isFinite(known.oppRating) ? known.oppRating : null;
   const text = pgnFromUci(snap && snap.uciMoves, {
     white: mine === 'w' ? user : '',
     black: mine === 'b' ? user : '',
     at: known && known.at ? known.at : Date.now(),
     result,
-    whiteElo: mine === 'w' ? elo : null,
-    blackElo: mine === 'b' ? elo : null
+    whiteElo: mine === 'w' ? elo : rival,
+    blackElo: mine === 'b' ? elo : rival
   });
   await copyConfirmed(text, {
     label: 'chess-wraith PGN',
@@ -2612,6 +2614,14 @@ function settingsChanged(next) {
 // already in flight is still valid; killing it on a theme click was a bug.
 function settingsApplied(next) {
   Object.assign(cfg, next);
+  // The Tune controls can drop every cap to zero. A stored stop belongs to the
+  // cap that produced it, so with no cap armed the stop is cleared, the same
+  // rule the next load applies.
+  if (!(cfg.sessionMaxGames > 0) && !(cfg.sessionMaxMs > 0) && !(cfg.stopAfterLosses > 0)
+    && cfg.sessionStopped) {
+    cfg.sessionStopped = false;
+    cfg.sessionStopReason = '';
+  }
   saveSettings(cfg);
   resolveElo();
   refreshPanel();

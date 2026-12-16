@@ -84,6 +84,9 @@ function gameReport(input) {
     myPerf,
     oppPerf,
     rating,
+    // The rival's published rating as the page showed it. Kept so the archive
+    // can split the record by opponent strength; null on a page with no rating.
+    oppRating: reportPositive(o.oppRating, null),
     // How far above the account the play sat. Null when either side is missing:
     // a delta against an unknown rating is a made-up number.
     delta: myPerf !== null && rating !== null ? myPerf - rating : null,
@@ -367,6 +370,7 @@ function readReport(user) {
       myPerf: reportNumberOrNull(parsed.myPerf),
       oppPerf: reportNumberOrNull(parsed.oppPerf),
       rating: reportPositive(parsed.rating, null),
+      oppRating: reportPositive(parsed.oppRating, null),
       delta: reportNumberOrNull(parsed.delta),
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
@@ -708,7 +712,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -726,7 +730,8 @@ function reportCsv(list) {
       item.oppPerf ?? '',
       item.rating ?? '',
       item.delta ?? '',
-      item.samples ?? ''
+      item.samples ?? '',
+      item.oppRating ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -773,8 +778,9 @@ function pgnFromUci(uciMoves, opts = {}) {
   const pad = (value) => String(value).padStart(2, '0');
   const date = `${when.getUTCFullYear()}.${pad(when.getUTCMonth() + 1)}.${pad(when.getUTCDate())}`;
   const result = ['1-0', '0-1', '1/2-1/2', '*'].includes(opts.result) ? opts.result : '*';
-  // Supplemental tags follow the seven-tag roster. A rating only goes on the
-  // side the panel actually measured; the other player's rating is not known.
+  // Supplemental tags follow the seven-tag roster. A rating only goes on a
+  // side the panel actually measured: our own from the account, the rival's
+  // from the player row when the page showed one.
   const eloTag = (name, value) => {
     const number = Number(value);
     return Number.isFinite(number) && number > 0
@@ -873,6 +879,61 @@ function reportLevel(list) {
   };
 }
 
+// Three bands around the account rating, by opponent strength. A rival rated
+// 100 or more above the account is stronger; within 99 either way is even.
+// A game without both ratings is not a band, it is an unrated rival.
+const RIVAL_BANDS = [
+  { key: 'stronger', label: 'stronger', from: 100, to: Infinity },
+  { key: 'even', label: 'even', from: -99, to: 99 },
+  { key: 'weaker', label: 'weaker', from: -Infinity, to: -100 }
+];
+
+function reportRivals(list) {
+  const rows = RIVAL_BANDS.map((band) => ({
+    key: band.key, label: band.label, games: 0, wins: 0, draws: 0, losses: 0, score: 0
+  }));
+  let games = 0;
+  let unknown = 0;
+  let diffSum = 0;
+  for (const item of Array.isArray(list) ? list : []) {
+    const result = reportResult(item && item.result);
+    if (!result) continue;
+    const mine = reportPositive(item.rating, null);
+    const theirs = reportPositive(item.oppRating, null);
+    if (mine === null || theirs === null) {
+      unknown += 1;
+      continue;
+    }
+    const diff = theirs - mine;
+    const index = RIVAL_BANDS.findIndex((band) => diff >= band.from && diff <= band.to);
+    if (index < 0) continue;
+    const row = rows[index];
+    row.games += 1;
+    if (result === 'win') row.wins += 1;
+    else if (result === 'draw') row.draws += 1;
+    else row.losses += 1;
+    games += 1;
+    diffSum += diff;
+  }
+  for (const row of rows) {
+    row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
+  }
+  const average = games ? Math.round(diffSum / games) : null;
+  return {
+    games,
+    unknown,
+    rows,
+    average,
+    max: rows.reduce((top, row) => Math.max(top, row.games), 0),
+    label: games
+      ? `rivals average ${average > 0 ? '+' : ''}${average} · ${games} game${games === 1 ? '' : 's'}`
+      : 'no rated rivals',
+    detail: games
+      ? `${rows[0].games} stronger · ${rows[1].games} even · ${rows[2].games} weaker.`
+      : 'A game needs both ratings and a result.'
+  };
+}
+
 function doctorRows(v = {}, now = Date.now()) {
   const version = String(v.version || '').trim() || 'unknown';
   const latest = String(v.updateLatest || '').trim();
@@ -934,6 +995,15 @@ function doctorRows(v = {}, now = Date.now()) {
       state: level.games ? 'ok' : 'warn'
     });
   }
+  // Same rule: the row exists only when the panel hands the archive over.
+  const rivals = v.rivals && Array.isArray(v.rivals.rows) ? v.rivals : null;
+  if (rivals) {
+    rows.splice(rows.length - 1, 0, {
+      label: 'Rivals',
+      value: rivals.games ? rivals.label : 'no rated rivals',
+      state: rivals.games ? 'ok' : 'warn'
+    });
+  }
   return rows;
 }
 
@@ -979,6 +1049,7 @@ function readReportHistory(user) {
         myPerf: reportNumberOrNull(item.myPerf),
         oppPerf: reportNumberOrNull(item.oppPerf),
         rating: reportPositive(item.rating, null),
+        oppRating: reportPositive(item.oppRating, null),
         delta: reportNumberOrNull(item.delta),
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',

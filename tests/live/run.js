@@ -492,8 +492,8 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
   // to grow in both directions without touching the screen edge. Tune grew one
-  // row with the blunder shield switch, so the window grows with it.
-  await page.viewport(1600, 1400);
+  // card with the Session controls, so the window grows with it.
+  await page.viewport(1600, 1540);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
@@ -2037,7 +2037,56 @@ check('the ACPL trend and its filters work in a real Chrome page', async (page) 
   assert.equal(focused.active, true);
 });
 
-check('the setup check opens with a summary and thirteen rows', async (page) => {
+check('the Rivals card and the Tune session card work in a real Chrome page', async (page) => {
+  await page.navigate();
+  const history = [
+    { result: 'win', moves: 40, color: 'white', opening: 'e4', rating: 1200, oppRating: 1350, at: 1 },
+    { result: 'loss', moves: 40, color: 'white', opening: 'e4', rating: 1200, oppRating: 1310, at: 2 },
+    { result: 'draw', moves: 40, color: 'black', opening: 'd4', rating: 1200, oppRating: 1250, at: 3 },
+    { result: 'win', moves: 40, color: 'black', opening: 'd4', rating: 1200, oppRating: 1050, at: 4 }
+  ];
+  await page.evaluate(`localStorage.setItem('chess-wraith-settings-v1:games:tester', ${JSON.stringify(JSON.stringify(history))})`);
+  await page.navigate();
+  const rivals = await page.evaluate(`(() => ({
+    summary: ChessWraith.panel.el.rivalSummary.textContent,
+    samples: ChessWraith.panel.el.rivalSamples.textContent,
+    cells: [...ChessWraith.panel.el.rivalChart.children].map((cell) => cell.querySelector('b').textContent),
+    label: ChessWraith.panel.el.rivalChart.getAttribute('aria-label')
+  }))()`);
+  assert.equal(rivals.summary, 'rivals average +40 · 4 games');
+  assert.deepEqual(rivals.cells, ['50%', '50%', '100%']);
+  assert.equal(rivals.samples, '4 games');
+  assert.match(rivals.label, /2 stronger · 1 even · 1 weaker/);
+
+  const session = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('tune');
+    const sw = ChessWraith.panel.panel.querySelector('[data-toggle="preferRematch"]');
+    const before = sw.getAttribute('aria-checked');
+    sw.click();
+    const tilt = ChessWraith.panel.el.stopLosses;
+    tilt.value = '4';
+    tilt.dispatchEvent(new Event('change', { bubbles: true }));
+    const cap = ChessWraith.panel.el.sessionGames;
+    cap.value = '12';
+    cap.dispatchEvent(new Event('change', { bubbles: true }));
+    const stored = JSON.parse(localStorage.getItem('chess-wraith-settings-v1:tester') || '{}');
+    return {
+      before, after: sw.getAttribute('aria-checked'),
+      preferRematch: ChessWraith.config.preferRematch,
+      stopAfterLosses: ChessWraith.config.stopAfterLosses,
+      sessionMaxGames: ChessWraith.config.sessionMaxGames,
+      stored: { preferRematch: stored.preferRematch, stopAfterLosses: stored.stopAfterLosses, sessionMaxGames: stored.sessionMaxGames }
+    };
+  })()`);
+  assert.equal(session.before, 'false');
+  assert.equal(session.after, 'true', 'the switch shows its new state');
+  assert.equal(session.preferRematch, true, 'and the saved setting follows');
+  assert.equal(session.stopAfterLosses, 4);
+  assert.equal(session.sessionMaxGames, 12);
+  assert.deepEqual(session.stored, { preferRematch: true, stopAfterLosses: 4, sessionMaxGames: 12 });
+});
+
+check('the setup check opens with a summary and fourteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('info');
@@ -2055,7 +2104,7 @@ check('the setup check opens with a summary and thirteen rows', async (page) => 
   })()`);
   assert.equal(info.hidden, false, 'the rows open');
   assert.equal(info.summaryHidden, false, 'the summary opens with them');
-  assert.equal(info.rows, 13);
+  assert.equal(info.rows, 14);
   assert.match(info.summary, /need a look|Setup ready|blocked/);
   assert.ok(['ok', 'warn', 'bad'].includes(info.state));
   assert.equal(info.expanded, 'true');

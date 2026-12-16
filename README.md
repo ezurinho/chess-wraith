@@ -30,6 +30,7 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 - Seven skins in Tune (carbon dark by default, plus RGB with a live hue): `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in the row. The Board card also has the reply arrow switch: off draws only your move.
 - The Updates card checks the release and offers the install link for a newer tag. Settings and history stay per account.
 - Auto next, not auto rematch: when a game ends the script asks chess.com for the next game (the shortest `new X min` / `new game` / `play again` button) instead of pressing Rematch. Rematch is only pressed when `preferRematch` is turned on in the saved settings. A pressed button waits `rematchRetryMs` (default 12 s) before it tries the next one the site offers.
+- The **Session** card in Tune edits those settings: the rematch-first switch, the tilt guard (`stopAfterLosses`, default 3, 0 disables it) and the game cap (`sessionMaxGames`, default 0, 0 disables it).
 - Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. It lives in the saved settings.
 
 ## Run from source
@@ -54,6 +55,7 @@ npm run check
 - The Session card names the live opening from a small offline book and marks whether the line is still book or out of book.
 - Openings ordered by loss per move, with win, draw and loss counts. One button switches to score.
 - White and Black records, a rating path, a pace line to the next 25 points, and Spread, Length and Blocks cards.
+- A **Rivals** card splits the last 20 games by opponent strength against the account rating: stronger (+100 or more), even (within 99) and weaker (-100 or less), each as a score bar with a draw counted as half, plus the average rating difference. The rival rating is saved per game, appended as an `opp_rating` column in the CSV copy and written as the other side's Elo tag in the PGN copy. Check my setup lists the same line as a Rivals row.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.
 
 ## What it does not do
