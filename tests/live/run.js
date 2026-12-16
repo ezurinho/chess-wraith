@@ -2734,7 +2734,9 @@ check('round 72: Study plan, Clean games and the stats JSON copy work in the pan
     assert.ok(fit.cardOverflow <= 1, `the Study plan card fits at ${w}`);
     assert.ok(fit.rowOverflow <= 1, `a Study plan row fits at ${w}`);
     await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
-    await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-plan-${w}x${h}.png`));
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-plan-${w}x${h}.png`));
+    }
   }
   await page.resetViewport();
 
