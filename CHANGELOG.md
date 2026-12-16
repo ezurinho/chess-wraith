@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.106.0 - 2026-12-16
+
+- feat: Accuracy card in Stats with a CSV accuracy column and annotated PGN copy with marks
+
 ## 1.105.0 - 2026-12-16
 
 - feat: opening leaks card and per-game opening tip
