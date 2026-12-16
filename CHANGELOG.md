@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.104.0 - 2026-12-16
+
+- feat: Conversion card (won and blown winning leads with a saved peak lead) and Phases card (loss and errors by phase across reviewed games)
+
 ## 1.103.0 - 2026-12-16
 
 - feat: post-game review card with error counts, accuracy, costliest pattern and last-eight error strip
