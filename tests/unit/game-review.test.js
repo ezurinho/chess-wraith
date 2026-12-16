@@ -15,7 +15,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  '{ gamePhaseFor, gamePieceFor, gameReview, gameReport, readReview, reportCostlyPattern, reportRecentReviews, readReport, readReportHistory, reportKey, reportHistoryKey }'
+  '{ gamePhaseFor, gamePieceFor, gameReview, gameReport, readReview, reportCostlyPattern, reportRecentReviews, reportOpeningLeaks, reportOpeningSuggestion, OPENING_LEAK_MIN_GAMES, readReport, readReportHistory, reportKey, reportHistoryKey }'
 );
 
 const FRAGMENTS = [
@@ -178,6 +178,92 @@ test('the costliest pattern and the recent reviews come from stored games only',
   assert.equal(recent[0].result, 'loss');
   assert.equal(recent[2].pattern.key, 'piece:knight');
   assert.deepEqual(api.reportRecentReviews(list).map((row) => row.errors), [0, 2, 1, 1]);
+});
+
+test('opening leaks rank the lines where the archive loses most, with one short tip', () => {
+  const list = [
+    { result: 'loss', color: 'white', opening: 'e4', myAcpl: 90, at: 1 },
+    { result: 'loss', color: 'white', opening: 'e4', myAcpl: 80, at: 2 },
+    { result: 'win', color: 'white', opening: 'e4', myAcpl: 30, at: 3 },
+    { result: 'loss', color: 'black', opening: 'd4', myAcpl: 120, at: 4 },
+    { result: 'win', color: 'black', opening: 'd4', myAcpl: 40, at: 5 },
+    { result: 'win', color: 'white', opening: 'c4', myAcpl: 20, at: 6 },
+    { result: 'win', color: 'white', opening: 'c4', myAcpl: 25, at: 7 },
+    { result: 'loss', color: 'white', opening: 'b4', myAcpl: 200, at: 8 },
+    { result: 'loss', color: 'white', opening: 'unknown', at: 9 },
+    null
+  ];
+  assert.equal(api.OPENING_LEAK_MIN_GAMES, 2);
+  const leaks = api.reportOpeningLeaks(list);
+  assert.deepEqual(leaks.map((row) => row.opening), ['e4', 'd4'], 'one-game b4, clean c4 and unknown stay out');
+  assert.equal(leaks[0].lossRate, 67);
+  assert.equal(leaks[0].score, 33);
+  assert.equal(leaks[0].advice, 'Review the first 8 moves of e4: 2 of 3 games lost.');
+  assert.equal(leaks[1].lossRate, 50);
+  assert.equal(leaks[1].acpl, 80);
+  assert.equal(leaks[1].advice, 'Drill d4: 80 cp lost per move.');
+  assert.deepEqual(api.reportOpeningLeaks([]), []);
+  assert.deepEqual(api.reportOpeningLeaks(null), []);
+
+  const e4 = api.reportOpeningSuggestion({ opening: 'e4' }, list);
+  assert.equal(e4.advice, leaks[0].advice);
+  assert.equal(e4.leak.opening, 'e4');
+  assert.deepEqual(api.reportOpeningSuggestion({ opening: 'b4' }, list), {
+    opening: 'b4', advice: 'Play two games in b4 to get a pattern.', leak: null
+  });
+  assert.deepEqual(api.reportOpeningSuggestion({ opening: 'c4' }, list), {
+    opening: 'c4', advice: 'No losing pattern in c4 yet; keep it.', leak: null
+  });
+  assert.deepEqual(api.reportOpeningSuggestion({ opening: 'unknown' }, list), {
+    opening: 'unknown', advice: 'Play two games in one opening to get a pattern.', leak: null
+  });
+  assert.deepEqual(api.reportOpeningSuggestion(null, list), {
+    opening: 'unknown', advice: 'Play two games in one opening to get a pattern.', leak: null
+  });
+});
+
+test('the panel paints the opening tip and the Opening leaks card', () => {
+  const { api: booted, stop } = boot();
+  try {
+    booted.state.autoPlay = false;
+    const archive = [
+      { result: 'loss', color: 'white', opening: 'e4', at: 1000, myAcpl: 90 },
+      { result: 'loss', color: 'white', opening: 'e4', at: 2000, myAcpl: 80 },
+      { result: 'win', color: 'white', opening: 'e4', at: 3000, myAcpl: 30 },
+      { result: 'loss', color: 'black', opening: 'd4', at: 4000, myAcpl: 120 },
+      { result: 'win', color: 'black', opening: 'd4', at: 5000, myAcpl: 40 }
+    ];
+    booted.panel.render({
+      ...booted.statusView(),
+      report: { result: 'loss', at: 3000, opening: 'e4', review: null },
+      reportHistory: archive
+    });
+    const el = booted.panel.el;
+    assert.equal(el.reviewTip.hidden, false);
+    assert.equal(el.reviewTip.textContent, 'Review the first 8 moves of e4: 2 of 3 games lost.');
+    assert.match(el.reviewTip.title, /e4/);
+    const rows = [...el.openingLeaks.querySelectorAll('.opening-leak')];
+    assert.deepEqual(rows.map((row) => row.dataset.opening), ['e4', 'd4']);
+    assert.match(rows[0].textContent, /2L \/ 3 · 67% lost/);
+    assert.match(rows[0].textContent, /Review the first 8 moves of e4/);
+    assert.equal(rows[0].getAttribute('aria-current'), null, 'no filter is active yet');
+    assert.match(el.openingLeaks.getAttribute('aria-label'), /e4 2L of 3, d4 1L of 2/);
+    assert.equal(el.reviewCard.scrollWidth <= el.reviewCard.clientWidth + 1, true);
+    rows[0].click();
+    booted.panel.render({ ...booted.statusView(), report: { result: 'loss', at: 3000, opening: 'e4', review: null }, reportHistory: archive });
+    assert.equal(el.statsOpening.value, 'e4', 'clicking a leak filters Stats by that opening');
+    assert.equal(el.openingLeaks.querySelector('.opening-leak').getAttribute('aria-current'), 'true');
+    el.openingLeaks.querySelectorAll('.opening-leak')[1].click();
+    booted.panel.render({ ...booted.statusView(), report: null, reportHistory: archive });
+    assert.equal(el.statsOpening.value, 'd4');
+    assert.equal(el.reviewTip.hidden, true, 'no current game hides the tip');
+
+    booted.panel.render({ ...booted.statusView(), report: { result: 'win', at: 9000, opening: 'f4' }, reportHistory: [] });
+    assert.equal(el.reviewTip.textContent, 'Play two games in f4 to get a pattern.');
+    assert.equal(el.openingLeaks.querySelector('.empty').textContent, 'play two games in one opening to see leaks');
+  } finally {
+    stop();
+  }
 });
 
 test('the panel paints the review card, history strip and costly pattern row', () => {

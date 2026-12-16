@@ -5237,6 +5237,63 @@ function reportNextStudy(list) {
   return rows.length ? rows[0] : null;
 }
 
+// Openings where the player loses most, not where a single move costs most.
+// Chess.com's game review names the opening, the games played and the results;
+// an opening leak report (Chessbook, Audit Chess) ranks lines by the losses they
+// keep producing. Two games is the floor: one loss is a hint, not a pattern.
+// Ties fall to the higher loss rate, then the lower score, then the sample.
+const OPENING_LEAK_MIN_GAMES = 2;
+
+function openingAdvice(opening, row) {
+  const name = reportLabel(opening, '', 24);
+  if (!name || name === 'unknown' || !row) return '';
+  const games = reportCount(row.games) ?? 0;
+  const losses = reportCount(row.losses) ?? 0;
+  const lossRate = reportCount(row.lossRate);
+  const acpl = reportNumberOrNull(row.acpl);
+  if (lossRate !== null && lossRate >= 60) {
+    return `Review the first 8 moves of ${name}: ${losses} of ${games} games lost.`;
+  }
+  if (acpl !== null && acpl >= 80) {
+    return `Drill ${name}: ${acpl} cp lost per move.`;
+  }
+  if (losses >= 2) return `Check the first 8 moves of ${name} before playing it again.`;
+  return `Keep ${name}; review the lost games after move 8.`;
+}
+
+function reportOpeningLeaks(list) {
+  return reportOpeningRows(list, 'leaks')
+    .filter((row) => row.games >= OPENING_LEAK_MIN_GAMES && row.losses > 0)
+    .map((row) => {
+      const lossRate = Math.round((row.losses / row.games) * 100);
+      const withRate = { ...row, lossRate };
+      return { ...withRate, advice: openingAdvice(row.opening, withRate) };
+    })
+    .sort((a, b) => b.losses - a.losses
+      || b.lossRate - a.lossRate
+      || a.score - b.score
+      || b.games - a.games
+      || a.opening.localeCompare(b.opening));
+}
+
+// One short suggestion for the game just reviewed. It reads the same leak rows
+// as the Stats card, so the card and the tip cannot disagree. With one game on
+// the opening the tip asks for a second sample instead of inventing a pattern.
+function reportOpeningSuggestion(report, list) {
+  const rep = report && typeof report === 'object' ? report : null;
+  const opening = rep ? reportLabel(rep.opening, 'unknown', 24) : 'unknown';
+  if (!opening || opening === 'unknown') {
+    return { opening: 'unknown', advice: 'Play two games in one opening to get a pattern.', leak: null };
+  }
+  const leak = reportOpeningLeaks(list).find((row) => row.opening === opening) || null;
+  if (leak) return { opening, advice: leak.advice, leak };
+  const games = reportGames(list).filter((item) => item.opening === opening);
+  if (games.length < OPENING_LEAK_MIN_GAMES) {
+    return { opening, advice: `Play two games in ${opening} to get a pattern.`, leak: null };
+  }
+  return { opening, advice: `No losing pattern in ${opening} yet; keep it.`, leak: null };
+}
+
 // The best-scoring opening for each side. It reads the same rows as the table,
 // so a filter or a stored game cannot make the two answers disagree.
 function reportBestOpeningBySide(list) {
@@ -7197,6 +7254,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row[aria-current="true"]{color:var(--ink);background:var(--acc-dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
+.review-tip[hidden]{display:none}
+.opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
+.opening-leak:last-child{border-bottom:0}
+.opening-leak:hover{background:var(--acc-dim)}
+.opening-leak:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.opening-leak[aria-current="true"]{background:var(--acc-dim)}
+.opening-leak .ol-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-leak .ol-top b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2);white-space:nowrap}
+.opening-leak i{display:block;margin-top:2px;font:500 11px/1.4 var(--font-ui);font-style:normal;color:var(--dim);overflow-wrap:anywhere}
 .hour-cap{margin-left:0}
 .hour-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;align-items:end;height:42px;margin:0 0 8px;padding:0 2px;border-bottom:1px solid var(--line)}
 .hour-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px;min-width:0}
@@ -7655,6 +7722,7 @@ const PANEL_HTML = `
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
           </div>
+          <p class="review-tip" data-el="reviewTip" hidden></p>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
@@ -7807,6 +7875,10 @@ const PANEL_HTML = `
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Opening leaks</span><span class="card-s">2+ games · by losses</span></div>
+          <div class="opening-leaks" data-el="openingLeaks" aria-label="No opening pattern with two games yet"></div>
         </div>
       </div>
     </div>
@@ -8966,6 +9038,16 @@ class WraithPanel {
     this.el.reviewPeak.title = peak === null
       ? 'No engine read on your turns in the last finished game.'
       : `Best position in the last finished game from your side: ${leadText(peak)}. A lead of +3.0 or more counts as a winning lead in Stats.`;
+    const tip = rep && rep.result ? reportOpeningSuggestion(rep, rows) : null;
+    if (tip) {
+      this.el.reviewTip.textContent = tip.advice;
+      this.el.reviewTip.title = `Opening pattern from your saved games (${tip.opening}).`;
+      this.el.reviewTip.hidden = false;
+    } else {
+      this.el.reviewTip.textContent = '';
+      this.el.reviewTip.title = '';
+      this.el.reviewTip.hidden = true;
+    }
     if (!review) {
       this.el.reviewErrors.textContent = '–';
       this.el.reviewErrors.className = '';
@@ -9624,6 +9706,52 @@ class WraithPanel {
           nodes.push(empty);
         }
         openingBox.replaceChildren(...nodes);
+      }
+    }
+    // Opening leaks: the lines where the archive loses most, each with one
+    // short action. A row also filters Stats, like the opening table above.
+    const leakBox = this.el.openingLeaks;
+    if (leakBox) {
+      const leaks = history ? reportOpeningLeaks(history) : [];
+      const leakKey = `${opening}|${leaks.slice(0, 3).map((row) => `${row.opening}:${row.games}:${row.losses}:${row.acpl}`).join(';')}`;
+      if (this.openingLeaksKey !== leakKey) {
+        this.openingLeaksKey = leakKey;
+        const nodes = [];
+        for (const row of leaks.slice(0, 3)) {
+          const line = document.createElement('button');
+          line.type = 'button';
+          line.className = 'opening-leak';
+          line.dataset.opening = row.opening;
+          line.setAttribute('aria-label', `Filter Stats by ${row.opening}. ${row.advice}`);
+          line.title = row.advice;
+          if (opening === row.opening) line.setAttribute('aria-current', 'true');
+          const top = document.createElement('span');
+          top.className = 'ol-top';
+          const name = document.createElement('span');
+          name.textContent = row.opening;
+          const rate = document.createElement('b');
+          rate.textContent = `${row.losses}L / ${row.games} · ${row.lossRate}% lost`;
+          top.append(name, rate);
+          const advice = document.createElement('i');
+          advice.textContent = row.advice;
+          line.append(top, advice);
+          line.addEventListener('click', () => {
+            if (!this.el.statsOpening) return;
+            this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+            this.render(this.lastView);
+          });
+          nodes.push(line);
+        }
+        if (!nodes.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'play two games in one opening to see leaks';
+          nodes.push(empty);
+        }
+        leakBox.replaceChildren(...nodes);
+        leakBox.setAttribute('aria-label', leaks.length
+          ? `Opening leaks by losses: ${leaks.slice(0, 3).map((row) => `${row.opening} ${row.losses}L of ${row.games}`).join(', ')}`
+          : 'No opening pattern with two games yet');
       }
     }
     // Rebuild the bars only when the sequence changed: this renders every 2 s.

@@ -383,6 +383,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row[aria-current="true"]{color:var(--ink);background:var(--acc-dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
+.review-tip[hidden]{display:none}
+.opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
+.opening-leak:last-child{border-bottom:0}
+.opening-leak:hover{background:var(--acc-dim)}
+.opening-leak:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.opening-leak[aria-current="true"]{background:var(--acc-dim)}
+.opening-leak .ol-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.45 var(--font-ui);color:var(--dim)}
+.opening-leak .ol-top b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2);white-space:nowrap}
+.opening-leak i{display:block;margin-top:2px;font:500 11px/1.4 var(--font-ui);font-style:normal;color:var(--dim);overflow-wrap:anywhere}
 .hour-cap{margin-left:0}
 .hour-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;align-items:end;height:42px;margin:0 0 8px;padding:0 2px;border-bottom:1px solid var(--line)}
 .hour-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px;min-width:0}
@@ -841,6 +851,7 @@ const PANEL_HTML = `
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
           </div>
+          <p class="review-tip" data-el="reviewTip" hidden></p>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
@@ -993,6 +1004,10 @@ const PANEL_HTML = `
           <div class="card-actions">
             <button class="act" type="button" data-el="copyStats" title="Copy the last 20 games as CSV">copy stats</button>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Opening leaks</span><span class="card-s">2+ games · by losses</span></div>
+          <div class="opening-leaks" data-el="openingLeaks" aria-label="No opening pattern with two games yet"></div>
         </div>
       </div>
     </div>
@@ -2152,6 +2167,16 @@ class WraithPanel {
     this.el.reviewPeak.title = peak === null
       ? 'No engine read on your turns in the last finished game.'
       : `Best position in the last finished game from your side: ${leadText(peak)}. A lead of +3.0 or more counts as a winning lead in Stats.`;
+    const tip = rep && rep.result ? reportOpeningSuggestion(rep, rows) : null;
+    if (tip) {
+      this.el.reviewTip.textContent = tip.advice;
+      this.el.reviewTip.title = `Opening pattern from your saved games (${tip.opening}).`;
+      this.el.reviewTip.hidden = false;
+    } else {
+      this.el.reviewTip.textContent = '';
+      this.el.reviewTip.title = '';
+      this.el.reviewTip.hidden = true;
+    }
     if (!review) {
       this.el.reviewErrors.textContent = '–';
       this.el.reviewErrors.className = '';
@@ -2810,6 +2835,52 @@ class WraithPanel {
           nodes.push(empty);
         }
         openingBox.replaceChildren(...nodes);
+      }
+    }
+    // Opening leaks: the lines where the archive loses most, each with one
+    // short action. A row also filters Stats, like the opening table above.
+    const leakBox = this.el.openingLeaks;
+    if (leakBox) {
+      const leaks = history ? reportOpeningLeaks(history) : [];
+      const leakKey = `${opening}|${leaks.slice(0, 3).map((row) => `${row.opening}:${row.games}:${row.losses}:${row.acpl}`).join(';')}`;
+      if (this.openingLeaksKey !== leakKey) {
+        this.openingLeaksKey = leakKey;
+        const nodes = [];
+        for (const row of leaks.slice(0, 3)) {
+          const line = document.createElement('button');
+          line.type = 'button';
+          line.className = 'opening-leak';
+          line.dataset.opening = row.opening;
+          line.setAttribute('aria-label', `Filter Stats by ${row.opening}. ${row.advice}`);
+          line.title = row.advice;
+          if (opening === row.opening) line.setAttribute('aria-current', 'true');
+          const top = document.createElement('span');
+          top.className = 'ol-top';
+          const name = document.createElement('span');
+          name.textContent = row.opening;
+          const rate = document.createElement('b');
+          rate.textContent = `${row.losses}L / ${row.games} · ${row.lossRate}% lost`;
+          top.append(name, rate);
+          const advice = document.createElement('i');
+          advice.textContent = row.advice;
+          line.append(top, advice);
+          line.addEventListener('click', () => {
+            if (!this.el.statsOpening) return;
+            this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+            this.render(this.lastView);
+          });
+          nodes.push(line);
+        }
+        if (!nodes.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'play two games in one opening to see leaks';
+          nodes.push(empty);
+        }
+        leakBox.replaceChildren(...nodes);
+        leakBox.setAttribute('aria-label', leaks.length
+          ? `Opening leaks by losses: ${leaks.slice(0, 3).map((row) => `${row.opening} ${row.losses}L of ${row.games}`).join(', ')}`
+          : 'No opening pattern with two games yet');
       }
     }
     // Rebuild the bars only when the sequence changed: this renders every 2 s.

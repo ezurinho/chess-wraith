@@ -2304,6 +2304,66 @@ check('round 65: the Conversion and Phases cards paint and fit', async (page) =>
   await page.resetViewport();
 });
 
+check('round 68: opening tip and Opening leaks card paint and fit', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const archive = [
+      { result: 'loss', color: 'white', opening: 'e4', at: 1000, myAcpl: 90 },
+      { result: 'loss', color: 'white', opening: 'e4', at: 2000, myAcpl: 80 },
+      { result: 'win', color: 'white', opening: 'e4', at: 3000, myAcpl: 30 },
+      { result: 'loss', color: 'black', opening: 'd4', at: 4000, myAcpl: 120 },
+      { result: 'win', color: 'black', opening: 'd4', at: 5000, myAcpl: 40 }
+    ];
+    ChessWraith.state.lastReport = { result: 'loss', at: 3000, opening: 'e4', review: null };
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('info', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const tip = el.reviewTip.textContent;
+    const tipHidden = el.reviewTip.hidden;
+    const tipFits = el.reviewCard.scrollWidth <= el.reviewCard.clientWidth + 1;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const rows = [...el.openingLeaks.querySelectorAll('.opening-leak')];
+    const card = el.openingLeaks.closest('.card');
+    return {
+      tip,
+      tipHidden,
+      tipFits,
+      names: rows.map((row) => row.dataset.opening),
+      first: rows[0] ? rows[0].textContent : '',
+      fits: card.scrollWidth <= card.clientWidth + 1
+    };
+  })()`);
+  assert.equal(wide.tipHidden, false, 'the opening tip is visible after a game');
+  assert.equal(wide.tip, 'Review the first 8 moves of e4: 2 of 3 games lost.');
+  assert.deepEqual(wide.names, ['e4', 'd4'], 'leaks are ordered by losses');
+  assert.match(wide.first, /2L \/ 3 · 67% lost/);
+  assert.equal(wide.tipFits, true, 'the Game review card holds the tip at 1366');
+  assert.equal(wide.fits, true, 'the Opening leaks card fits the panel at 1366');
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const card = el.openingLeaks.closest('.card');
+    const fits = card.scrollWidth <= card.clientWidth + 1;
+    ChessWraith.panel.setTab('info', false);
+    ChessWraith.scan();
+    return {
+      vw: window.innerWidth,
+      fits,
+      reviewFits: el.reviewCard.scrollWidth <= el.reviewCard.clientWidth + 1,
+      tip: el.reviewTip.textContent
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.fits, true, 'the Opening leaks card holds 360 px');
+  assert.equal(narrow.reviewFits, true, 'the Game review card holds the tip at 360 px');
+  assert.match(narrow.tip, /Review the first 8 moves of e4/);
+  await page.resetViewport();
+});
+
 check('the setup check opens with a summary and fifteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {

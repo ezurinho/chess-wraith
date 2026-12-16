@@ -330,6 +330,63 @@ function reportNextStudy(list) {
   return rows.length ? rows[0] : null;
 }
 
+// Openings where the player loses most, not where a single move costs most.
+// Chess.com's game review names the opening, the games played and the results;
+// an opening leak report (Chessbook, Audit Chess) ranks lines by the losses they
+// keep producing. Two games is the floor: one loss is a hint, not a pattern.
+// Ties fall to the higher loss rate, then the lower score, then the sample.
+const OPENING_LEAK_MIN_GAMES = 2;
+
+function openingAdvice(opening, row) {
+  const name = reportLabel(opening, '', 24);
+  if (!name || name === 'unknown' || !row) return '';
+  const games = reportCount(row.games) ?? 0;
+  const losses = reportCount(row.losses) ?? 0;
+  const lossRate = reportCount(row.lossRate);
+  const acpl = reportNumberOrNull(row.acpl);
+  if (lossRate !== null && lossRate >= 60) {
+    return `Review the first 8 moves of ${name}: ${losses} of ${games} games lost.`;
+  }
+  if (acpl !== null && acpl >= 80) {
+    return `Drill ${name}: ${acpl} cp lost per move.`;
+  }
+  if (losses >= 2) return `Check the first 8 moves of ${name} before playing it again.`;
+  return `Keep ${name}; review the lost games after move 8.`;
+}
+
+function reportOpeningLeaks(list) {
+  return reportOpeningRows(list, 'leaks')
+    .filter((row) => row.games >= OPENING_LEAK_MIN_GAMES && row.losses > 0)
+    .map((row) => {
+      const lossRate = Math.round((row.losses / row.games) * 100);
+      const withRate = { ...row, lossRate };
+      return { ...withRate, advice: openingAdvice(row.opening, withRate) };
+    })
+    .sort((a, b) => b.losses - a.losses
+      || b.lossRate - a.lossRate
+      || a.score - b.score
+      || b.games - a.games
+      || a.opening.localeCompare(b.opening));
+}
+
+// One short suggestion for the game just reviewed. It reads the same leak rows
+// as the Stats card, so the card and the tip cannot disagree. With one game on
+// the opening the tip asks for a second sample instead of inventing a pattern.
+function reportOpeningSuggestion(report, list) {
+  const rep = report && typeof report === 'object' ? report : null;
+  const opening = rep ? reportLabel(rep.opening, 'unknown', 24) : 'unknown';
+  if (!opening || opening === 'unknown') {
+    return { opening: 'unknown', advice: 'Play two games in one opening to get a pattern.', leak: null };
+  }
+  const leak = reportOpeningLeaks(list).find((row) => row.opening === opening) || null;
+  if (leak) return { opening, advice: leak.advice, leak };
+  const games = reportGames(list).filter((item) => item.opening === opening);
+  if (games.length < OPENING_LEAK_MIN_GAMES) {
+    return { opening, advice: `Play two games in ${opening} to get a pattern.`, leak: null };
+  }
+  return { opening, advice: `No losing pattern in ${opening} yet; keep it.`, leak: null };
+}
+
 // The best-scoring opening for each side. It reads the same rows as the table,
 // so a filter or a stored game cannot make the two answers disagree.
 function reportBestOpeningBySide(list) {
