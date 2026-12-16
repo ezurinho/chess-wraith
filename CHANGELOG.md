@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.101.99 - 2026-12-16
+
+- feat: Rivals card in Stats (opponent rating in the archive, CSV and PGN) and a Session card in Tune (rematch first, tilt guard, game cap)
+
 ## 1.101.98 - 2026-12-16
 
 - test: live browser checks follow the auto-next ladder (new game button, no rematch)
