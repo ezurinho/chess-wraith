@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.102.0 - 2026-12-16
+
+- feat: Moves card quality line with the worst move, and a Blunders row in Stats (count saved with the report and exported as a CSV column)
+
 ## 1.101.100 - 2026-12-16
 
 - feat: clock reserve guard, live clock card and auto-next only — rematch switch removed

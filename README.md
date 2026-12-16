@@ -3,14 +3,14 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.101.100-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.100) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.102.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.102.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.101.100](https://github.com/ezurinho/chess-wraith/releases/tag/v1.101.100) · 2026-12-16**
+**[1.102.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.102.0) · 2026-12-16**
 
-- feat: clock reserve guard, live clock card and auto-next only — rematch switch removed
+- feat: Moves card quality line with the worst move, and a Blunders row in Stats (count saved with the report and exported as a CSV column)
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
