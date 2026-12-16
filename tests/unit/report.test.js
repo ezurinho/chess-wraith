@@ -222,10 +222,10 @@ test('the stats CSV keeps one row per game and leaves missing samples empty', ()
     { result: '' }
   ]);
   const lines = csv.split('\r\n');
-  assert.equal(lines[0], 'at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples,opp_rating,blunders,peak_cp');
+  assert.equal(lines[0], 'at,result,color,opening,moves,my_acpl,opp_acpl,my_perf,opp_perf,rating,delta,samples,opp_rating,blunders,accuracy,peak_cp');
   assert.equal(lines.length, 3);
-  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,black,Sicilian,32,12,30,1800,1200,133,1667,10,1240,,');
-  assert.deepEqual(lines[2].split(','), ['', 'loss', '', '', '', '', '40', '', '', '', '', '0', '', '', '']);
+  assert.equal(lines[1], '2023-11-14T22:13:20.000Z,win,black,Sicilian,32,12,30,1800,1200,133,1667,10,1240,,,');
+  assert.deepEqual(lines[2].split(','), ['', 'loss', '', '', '', '', '40', '', '', '', '', '0', '', '', '', '']);
   assert.equal(api.reportCsv([]), lines[0]);
   assert.equal(api.reportCsv([{ result: 'win', at: 1e20 }]).split('\r\n')[1].startsWith(',win,'), true);
   assert.equal(api.reportCsv([{ result: 'win', at: Infinity }]).split('\r\n')[1].startsWith(',win,'), true);

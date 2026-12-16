@@ -5891,7 +5891,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders', 'peak_cp']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders', 'accuracy', 'peak_cp']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -5912,10 +5912,20 @@ function reportCsv(list) {
       item.samples ?? '',
       item.oppRating ?? '',
       item.blunders ?? '',
+      reportAccuracyCell(item),
       item.peakCp ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
+}
+
+// The accuracy stored with a game review, or an empty cell. A game with no
+// review is not a zero, the same rule every other missing sample follows.
+function reportAccuracyCell(item) {
+  const review = item && item.review && typeof item.review === 'object' ? item.review : null;
+  const accuracy = review ? review.accuracy : null;
+  return typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 100
+    ? accuracy : '';
 }
 
 // The result of the game the move list belongs to, written the way PGN expects.
@@ -5971,6 +5981,26 @@ function pgnFromUci(uciMoves, opts = {}) {
     eloTag('WhiteElo', opts.whiteElo),
     eloTag('BlackElo', opts.blackElo)
   ].filter(Boolean);
+  // Annotated copy: every graded move carries the centipawns it lost as a PGN
+  // comment and an inaccuracy, mistake or blunder also gets its standard NAG
+  // number so PGN readers print the mark (?!/?/??) on the board. A move with
+  // no price stays silent instead of reading as clean. Keys are plies (1-based)
+  // in the same order as the SAN tokens.
+  const marks = new Map();
+  for (const mark of Array.isArray(opts.marks) ? opts.marks : []) {
+    if (!mark || typeof mark !== 'object') continue;
+    const ply = Math.round(Number(mark.ply));
+    if (!(ply > 0) || marks.has(ply)) continue;
+    const quality = moveQuality(mark.loss);
+    if (!quality) continue;
+    marks.set(ply, { loss: Math.round(Number(mark.loss)), label: quality.label });
+  }
+  const annotated = marks.size > 0;
+  const nag = { inaccuracy: '$6', mistake: '$2', blunder: '$4' };
+  const rawAccuracy = Number(opts.accuracy);
+  const accuracyTag = annotated && typeof opts.accuracy === 'number' && Number.isFinite(rawAccuracy)
+    && rawAccuracy >= 0 && rawAccuracy <= 100
+    ? `[Accuracy "${Math.round(rawAccuracy * 10) / 10}"]` : null;
   const headers = [
     '[Event "Chess Wraith"]',
     '[Site "Chess.com"]',
@@ -5979,12 +6009,18 @@ function pgnFromUci(uciMoves, opts = {}) {
     `[White "${tag(opts.white) || '?'}"]`,
     `[Black "${tag(opts.black) || '?'}"]`,
     `[Result "${result}"]`,
-    ...ratings
-  ].join('\n');
+    ...ratings,
+    annotated ? '[Annotator "Chess Wraith"]' : null,
+    accuracyTag
+  ].filter(Boolean).join('\n');
   const tokens = [];
   san.forEach((move, index) => {
     if (index % 2 === 0) tokens.push(`${index / 2 + 1}.`);
     tokens.push(move);
+    const mark = marks.get(index + 1);
+    if (!mark) return;
+    if (nag[mark.label]) tokens.push(nag[mark.label]);
+    tokens.push(`{ ${mark.loss} cp · ${mark.label} }`);
   });
   tokens.push(result);
   const lines = [];
@@ -6195,6 +6231,50 @@ function reportPhases(list) {
       ? `${rows[0].lost} opening · ${rows[1].lost} middle game · ${rows[2].lost} endgame centipawns over ${games} reviewed game${games === 1 ? '' : 's'}.`
       : 'Finish a game with graded moves to see the phase breakdown.'
   };
+}
+
+// Accuracy across the reviewed games in the filter: the mean of the per-game
+// accuracy already stored in each review, the last five reviewed games against
+// the five before them, and the best and worst game. A game with no review or
+// no accuracy is not a sample; an accuracy of zero is a real reading. The trend
+// needs two blocks of five, so a short archive reads a mean and no direction.
+const ACCURACY_WINDOW = 5;
+function reportAccuracy(list) {
+  const rows = reportGames(list).filter((item) => item.review
+    && typeof item.review.accuracy === 'number'
+    && Number.isFinite(item.review.accuracy));
+  const scores = rows.map((item) => item.review.accuracy);
+  const mean = (values) => (values.length
+    ? Math.round((values.reduce((total, value) => total + value, 0) / values.length) * 10) / 10
+    : null);
+  const overall = mean(scores);
+  const recent = mean(scores.slice(-ACCURACY_WINDOW));
+  const prior = scores.length >= ACCURACY_WINDOW * 2
+    ? mean(scores.slice(-ACCURACY_WINDOW * 2, -ACCURACY_WINDOW))
+    : null;
+  const trend = recent !== null && prior !== null
+    ? Math.round((recent - prior) * 10) / 10
+    : null;
+  let best = null;
+  let worst = null;
+  for (const item of rows) {
+    const accuracy = item.review.accuracy;
+    if (!best || accuracy > best.accuracy) best = { accuracy, result: item.result };
+    if (!worst || accuracy < worst.accuracy) worst = { accuracy, result: item.result };
+  }
+  const direction = trend === null ? '' : trend > 0 ? 'up' : trend < 0 ? 'down' : 'flat';
+  const label = overall === null
+    ? 'no reviewed games'
+    : trend === null
+      ? `mean ${overall}%`
+      : `mean ${overall}% · ${trend > 0 ? '+' : ''}${trend} last ${ACCURACY_WINDOW}`;
+  const detail = overall === null
+    ? 'Finish a game with graded moves to see accuracy here.'
+    : `${overall}% mean over ${rows.length} reviewed game${rows.length === 1 ? '' : 's'}.`
+      + (trend === null
+        ? ` ${ACCURACY_WINDOW * 2} reviewed games are needed for a trend.`
+        : ` Last ${ACCURACY_WINDOW} averaged ${recent}%, the ${ACCURACY_WINDOW} before ${prior}%.`);
+  return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
 }
 
 function doctorRows(v = {}, now = Date.now()) {
@@ -7602,6 +7682,9 @@ const PANEL_HTML = `
           </div>
           <div class="mlsum" data-el="moveLogSummary" data-state="empty" role="status" aria-live="polite" title="clean 10 cp or less, good 11 to 25, inaccuracy 26 to 50, mistake 51 to 100, blunder over 100. The worst move is the one that lost the most.">no graded move yet</div>
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -7855,6 +7938,16 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
             <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
             <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Accuracy</span><span class="card-s" data-el="statAccSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>mean accuracy</span><b data-el="statAccSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Mean</span><b data-el="statAccMean">–</b></div>
+            <div class="row"><span>Last 5</span><b data-el="statAccRecent">–</b></div>
+            <div class="row"><span>Best game</span><b data-el="statAccBest">–</b></div>
+            <div class="row"><span>Worst game</span><b data-el="statAccWorst">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -8370,6 +8463,44 @@ class WraithPanel {
     }
   }
 
+  // Accuracy across the reviewed games in the filter. The trend compares the
+  // last five reviewed games with the five before them; a short archive shows
+  // the mean and a dash instead of an invented direction.
+  paintAccuracyCard(data) {
+    const d = data || reportAccuracy([]);
+    if (this.el.statAccSamples) {
+      this.el.statAccSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    }
+    if (this.el.statAccSummary) {
+      this.el.statAccSummary.textContent = d.mean === null ? '–' : d.label;
+      this.el.statAccSummary.title = d.detail;
+    }
+    if (this.el.statAccMean) {
+      this.el.statAccMean.textContent = d.mean === null ? '–' : `${d.mean}%`;
+      this.el.statAccMean.className = d.mean === null ? '' : (d.mean >= 80 ? 'good' : d.mean < 60 ? 'warn' : '');
+      this.el.statAccMean.title = 'Mean of the per-game accuracy over the reviewed games in this filter.';
+    }
+    if (this.el.statAccRecent) {
+      this.el.statAccRecent.textContent = d.recent === null
+        ? '–'
+        : d.trend === null ? `${d.recent}%` : `${d.recent}% (${d.trend > 0 ? '+' : ''}${d.trend})`;
+      this.el.statAccRecent.className = d.trend === null ? '' : (d.trend > 0 ? 'good' : d.trend < 0 ? 'bad' : '');
+      this.el.statAccRecent.title = d.trend === null
+        ? `Mean accuracy of the last ${ACCURACY_WINDOW} reviewed games.`
+        : `Last ${ACCURACY_WINDOW} averaged ${d.recent}%, the ${ACCURACY_WINDOW} before ${d.prior}% (${d.trend > 0 ? '+' : ''}${d.trend}).`;
+    }
+    if (this.el.statAccBest) {
+      this.el.statAccBest.textContent = d.best ? `${d.best.accuracy}% · ${d.best.result}` : '–';
+      this.el.statAccBest.title = d.best
+        ? `Most accurate reviewed game: ${d.best.accuracy}%, ${d.best.result}.` : 'No reviewed game yet.';
+    }
+    if (this.el.statAccWorst) {
+      this.el.statAccWorst.textContent = d.worst ? `${d.worst.accuracy}% · ${d.worst.result}` : '–';
+      this.el.statAccWorst.title = d.worst
+        ? `Least accurate reviewed game: ${d.worst.accuracy}%, ${d.worst.result}.` : 'No reviewed game yet.';
+    }
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
@@ -8452,6 +8583,9 @@ class WraithPanel {
     });
     on(this.el.copyPgn, 'click', () => {
       if (this.handlers.copyPgn) this.handlers.copyPgn();
+    });
+    on(this.el.copyAnnotated, 'click', () => {
+      if (this.handlers.copyAnnotated) this.handlers.copyAnnotated();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
@@ -9591,6 +9725,7 @@ class WraithPanel {
     this.paintRivals(history ? reportRivals(filtered) : null);
     this.paintConversion(history ? reportConversion(filtered) : null);
     this.paintPhases(history ? reportPhases(filtered) : null);
+    this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -10646,6 +10781,7 @@ function registerButler() {
     copyStats,
     copyFen,
     copyPgn,
+    copyAnnotatedPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -11724,7 +11860,9 @@ function settleLandedMove(grid, snap, choice, move) {
   else state.top1Streak = 0;
   const entry = gradedMoveEntry(snap, move);
   state.moveLog.push(entry);
-  if (state.moveLog.length > 40) state.moveLog.shift();
+  // A long game can run past 60 of our own moves; 120 of our moves covers the
+  // longest rated game and stays bounded.
+  if (state.moveLog.length > 120) state.moveLog.shift();
   if (choice) {
     // Every move is measured the same way now, improvised or not: the eval of the
     // position it came from against the eval of the position it creates. The
@@ -12369,7 +12507,9 @@ async function copyFen() {
 // The moves, not the position: a PGN replays the game in another engine or a
 // review board. A board read from the middle has no move list, so the copy says
 // so instead of exporting a fragment that starts as if it were the game.
-async function copyPgn() {
+// Annotated adds the graded move log as PGN comments and marks, and the game
+// accuracy tag when the finished game was measured.
+function pgnClipboardText(annotated) {
   const snap = state.snapshot;
   const mine = snap ? mySide(snap.flipped) : 'w';
   const user = currentAccount() === 'anonymous' ? '' : currentAccount();
@@ -12383,17 +12523,34 @@ async function copyPgn() {
   const known = result !== '*' && state.lastReport ? state.lastReport : null;
   const elo = known && Number.isFinite(known.rating) ? known.rating : null;
   const rival = known && Number.isFinite(known.oppRating) ? known.oppRating : null;
-  const text = pgnFromUci(snap && snap.uciMoves, {
+  const accuracy = annotated && known && known.review && Number.isFinite(known.review.accuracy)
+    ? known.review.accuracy : null;
+  return pgnFromUci(snap && snap.uciMoves, {
     white: mine === 'w' ? user : '',
     black: mine === 'b' ? user : '',
     at: known && known.at ? known.at : Date.now(),
     result,
     whiteElo: mine === 'w' ? elo : rival,
-    blackElo: mine === 'b' ? elo : rival
+    blackElo: mine === 'b' ? elo : rival,
+    marks: annotated ? state.moveLog : null,
+    accuracy
   });
+}
+
+async function copyPgn() {
+  const text = pgnClipboardText(false);
   await copyConfirmed(text, {
     label: 'chess-wraith PGN',
     done: 'PGN copied',
+    empty: 'no move list to copy yet',
+  });
+}
+
+async function copyAnnotatedPgn() {
+  const text = pgnClipboardText(true);
+  await copyConfirmed(text, {
+    label: 'chess-wraith annotated PGN',
+    done: 'annotated PGN copied',
     empty: 'no move list to copy yet',
   });
 }
@@ -12481,6 +12638,7 @@ const panel = new WraithPanel(cfg, {
   copyStats,
   copyFen,
   copyPgn,
+  copyAnnotated: copyAnnotatedPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -12492,7 +12650,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

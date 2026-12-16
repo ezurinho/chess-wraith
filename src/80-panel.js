@@ -731,6 +731,9 @@ const PANEL_HTML = `
           </div>
           <div class="mlsum" data-el="moveLogSummary" data-state="empty" role="status" aria-live="polite" title="clean 10 cp or less, good 11 to 25, inaccuracy 26 to 50, mistake 51 to 100, blunder over 100. The worst move is the one that lost the most.">no graded move yet</div>
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -984,6 +987,16 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
             <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
             <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Accuracy</span><span class="card-s" data-el="statAccSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>mean accuracy</span><b data-el="statAccSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Mean</span><b data-el="statAccMean">–</b></div>
+            <div class="row"><span>Last 5</span><b data-el="statAccRecent">–</b></div>
+            <div class="row"><span>Best game</span><b data-el="statAccBest">–</b></div>
+            <div class="row"><span>Worst game</span><b data-el="statAccWorst">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -1499,6 +1512,44 @@ class WraithPanel {
     }
   }
 
+  // Accuracy across the reviewed games in the filter. The trend compares the
+  // last five reviewed games with the five before them; a short archive shows
+  // the mean and a dash instead of an invented direction.
+  paintAccuracyCard(data) {
+    const d = data || reportAccuracy([]);
+    if (this.el.statAccSamples) {
+      this.el.statAccSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    }
+    if (this.el.statAccSummary) {
+      this.el.statAccSummary.textContent = d.mean === null ? '–' : d.label;
+      this.el.statAccSummary.title = d.detail;
+    }
+    if (this.el.statAccMean) {
+      this.el.statAccMean.textContent = d.mean === null ? '–' : `${d.mean}%`;
+      this.el.statAccMean.className = d.mean === null ? '' : (d.mean >= 80 ? 'good' : d.mean < 60 ? 'warn' : '');
+      this.el.statAccMean.title = 'Mean of the per-game accuracy over the reviewed games in this filter.';
+    }
+    if (this.el.statAccRecent) {
+      this.el.statAccRecent.textContent = d.recent === null
+        ? '–'
+        : d.trend === null ? `${d.recent}%` : `${d.recent}% (${d.trend > 0 ? '+' : ''}${d.trend})`;
+      this.el.statAccRecent.className = d.trend === null ? '' : (d.trend > 0 ? 'good' : d.trend < 0 ? 'bad' : '');
+      this.el.statAccRecent.title = d.trend === null
+        ? `Mean accuracy of the last ${ACCURACY_WINDOW} reviewed games.`
+        : `Last ${ACCURACY_WINDOW} averaged ${d.recent}%, the ${ACCURACY_WINDOW} before ${d.prior}% (${d.trend > 0 ? '+' : ''}${d.trend}).`;
+    }
+    if (this.el.statAccBest) {
+      this.el.statAccBest.textContent = d.best ? `${d.best.accuracy}% · ${d.best.result}` : '–';
+      this.el.statAccBest.title = d.best
+        ? `Most accurate reviewed game: ${d.best.accuracy}%, ${d.best.result}.` : 'No reviewed game yet.';
+    }
+    if (this.el.statAccWorst) {
+      this.el.statAccWorst.textContent = d.worst ? `${d.worst.accuracy}% · ${d.worst.result}` : '–';
+      this.el.statAccWorst.title = d.worst
+        ? `Least accurate reviewed game: ${d.worst.accuracy}%, ${d.worst.result}.` : 'No reviewed game yet.';
+    }
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
@@ -1581,6 +1632,9 @@ class WraithPanel {
     });
     on(this.el.copyPgn, 'click', () => {
       if (this.handlers.copyPgn) this.handlers.copyPgn();
+    });
+    on(this.el.copyAnnotated, 'click', () => {
+      if (this.handlers.copyAnnotated) this.handlers.copyAnnotated();
     });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
@@ -2720,6 +2774,7 @@ class WraithPanel {
     this.paintRivals(history ? reportRivals(filtered) : null);
     this.paintConversion(history ? reportConversion(filtered) : null);
     this.paintPhases(history ? reportPhases(filtered) : null);
+    this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

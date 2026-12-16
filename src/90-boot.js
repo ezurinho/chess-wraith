@@ -850,6 +850,7 @@ function registerButler() {
     copyStats,
     copyFen,
     copyPgn,
+    copyAnnotatedPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -1928,7 +1929,9 @@ function settleLandedMove(grid, snap, choice, move) {
   else state.top1Streak = 0;
   const entry = gradedMoveEntry(snap, move);
   state.moveLog.push(entry);
-  if (state.moveLog.length > 40) state.moveLog.shift();
+  // A long game can run past 60 of our own moves; 120 of our moves covers the
+  // longest rated game and stays bounded.
+  if (state.moveLog.length > 120) state.moveLog.shift();
   if (choice) {
     // Every move is measured the same way now, improvised or not: the eval of the
     // position it came from against the eval of the position it creates. The
@@ -2573,7 +2576,9 @@ async function copyFen() {
 // The moves, not the position: a PGN replays the game in another engine or a
 // review board. A board read from the middle has no move list, so the copy says
 // so instead of exporting a fragment that starts as if it were the game.
-async function copyPgn() {
+// Annotated adds the graded move log as PGN comments and marks, and the game
+// accuracy tag when the finished game was measured.
+function pgnClipboardText(annotated) {
   const snap = state.snapshot;
   const mine = snap ? mySide(snap.flipped) : 'w';
   const user = currentAccount() === 'anonymous' ? '' : currentAccount();
@@ -2587,17 +2592,34 @@ async function copyPgn() {
   const known = result !== '*' && state.lastReport ? state.lastReport : null;
   const elo = known && Number.isFinite(known.rating) ? known.rating : null;
   const rival = known && Number.isFinite(known.oppRating) ? known.oppRating : null;
-  const text = pgnFromUci(snap && snap.uciMoves, {
+  const accuracy = annotated && known && known.review && Number.isFinite(known.review.accuracy)
+    ? known.review.accuracy : null;
+  return pgnFromUci(snap && snap.uciMoves, {
     white: mine === 'w' ? user : '',
     black: mine === 'b' ? user : '',
     at: known && known.at ? known.at : Date.now(),
     result,
     whiteElo: mine === 'w' ? elo : rival,
-    blackElo: mine === 'b' ? elo : rival
+    blackElo: mine === 'b' ? elo : rival,
+    marks: annotated ? state.moveLog : null,
+    accuracy
   });
+}
+
+async function copyPgn() {
+  const text = pgnClipboardText(false);
   await copyConfirmed(text, {
     label: 'chess-wraith PGN',
     done: 'PGN copied',
+    empty: 'no move list to copy yet',
+  });
+}
+
+async function copyAnnotatedPgn() {
+  const text = pgnClipboardText(true);
+  await copyConfirmed(text, {
+    label: 'chess-wraith annotated PGN',
+    done: 'annotated PGN copied',
     empty: 'no move list to copy yet',
   });
 }
@@ -2685,6 +2707,7 @@ const panel = new WraithPanel(cfg, {
   copyStats,
   copyFen,
   copyPgn,
+  copyAnnotated: copyAnnotatedPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -2696,7 +2719,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

@@ -2364,6 +2364,59 @@ check('round 68: opening tip and Opening leaks card paint and fit', async (page)
   await page.resetViewport();
 });
 
+check('round 69: the Accuracy card paints, fits and the annotated copy button is there', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const archive = [];
+    for (let i = 0; i < 12; i += 1) {
+      const accuracy = i < 5 ? 60 : i < 7 ? 65 : 80;
+      archive.push({
+        result: i % 2 ? 'loss' : 'win', color: 'white', opening: 'e4', at: 1000 + i,
+        review: { errors: 1, inaccuracy: 1, mistake: 0, blunder: 0, accuracy }
+      });
+    }
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const card = el.statAccSummary.closest('.card');
+    return {
+      samples: el.statAccSamples.textContent,
+      summary: el.statAccSummary.textContent,
+      mean: el.statAccMean.textContent,
+      recent: el.statAccRecent.textContent,
+      best: el.statAccBest.textContent,
+      worst: el.statAccWorst.textContent,
+      fits: card.scrollWidth <= card.clientWidth + 1,
+      copyButton: el.copyAnnotated.textContent
+    };
+  })()`);
+  assert.equal(wide.samples, '12 reviewed');
+  assert.equal(wide.summary, 'mean 69.2% · +18 last 5');
+  assert.equal(wide.mean, '69.2%');
+  assert.equal(wide.recent, '80% (+18)');
+  assert.equal(wide.best, '80% · loss');
+  assert.equal(wide.worst, '60% · win');
+  assert.equal(wide.fits, true, 'the Accuracy card fits the panel at 1366');
+  assert.equal(wide.copyButton, 'copy annotated PGN');
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const card = el.statAccSummary.closest('.card');
+    return {
+      vw: window.innerWidth,
+      fits: card.scrollWidth <= card.clientWidth + 1,
+      summary: el.statAccSummary.textContent
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.fits, true, 'the Accuracy card holds 360 px');
+  assert.equal(narrow.summary, 'mean 69.2% · +18 last 5');
+  await page.resetViewport();
+});
+
 check('the setup check opens with a summary and fifteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {
