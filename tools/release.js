@@ -206,7 +206,7 @@ function releaseBullets(tag) {
     var s = subjects[i];
     if (s.indexOf('release') === 0) continue; // starts with "release"
     if (s.indexOf('[skip ci]') >= 0) continue;
-    if (/^(ci|docs|chore)(\(|:)/.test(s)) continue;
+    if (/^(ci|docs|chore|test)(\(|:)/.test(s)) continue;
     filtered.push(s);
   }
   var unique = [...new Set(filtered)];
@@ -306,7 +306,7 @@ function prepare(requested) {
   if (requestedVersion && requestedVersion !== current) mode = 'bump';
   // Skip means the script did not change: the notes and the changelog are the
   // published record of a release, and a docs-only push must not rewrite them
-  // with "Maintenance release." (releaseBullets drops docs, chore and ci).
+  // with "Maintenance release." (releaseBullets drops docs, chore, ci and test).
   if (mode === 'skip') {
     console.log('MODE=' + mode);
     console.log('VERSION=' + next);

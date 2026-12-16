@@ -66,12 +66,12 @@ jobs:
           # `prepare` is idempotent: when the tree already carries this version
           # there is nothing to commit, and an unconditional `git commit` fails
           # the step before the tag exists.
+          sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
           if [ -n "$(git status --porcelain)" ]; then
-            git add package.json package-lock.json src README.md CHANGELOG.md chess-wraith.user.js chess-wraith.meta.js update.json
+            git add package.json package-lock.json src README.md CHANGELOG.md chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
             git commit -m "release: ${{ inputs.version }} [skip ci]"
           fi
           node tests/unit/attribution.test.js
-          sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
           TAG="v${{ inputs.version }}"
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             # A skip retry may run from a newer docs-only or tooling commit.
@@ -109,21 +109,15 @@ jobs:
             fi
           fi
           test -s .release-notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # A retry refreshes the assets and notes of the same release.
-            gh release upload "$TAG" --clobber \
-              chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
-            gh release edit "$TAG" \
-              --title "CHESS WRAITH — ${{ inputs.version }}" \
-              --notes-file .release-notes.md
-          else
-            # The tag is pushed above, so the release is created here: a
-            # dispatch that tags but leaves no release is a half-published
-            # version. --verify-tag pins the release to that exact tag.
-            gh release create "$TAG" \
-              --verify-tag \
-              --title "CHESS WRAITH - ${{ inputs.version }}" \
-              --notes-file .release-notes.md
-            gh release upload "$TAG" --clobber \
-              chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
+          # This workflow never creates a release. A release made with
+          # GITHUB_TOKEN would be authored by github-actions[bot]; the owner
+          # creates it locally as ezurinho, then this step fills its assets.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::Release $TAG does not exist. Create it locally as ezurinho; see docs/releasing.md."
+            exit 0
           fi
+          gh release upload "$TAG" --clobber \
+            chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
+          gh release edit "$TAG" \
+            --title "CHESS WRAITH — ${{ inputs.version }}" \
+            --notes-file .release-notes.md

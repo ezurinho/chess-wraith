@@ -10,8 +10,6 @@ It shows the evaluation, the best move and the candidate lines, and it can play 
 
 **[1.110.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.110.0) · 2026-12-16**
 
-- test: write round 72 renders only on request so CI keeps a clean tree
-- test: write round 73 renders only on request so CI keeps a clean tree
 - chess 1.110.0: time controls and records cards, time_class CSV and stats JSON
 
 [Full changelog](CHANGELOG.md)

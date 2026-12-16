@@ -1,18 +1,11 @@
 # How to publish a release
 
-The manual workflow in `.github/workflows/release.yml` publishes with the
-workflow token. GitHub records that account as `github-actions[bot]`. This is
-why most releases in the other repos show a bot as the publisher.
-
-Chess Wraith `v1.101.70` shows `ezurinho` because the release was made from a
-machine signed in as `ezurinho`. The tag and every commit still use the same
-name and email. Only the account that calls the GitHub API changes.
-
-Do not put a token in a file, a commit or a workflow log.
+Only `ezurinho` creates a release. Run the local steps from a workstation
+signed in as `ezurinho`. A workflow may build and attach assets to a release
+that already exists; it must not create a release with `GITHUB_TOKEN`, because
+that author is `github-actions[bot]`.
 
 ## Publish as ezurinho from a workstation
-
-Use this path when the publisher must be `ezurinho`.
 
 1. Sign in to the GitHub CLI as `ezurinho`:
 
@@ -41,14 +34,14 @@ Use this path when the publisher must be `ezurinho`.
    ```bash
    git config user.name ezurinho
    git config user.email 300234059+ezurinho@users.noreply.github.com
-   git add package.json package-lock.json src README.md CHANGELOG.md chess-wraith.user.js chess-wraith.meta.js update.json
+   git add package.json package-lock.json src README.md CHANGELOG.md chess-wraith.user.js chess-wraith.meta.js update.json SHA256SUMS.txt
    git commit -m "release: 1.101.71 [skip ci]"
    git tag -a v1.101.71 -m "CHESS WRAITH 1.101.71"
    git push origin main
    git push origin v1.101.71
    ```
 
-4. Create the release with the local `gh` login:
+4. Create the release locally as `ezurinho`:
 
    ```bash
    sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
@@ -62,15 +55,21 @@ Use this path when the publisher must be `ezurinho`.
    the release author. The `gh release create` reference is at
    https://cli.github.com/manual/gh_release_create
 
-## Publish with a repository token
+5. Optional: run the manual workflow to repeat the full gates and refresh the
+   assets on that existing release:
 
-To keep the workflow and publish as `ezurinho`, store a fine-grained token as
-the `RELEASE_TOKEN` secret and pass it to the publish step as `GH_TOKEN`.
-GitHub documents the permission at
-https://docs.github.com/en/rest/releases/releases#create-a-release
+   ```bash
+   gh workflow run release.yml -R ezurinho/chess-wraith -f version=1.101.71
+   ```
 
-That token change is not part of this round. The workflow keeps using
-`secrets.GITHUB_TOKEN` until the owner changes it.
+## What the release workflow does
+
+`.github/workflows/release.yml` never calls `gh release create`. It prepares
+the version, commits and pushes the release tag when dispatched, then checks
+that the release exists. If the release is missing it prints a notice and
+stops; the owner creates it locally as `ezurinho`. When the release exists the
+workflow uploads the four assets with `--clobber` and refreshes the release
+notes.
 
 ## What the release must carry
 

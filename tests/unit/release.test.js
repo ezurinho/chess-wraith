@@ -24,17 +24,25 @@ test('the bump rewrites both lockfile version fields', () => {
     'the release commit must stage the lockfile');
 });
 
-test('the release workflow publishes from the tag it just pushed', () => {
+test('the release workflow only fills an existing release', () => {
   const docs = fs.readFileSync(path.join(ROOT, 'docs', 'releasing.md'), 'utf8');
   assert.doesNotMatch(workflow, /release\.js notes/,
     'the workflow must not call a release.js command that does not exist');
   assert.match(workflow, /test -s \.release-notes\.md/);
   assert.match(workflow, /--notes-file \.release-notes\.md/);
-  // The release is created from the tag the job just pushed, never from a
-  // floating branch: --verify-tag pins it to that exact commit.
-  assert.match(workflow, /gh release create "\$TAG"[\s\S]*--verify-tag/,
-    'the workflow must pin the release to the pushed tag');
+  // A release made with GITHUB_TOKEN is authored by github-actions[bot].
+  // Only the owner creates releases locally; the workflow fills assets.
+  assert.doesNotMatch(workflow, /gh release create/,
+    'the workflow must not create a release with GITHUB_TOKEN');
+  assert.match(workflow, /gh release view "\$TAG"[\s\S]*Create it locally as ezurinho/,
+    'the workflow must stop with a notice when the release is missing');
+  assert.match(workflow, /gh release upload "\$TAG"[\s\S]*--clobber/,
+    'the workflow must replace the published assets');
+  assert.match(workflow, /gh release edit "\$TAG"[\s\S]*--notes-file/,
+    'the workflow must refresh the notes');
   assert.match(docs, /Only `ezurinho` creates a release/);
+  assert.doesNotMatch(docs, /publishes with the\s+workflow token/,
+    'the docs must not describe the workflow as the publisher');
 });
 
 test('a release retry reuses the tag and refreshes the release', () => {
@@ -147,6 +155,13 @@ function afterTagScriptChange(fixture) {
   fixture.git('commit', '-q', '-m', 'fix: un movimiento ilegal no se juega');
 }
 
+// A test-only commit lands after the tag: it must not reach the notes.
+function afterTagTestChange(fixture) {
+  fixture.write('tests/unit/example.test.js', '// test\n');
+  fixture.git('add', '-A');
+  fixture.git('commit', '-q', '-m', 'test: keep renders out of the tree');
+}
+
 // Both production callers pass the version they were dispatched with.
 function prepareOk(fixture, version) {
   const args = [path.join(fixture.root, 'tools', 'release.js'), 'prepare'];
@@ -236,4 +251,15 @@ test('a changed script bumps and republishes the notes', (t) => {
     fs.readFileSync(fixture.changelog, 'utf8').includes('## 1.0.1 '),
     'a bump adds its changelog entry'
   );
+});
+
+test('test commits stay out of the release notes', (t) => {
+  const fixture = releaseFixture(t);
+  afterTagScriptChange(fixture);
+  afterTagTestChange(fixture);
+  prepareOk(fixture);
+  const notes = fs.readFileSync(fixture.notes, 'utf8');
+  assert.ok(notes.includes('- fix: un movimiento ilegal no se juega'));
+  assert.ok(!notes.includes('keep renders out of the tree'),
+    'test: commits must not be listed as release changes');
 });
