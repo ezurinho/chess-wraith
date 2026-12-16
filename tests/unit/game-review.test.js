@@ -480,3 +480,46 @@ test('the review CSV exports reviewed games with time trouble and safe cells', (
   assert.equal(api.reviewCsv([]).split('\r\n').length, 1, 'empty archive writes the header only');
   assert.equal(api.reviewCsv(null).split('\r\n').length, 1);
 });
+
+test('time trouble and review CSV handle sparse, old and malformed rows without inventing data', () => {
+  const untimed = api.reportTimePressure([
+    { result: 'win', at: 1, review: { errors: 0, timePressure: { timed: 0, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: 10, accuracyMoves: 0 }, under15: null } } }
+  ]);
+  assert.equal(untimed.games, 1);
+  assert.equal(untimed.timed, 0);
+  assert.equal(untimed.label, 'no timed moves');
+  assert.equal(untimed.detail, 'The reviewed games have no clock samples.');
+  assert.equal(untimed.under30.accuracy, null, 'zero accuracy samples is not a percentage');
+
+  const quiet = api.reportTimePressure([
+    { result: 'loss', at: 1, review: { errors: 0, timePressure: { timed: 1, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } } } }
+  ]);
+  assert.equal(quiet.label, 'no moves under 30 s');
+
+  const one = api.reportTimePressure([
+    { result: 'loss', at: 1, review: { errors: 1, timePressure: { timed: 1, under30: { moves: 1, errors: 1, blunders: 1, lost: 50, accuracy: 40, accuracyMoves: 1 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } } } }
+  ]);
+  assert.match(one.detail, /1 graded move under 30 s \(1 error, 1 blunder\), 0 under 15 s\./);
+  assert.deepEqual(api.reportTimePressure([{ result: 'win', review: { timePressure: { timed: 1 } } }]).under30.moves, 0);
+
+  const rows = api.reportWorstGames([
+    { result: 'win', at: 0, color: 'other', opening: '', review: { errors: 1 } },
+    { result: 'loss', at: 10, color: 'black', opening: 'd4', review: { errors: 1, accuracy: null, pattern: null } }
+  ], Infinity);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].color, 'black');
+  assert.equal(rows[0].accuracy, null);
+  assert.equal(rows[1].color, 'unknown');
+  assert.equal(rows[1].opening, 'unknown');
+  assert.equal(rows[0].pattern, '');
+
+  const csv = api.reviewCsv([
+    { result: 'win', at: 0, opening: 'a,b', review: { errors: 0 } },
+    { result: 'win', at: -5, opening: 'say "hi"', review: { errors: 0, accuracy: 90, worst: null, pattern: null, timePressure: 'junk' } }
+  ]);
+  const lines = csv.split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /^,win,,"a,b",,0,/, 'zero timestamp is empty and a comma is quoted');
+  assert.match(lines[2], /^,win,,"say ""hi""",90,0,/, 'negative timestamp is empty and quotes are doubled');
+  assert.equal(api.reviewCsv([{ result: 'win', review: 5 }]).split('\r\n').length, 1);
+});
