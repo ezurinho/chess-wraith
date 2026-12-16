@@ -16,7 +16,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Unit tests ~6 min plus c8 coverage of the built script ~5 min; 10 min
+    # cancelled the coverage step at 464/465 tests after the unit suite passed.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
