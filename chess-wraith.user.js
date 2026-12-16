@@ -436,6 +436,45 @@ function moveQuality(loss) {
   return { label: 'blunder', tone: 'bad' };
 }
 
+// The move number as the Moves card prints it: white `12.`, black `12…`.
+// Ply 1 is move 1 for white, ply 2 is move 1 for black: the side is the last
+// word, never the ply parity, because a log can start from a later position.
+function moveNumberLabel(ply, side) {
+  const n = Math.max(1, Math.ceil((Number(ply) || 1) / 2));
+  return side === 'b' ? `${n}…` : `${n}.`;
+}
+
+// One line of game review over the graded moves: how many landed in each
+// quality band and which move cost the most. A move with no loss is a missing
+// sample, not a clean move, so it stays out of every band and is counted as
+// unrated. The worst move is the largest loss; a tie goes to the earlier ply,
+// so the move that started the slide is the one named, not its repeat.
+function moveLogSummary(log) {
+  const bands = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const entries = Array.isArray(log) ? log : [];
+  let scored = 0;
+  let worst = null;
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const quality = moveQuality(item.loss);
+    if (!quality) continue;
+    const loss = Math.round(Number(item.loss));
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    scored += 1;
+    bands[quality.label] += 1;
+    if (!worst || loss > worst.loss || (loss === worst.loss && ply < worst.ply)) {
+      worst = {
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san : '',
+        loss,
+        label: quality.label
+      };
+    }
+  }
+  return { moves: entries.length, scored, unrated: entries.length - scored, ...bands, worst };
+}
+
 // Material is the honest phase signal: the piece count is what the position is
 // made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {
@@ -4820,6 +4859,15 @@ function gameReport(input) {
   const myPerf = performanceFromAcpl(myAcpl);
   const oppPerf = performanceFromAcpl(oppAcpl);
   const rating = reportPositive(o.rating, null);
+  // Moves over the blunder line (more than 100 cp, the same cut the quality
+  // chip uses). A count, so zero is a real answer; a game with no assessed
+  // move at all has no count instead of a perfect one.
+  const blunders = mine.length
+    ? mine.filter((loss) => {
+      const quality = moveQuality(loss);
+      return Boolean(quality) && quality.label === 'blunder';
+    }).length
+    : null;
   return {
     result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
@@ -4827,6 +4875,7 @@ function gameReport(input) {
     oppAcpl,
     myPerf,
     oppPerf,
+    blunders,
     rating,
     // The rival's published rating as the page showed it. Kept so the archive
     // can split the record by opponent strength; null on a page with no rating.
@@ -5092,6 +5141,14 @@ function reportPositive(value, fallback) {
   return number !== null && number > 0 ? number : fallback;
 }
 
+// A count can be zero and that zero is a real reading: a game with no blunder
+// scored one, and that is the answer, not a missing sample. Only an absent or
+// unusable value is null, the same rule the averages follow.
+function reportCount(value) {
+  const number = reportNumberOrNull(value);
+  return number !== null && number >= 0 ? number : null;
+}
+
 // A label from storage is text, not markup and not a number. Keep it short so
 // one corrupt row cannot stretch the select across the panel.
 function reportLabel(value, fallback, max) {
@@ -5113,6 +5170,7 @@ function readReport(user) {
       oppAcpl: reportNumberOrNull(parsed.oppAcpl),
       myPerf: reportNumberOrNull(parsed.myPerf),
       oppPerf: reportNumberOrNull(parsed.oppPerf),
+      blunders: reportCount(parsed.blunders),
       rating: reportPositive(parsed.rating, null),
       oppRating: reportPositive(parsed.oppRating, null),
       delta: reportNumberOrNull(parsed.delta),
@@ -5164,6 +5222,8 @@ function reportSummary(list) {
   const losses = games.filter((item) => item.result === 'loss').length;
   const draws = games.filter((item) => item.result === 'draw').length;
   const acpls = known('myAcpl');
+  const blunderRows = known('blunders');
+  const blunders = blunderRows.length ? blunderRows.reduce((total, value) => total + value, 0) : null;
   // Recent form: the newer half against the older half. A positive number
   // means the player loses fewer centipawns now, so it is an improvement.
   const half = Math.floor(acpls.length / 2);
@@ -5183,6 +5243,10 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    // Blunders across the games that recorded a count. A game without the
+    // field is a missing sample: it stays out of the sum and the divisor.
+    blunders,
+    blundersPerGame: blunders === null ? null : Math.round((blunders / blunderRows.length) * 10) / 10,
     // Mean length of the games that recorded one; a missing count is not a zero.
     avgMoves: average(known('moves')),
     trend,
@@ -5456,7 +5520,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -5475,7 +5539,8 @@ function reportCsv(list) {
       item.rating ?? '',
       item.delta ?? '',
       item.samples ?? '',
-      item.oppRating ?? ''
+      item.oppRating ?? '',
+      item.blunders ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -5792,6 +5857,7 @@ function readReportHistory(user) {
         oppAcpl: reportNumberOrNull(item.oppAcpl),
         myPerf: reportNumberOrNull(item.myPerf),
         oppPerf: reportNumberOrNull(item.oppPerf),
+        blunders: reportCount(item.blunders),
         rating: reportPositive(item.rating, null),
         oppRating: reportPositive(item.oppRating, null),
         delta: reportNumberOrNull(item.delta),
@@ -6488,6 +6554,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .mlacc{display:grid;gap:2px;padding:0 0 8px;margin:0 0 8px;border-bottom:1px solid var(--line)}
 .mlacc-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 .mlacc-row b{font:600 10px/1.4 var(--font-mono);color:var(--ink-2)}
+.mlsum{margin:0 0 8px;padding:0 0 7px;border-bottom:1px solid var(--line);font:600 9.5px/1.45 var(--font-ui);color:var(--dim-2);overflow-wrap:anywhere}
+.mlsum[data-state="rated"]{color:var(--ink-2)}
 .verdict[data-state="idle"] .verdict-bar i{background:var(--line-strong)}
 .verdict[data-state="loading"] .verdict-h b{color:var(--info)}
 .verdict[data-state="error"] .verdict-h b{color:var(--ink-bad)}
@@ -7053,6 +7121,7 @@ const PANEL_HTML = `
             <div class="mlacc-row"><span>accuracy · you</span><b data-el="accYou">–</b></div>
             <div class="mlacc-row"><span>accuracy · rival</span><b data-el="accOpp">–</b></div>
           </div>
+          <div class="mlsum" data-el="moveLogSummary" data-state="empty" role="status" aria-live="polite" title="clean 10 cp or less, good 11 to 25, inaccuracy 26 to 50, mistake 51 to 100, blunder over 100. The worst move is the one that lost the most.">no graded move yet</div>
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
         </div>
         <div class="card">
@@ -7227,6 +7296,7 @@ const PANEL_HTML = `
             <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
+            <div class="row"><span>Blunders</span><b data-el="statsBlunders">–</b></div>
             <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
@@ -8280,6 +8350,32 @@ class WraithPanel {
     if (box.textContent !== text) box.textContent = text;
   }
 
+  // One line above the move list: how many moves fell in each quality band and
+  // which single move cost the most. A move with no price is not a clean move,
+  // so it stays out of every band; an all-clean game still names its worst.
+  #paintMoveSummary(entries) {
+    const box = this.el.moveLogSummary;
+    if (!box) return;
+    const summary = moveLogSummary(entries);
+    if (!summary.scored) {
+      box.textContent = 'no graded move yet';
+      box.dataset.state = 'empty';
+      box.setAttribute('aria-label', 'Game quality: no graded move yet');
+      return;
+    }
+    const bands = ['clean', 'good', 'inaccuracy', 'mistake', 'blunder']
+      .filter((key) => summary[key] > 0)
+      .map((key) => `${summary[key]} ${key}`);
+    const worst = summary.worst
+      ? `worst ${moveNumberLabel(summary.worst.ply, summary.worst.side)} ${summary.worst.san || '–'} · ${summary.worst.loss} cp`
+      : '';
+    box.textContent = [...bands, worst].filter(Boolean).join(' · ');
+    box.dataset.state = 'rated';
+    box.setAttribute('aria-label', summary.worst
+      ? `Game quality: ${bands.join(', ')}. Worst move ${moveNumberLabel(summary.worst.ply, summary.worst.side)} ${summary.worst.san || 'unrated'} lost ${summary.worst.loss} centipawns.`
+      : `Game quality: ${bands.join(', ')}.`);
+  }
+
   // Accuracy for both sides from the lichess win% curve. Null is a missing
   // sample, not zero: a game with no measured pair shows a dash.
   #paintAccuracy(acc) {
@@ -8307,6 +8403,7 @@ class WraithPanel {
     this.moveLogKey = key;
     const count = this.el.moveLogCount;
     if (count) count.textContent = entries.length ? `${entries.length} this game` : 'graded live';
+    this.#paintMoveSummary(entries);
     box.textContent = '';
     if (entries.length === 0) {
       const empty = document.createElement('div');
@@ -8322,8 +8419,7 @@ class WraithPanel {
       row.className = 'mlrow';
       row.setAttribute('role', 'listitem');
       const num = document.createElement('b');
-      const n = Math.max(1, Math.ceil((Number(e.ply) || 1) / 2));
-      num.textContent = e.side === 'b' ? `${n}…` : `${n}.`;
+      num.textContent = moveNumberLabel(e.ply, e.side);
       const san = document.createElement('span');
       san.className = 'msan';
       san.textContent = String(e.san || '–');
@@ -8726,6 +8822,10 @@ class WraithPanel {
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
     this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
+    this.el.statsBlunders.textContent = has && Number.isFinite(sum.blunders)
+      ? `${sum.blunders} · ${Number(sum.blundersPerGame).toFixed(1)}/game`
+      : '–';
+    this.el.statsBlunders.title = 'Moves that lost more than 100 centipawns, and the average per game over the games that recorded a count. A game with no assessed move has no count.';
     this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
     this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';

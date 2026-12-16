@@ -108,9 +108,10 @@ test('the CSV export ends each row with the rival rating column', () => {
     { result: 'loss', at: 1700000001000, rating: 1200 }
   ]);
   const rows = csv.split('\r\n');
-  assert.equal(rows[0].split(',').at(-1), 'opp_rating');
-  assert.equal(rows[1].split(',').at(-1), '1310');
-  assert.equal(rows[2].split(',').at(-1), '', 'a missing rival rating is an empty cell');
+  const head = rows[0].split(',');
+  assert.equal(head.at(-2), 'opp_rating');
+  assert.equal(rows[1].split(',')[head.indexOf('opp_rating')], '1310');
+  assert.equal(rows[2].split(',')[head.indexOf('opp_rating')], '', 'a missing rival rating is an empty cell');
 });
 
 test('the setup check names rivals only when the archive was handed over', () => {

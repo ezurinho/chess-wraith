@@ -2088,6 +2088,72 @@ check('the Rivals card and the Tune session card work in a real Chrome page', as
   assert.deepEqual(session.storedKeys, [], 'no rematch key is saved');
 });
 
+check('round 63: the Moves quality line and the Stats blunder row work in a real Chrome page', async (page) => {
+  await page.navigate();
+  const quality = await page.evaluate(`(() => {
+    ChessWraith.state.moveLog = [
+      { ply: 1, side: 'w', san: 'e4', loss: 4 },
+      { ply: 3, side: 'w', san: 'Nf3', loss: 40 },
+      { ply: 5, side: 'w', san: 'Ng5', loss: 180 },
+      { ply: 7, side: 'w', san: 'Qxf7', loss: null }
+    ];
+    ChessWraith.panel.setTab('live', false);
+    ChessWraith.scan();
+    const card = ChessWraith.panel.el.moveLogCard;
+    const line = ChessWraith.panel.el.moveLogSummary;
+    return {
+      text: line.textContent,
+      state: line.dataset.state,
+      aria: line.getAttribute('aria-label'),
+      role: line.getAttribute('role'),
+      rows: ChessWraith.panel.el.moveLog.querySelectorAll('.mlrow').length,
+      fits: card.scrollWidth <= card.clientWidth + 1,
+      lineFits: line.scrollWidth <= line.clientWidth + 1
+    };
+  })()`);
+  assert.equal(quality.text, '1 clean · 1 inaccuracy · 1 blunder · worst 3. Ng5 · 180 cp');
+  assert.equal(quality.state, 'rated');
+  assert.equal(quality.role, 'status', 'the line is announced when it changes');
+  assert.equal(quality.aria,
+    'Game quality: 1 clean, 1 inaccuracy, 1 blunder. Worst move 3. Ng5 lost 180 centipawns.');
+  assert.equal(quality.rows, 4, 'the graded rows stay under the line');
+  assert.equal(quality.fits, true, 'the Moves card stays inside its column at 1366');
+  assert.equal(quality.lineFits, true, 'the quality line wraps instead of scrolling sideways');
+  // The same line on a 360 px screen: it wraps, it never overflows the card.
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    const card = ChessWraith.panel.el.moveLogCard;
+    const line = ChessWraith.panel.el.moveLogSummary;
+    return {
+      vw: window.innerWidth,
+      text: line.textContent,
+      fits: card.scrollWidth <= card.clientWidth + 1,
+      lineFits: line.scrollWidth <= line.clientWidth + 1
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.text, quality.text, 'the narrow layout keeps the same line');
+  assert.equal(narrow.fits, true, 'the Moves card holds 360 px');
+  assert.equal(narrow.lineFits, true, 'the quality line holds 360 px');
+  await page.resetViewport();
+  const blunders = await page.evaluate(`(() => {
+    ChessWraith.state.reportHistory = [
+      { result: 'win', moves: 40, blunders: 0, color: 'white', opening: 'e4', rating: 1200, at: 1 },
+      { result: 'loss', moves: 40, blunders: 3, color: 'white', opening: 'e4', rating: 1190, at: 2 },
+      { result: 'draw', moves: 40, blunders: 1, color: 'black', opening: 'd4', rating: 1195, at: 3 },
+      { result: 'win', moves: 40, color: 'black', opening: 'd4', rating: 1200, at: 4 }
+    ];
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    return {
+      text: ChessWraith.panel.el.statsBlunders.textContent,
+      title: ChessWraith.panel.el.statsBlunders.title
+    };
+  })()`);
+  assert.equal(blunders.text, '4 · 1.3/game');
+  assert.match(blunders.title, /more than 100 centipawns/);
+});
+
 check('the setup check opens with a summary and fourteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {

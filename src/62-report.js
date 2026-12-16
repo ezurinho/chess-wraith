@@ -76,6 +76,15 @@ function gameReport(input) {
   const myPerf = performanceFromAcpl(myAcpl);
   const oppPerf = performanceFromAcpl(oppAcpl);
   const rating = reportPositive(o.rating, null);
+  // Moves over the blunder line (more than 100 cp, the same cut the quality
+  // chip uses). A count, so zero is a real answer; a game with no assessed
+  // move at all has no count instead of a perfect one.
+  const blunders = mine.length
+    ? mine.filter((loss) => {
+      const quality = moveQuality(loss);
+      return Boolean(quality) && quality.label === 'blunder';
+    }).length
+    : null;
   return {
     result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
@@ -83,6 +92,7 @@ function gameReport(input) {
     oppAcpl,
     myPerf,
     oppPerf,
+    blunders,
     rating,
     // The rival's published rating as the page showed it. Kept so the archive
     // can split the record by opponent strength; null on a page with no rating.
@@ -348,6 +358,14 @@ function reportPositive(value, fallback) {
   return number !== null && number > 0 ? number : fallback;
 }
 
+// A count can be zero and that zero is a real reading: a game with no blunder
+// scored one, and that is the answer, not a missing sample. Only an absent or
+// unusable value is null, the same rule the averages follow.
+function reportCount(value) {
+  const number = reportNumberOrNull(value);
+  return number !== null && number >= 0 ? number : null;
+}
+
 // A label from storage is text, not markup and not a number. Keep it short so
 // one corrupt row cannot stretch the select across the panel.
 function reportLabel(value, fallback, max) {
@@ -369,6 +387,7 @@ function readReport(user) {
       oppAcpl: reportNumberOrNull(parsed.oppAcpl),
       myPerf: reportNumberOrNull(parsed.myPerf),
       oppPerf: reportNumberOrNull(parsed.oppPerf),
+      blunders: reportCount(parsed.blunders),
       rating: reportPositive(parsed.rating, null),
       oppRating: reportPositive(parsed.oppRating, null),
       delta: reportNumberOrNull(parsed.delta),
@@ -420,6 +439,8 @@ function reportSummary(list) {
   const losses = games.filter((item) => item.result === 'loss').length;
   const draws = games.filter((item) => item.result === 'draw').length;
   const acpls = known('myAcpl');
+  const blunderRows = known('blunders');
+  const blunders = blunderRows.length ? blunderRows.reduce((total, value) => total + value, 0) : null;
   // Recent form: the newer half against the older half. A positive number
   // means the player loses fewer centipawns now, so it is an improvement.
   const half = Math.floor(acpls.length / 2);
@@ -439,6 +460,10 @@ function reportSummary(list) {
     oppAcpl: average(known('oppAcpl')),
     perf: average(known('myPerf')),
     best: acpls.length ? Math.min(...acpls) : null,
+    // Blunders across the games that recorded a count. A game without the
+    // field is a missing sample: it stays out of the sum and the divisor.
+    blunders,
+    blundersPerGame: blunders === null ? null : Math.round((blunders / blunderRows.length) * 10) / 10,
     // Mean length of the games that recorded one; a missing count is not a zero.
     avgMoves: average(known('moves')),
     trend,
@@ -712,7 +737,7 @@ function reportCsv(list) {
       return '';
     }
   };
-  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating']];
+  const rows = [['at', 'result', 'color', 'opening', 'moves', 'my_acpl', 'opp_acpl', 'my_perf', 'opp_perf', 'rating', 'delta', 'samples', 'opp_rating', 'blunders']];
   // The export keeps every stored row, even a result the statistics ignore:
   // it is a copy of the archive, and the cell guard below keeps a text result
   // from running as a formula.
@@ -731,7 +756,8 @@ function reportCsv(list) {
       item.rating ?? '',
       item.delta ?? '',
       item.samples ?? '',
-      item.oppRating ?? ''
+      item.oppRating ?? '',
+      item.blunders ?? ''
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -1048,6 +1074,7 @@ function readReportHistory(user) {
         oppAcpl: reportNumberOrNull(item.oppAcpl),
         myPerf: reportNumberOrNull(item.myPerf),
         oppPerf: reportNumberOrNull(item.oppPerf),
+        blunders: reportCount(item.blunders),
         rating: reportPositive(item.rating, null),
         oppRating: reportPositive(item.oppRating, null),
         delta: reportNumberOrNull(item.delta),

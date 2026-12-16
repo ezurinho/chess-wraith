@@ -245,6 +245,45 @@ function moveQuality(loss) {
   return { label: 'blunder', tone: 'bad' };
 }
 
+// The move number as the Moves card prints it: white `12.`, black `12…`.
+// Ply 1 is move 1 for white, ply 2 is move 1 for black: the side is the last
+// word, never the ply parity, because a log can start from a later position.
+function moveNumberLabel(ply, side) {
+  const n = Math.max(1, Math.ceil((Number(ply) || 1) / 2));
+  return side === 'b' ? `${n}…` : `${n}.`;
+}
+
+// One line of game review over the graded moves: how many landed in each
+// quality band and which move cost the most. A move with no loss is a missing
+// sample, not a clean move, so it stays out of every band and is counted as
+// unrated. The worst move is the largest loss; a tie goes to the earlier ply,
+// so the move that started the slide is the one named, not its repeat.
+function moveLogSummary(log) {
+  const bands = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const entries = Array.isArray(log) ? log : [];
+  let scored = 0;
+  let worst = null;
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const quality = moveQuality(item.loss);
+    if (!quality) continue;
+    const loss = Math.round(Number(item.loss));
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    scored += 1;
+    bands[quality.label] += 1;
+    if (!worst || loss > worst.loss || (loss === worst.loss && ply < worst.ply)) {
+      worst = {
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san : '',
+        loss,
+        label: quality.label
+      };
+    }
+  }
+  return { moves: entries.length, scored, unrated: entries.length - scored, ...bands, worst };
+}
+
 // Material is the honest phase signal: the piece count is what the position is
 // made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {

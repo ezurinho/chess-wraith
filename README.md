@@ -50,12 +50,13 @@ npm run check
 - Live **winning chances** graph: one point per scored position, an animated dot and reduce-motion support.
 - A decided position plays the best move: the human slack is spent only while the game is open, and from +85 cp the chooser plays the best move. A close position gets a second, deeper search with a longer budget, still inside the person's pause. A **blunder shield** (on by default, switch in Tune) removes any non-book move that loses 25 cp or more from the weighted pick, while weak-account level play keeps its deliberate misses. `tools/winrate.js` measures the chooser (86.4% wins and 0.0% blunders in the seeded model; not a rating claim).
 - Your last move is labelled by the centipawns it lost: clean, good, inaccuracy, mistake or blunder.
-- The **Moves** card grades every move of the current game, newest first: SAN, centipawns and a lowercase quality chip, with accuracy for both sides from the lichess win% curve. Unpriced moves in a decided position say `unrated`; a new game starts empty.
+- The **Moves** card grades every move of the current game, newest first: SAN, centipawns and a lowercase quality chip, with accuracy for both sides from the lichess win% curve. A line above the list counts the quality bands and names the move that cost the most (for example `1 clean · 1 blunder · worst 3. Ng5 · 180 cp`); a move with no price stays out of every band. Unpriced moves in a decided position say `unrated`; a new game starts empty.
 - A plain line under the verdict says what the best arrow does in words (capture, castle, check, mate, promotion, development).
 - The Session card names the live opening from a small offline book and marks whether the line is still book or out of book.
 - Openings ordered by loss per move, with win, draw and loss counts. One button switches to score.
 - White and Black records, a rating path, a pace line to the next 25 points, and Spread, Length and Blocks cards.
 - A **Rivals** card splits the last 20 games by opponent strength against the account rating: stronger (+100 or more), even (within 99) and weaker (-100 or less), each as a score bar with a draw counted as half, plus the average rating difference. The rival rating is saved per game, appended as an `opp_rating` column in the CSV copy and written as the other side's Elo tag in the PGN copy. Check my setup lists the same line as a Rivals row.
+- A **Blunders** row in the Form card counts the moves that lost more than 100 cp and the average per game, over the games that recorded a count. The count is saved with each game report and appended as a `blunders` column in the CSV copy; a game with no assessed move has no count and is not a zero.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.
 
 ## What it does not do
