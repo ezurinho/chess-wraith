@@ -1332,8 +1332,10 @@ async function measureLanded(info) {
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) {
+    const acc = moveAccuracy(info.turn, start, after);
     if (info.entry && info.entry.loss === null) info.entry.loss = loss;
-    pushMyLoss(loss, moveAccuracy(info.turn, start, after));
+    if (info.entry && info.entry.accuracy === undefined && acc !== null) info.entry.accuracy = Math.round(acc * 10) / 10;
+    pushMyLoss(loss, acc);
   }
   // The counter used to rise on intent: a move was labelled improvised and the
   // number went up whether or not the weak move reached the board. It has to be
@@ -1894,6 +1896,9 @@ function gradedMoveEntry(snap, move) {
   } catch {
     /* keep the UCI text: a row with a raw move is better than no row */
   }
+  entry.phase = snap && snap.fen ? gamePhaseFor(snap.fen, entry.ply) : (entry.ply > 0 && entry.ply <= 16 ? 'opening' : 'middle');
+  entry.piece = gamePieceFor(entry.san);
+  if (Number.isFinite(state.clockSeconds) && state.clockSeconds > 0) entry.clock = Math.round(state.clockSeconds);
   return entry;
 }
 
@@ -2175,6 +2180,7 @@ function runScan() {
           moves: snapshot.plyCount,
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
+          moveLog: state.moveLog.slice(),
           rating: anchoredRating(),
           oppRating: state.opponentRating,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
@@ -2185,6 +2191,9 @@ function runScan() {
         saveReport(state.settingsAccount || currentAccount(), state.lastReport);
         saveReportHistory(state.settingsAccount || currentAccount(), state.reportHistory);
         if (state.lastReport.myAcpl != null) noteEvent(`report: ${result} · ${state.lastReport.myAcpl} cp`);
+        if (state.lastReport.review && state.lastReport.review.errors > 0) {
+          noteEvent(`review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'}${state.lastReport.review.pattern ? ` · ${state.lastReport.review.pattern.label}` : ''}`);
+        }
       }
       state.warn = state.autoPlay ? 'game over · next in a moment' : 'game over · AUTO paused';
       clearAutoTimer();
@@ -2457,6 +2466,9 @@ function reportText() {
     `settings depth ${cfg.maxDepth}${depthForAccount(cfg.maxDepth, state.effectiveElo) > cfg.maxDepth ? `->${depthForAccount(cfg.maxDepth, state.effectiveElo)}` : ''} · ${cfg.moveTimeMs} ms · slack ${cfg.humanSlackCp}${state.slackBoost ? `+${state.slackBoost}` : ''} cp · auto ${state.autoPlay ? 'on' : 'paused'} · afk ${cfg.afkKeepAlive || !cfg.pauseWhenHidden ? 'on' : 'off'} · theme ${cfg.theme}`,
     state.lastReport
       ? `last game ${state.lastReport.result || '?'}${state.lastReport.moves ? ' · ' + state.lastReport.moves + (state.lastReport.moves === 1 ? ' move' : ' moves') : ''} · you ${state.lastReport.myAcpl ?? '–'} cp/move${state.lastReport.myPerf ? ' (like ' + state.lastReport.myPerf + ')' : ''} · rival ${state.lastReport.oppAcpl ?? '–'}${state.lastReport.oppPerf ? ' (like ' + state.lastReport.oppPerf + ')' : ''} · account ${state.lastReport.rating ?? '–'}${Number.isFinite(state.lastReport.delta) ? ' (' + (state.lastReport.delta >= 0 ? '+' : '') + state.lastReport.delta + ')' : ''}`
+      : '',
+    state.lastReport && state.lastReport.review
+      ? `review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'} (${state.lastReport.review.inaccuracy} inacc · ${state.lastReport.review.mistake} mistake · ${state.lastReport.review.blunder} blunder)${Number.isFinite(state.lastReport.review.accuracy) ? ` · accuracy ${state.lastReport.review.accuracy}%` : ''}${state.lastReport.review.pattern ? ` · costliest ${state.lastReport.review.pattern.label} (${state.lastReport.review.pattern.lost} cp)` : ''}${state.lastReport.review.worst ? ` · worst ${moveNumberLabel(state.lastReport.review.worst.ply, state.lastReport.review.worst.side)} ${state.lastReport.review.worst.san} ${state.lastReport.review.worst.loss} cp` : ''}`
       : '',
     state.throttled ? 'tab hidden: timers batched' : '',
     state.warn ? `warn ${state.warn}` : ''

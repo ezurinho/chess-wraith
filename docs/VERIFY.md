@@ -91,3 +91,13 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 4. The **Session** card row **Opening** shows the line name and `book` while the game follows the small book, then `out of book` once it leaves it. An unknown first move reads `unknown · out of book`.
 5. `node --test tests/unit/accuracy.test.js tests/unit/panel-round59.test.js` covers the helpers and panel; `npm run test:browser` runs the round 59 check in headless Chrome (44 checks total).
 6. Not checked on the live chess.com site: only the local fixture page; puzzle/daily hint-only mode is not in this release.
+
+## Game review and costliest pattern (1.103.0)
+
+1. Finish a game with graded moves. Info → **Game review** shows `errors · inacc/mistake/blunder`, accuracy, the costliest pattern and the worst move (for example `3 · 1/1/1`, `67.3%`, `middle game · 320 cp`, `11. Qh5 · 220 cp`).
+2. The pattern is the largest centipawn loss among opening/middle/endgame, the piece moved and time pressure (clock at 30 s or less). A clean game says `no costly pattern`; a game without a graded move says `–`.
+3. The flat strip under the card shows one bar per reviewed game (last eight), oldest to newest. Bars for three or more errors are red; zero-error games are a short dim bar.
+4. Stats → Form → **Costly pattern** sums the saved top pattern of each reviewed game in the current filter (for example `middle game · 2 games · 430 cp`).
+5. Reload the page: the review card, the strip and the Form row come back from the saved game report and history.
+6. `node --test tests/unit/game-review.test.js` covers phases, pieces, counts, accuracy, time pressure, clean games, storage round-trip and the panel; `npm run test:browser` checks the real result dialog writes the review and paints the card.
+7. Not checked on a live chess.com game: the flow is verified with the local fixture page and synthetic graded moves; real-game accuracy and winrate are not claimed.

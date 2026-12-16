@@ -890,9 +890,15 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   const info = await page.evaluate(`(() => {
     const before = ChessWraith.state.reportHistory.length;
     const results = { ...ChessWraith.state.results };
+    // One graded move from this game so the post-game review has real input:
+    // a 180 cp opening blunder with 25 seconds on the clock.
+    ChessWraith.state.moveLog = [
+      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25 }
+    ];
     ChessWraith.scan();
     const state = ChessWraith.state;
     const last = state.reportHistory[state.reportHistory.length - 1] || null;
+    const panel = ChessWraith.panel.el;
     return {
       before,
       results,
@@ -900,10 +906,17 @@ check('a won game is scored from a real result dialog, once', async (page) => {
       loss: state.results.loss,
       draw: state.results.draw,
       history: state.reportHistory.length,
-      score: ChessWraith.panel.el.sessionScore.textContent,
+      score: panel.sessionScore.textContent,
       result: last && last.result,
       moves: last && last.moves,
-      gameOver: state.gameOverSeen
+      gameOver: state.gameOverSeen,
+      reviewErrors: panel.reviewErrors.textContent,
+      reviewAccuracy: panel.reviewAccuracy.textContent,
+      reviewPattern: panel.reviewPattern.textContent,
+      reviewWorst: panel.reviewWorst.textContent,
+      reviewBars: panel.reviewHistory.querySelectorAll('.review-bar').length,
+      reviewStored: last && last.review && last.review.pattern && last.review.pattern.key,
+      lastAccuracy: last && last.review && last.review.accuracy
     };
   })()`);
   assert.equal(info.gameOver, true, 'the dialog ended the game');
@@ -914,6 +927,13 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.equal(info.result, 'win');
   assert.equal(info.moves, 4, 'the report carries the ply count');
   assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`), 'the panel shows the session score');
+  assert.equal(info.reviewErrors, '1 · 0/0/1', 'the review card counts the blunder');
+  assert.equal(info.reviewAccuracy, '35%', 'and shows the stored move accuracy');
+  assert.equal(info.reviewPattern, 'opening · 180 cp', 'the costliest pattern is saved and painted');
+  assert.equal(info.reviewWorst, '1. e4 · 180 cp', 'the worst move names its number and cost');
+  assert.equal(info.reviewBars, 1, 'the history strip has one bar for the reviewed game');
+  assert.equal(info.reviewStored, 'phase:opening');
+  assert.equal(info.lastAccuracy, 35);
 
   const again = await page.evaluate(`(() => {
     ChessWraith.scan();
@@ -2152,6 +2172,64 @@ check('round 63: the Moves quality line and the Stats blunder row work in a real
   })()`);
   assert.equal(blunders.text, '4 · 1.3/game');
   assert.match(blunders.title, /more than 100 centipawns/);
+});
+
+check('round 64: the Game review card and Costly pattern row paint and fit', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const review = {
+      errors: 3, inaccuracy: 1, mistake: 1, blunder: 1, accuracy: 67.3,
+      worst: { ply: 21, side: 'w', san: 'Qh5', loss: 220, label: 'blunder' },
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 320, errors: 3, moves: 3 }
+    };
+    ChessWraith.state.lastReport = { result: 'loss', at: Date.now(), review };
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: 1000, review: { errors: 0, inaccuracy: 0, mistake: 0, blunder: 0, accuracy: 95, pattern: null } },
+      { result: 'loss', color: 'white', opening: 'e4', at: 2000, review }
+    ];
+    ChessWraith.panel.setTab('info', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    return {
+      game: el.reviewGame.textContent,
+      errors: el.reviewErrors.textContent,
+      accuracy: el.reviewAccuracy.textContent,
+      pattern: el.reviewPattern.textContent,
+      worst: el.reviewWorst.textContent,
+      bars: el.reviewHistory.querySelectorAll('.review-bar').length,
+      fits: el.reviewCard.scrollWidth <= el.reviewCard.clientWidth + 1
+    };
+  })()`);
+  assert.match(wide.game, /^loss/);
+  assert.equal(wide.errors, '3 · 1/1/1');
+  assert.equal(wide.accuracy, '67.3%');
+  assert.equal(wide.pattern, 'middle game · 320 cp');
+  assert.equal(wide.worst, '11. Qh5 · 220 cp');
+  assert.equal(wide.bars, 2, 'the history strip has one bar per reviewed game');
+  assert.equal(wide.fits, true, 'the Game review card fits the panel at 1366');
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    ChessWraith.panel.setTab('info', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const infoFits = el.reviewCard.scrollWidth <= el.reviewCard.clientWidth + 1;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const row = el.statsPattern.closest('.row');
+    return {
+      vw: window.innerWidth,
+      infoFits,
+      pattern: el.statsPattern.textContent,
+      statsFits: row.scrollWidth <= row.clientWidth + 1,
+      statsCardFits: el.statsPattern.closest('.card').scrollWidth <= el.statsPattern.closest('.card').clientWidth + 1
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.infoFits, true, 'the Game review card holds 360 px');
+  assert.equal(narrow.pattern, 'middle game · 1 game · 320 cp');
+  assert.equal(narrow.statsFits, true, 'the Costly pattern row wraps instead of overflowing at 360');
+  assert.equal(narrow.statsCardFits, true, 'the Form card holds 360 px');
+  await page.resetViewport();
 });
 
 check('the setup check opens with a summary and fourteen rows', async (page) => {

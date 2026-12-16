@@ -1,0 +1,253 @@
+// Round 64: post-game review card, costliest pattern and review history.
+// The review is computed from the graded move log before a new game clears it,
+// stored with the game report and restored from storage with the same rules
+// as every other report field (missing stays missing, zero stays zero).
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadFragments } = require('./helpers');
+const { bootSource } = require('./harness');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
+const api = loadFragments(
+  ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
+  '{ gamePhaseFor, gamePieceFor, gameReview, gameReport, readReview, reportCostlyPattern, reportRecentReviews, readReport, readReportHistory, reportKey, reportHistoryKey }'
+);
+
+const FRAGMENTS = [
+  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
+  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
+  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
+];
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const END = '8/8/4k3/8/8/4K3/4P3/8 w - - 0 1';
+
+function boot() {
+  return bootSource(FRAGMENTS.map(read).join('\n'));
+}
+
+test('the phase uses material and move number, the piece uses SAN', () => {
+  assert.equal(api.gamePhaseFor(START, 1), 'opening');
+  assert.equal(api.gamePhaseFor(START, 16), 'opening');
+  assert.equal(api.gamePhaseFor(START, 17), 'middle');
+  assert.equal(api.gamePhaseFor(END, 40), 'endgame');
+  assert.equal(api.gamePhaseFor('', 20), 'middle');
+  assert.equal(api.gamePieceFor('e4'), 'pawn');
+  assert.equal(api.gamePieceFor('exd5'), 'pawn');
+  assert.equal(api.gamePieceFor('bxa8=Q+'), 'pawn');
+  assert.equal(api.gamePieceFor('Nf3'), 'knight');
+  assert.equal(api.gamePieceFor('Bxf7+'), 'bishop');
+  assert.equal(api.gamePieceFor('Qh5'), 'queen');
+  assert.equal(api.gamePieceFor('Rad1'), 'rook');
+  assert.equal(api.gamePieceFor('O-O-O'), 'king');
+  assert.equal(api.gamePieceFor('Kf1'), 'king');
+});
+
+test('the game review counts bands, errors, accuracy, worst move and pattern', () => {
+  const log = [
+    { ply: 1, side: 'w', san: 'e4', loss: 4, phase: 'opening', piece: 'pawn', accuracy: 99, clock: 300 },
+    { ply: 19, side: 'w', san: 'Nf3', loss: 60, phase: 'middle', piece: 'knight', accuracy: 70, clock: 200 },
+    { ply: 21, side: 'w', san: 'Qh5', loss: 220, phase: 'middle', piece: 'queen', accuracy: 20, clock: 20 },
+    { ply: 23, side: 'w', san: 'Kh1', loss: 40, phase: 'middle', piece: 'king', accuracy: 80, clock: 180 },
+    { ply: 31, side: 'w', san: 'exd5', loss: null, phase: 'endgame', piece: 'pawn' }
+  ];
+  const review = api.gameReview(log);
+  assert.equal(review.moves, 5);
+  assert.equal(review.scored, 4);
+  assert.equal(review.unrated, 1);
+  assert.deepEqual(
+    [review.clean, review.good, review.inaccuracy, review.mistake, review.blunder],
+    [1, 0, 1, 1, 1]
+  );
+  assert.equal(review.errors, 3);
+  assert.equal(review.accuracy, 67.3, '(99 + 70 + 20 + 80) / 4');
+  assert.deepEqual(review.worst, { ply: 21, side: 'w', san: 'Qh5', loss: 220, label: 'blunder' });
+  assert.deepEqual(review.pattern, {
+    key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 320, errors: 3, moves: 3
+  });
+});
+
+test('time pressure wins the pattern when the cost is spread across phases', () => {
+  const review = api.gameReview([
+    { ply: 3, side: 'w', san: 'Nf3', loss: 80, accuracy: 60, phase: 'opening', piece: 'knight', clock: 20 },
+    { ply: 41, side: 'w', san: 'Qh5', loss: 90, accuracy: 50, phase: 'endgame', piece: 'queen', clock: 15 }
+  ]);
+  assert.deepEqual(review.pattern, {
+    key: 'time:low', label: 'time pressure', lens: 'time', lost: 170, errors: 2, moves: 2
+  });
+  assert.equal(review.errors, 2);
+  assert.equal(review.accuracy, 55);
+});
+
+test('a clean or empty log has no invented pattern', () => {
+  const clean = api.gameReview([
+    { ply: 1, side: 'w', san: 'e4', loss: 4, phase: 'opening', piece: 'pawn', accuracy: 98, clock: 300 },
+    { ply: 2, side: 'b', san: 'e5', loss: 8, phase: 'opening', piece: 'pawn', accuracy: 95, clock: 300 }
+  ]);
+  assert.equal(clean.errors, 0);
+  assert.equal(clean.pattern, null);
+  assert.equal(clean.worst.san, 'e5');
+  assert.equal(clean.worst.label, 'clean');
+  const empty = api.gameReview([]);
+  assert.equal(empty.moves, 0);
+  assert.equal(empty.scored, 0);
+  assert.equal(empty.errors, 0);
+  assert.equal(empty.accuracy, null);
+  assert.equal(empty.worst, null);
+  assert.equal(empty.pattern, null);
+  assert.equal(api.gameReview(null).errors, 0);
+  assert.equal(api.gameReview([null, 'x', { loss: true }]).scored, 0);
+});
+
+test('the report stores the review and storage keeps or rejects it by the same rules', () => {
+  const store = new Map();
+  const previous = global.localStorage;
+  global.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  };
+  try {
+    const log = [
+      { ply: 5, side: 'w', san: 'Bc4', loss: 60, phase: 'middle', piece: 'bishop', accuracy: 70, clock: 100 },
+      { ply: 7, side: 'w', san: 'Qh5', loss: 220, phase: 'middle', piece: 'queen', accuracy: 20, clock: 100 }
+    ];
+    const report = api.gameReport({ result: 'loss', moves: 20, myLosses: [60, 220], moveLog: log, at: 1700000000000 });
+    assert.equal(report.review.errors, 2);
+    assert.equal(report.review.blunder, 1);
+    assert.deepEqual(report.review.pattern, {
+      key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 280, errors: 2, moves: 2
+    });
+    assert.equal(api.gameReport({ result: 'win', myLosses: [60, 220] }).review, null,
+      'a report without a move log does not invent a review');
+
+    store.set(api.reportKey('tester'), JSON.stringify(report));
+    const single = api.readReport('tester');
+    assert.equal(single.review.errors, 2);
+    assert.equal(single.review.accuracy, 45);
+    assert.equal(single.review.worst.san, 'Qh5');
+    assert.equal(single.review.pattern.label, 'middle game');
+
+    store.set(api.reportHistoryKey('tester'), JSON.stringify([report, { result: 'win', at: 2 }]));
+    const history = api.readReportHistory('tester');
+    assert.equal(history.length, 2);
+    assert.equal(history[0].review.pattern.key, 'phase:middle');
+    assert.equal(history[1].review, null);
+
+    store.set(api.reportKey('tester'), JSON.stringify({
+      result: 'win', at: 1,
+      review: { inaccuracy: 'bad', mistake: true, pattern: { key: '', label: '' }, worst: { loss: -3 } }
+    }));
+    assert.equal(api.readReport('tester').review, null, 'junk review reads as no review, not a clean game');
+
+    store.set(api.reportKey('tester'), JSON.stringify({
+      result: 'loss', at: 1,
+      review: { inaccuracy: '1', mistake: 2, blunder: 0, accuracy: 120, worst: { ply: 3, side: 'w', san: 'Qh5', loss: 150, label: 'blunder' }, pattern: { key: 'time:low', label: 'time pressure', lens: 'time', lost: 150, errors: 1, moves: 2 } }
+    }));
+    const coerced = api.readReport('tester').review;
+    assert.equal(coerced.errors, 3);
+    assert.equal(coerced.accuracy, 100, 'accuracy is clamped to 100');
+    assert.equal(coerced.blunder, 0, 'zero is preserved');
+    assert.equal(coerced.pattern.lens, 'time');
+  } finally {
+    global.localStorage = previous;
+  }
+});
+
+test('the costliest pattern and the recent reviews come from stored games only', () => {
+  const list = [
+    { result: 'win', at: 1, review: { errors: 0, accuracy: 95, pattern: null } },
+    { result: 'loss', at: 2, review: { errors: 2, accuracy: 60, pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 200, errors: 2, moves: 4 } } },
+    { result: 'loss', at: 3, review: { errors: 1, accuracy: 55, pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 250, errors: 1, moves: 3 } } },
+    { result: 'draw', at: 4, review: { errors: 1, accuracy: 70, pattern: { key: 'piece:knight', label: 'knight moves', lens: 'piece', lost: 100, errors: 1, moves: 2 } } },
+    { result: 'win', at: 5 }
+  ];
+  const costly = api.reportCostlyPattern(list);
+  assert.deepEqual(costly, {
+    key: 'phase:middle', label: 'middle game', lens: 'phase', games: 2, lost: 450, errors: 3
+  });
+  assert.equal(api.reportCostlyPattern([{ result: 'win' }]), null);
+  assert.equal(api.reportCostlyPattern([]), null);
+  const recent = api.reportRecentReviews(list, 3);
+  assert.equal(recent.length, 3);
+  assert.deepEqual(recent.map((row) => row.errors), [2, 1, 1]);
+  assert.equal(recent[0].result, 'loss');
+  assert.equal(recent[2].pattern.key, 'piece:knight');
+  assert.deepEqual(api.reportRecentReviews(list).map((row) => row.errors), [0, 2, 1, 1]);
+});
+
+test('the panel paints the review card, history strip and costly pattern row', () => {
+  const { api: booted, stop } = boot();
+  try {
+    booted.state.autoPlay = false;
+    const review = {
+      errors: 3, inaccuracy: 1, mistake: 1, blunder: 1, accuracy: 67.3,
+      worst: { ply: 21, side: 'w', san: 'Qh5', loss: 220, label: 'blunder' },
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 320, errors: 3, moves: 3 }
+    };
+    const archive = [
+      { result: 'win', color: 'white', opening: 'e4', at: 1000, review: { errors: 0, inaccuracy: 0, mistake: 0, blunder: 0, accuracy: 95, pattern: null } },
+      { result: 'loss', color: 'white', opening: 'e4', at: 2000, review }
+    ];
+    booted.panel.render({
+      ...booted.statusView(),
+      report: { result: 'loss', at: 2000, review },
+      reportHistory: archive
+    });
+    assert.match(booted.panel.el.reviewGame.textContent, /^loss/);
+    assert.equal(booted.panel.el.reviewErrors.textContent, '3 · 1/1/1');
+    assert.equal(booted.panel.el.reviewErrors.className, 'bad');
+    assert.match(booted.panel.el.reviewErrors.title, /1 inaccuracy, 1 mistake, 1 blunder/);
+    assert.equal(booted.panel.el.reviewAccuracy.textContent, '67.3%');
+    assert.equal(booted.panel.el.reviewPattern.textContent, 'middle game · 320 cp');
+    assert.equal(booted.panel.el.reviewPattern.className, 'warn');
+    assert.equal(booted.panel.el.reviewWorst.textContent, '11. Qh5 · 220 cp');
+    const bars = booted.panel.el.reviewHistory.querySelectorAll('.review-bar');
+    assert.equal(bars.length, 2);
+    assert.equal(bars[0].className, 'review-bar clean');
+    assert.equal(bars[1].className, 'review-bar bad');
+    assert.match(booted.panel.el.reviewHistory.getAttribute('aria-label'), /0, 3/);
+    assert.equal(booted.panel.el.statsPattern.textContent, 'middle game · 1 game · 320 cp');
+    assert.match(booted.panel.el.statsPattern.title, /Costliest pattern across reviewed games/);
+
+    booted.panel.render({
+      ...booted.statusView(),
+      report: { result: 'win', at: 3000, review: null },
+      reportHistory: []
+    });
+    assert.match(booted.panel.el.reviewGame.textContent, /^win/);
+    assert.equal(booted.panel.el.reviewErrors.textContent, '–');
+    assert.equal(booted.panel.el.reviewPattern.textContent, '–');
+    assert.equal(booted.panel.el.reviewHistory.querySelector('.review-empty').textContent, 'no reviewed games yet');
+    assert.equal(booted.panel.el.statsPattern.textContent, '–');
+  } finally {
+    stop();
+  }
+});
+
+test('a graded move entry records phase, piece and clock for the review', () => {
+  const { api: booted, stop } = boot();
+  try {
+    const snap = booted.Chess.parseFen(START);
+    snap.plyCount = 0;
+    booted.state.clockSeconds = 25;
+    const entry = booted.gradedMoveEntry(snap, 'e2e4');
+    assert.equal(entry.ply, 1);
+    assert.equal(entry.san, 'e4');
+    assert.equal(entry.phase, 'opening');
+    assert.equal(entry.piece, 'pawn');
+    assert.equal(entry.clock, 25);
+    booted.settleLandedMove(null, snap, { cpLoss: 180, beforeCp: null }, 'e2e4');
+    const saved = booted.state.moveLog[0];
+    assert.equal(saved.loss, 180);
+    assert.equal(saved.phase, 'opening');
+    assert.equal(saved.piece, 'pawn');
+    assert.equal(saved.clock, 25);
+  } finally {
+    stop();
+  }
+});

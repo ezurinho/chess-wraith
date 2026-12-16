@@ -195,6 +195,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .line:first-child span{color:var(--ink)}
 .empty{padding:6px 1px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 .movelog{display:flex;flex-direction:column;gap:1px;max-height:98px;overflow:auto;overscroll-behavior:contain}
+.review-strip{display:flex;align-items:flex-end;gap:4px;min-height:25px;margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.review-bar{flex:1 1 0;min-width:5px;border-radius:3px 3px 1px 1px;background:var(--acc);opacity:.82}
+.review-bar.clean{opacity:.3}
+.review-bar.bad{background:var(--bad);opacity:.85}
+.review-empty{padding:2px 0;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 .mlrow{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font:600 11px/1.35 var(--font-ui)}
 .mlrow:first-child{animation:ml-in .16s ease both}
 .mlrow:last-child{border-bottom:0}
@@ -827,6 +832,16 @@ const PANEL_HTML = `
             <div class="row"><span>Account</span><b data-el="reportAccount">–</b></div>
           </div>
         </div>
+        <div class="card" data-el="reviewCard">
+          <div class="card-h"><span class="card-t">Game review</span><span class="card-s" data-el="reviewGame">none yet</span></div>
+          <div class="rows">
+            <div class="row"><span>Errors</span><b data-el="reviewErrors">–</b></div>
+            <div class="row"><span>Accuracy</span><b data-el="reviewAccuracy">–</b></div>
+            <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
+            <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
+          </div>
+          <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
@@ -890,6 +905,7 @@ const PANEL_HTML = `
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Blunders</span><b data-el="statsBlunders">–</b></div>
+            <div class="row"><span>Costly pattern</span><b data-el="statsPattern">–</b></div>
             <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
@@ -2030,6 +2046,77 @@ class WraithPanel {
     box.setAttribute('aria-label', `Your graded moves in this game, newest first: ${entries.length}`);
   }
 
+  // The post-game review card: the last finished game at a glance and a flat
+  // error strip over the last reviewed games. All text is lowercase labels and
+  // mono numbers, like the rest of the panel; no gradients and no animation.
+  #paintReview(rep, history) {
+    const review = rep && rep.review && typeof rep.review === 'object' ? rep.review : null;
+    const rows = Array.isArray(history) ? history : [];
+    this.el.reviewGame.textContent = rep && rep.result
+      ? `${rep.result}${rep.at ? ` · ${eventLabel(rep.at, Date.now())}` : ''}`
+      : 'none yet';
+    if (!review) {
+      this.el.reviewErrors.textContent = '–';
+      this.el.reviewErrors.className = '';
+      this.el.reviewErrors.title = 'No graded moves in the last finished game.';
+      this.el.reviewAccuracy.textContent = '–';
+      this.el.reviewAccuracy.title = 'No measured move in the last finished game.';
+      this.el.reviewPattern.textContent = '–';
+      this.el.reviewPattern.className = '';
+      this.el.reviewPattern.title = 'Finish a game with graded moves to see its costliest pattern.';
+      this.el.reviewWorst.textContent = '–';
+      this.el.reviewWorst.title = '';
+    } else {
+      const inaccuracy = Number.isFinite(review.inaccuracy) ? review.inaccuracy : 0;
+      const mistake = Number.isFinite(review.mistake) ? review.mistake : 0;
+      const blunder = Number.isFinite(review.blunder) ? review.blunder : 0;
+      const errors = Number.isFinite(review.errors) ? review.errors : inaccuracy + mistake + blunder;
+      this.el.reviewErrors.textContent = `${errors} · ${inaccuracy}/${mistake}/${blunder}`;
+      this.el.reviewErrors.className = errors ? (blunder ? 'bad' : 'warn') : 'good';
+      this.el.reviewErrors.title = `${inaccuracy} inaccurac${inaccuracy === 1 ? 'y' : 'ies'}, ${mistake} mistake${mistake === 1 ? '' : 's'}, ${blunder} blunder${blunder === 1 ? '' : 's'}`;
+      this.el.reviewAccuracy.textContent = Number.isFinite(review.accuracy) ? `${review.accuracy}%` : '–';
+      this.el.reviewAccuracy.title = 'Mean per-move accuracy over the graded moves of the last finished game.';
+      const pat = review.pattern;
+      this.el.reviewPattern.textContent = pat && pat.label ? `${pat.label} · ${pat.lost} cp` : 'no costly pattern';
+      this.el.reviewPattern.className = pat ? 'warn' : 'good';
+      this.el.reviewPattern.title = pat
+        ? `${pat.label}: ${pat.errors} error${pat.errors === 1 ? '' : 's'} over ${pat.moves} graded move${pat.moves === 1 ? '' : 's'}, ${pat.lost} centipawns lost.`
+        : 'No inaccuracy, mistake or blunder was graded in the last game.';
+      const w = review.worst;
+      if (w && w.label) {
+        this.el.reviewWorst.textContent = `${moveNumberLabel(w.ply, w.side)} ${w.san || '–'} · ${w.loss} cp`;
+        this.el.reviewWorst.title = `Worst move: ${w.label}, ${w.loss} centipawns lost.`;
+      } else {
+        this.el.reviewWorst.textContent = '–';
+        this.el.reviewWorst.title = '';
+      }
+    }
+    const recent = reportRecentReviews(rows, 8);
+    const key = recent.map((item) => `${item.at || 0}:${item.errors}`).join('|');
+    if (this.reviewKey === key) return;
+    this.reviewKey = key;
+    const box = this.el.reviewHistory;
+    if (!recent.length) {
+      const empty = document.createElement('div');
+      empty.className = 'review-empty';
+      empty.textContent = 'no reviewed games yet';
+      box.replaceChildren(empty);
+      box.setAttribute('aria-label', 'No reviewed games yet');
+      return;
+    }
+    const max = Math.max(...recent.map((item) => Math.max(1, item.errors)), 1);
+    const bars = [];
+    for (const item of recent) {
+      const bar = document.createElement('i');
+      bar.className = `review-bar${item.errors >= 3 ? ' bad' : item.errors === 0 ? ' clean' : ''}`;
+      bar.style.height = `${item.errors > 0 ? Math.max(4, Math.round((item.errors / max) * 22)) : 2}px`;
+      bar.title = `${item.result} · ${item.errors} error${item.errors === 1 ? '' : 's'}${item.at ? ` · ${eventLabel(item.at, Date.now())}` : ''}`;
+      bars.push(bar);
+    }
+    box.replaceChildren(...bars);
+    box.setAttribute('aria-label', `Errors in the last ${recent.length} reviewed game${recent.length === 1 ? '' : 's'}, oldest to newest: ${recent.map((item) => item.errors).join(', ')}`);
+  }
+
   setTab(tab, persist = true) {
     const name = ['live', 'tune', 'info', 'stats'].includes(tab) ? tab : 'live';
     const index = { live: 0, tune: 1, info: 2, stats: 3 }[name];
@@ -2353,6 +2440,7 @@ class WraithPanel {
     // looking like an account that has never played.
     this.lastView = v;
     const history = Array.isArray(v.reportHistory) ? v.reportHistory : null;
+    this.#paintReview(rep, history);
     const openings = history ? reportOpenings(history) : [];
     const openingKey = openings.join('\u0000');
     if (this.el.statsOpening && this.openingKey !== openingKey) {
@@ -2419,6 +2507,13 @@ class WraithPanel {
       ? `${sum.blunders} · ${Number(sum.blundersPerGame).toFixed(1)}/game`
       : '–';
     this.el.statsBlunders.title = 'Moves that lost more than 100 centipawns, and the average per game over the games that recorded a count. A game with no assessed move has no count.';
+    const costly = has && history ? reportCostlyPattern(filtered) : null;
+    this.el.statsPattern.textContent = costly
+      ? `${costly.label} · ${costly.games} game${costly.games === 1 ? '' : 's'} · ${costly.lost} cp`
+      : '–';
+    this.el.statsPattern.title = costly
+      ? `Costliest pattern across reviewed games in this filter: ${costly.label}, ${costly.errors} error${costly.errors === 1 ? '' : 's'} and ${costly.lost} centipawns over ${costly.games} reviewed game${costly.games === 1 ? '' : 's'}. Each game counts its top pattern only.`
+      : 'No reviewed games in this filter yet.';
     this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
     this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';

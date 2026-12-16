@@ -475,6 +475,119 @@ function moveLogSummary(log) {
   return { moves: entries.length, scored, unrated: entries.length - scored, ...bands, worst };
 }
 
+// The phase a move belongs to, from material first and the move number second.
+// Ten men or fewer is an endgame; the first 16 plies are the opening; the rest
+// is the middle game. The same material cut phaseTimeScale already uses.
+function gamePhaseFor(fen, ply) {
+  const field = String(fen || '').split(' ')[0];
+  const men = (field.match(/[prnbqkPRNBQK]/g) || []).length;
+  if (men > 0 && men <= 10) return 'endgame';
+  const n = Math.max(0, Number(ply) || 0);
+  if (n > 0 && n <= 16) return 'opening';
+  return 'middle';
+}
+
+// Which piece moved, from the SAN the Moves card already prints. Castling
+// starts with O and moves the king; pawn moves carry no leading piece letter.
+function gamePieceFor(san) {
+  const text = String(san || '').trim();
+  if (/^[O0]/.test(text)) return 'king';
+  const first = text.charAt(0);
+  if (first === 'K') return 'king';
+  if (first === 'Q') return 'queen';
+  if (first === 'R') return 'rook';
+  if (first === 'B') return 'bishop';
+  if (first === 'N') return 'knight';
+  return 'pawn';
+}
+
+const REVIEW_PHASE_NAMES = { opening: 'opening', middle: 'middle game', endgame: 'endgame' };
+const REVIEW_PIECE_NAMES = {
+  pawn: 'pawn moves', knight: 'knight moves', bishop: 'bishop moves',
+  rook: 'rook moves', queen: 'queen moves', king: 'king moves'
+};
+
+// One game in a glance: counts per quality band, accuracy from the per-move
+// numbers already stored, the worst move, and the single costliest pattern
+// among three lenses: phase, piece and time pressure (30 seconds or less).
+// Only inaccuracies, mistakes and blunders count as errors; a clean game has
+// no pattern instead of an invented one.
+function gameReview(log) {
+  const entries = Array.isArray(log) ? log : [];
+  const bands = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const groups = new Map();
+  const group = (key, label, lens) => {
+    if (!groups.has(key)) groups.set(key, { key, label, lens, lost: 0, moves: 0, errors: 0 });
+    return groups.get(key);
+  };
+  const add = (g, loss, error) => {
+    g.lost += loss;
+    g.moves += 1;
+    if (error) g.errors += 1;
+  };
+  let scored = 0;
+  let worst = null;
+  let accuracySum = 0;
+  let accuracyCount = 0;
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const quality = moveQuality(item.loss);
+    if (!quality) continue;
+    const loss = Math.round(Number(item.loss));
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    const error = quality.label === 'inaccuracy' || quality.label === 'mistake' || quality.label === 'blunder';
+    scored += 1;
+    bands[quality.label] += 1;
+    if (typeof item.accuracy === 'number' && Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100) {
+      accuracySum += item.accuracy;
+      accuracyCount += 1;
+    }
+    if (!worst || loss > worst.loss || (loss === worst.loss && ply < worst.ply)) {
+      worst = {
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san : '',
+        loss,
+        label: quality.label
+      };
+    }
+    const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
+      ? item.phase
+      : (ply > 0 && ply <= 16 ? 'opening' : 'middle');
+    const piece = Object.prototype.hasOwnProperty.call(REVIEW_PIECE_NAMES, item.piece)
+      ? item.piece
+      : gamePieceFor(item.san);
+    add(group('phase:' + phase, REVIEW_PHASE_NAMES[phase], 'phase'), loss, error);
+    add(group('piece:' + piece, REVIEW_PIECE_NAMES[piece], 'piece'), loss, error);
+    const rawClock = item.clock;
+    const clock = rawClock !== null && rawClock !== undefined && rawClock !== '' && Number.isFinite(Number(rawClock))
+      ? Number(rawClock)
+      : null;
+    const low = clock !== null && clock <= 30;
+    add(group(low ? 'time:low' : 'time:normal', low ? 'time pressure' : 'normal clock', 'time'), loss, error);
+  }
+  const lensOrder = { phase: 0, piece: 1, time: 2 };
+  const pattern = [...groups.values()]
+    .filter((g) => g.errors > 0)
+    .sort((a, b) => b.lost - a.lost
+      || b.errors - a.errors
+      || b.moves - a.moves
+      || lensOrder[a.lens] - lensOrder[b.lens]
+      || a.key.localeCompare(b.key))[0] || null;
+  return {
+    moves: entries.length,
+    scored,
+    unrated: entries.length - scored,
+    ...bands,
+    errors: bands.inaccuracy + bands.mistake + bands.blunder,
+    accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
+    worst,
+    pattern: pattern
+      ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
+      : null
+  };
+}
+
 // Material is the honest phase signal: the piece count is what the position is
 // made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {
@@ -4868,6 +4981,9 @@ function gameReport(input) {
       return Boolean(quality) && quality.label === 'blunder';
     }).length
     : null;
+  // The post-game review is built from the graded move log before a new game
+  // clears it. A report built without a log keeps no review instead of zeroes.
+  const review = Array.isArray(o.moveLog) ? gameReview(o.moveLog) : null;
   return {
     result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
@@ -4886,6 +5002,7 @@ function gameReport(input) {
     samples: mine.length,
     color: o.color === 'black' ? 'black' : o.color === 'white' ? 'white' : 'unknown',
     opening: reportLabel(o.opening, 'unknown', 24),
+    review,
     at: reportPositive(o.at, Date.now())
   };
 }
@@ -5157,6 +5274,66 @@ function reportLabel(value, fallback, max) {
   return text || fallback;
 }
 
+// Stored review is untrusted JSON like every other field: counts keep zero,
+// labels stay short text, and a row without a usable count, worst move or
+// pattern reads as no review instead of a fake clean game.
+function readReview(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const inaccuracy = reportCount(value.inaccuracy);
+  const mistake = reportCount(value.mistake);
+  const blunder = reportCount(value.blunder);
+  const errorsCount = reportCount(value.errors);
+  const accuracy = typeof value.accuracy === 'number' && Number.isFinite(value.accuracy)
+    ? Math.max(0, Math.min(100, Math.round(value.accuracy * 10) / 10))
+    : null;
+  let worst = null;
+  if (value.worst && typeof value.worst === 'object' && !Array.isArray(value.worst)) {
+    const loss = reportCount(value.worst.loss);
+    if (loss !== null) {
+      worst = {
+        ply: reportPositive(value.worst.ply, 0),
+        side: value.worst.side === 'b' ? 'b' : 'w',
+        san: reportLabel(value.worst.san, '', 12),
+        loss,
+        label: reportLabel(value.worst.label, 'move', 12)
+      };
+    }
+  }
+  let pattern = null;
+  if (value.pattern && typeof value.pattern === 'object' && !Array.isArray(value.pattern)) {
+    const key = reportLabel(value.pattern.key, '', 40);
+    const label = reportLabel(value.pattern.label, '', 32);
+    const lens = ['phase', 'piece', 'time'].includes(value.pattern.lens) ? value.pattern.lens : 'phase';
+    if (key && label) {
+      pattern = {
+        key,
+        label,
+        lens,
+        lost: reportCount(value.pattern.lost) ?? 0,
+        errors: reportCount(value.pattern.errors) ?? 0,
+        moves: reportCount(value.pattern.moves) ?? 0
+      };
+    }
+  }
+  if (inaccuracy === null && mistake === null && blunder === null && !worst && !pattern) return null;
+  const errors = errorsCount !== null
+    ? errorsCount
+    : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
+  return {
+    moves: reportCount(value.moves) ?? 0,
+    scored: reportCount(value.scored) ?? 0,
+    clean: reportCount(value.clean) ?? 0,
+    good: reportCount(value.good) ?? 0,
+    inaccuracy: inaccuracy || 0,
+    mistake: mistake || 0,
+    blunder: blunder || 0,
+    errors,
+    accuracy,
+    worst,
+    pattern
+  };
+}
+
 function readReport(user) {
   try {
     const raw = localStorage.getItem(reportKey(user));
@@ -5177,6 +5354,7 @@ function readReport(user) {
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
       opening: reportLabel(parsed.opening, 'unknown', 24),
+      review: readReview(parsed.review),
       at: reportPositive(parsed.at, 0)
     };
     return report.result ? report : null;
@@ -5256,6 +5434,54 @@ function reportSummary(list) {
       moves: Number.isFinite(item.moves) ? item.moves : null
     }))
   };
+}
+
+// The costliest pattern across reviewed games: each game stores the one
+// pattern that cost it the most, so the archive can count how often each one
+// comes back and how many centipawns it took. Unreviewed games are not a
+// sample. The largest total loss wins; ties go to more errors, then more games.
+function reportCostlyPattern(list) {
+  const groups = new Map();
+  for (const item of reportGames(list)) {
+    const pattern = item.review && item.review.pattern;
+    if (!pattern || typeof pattern.key !== 'string' || !pattern.key) continue;
+    const lost = reportCount(pattern.lost);
+    if (lost === null || lost <= 0) continue;
+    let row = groups.get(pattern.key);
+    if (!row) {
+      row = {
+        key: pattern.key,
+        label: reportLabel(pattern.label, pattern.key, 32),
+        lens: ['phase', 'piece', 'time'].includes(pattern.lens) ? pattern.lens : 'phase',
+        games: 0, lost: 0, errors: 0
+      };
+      groups.set(pattern.key, row);
+    }
+    row.games += 1;
+    row.lost += lost;
+    row.errors += reportCount(pattern.errors) || 0;
+  }
+  const rows = [...groups.values()].sort((a, b) => b.lost - a.lost
+    || b.errors - a.errors
+    || b.games - a.games
+    || a.key.localeCompare(b.key));
+  return rows[0] || null;
+}
+
+// The last reviewed games for the small error strip: result, errors, accuracy
+// and pattern. Unreviewed games are skipped instead of becoming zero bars.
+function reportRecentReviews(list, count = 8) {
+  const cap = Math.max(1, Math.round(Number(count) || 8));
+  return reportGames(list)
+    .filter((item) => item.review && Number.isFinite(item.review.errors) && item.review.errors >= 0)
+    .slice(-cap)
+    .map((item) => ({
+      result: item.result,
+      at: item.at,
+      errors: item.review.errors,
+      accuracy: item.review.accuracy,
+      pattern: item.review.pattern || null
+    }));
 }
 
 // The last results as one line, oldest to newest. The filter that built the
@@ -5864,6 +6090,7 @@ function readReportHistory(user) {
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
         opening: reportLabel(item.opening, 'unknown', 24),
+        review: readReview(item.review),
         at: reportPositive(item.at, 0)
       }));
   } catch (error) {
@@ -6602,6 +6829,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .line:first-child span{color:var(--ink)}
 .empty{padding:6px 1px;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 .movelog{display:flex;flex-direction:column;gap:1px;max-height:98px;overflow:auto;overscroll-behavior:contain}
+.review-strip{display:flex;align-items:flex-end;gap:4px;min-height:25px;margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.review-bar{flex:1 1 0;min-width:5px;border-radius:3px 3px 1px 1px;background:var(--acc);opacity:.82}
+.review-bar.clean{opacity:.3}
+.review-bar.bad{background:var(--bad);opacity:.85}
+.review-empty{padding:2px 0;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
 .mlrow{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font:600 11px/1.35 var(--font-ui)}
 .mlrow:first-child{animation:ml-in .16s ease both}
 .mlrow:last-child{border-bottom:0}
@@ -7234,6 +7466,16 @@ const PANEL_HTML = `
             <div class="row"><span>Account</span><b data-el="reportAccount">–</b></div>
           </div>
         </div>
+        <div class="card" data-el="reviewCard">
+          <div class="card-h"><span class="card-t">Game review</span><span class="card-s" data-el="reviewGame">none yet</span></div>
+          <div class="rows">
+            <div class="row"><span>Errors</span><b data-el="reviewErrors">–</b></div>
+            <div class="row"><span>Accuracy</span><b data-el="reviewAccuracy">–</b></div>
+            <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
+            <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
+          </div>
+          <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">updates</span><span class="card-s" data-el="updateState" role="status" aria-live="polite">checking…</span></div>
           <div class="rows">
@@ -7297,6 +7539,7 @@ const PANEL_HTML = `
             <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Blunders</span><b data-el="statsBlunders">–</b></div>
+            <div class="row"><span>Costly pattern</span><b data-el="statsPattern">–</b></div>
             <div class="row"><span>Game length</span><b data-el="statsLength">–</b></div>
             <div class="row"><span>Recent form</span><b data-el="statsTrend">–</b></div>
             <div class="row"><span>Win streak</span><b data-el="statsStreak">–</b></div>
@@ -8437,6 +8680,77 @@ class WraithPanel {
     box.setAttribute('aria-label', `Your graded moves in this game, newest first: ${entries.length}`);
   }
 
+  // The post-game review card: the last finished game at a glance and a flat
+  // error strip over the last reviewed games. All text is lowercase labels and
+  // mono numbers, like the rest of the panel; no gradients and no animation.
+  #paintReview(rep, history) {
+    const review = rep && rep.review && typeof rep.review === 'object' ? rep.review : null;
+    const rows = Array.isArray(history) ? history : [];
+    this.el.reviewGame.textContent = rep && rep.result
+      ? `${rep.result}${rep.at ? ` · ${eventLabel(rep.at, Date.now())}` : ''}`
+      : 'none yet';
+    if (!review) {
+      this.el.reviewErrors.textContent = '–';
+      this.el.reviewErrors.className = '';
+      this.el.reviewErrors.title = 'No graded moves in the last finished game.';
+      this.el.reviewAccuracy.textContent = '–';
+      this.el.reviewAccuracy.title = 'No measured move in the last finished game.';
+      this.el.reviewPattern.textContent = '–';
+      this.el.reviewPattern.className = '';
+      this.el.reviewPattern.title = 'Finish a game with graded moves to see its costliest pattern.';
+      this.el.reviewWorst.textContent = '–';
+      this.el.reviewWorst.title = '';
+    } else {
+      const inaccuracy = Number.isFinite(review.inaccuracy) ? review.inaccuracy : 0;
+      const mistake = Number.isFinite(review.mistake) ? review.mistake : 0;
+      const blunder = Number.isFinite(review.blunder) ? review.blunder : 0;
+      const errors = Number.isFinite(review.errors) ? review.errors : inaccuracy + mistake + blunder;
+      this.el.reviewErrors.textContent = `${errors} · ${inaccuracy}/${mistake}/${blunder}`;
+      this.el.reviewErrors.className = errors ? (blunder ? 'bad' : 'warn') : 'good';
+      this.el.reviewErrors.title = `${inaccuracy} inaccurac${inaccuracy === 1 ? 'y' : 'ies'}, ${mistake} mistake${mistake === 1 ? '' : 's'}, ${blunder} blunder${blunder === 1 ? '' : 's'}`;
+      this.el.reviewAccuracy.textContent = Number.isFinite(review.accuracy) ? `${review.accuracy}%` : '–';
+      this.el.reviewAccuracy.title = 'Mean per-move accuracy over the graded moves of the last finished game.';
+      const pat = review.pattern;
+      this.el.reviewPattern.textContent = pat && pat.label ? `${pat.label} · ${pat.lost} cp` : 'no costly pattern';
+      this.el.reviewPattern.className = pat ? 'warn' : 'good';
+      this.el.reviewPattern.title = pat
+        ? `${pat.label}: ${pat.errors} error${pat.errors === 1 ? '' : 's'} over ${pat.moves} graded move${pat.moves === 1 ? '' : 's'}, ${pat.lost} centipawns lost.`
+        : 'No inaccuracy, mistake or blunder was graded in the last game.';
+      const w = review.worst;
+      if (w && w.label) {
+        this.el.reviewWorst.textContent = `${moveNumberLabel(w.ply, w.side)} ${w.san || '–'} · ${w.loss} cp`;
+        this.el.reviewWorst.title = `Worst move: ${w.label}, ${w.loss} centipawns lost.`;
+      } else {
+        this.el.reviewWorst.textContent = '–';
+        this.el.reviewWorst.title = '';
+      }
+    }
+    const recent = reportRecentReviews(rows, 8);
+    const key = recent.map((item) => `${item.at || 0}:${item.errors}`).join('|');
+    if (this.reviewKey === key) return;
+    this.reviewKey = key;
+    const box = this.el.reviewHistory;
+    if (!recent.length) {
+      const empty = document.createElement('div');
+      empty.className = 'review-empty';
+      empty.textContent = 'no reviewed games yet';
+      box.replaceChildren(empty);
+      box.setAttribute('aria-label', 'No reviewed games yet');
+      return;
+    }
+    const max = Math.max(...recent.map((item) => Math.max(1, item.errors)), 1);
+    const bars = [];
+    for (const item of recent) {
+      const bar = document.createElement('i');
+      bar.className = `review-bar${item.errors >= 3 ? ' bad' : item.errors === 0 ? ' clean' : ''}`;
+      bar.style.height = `${item.errors > 0 ? Math.max(4, Math.round((item.errors / max) * 22)) : 2}px`;
+      bar.title = `${item.result} · ${item.errors} error${item.errors === 1 ? '' : 's'}${item.at ? ` · ${eventLabel(item.at, Date.now())}` : ''}`;
+      bars.push(bar);
+    }
+    box.replaceChildren(...bars);
+    box.setAttribute('aria-label', `Errors in the last ${recent.length} reviewed game${recent.length === 1 ? '' : 's'}, oldest to newest: ${recent.map((item) => item.errors).join(', ')}`);
+  }
+
   setTab(tab, persist = true) {
     const name = ['live', 'tune', 'info', 'stats'].includes(tab) ? tab : 'live';
     const index = { live: 0, tune: 1, info: 2, stats: 3 }[name];
@@ -8760,6 +9074,7 @@ class WraithPanel {
     // looking like an account that has never played.
     this.lastView = v;
     const history = Array.isArray(v.reportHistory) ? v.reportHistory : null;
+    this.#paintReview(rep, history);
     const openings = history ? reportOpenings(history) : [];
     const openingKey = openings.join('\u0000');
     if (this.el.statsOpening && this.openingKey !== openingKey) {
@@ -8826,6 +9141,13 @@ class WraithPanel {
       ? `${sum.blunders} · ${Number(sum.blundersPerGame).toFixed(1)}/game`
       : '–';
     this.el.statsBlunders.title = 'Moves that lost more than 100 centipawns, and the average per game over the games that recorded a count. A game with no assessed move has no count.';
+    const costly = has && history ? reportCostlyPattern(filtered) : null;
+    this.el.statsPattern.textContent = costly
+      ? `${costly.label} · ${costly.games} game${costly.games === 1 ? '' : 's'} · ${costly.lost} cp`
+      : '–';
+    this.el.statsPattern.title = costly
+      ? `Costliest pattern across reviewed games in this filter: ${costly.label}, ${costly.errors} error${costly.errors === 1 ? '' : 's'} and ${costly.lost} centipawns over ${costly.games} reviewed game${costly.games === 1 ? '' : 's'}. Each game counts its top pattern only.`
+      : 'No reviewed games in this filter yet.';
     this.el.statsLength.textContent = has && Number.isFinite(sum.avgMoves) ? `${sum.avgMoves} moves` : '–';
     this.el.statsLength.title = 'Average moves per game in this filter. A game with no move count is not a zero.';
     this.el.statsMove.textContent = Number.isFinite(v.avgMoveMs) ? `${(v.avgMoveMs / 1000).toFixed(1)}s` : '–';
@@ -10399,8 +10721,10 @@ async function measureLanded(info) {
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) {
+    const acc = moveAccuracy(info.turn, start, after);
     if (info.entry && info.entry.loss === null) info.entry.loss = loss;
-    pushMyLoss(loss, moveAccuracy(info.turn, start, after));
+    if (info.entry && info.entry.accuracy === undefined && acc !== null) info.entry.accuracy = Math.round(acc * 10) / 10;
+    pushMyLoss(loss, acc);
   }
   // The counter used to rise on intent: a move was labelled improvised and the
   // number went up whether or not the weak move reached the board. It has to be
@@ -10961,6 +11285,9 @@ function gradedMoveEntry(snap, move) {
   } catch {
     /* keep the UCI text: a row with a raw move is better than no row */
   }
+  entry.phase = snap && snap.fen ? gamePhaseFor(snap.fen, entry.ply) : (entry.ply > 0 && entry.ply <= 16 ? 'opening' : 'middle');
+  entry.piece = gamePieceFor(entry.san);
+  if (Number.isFinite(state.clockSeconds) && state.clockSeconds > 0) entry.clock = Math.round(state.clockSeconds);
   return entry;
 }
 
@@ -11242,6 +11569,7 @@ function runScan() {
           moves: snapshot.plyCount,
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
+          moveLog: state.moveLog.slice(),
           rating: anchoredRating(),
           oppRating: state.opponentRating,
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
@@ -11252,6 +11580,9 @@ function runScan() {
         saveReport(state.settingsAccount || currentAccount(), state.lastReport);
         saveReportHistory(state.settingsAccount || currentAccount(), state.reportHistory);
         if (state.lastReport.myAcpl != null) noteEvent(`report: ${result} · ${state.lastReport.myAcpl} cp`);
+        if (state.lastReport.review && state.lastReport.review.errors > 0) {
+          noteEvent(`review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'}${state.lastReport.review.pattern ? ` · ${state.lastReport.review.pattern.label}` : ''}`);
+        }
       }
       state.warn = state.autoPlay ? 'game over · next in a moment' : 'game over · AUTO paused';
       clearAutoTimer();
@@ -11524,6 +11855,9 @@ function reportText() {
     `settings depth ${cfg.maxDepth}${depthForAccount(cfg.maxDepth, state.effectiveElo) > cfg.maxDepth ? `->${depthForAccount(cfg.maxDepth, state.effectiveElo)}` : ''} · ${cfg.moveTimeMs} ms · slack ${cfg.humanSlackCp}${state.slackBoost ? `+${state.slackBoost}` : ''} cp · auto ${state.autoPlay ? 'on' : 'paused'} · afk ${cfg.afkKeepAlive || !cfg.pauseWhenHidden ? 'on' : 'off'} · theme ${cfg.theme}`,
     state.lastReport
       ? `last game ${state.lastReport.result || '?'}${state.lastReport.moves ? ' · ' + state.lastReport.moves + (state.lastReport.moves === 1 ? ' move' : ' moves') : ''} · you ${state.lastReport.myAcpl ?? '–'} cp/move${state.lastReport.myPerf ? ' (like ' + state.lastReport.myPerf + ')' : ''} · rival ${state.lastReport.oppAcpl ?? '–'}${state.lastReport.oppPerf ? ' (like ' + state.lastReport.oppPerf + ')' : ''} · account ${state.lastReport.rating ?? '–'}${Number.isFinite(state.lastReport.delta) ? ' (' + (state.lastReport.delta >= 0 ? '+' : '') + state.lastReport.delta + ')' : ''}`
+      : '',
+    state.lastReport && state.lastReport.review
+      ? `review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'} (${state.lastReport.review.inaccuracy} inacc · ${state.lastReport.review.mistake} mistake · ${state.lastReport.review.blunder} blunder)${Number.isFinite(state.lastReport.review.accuracy) ? ` · accuracy ${state.lastReport.review.accuracy}%` : ''}${state.lastReport.review.pattern ? ` · costliest ${state.lastReport.review.pattern.label} (${state.lastReport.review.pattern.lost} cp)` : ''}${state.lastReport.review.worst ? ` · worst ${moveNumberLabel(state.lastReport.review.worst.ply, state.lastReport.review.worst.side)} ${state.lastReport.review.worst.san} ${state.lastReport.review.worst.loss} cp` : ''}`
       : '',
     state.throttled ? 'tab hidden: timers batched' : '',
     state.warn ? `warn ${state.warn}` : ''

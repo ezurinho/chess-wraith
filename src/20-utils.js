@@ -284,6 +284,119 @@ function moveLogSummary(log) {
   return { moves: entries.length, scored, unrated: entries.length - scored, ...bands, worst };
 }
 
+// The phase a move belongs to, from material first and the move number second.
+// Ten men or fewer is an endgame; the first 16 plies are the opening; the rest
+// is the middle game. The same material cut phaseTimeScale already uses.
+function gamePhaseFor(fen, ply) {
+  const field = String(fen || '').split(' ')[0];
+  const men = (field.match(/[prnbqkPRNBQK]/g) || []).length;
+  if (men > 0 && men <= 10) return 'endgame';
+  const n = Math.max(0, Number(ply) || 0);
+  if (n > 0 && n <= 16) return 'opening';
+  return 'middle';
+}
+
+// Which piece moved, from the SAN the Moves card already prints. Castling
+// starts with O and moves the king; pawn moves carry no leading piece letter.
+function gamePieceFor(san) {
+  const text = String(san || '').trim();
+  if (/^[O0]/.test(text)) return 'king';
+  const first = text.charAt(0);
+  if (first === 'K') return 'king';
+  if (first === 'Q') return 'queen';
+  if (first === 'R') return 'rook';
+  if (first === 'B') return 'bishop';
+  if (first === 'N') return 'knight';
+  return 'pawn';
+}
+
+const REVIEW_PHASE_NAMES = { opening: 'opening', middle: 'middle game', endgame: 'endgame' };
+const REVIEW_PIECE_NAMES = {
+  pawn: 'pawn moves', knight: 'knight moves', bishop: 'bishop moves',
+  rook: 'rook moves', queen: 'queen moves', king: 'king moves'
+};
+
+// One game in a glance: counts per quality band, accuracy from the per-move
+// numbers already stored, the worst move, and the single costliest pattern
+// among three lenses: phase, piece and time pressure (30 seconds or less).
+// Only inaccuracies, mistakes and blunders count as errors; a clean game has
+// no pattern instead of an invented one.
+function gameReview(log) {
+  const entries = Array.isArray(log) ? log : [];
+  const bands = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  const groups = new Map();
+  const group = (key, label, lens) => {
+    if (!groups.has(key)) groups.set(key, { key, label, lens, lost: 0, moves: 0, errors: 0 });
+    return groups.get(key);
+  };
+  const add = (g, loss, error) => {
+    g.lost += loss;
+    g.moves += 1;
+    if (error) g.errors += 1;
+  };
+  let scored = 0;
+  let worst = null;
+  let accuracySum = 0;
+  let accuracyCount = 0;
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const quality = moveQuality(item.loss);
+    if (!quality) continue;
+    const loss = Math.round(Number(item.loss));
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    const error = quality.label === 'inaccuracy' || quality.label === 'mistake' || quality.label === 'blunder';
+    scored += 1;
+    bands[quality.label] += 1;
+    if (typeof item.accuracy === 'number' && Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100) {
+      accuracySum += item.accuracy;
+      accuracyCount += 1;
+    }
+    if (!worst || loss > worst.loss || (loss === worst.loss && ply < worst.ply)) {
+      worst = {
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san : '',
+        loss,
+        label: quality.label
+      };
+    }
+    const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
+      ? item.phase
+      : (ply > 0 && ply <= 16 ? 'opening' : 'middle');
+    const piece = Object.prototype.hasOwnProperty.call(REVIEW_PIECE_NAMES, item.piece)
+      ? item.piece
+      : gamePieceFor(item.san);
+    add(group('phase:' + phase, REVIEW_PHASE_NAMES[phase], 'phase'), loss, error);
+    add(group('piece:' + piece, REVIEW_PIECE_NAMES[piece], 'piece'), loss, error);
+    const rawClock = item.clock;
+    const clock = rawClock !== null && rawClock !== undefined && rawClock !== '' && Number.isFinite(Number(rawClock))
+      ? Number(rawClock)
+      : null;
+    const low = clock !== null && clock <= 30;
+    add(group(low ? 'time:low' : 'time:normal', low ? 'time pressure' : 'normal clock', 'time'), loss, error);
+  }
+  const lensOrder = { phase: 0, piece: 1, time: 2 };
+  const pattern = [...groups.values()]
+    .filter((g) => g.errors > 0)
+    .sort((a, b) => b.lost - a.lost
+      || b.errors - a.errors
+      || b.moves - a.moves
+      || lensOrder[a.lens] - lensOrder[b.lens]
+      || a.key.localeCompare(b.key))[0] || null;
+  return {
+    moves: entries.length,
+    scored,
+    unrated: entries.length - scored,
+    ...bands,
+    errors: bands.inaccuracy + bands.mistake + bands.blunder,
+    accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
+    worst,
+    pattern: pattern
+      ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
+      : null
+  };
+}
+
 // Material is the honest phase signal: the piece count is what the position is
 // made of, while the move number lies the moment a piece is traded.
 function phaseTimeScale(fen, ply) {

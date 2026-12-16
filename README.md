@@ -57,6 +57,8 @@ npm run check
 - White and Black records, a rating path, a pace line to the next 25 points, and Spread, Length and Blocks cards.
 - A **Rivals** card splits the last 20 games by opponent strength against the account rating: stronger (+100 or more), even (within 99) and weaker (-100 or less), each as a score bar with a draw counted as half, plus the average rating difference. The rival rating is saved per game, appended as an `opp_rating` column in the CSV copy and written as the other side's Elo tag in the PGN copy. Check my setup lists the same line as a Rivals row.
 - A **Blunders** row in the Form card counts the moves that lost more than 100 cp and the average per game, over the games that recorded a count. The count is saved with each game report and appended as a `blunders` column in the CSV copy; a game with no assessed move has no count and is not a zero.
+- A **Game review** card after each finished game: error count split into inaccuracies, mistakes and blunders (`errors · inacc/mistake/blunder`), mean move accuracy, the worst move and the costliest pattern among phase (opening, middle game, endgame), piece moved and time pressure (30 seconds or less). The review is saved with the game report; a game with no graded move reads as no review, not a clean game.
+- A **Costly pattern** row in the Form card adds up the saved top pattern of each reviewed game in the current filter, so a repeated leak shows across the night. A small flat strip in the review card draws the error count of the last eight reviewed games, oldest to newest.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.
 
 ## What it does not do

@@ -85,6 +85,9 @@ function gameReport(input) {
       return Boolean(quality) && quality.label === 'blunder';
     }).length
     : null;
+  // The post-game review is built from the graded move log before a new game
+  // clears it. A report built without a log keeps no review instead of zeroes.
+  const review = Array.isArray(o.moveLog) ? gameReview(o.moveLog) : null;
   return {
     result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
@@ -103,6 +106,7 @@ function gameReport(input) {
     samples: mine.length,
     color: o.color === 'black' ? 'black' : o.color === 'white' ? 'white' : 'unknown',
     opening: reportLabel(o.opening, 'unknown', 24),
+    review,
     at: reportPositive(o.at, Date.now())
   };
 }
@@ -374,6 +378,66 @@ function reportLabel(value, fallback, max) {
   return text || fallback;
 }
 
+// Stored review is untrusted JSON like every other field: counts keep zero,
+// labels stay short text, and a row without a usable count, worst move or
+// pattern reads as no review instead of a fake clean game.
+function readReview(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const inaccuracy = reportCount(value.inaccuracy);
+  const mistake = reportCount(value.mistake);
+  const blunder = reportCount(value.blunder);
+  const errorsCount = reportCount(value.errors);
+  const accuracy = typeof value.accuracy === 'number' && Number.isFinite(value.accuracy)
+    ? Math.max(0, Math.min(100, Math.round(value.accuracy * 10) / 10))
+    : null;
+  let worst = null;
+  if (value.worst && typeof value.worst === 'object' && !Array.isArray(value.worst)) {
+    const loss = reportCount(value.worst.loss);
+    if (loss !== null) {
+      worst = {
+        ply: reportPositive(value.worst.ply, 0),
+        side: value.worst.side === 'b' ? 'b' : 'w',
+        san: reportLabel(value.worst.san, '', 12),
+        loss,
+        label: reportLabel(value.worst.label, 'move', 12)
+      };
+    }
+  }
+  let pattern = null;
+  if (value.pattern && typeof value.pattern === 'object' && !Array.isArray(value.pattern)) {
+    const key = reportLabel(value.pattern.key, '', 40);
+    const label = reportLabel(value.pattern.label, '', 32);
+    const lens = ['phase', 'piece', 'time'].includes(value.pattern.lens) ? value.pattern.lens : 'phase';
+    if (key && label) {
+      pattern = {
+        key,
+        label,
+        lens,
+        lost: reportCount(value.pattern.lost) ?? 0,
+        errors: reportCount(value.pattern.errors) ?? 0,
+        moves: reportCount(value.pattern.moves) ?? 0
+      };
+    }
+  }
+  if (inaccuracy === null && mistake === null && blunder === null && !worst && !pattern) return null;
+  const errors = errorsCount !== null
+    ? errorsCount
+    : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
+  return {
+    moves: reportCount(value.moves) ?? 0,
+    scored: reportCount(value.scored) ?? 0,
+    clean: reportCount(value.clean) ?? 0,
+    good: reportCount(value.good) ?? 0,
+    inaccuracy: inaccuracy || 0,
+    mistake: mistake || 0,
+    blunder: blunder || 0,
+    errors,
+    accuracy,
+    worst,
+    pattern
+  };
+}
+
 function readReport(user) {
   try {
     const raw = localStorage.getItem(reportKey(user));
@@ -394,6 +458,7 @@ function readReport(user) {
       samples: reportPositive(parsed.samples, 0),
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
       opening: reportLabel(parsed.opening, 'unknown', 24),
+      review: readReview(parsed.review),
       at: reportPositive(parsed.at, 0)
     };
     return report.result ? report : null;
@@ -473,6 +538,54 @@ function reportSummary(list) {
       moves: Number.isFinite(item.moves) ? item.moves : null
     }))
   };
+}
+
+// The costliest pattern across reviewed games: each game stores the one
+// pattern that cost it the most, so the archive can count how often each one
+// comes back and how many centipawns it took. Unreviewed games are not a
+// sample. The largest total loss wins; ties go to more errors, then more games.
+function reportCostlyPattern(list) {
+  const groups = new Map();
+  for (const item of reportGames(list)) {
+    const pattern = item.review && item.review.pattern;
+    if (!pattern || typeof pattern.key !== 'string' || !pattern.key) continue;
+    const lost = reportCount(pattern.lost);
+    if (lost === null || lost <= 0) continue;
+    let row = groups.get(pattern.key);
+    if (!row) {
+      row = {
+        key: pattern.key,
+        label: reportLabel(pattern.label, pattern.key, 32),
+        lens: ['phase', 'piece', 'time'].includes(pattern.lens) ? pattern.lens : 'phase',
+        games: 0, lost: 0, errors: 0
+      };
+      groups.set(pattern.key, row);
+    }
+    row.games += 1;
+    row.lost += lost;
+    row.errors += reportCount(pattern.errors) || 0;
+  }
+  const rows = [...groups.values()].sort((a, b) => b.lost - a.lost
+    || b.errors - a.errors
+    || b.games - a.games
+    || a.key.localeCompare(b.key));
+  return rows[0] || null;
+}
+
+// The last reviewed games for the small error strip: result, errors, accuracy
+// and pattern. Unreviewed games are skipped instead of becoming zero bars.
+function reportRecentReviews(list, count = 8) {
+  const cap = Math.max(1, Math.round(Number(count) || 8));
+  return reportGames(list)
+    .filter((item) => item.review && Number.isFinite(item.review.errors) && item.review.errors >= 0)
+    .slice(-cap)
+    .map((item) => ({
+      result: item.result,
+      at: item.at,
+      errors: item.review.errors,
+      accuracy: item.review.accuracy,
+      pattern: item.review.pattern || null
+    }));
 }
 
 // The last results as one line, oldest to newest. The filter that built the
@@ -1081,6 +1194,7 @@ function readReportHistory(user) {
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
         opening: reportLabel(item.opening, 'unknown', 24),
+        review: readReview(item.review),
         at: reportPositive(item.at, 0)
       }));
   } catch (error) {
