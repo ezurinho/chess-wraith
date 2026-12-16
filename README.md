@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.107.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.107.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.108.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.108.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.107.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.107.0) · 2026-12-16**
+**[1.108.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.108.0) · 2026-12-16**
 
-- feat: Time trouble card in Stats splits graded moves under 30 s and under 15 s, with accuracy, errors and blunders; Worst games card ranks reviewed games by errors and accuracy and filters Stats by opening; copy reviews exports reviewed games as CSV with time-trouble columns.
-- The review now stores a time-pressure breakdown per game (old reviews stay without one, never zero); a formula-like opening stays text in the CSV copy.
+- feat: Threats card for loose pieces in Live and Pieces card in Stats
+- The Threats card reads the board grid for undefended pieces and pieces attacked by something cheaper, names the square and material at stake (`knight c3 (3)`) for both sides, and says `no board` when the grid cannot be read; the Pieces card adds up the piece rows stored with every review (old reviews have none and are skipped, never zero).
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
