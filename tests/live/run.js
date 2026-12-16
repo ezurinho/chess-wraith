@@ -2417,6 +2417,153 @@ check('round 69: the Accuracy card paints, fits and the annotated copy button is
   await page.resetViewport();
 });
 
+check('round 70: Time trouble, Worst games and the review CSV work in the panel', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const tp1 = {
+      timed: 5,
+      under30: { moves: 3, errors: 2, blunders: 1, lost: 320, accuracy: 55.3, accuracyMoves: 3 },
+      under15: { moves: 1, errors: 1, blunders: 1, lost: 180, accuracy: 20, accuracyMoves: 1 }
+    };
+    const archive = [
+      { result: 'win', color: 'white', opening: 'e4', at: 1000, review: {
+        errors: 0, accuracy: 95,
+        timePressure: { timed: 4, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+      } },
+      { result: 'loss', color: 'white', opening: 'e4', at: 2000, review: {
+        errors: 3, accuracy: 60,
+        pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 320, errors: 3, moves: 3 },
+        timePressure: tp1
+      } },
+      { result: 'loss', color: 'black', opening: 'd4', at: 3000, review: {
+        errors: 1, accuracy: 52,
+        pattern: { key: 'phase:opening', label: 'opening', lens: 'phase', lost: 90, errors: 1, moves: 2 },
+        timePressure: { timed: 2, under30: { moves: 1, errors: 1, blunders: 0, lost: 90, accuracy: 50, accuracyMoves: 1 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+      } },
+      { result: 'draw', color: 'black', opening: 'd4', at: 4000, review: null }
+    ];
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const rows = [...el.worstGames.querySelectorAll('.worst-row')];
+    return {
+      samples: el.timePressureSamples.textContent,
+      summary: el.timePressureSummary.textContent,
+      low: el.timePressureLow.textContent,
+      lowClass: el.timePressureLow.className,
+      tight: el.timePressureTight.textContent,
+      worst: rows.map((row) => ({
+        opening: row.dataset.opening,
+        head: row.querySelector('.wr-head') ? row.querySelector('.wr-head').textContent : '',
+        pattern: row.querySelector('i') ? row.querySelector('i').textContent : '',
+        meta: row.querySelector('.wr-meta') ? row.querySelector('.wr-meta').textContent : ''
+      })),
+      copyLabel: el.copyReviews.textContent,
+      timeFits: el.timePressureSummary.closest('.card').scrollWidth <= el.timePressureSummary.closest('.card').clientWidth + 1,
+      worstFits: el.worstGames.closest('.card').scrollWidth <= el.worstGames.closest('.card').clientWidth + 1
+    };
+  })()`);
+  assert.equal(wide.samples, '3 reviewed · 11 timed');
+  assert.equal(wide.summary, '54% under 30 s · 3 err');
+  assert.equal(wide.low, '4 moves · 54% · 3 err');
+  assert.equal(wide.lowClass, 'warn');
+  assert.equal(wide.tight, '1 move · 20% · 1 err');
+  assert.equal(wide.worst.length, 3, 'one row per reviewed game');
+  assert.equal(wide.worst[0].opening, 'e4');
+  assert.match(wide.worst[0].head, /loss · 60% · 3 err/);
+  assert.equal(wide.worst[0].pattern, 'middle game');
+  assert.equal(wide.worst[0].meta, '3 err');
+  assert.equal(wide.worst[1].opening, 'd4');
+  assert.equal(wide.worst[2].opening, 'e4');
+  assert.match(wide.worst[2].head, /win · 95% · 0 err/);
+  assert.equal(wide.copyLabel, 'copy reviews');
+  assert.equal(wide.timeFits, true, 'the Time trouble card fits at 1366');
+  assert.equal(wide.worstFits, true, 'the Worst games card fits at 1366');
+
+  const filtered = await page.evaluate(`(() => {
+    const el = ChessWraith.panel.el;
+    el.worstGames.querySelector('.worst-row').click();
+    const after = {
+      opening: el.statsOpening.value,
+      games: el.statsGames.textContent,
+      worst: [...el.worstGames.querySelectorAll('.worst-row')].map((row) => row.dataset.opening)
+    };
+    el.filterClear.click();
+    return {
+      after,
+      cleared: el.statsOpening.value,
+      clearedGames: el.statsGames.textContent
+    };
+  })()`);
+  assert.equal(filtered.after.opening, 'e4', 'a worst-game row filters by its opening');
+  assert.equal(filtered.after.games, '2');
+  assert.deepEqual(filtered.after.worst, ['e4', 'e4']);
+  assert.equal(filtered.cleared, 'all');
+  assert.equal(filtered.clearedGames, '4');
+
+  const copied = await page.evaluate(`(async () => {
+    const el = ChessWraith.panel.el;
+    ChessWraith.config.sessionStopped = false;
+    ChessWraith.config.sessionStopReason = '';
+    ChessWraith.state.warn = '';
+    let captured = '';
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: (text) => { captured = String(text); return Promise.resolve(); } },
+        configurable: true
+      });
+    } catch (error) { captured = ''; }
+    el.copyReviews.click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    ChessWraith.panel.render(ChessWraith.panel.lastView);
+    const withReview = {
+      captured,
+      footer: (() => {
+        ChessWraith.panel.render(ChessWraith.panel.lastView);
+        return el.warn.textContent;
+      })()
+    };
+    ChessWraith.state.reportHistory = [{ result: 'win', color: 'white', opening: 'e4', at: 1, review: null }];
+    el.copyReviews.click();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    ChessWraith.panel.render(ChessWraith.panel.lastView);
+    return { withReview, emptyFooter: el.warn.textContent };
+  })()`);
+  assert.match(copied.withReview.footer, /^review csv copied \(3\)$/, 'copy reviews confirms the count');
+  assert.ok(copied.withReview.captured.length === 0 || copied.withReview.captured.startsWith('at,result,color,opening,accuracy,errors'), 'the copied text is the review CSV');
+  assert.equal(copied.emptyFooter, 'no reviewed games to copy yet');
+
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    const archive = [
+      { result: 'loss', color: 'white', opening: 'e4', at: 2000, review: {
+        errors: 3, accuracy: 60,
+        pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 320, errors: 3, moves: 3 },
+        timePressure: { timed: 5, under30: { moves: 3, errors: 2, blunders: 1, lost: 320, accuracy: 55.3, accuracyMoves: 3 }, under15: { moves: 1, errors: 1, blunders: 1, lost: 180, accuracy: 20, accuracyMoves: 1 } }
+      } }
+    ];
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const tCard = el.timePressureSummary.closest('.card');
+    const wCard = el.worstGames.closest('.card');
+    const wRow = el.worstGames.querySelector('.worst-row');
+    return {
+      vw: window.innerWidth,
+      timeFits: tCard.scrollWidth <= tCard.clientWidth + 1,
+      worstFits: wCard.scrollWidth <= wCard.clientWidth + 1,
+      rowFits: wRow ? wRow.scrollWidth <= wRow.clientWidth + 1 : false
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.timeFits, true, 'the Time trouble card holds 360 px');
+  assert.equal(narrow.worstFits, true, 'the Worst games card holds 360 px');
+  assert.equal(narrow.rowFits, true, 'a worst-game row holds 360 px');
+  await page.resetViewport();
+});
+
 check('the setup check opens with a summary and fifteen rows', async (page) => {
   await page.navigate();
   const info = await page.evaluate(`(() => {

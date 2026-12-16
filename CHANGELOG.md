@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.107.0 - 2026-12-16
+
+- feat: Time trouble card in Stats splits graded moves under 30 s and under 15 s, with accuracy, errors and blunders; Worst games card ranks reviewed games by errors and accuracy and filters Stats by opening; copy reviews exports reviewed games as CSV with time-trouble columns.
+- The review now stores a time-pressure breakdown per game (old reviews stay without one, never zero); a formula-like opening stays text in the CSV copy.
+
 ## 1.106.0 - 2026-12-16
 
 - feat: Accuracy card in Stats with a CSV accuracy column and annotated PGN copy with marks

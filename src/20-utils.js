@@ -338,6 +338,8 @@ function gameReview(log) {
   let worst = null;
   let accuracySum = 0;
   let accuracyCount = 0;
+  const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
+  const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
   for (const item of entries) {
     if (!item || typeof item !== 'object') continue;
     const quality = moveQuality(item.loss);
@@ -345,10 +347,13 @@ function gameReview(log) {
     const loss = Math.round(Number(item.loss));
     const ply = Math.max(0, Math.round(Number(item.ply) || 0));
     const error = quality.label === 'inaccuracy' || quality.label === 'mistake' || quality.label === 'blunder';
+    const accuracyValue = typeof item.accuracy === 'number' && Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100
+      ? item.accuracy
+      : null;
     scored += 1;
     bands[quality.label] += 1;
-    if (typeof item.accuracy === 'number' && Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100) {
-      accuracySum += item.accuracy;
+    if (accuracyValue !== null) {
+      accuracySum += accuracyValue;
       accuracyCount += 1;
     }
     if (!worst || loss > worst.loss || (loss === worst.loss && ply < worst.ply)) {
@@ -374,7 +379,32 @@ function gameReview(log) {
       : null;
     const low = clock !== null && clock <= 30;
     add(group(low ? 'time:low' : 'time:normal', low ? 'time pressure' : 'normal clock', 'time'), loss, error);
+    if (clock !== null) {
+      timePressure.timed += 1;
+      for (const [bucket, limit] of [['under30', 30], ['under15', 15]]) {
+        if (clock > limit) continue;
+        const row = timePressure[bucket];
+        row.moves += 1;
+        row.lost += loss;
+        if (error) row.errors += 1;
+        if (quality.label === 'blunder') row.blunders += 1;
+        if (accuracyValue !== null) {
+          row.accuracySum += accuracyValue;
+          row.accuracyMoves += 1;
+        }
+      }
+    }
   }
+  const packTimeBucket = (row) => ({
+    moves: row.moves,
+    errors: row.errors,
+    blunders: row.blunders,
+    lost: row.lost,
+    accuracy: row.accuracyMoves
+      ? Math.round((row.accuracySum / row.accuracyMoves) * 10) / 10
+      : null,
+    accuracyMoves: row.accuracyMoves
+  });
   const lensOrder = { phase: 0, piece: 1, time: 2 };
   const pattern = [...groups.values()]
     .filter((g) => g.errors > 0)
@@ -402,6 +432,11 @@ function gameReview(log) {
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
     phases,
+    timePressure: {
+      timed: timePressure.timed,
+      under30: packTimeBucket(timePressure.under30),
+      under15: packTimeBucket(timePressure.under15)
+    },
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null

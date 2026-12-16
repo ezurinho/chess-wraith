@@ -3,14 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.106.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.106.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.107.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.107.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.106.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.106.0) · 2026-12-16**
+**[1.107.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.107.0) · 2026-12-16**
 
-- feat: Accuracy card in Stats with a CSV accuracy column and annotated PGN copy with marks
+- feat: Time trouble card in Stats splits graded moves under 30 s and under 15 s, with accuracy, errors and blunders; Worst games card ranks reviewed games by errors and accuracy and filters Stats by opening; copy reviews exports reviewed games as CSV with time-trouble columns.
+- The review now stores a time-pressure breakdown per game (old reviews stay without one, never zero); a formula-like opening stays text in the CSV copy.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -64,6 +65,8 @@ npm run check
 - A **Conversion** card in Stats: games in the filter where the engine read a winning lead (+3.00 or more on your own turn), how many were won, how many were blown (drawn or lost) and the biggest lead given away. The peak lead is saved with every game report, shown as a `Peak lead` row in the Game review card, added to the setup check as a Conversion row and appended as a `peak_cp` column in the CSV copy; a game with no engine read has no peak, and zero is a real reading.
 - A **Phases** card in Stats adds up the opening, middle game and endgame rows of every reviewed game in the filter: centipawns lost, errors and share of the total loss, so the phase that keeps costing games is named. A game stored before the phase rows existed is not a sample, and a phase with no graded move reads zero.
 - An **Accuracy** card in Stats reads the per-game accuracy saved with every review: the mean over the reviewed games in the filter, the last five reviewed games against the five before them (ten games fill a trend), and the best and worst reviewed game with its result. The CSV copy gains an `accuracy` column before `peak_cp`; a game with no review stays an empty cell, and zero is a real reading.
+- A **Time trouble** card in Stats adds up the revisited time-pressure buckets of every reviewed game in the filter: moves under 30 seconds and under 15 seconds with their accuracy, errors and blunders. Games stored before the bucket existed are not samples, and `no timed moves yet` is an honest empty state. A `copy reviews` button beside it copies only the reviewed games as CSV, including the error split, worst move, costliest pattern and both time buckets.
+- A **Worst games** card in Stats lists the reviewed games in the filter by error count, then lowest accuracy, then newest; each row names the opening, result, accuracy, errors and saved pattern, and clicking a known opening filters Stats by it.
 - The Moves card has a **copy annotated PGN** button: the game as PGN with `{ 80 cp · mistake }` comments on every graded move and the standard `?!` / `?` / `??` NAG numbers on inaccuracies, mistakes and blunders, plus `[Annotator "Chess Wraith"]` and `[Accuracy "<value>"]` when the finished game was measured. The plain `copy PGN` button keeps its old move text and headers.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.
 

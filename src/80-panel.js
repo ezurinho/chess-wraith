@@ -383,6 +383,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row[aria-current="true"]{color:var(--ink);background:var(--acc-dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.time-cap{margin-top:7px}
+.worst-list{display:grid;gap:2px;margin-top:2px}
+.worst-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);border-radius:4px;cursor:pointer;font:500 11px/1.45 var(--font-ui);color:var(--dim)}
+.worst-row:last-child{border-bottom:0}
+.worst-row:hover{background:var(--acc-dim);color:var(--ink-2)}
+.worst-row:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.worst-row[aria-current="true"]{background:var(--acc-dim)}
+.worst-row[data-unknown="true"]{cursor:default}
+.worst-row[data-unknown="true"]:hover{background:none;color:var(--dim)}
+.worst-row .wr-main{display:grid;gap:1px;min-width:0}
+.worst-row .wr-head{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;min-width:0}
+.worst-row .wr-head b{font:600 11px/1.45 var(--font-ui);color:var(--ink-2)}
+.worst-row .wr-head span{font:500 10.5px/1.45 var(--font-mono);color:var(--dim)}
+.worst-row .wr-meta{font:600 10px/1.45 var(--font-mono);color:var(--ink-2);white-space:nowrap;text-align:right}
+.worst-row i{display:block;font:500 10.5px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2);overflow-wrap:anywhere}
 .review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
 .review-tip[hidden]{display:none}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
@@ -1000,6 +1015,21 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Time trouble</span><span class="card-s" data-el="timePressureSamples">timed moves</span></div>
+          <div class="spread-cap time-cap"><span>under 30 seconds</span><b data-el="timePressureSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Under 30 s</span><b data-el="timePressureLow">–</b></div>
+            <div class="row"><span>Under 15 s</span><b data-el="timePressureTight">–</b></div>
+          </div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyReviews" title="Copy every reviewed game as CSV">copy reviews</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Worst games</span><span class="card-s">by errors</span></div>
+          <div class="worst-list" data-el="worstGames" aria-label="No reviewed games yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -1550,6 +1580,100 @@ class WraithPanel {
     }
   }
 
+  // Time trouble across the reviewed games in the filter. Moves under 30 s
+  // and under 15 s show their count, accuracy and errors; no timed moves reads
+  // as an honest empty state instead of a perfect score.
+  paintTimePressure(data) {
+    const d = data || reportTimePressure([]);
+    if (this.el.timePressureSamples) {
+      this.el.timePressureSamples.textContent = d.games
+        ? `${d.games} reviewed · ${d.timed} timed`
+        : 'timed moves';
+    }
+    if (this.el.timePressureSummary) {
+      this.el.timePressureSummary.textContent = d.games ? d.label : '–';
+      this.el.timePressureSummary.title = d.detail;
+    }
+    const cells = [
+      [this.el.timePressureLow, d.under30],
+      [this.el.timePressureTight, d.under15]
+    ];
+    for (const [el, row] of cells) {
+      if (!el) continue;
+      const has = d.games > 0 && row.moves > 0;
+      el.textContent = has
+        ? `${row.moves} move${row.moves === 1 ? '' : 's'} · ${row.accuracy === null ? '–' : `${row.accuracy}%`} · ${row.errors} err`
+        : (d.games ? 'no moves' : '–');
+      el.className = has ? (row.errors > 0 ? 'warn' : 'good') : '';
+      el.title = has
+        ? `${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.blunders} blunder${row.blunders === 1 ? '' : 's'}.`
+        : (d.games ? 'No graded move with the clock this low.' : 'Finish a game with graded moves and a clock to see time trouble.');
+    }
+  }
+
+  // Worst reviewed games in the filter: error count, accuracy and the pattern
+  // that hurt. A row with a known opening is a filter button, matching the
+  // opening rows above.
+  paintWorstGames(rows, opening) {
+    const box = this.el.worstGames;
+    if (!box) return;
+    const list = Array.isArray(rows) ? rows : [];
+    const key = `${opening || 'all'}|${JSON.stringify(list)}`;
+    if (this.worstKey === key) return;
+    this.worstKey = key;
+    const nodes = [];
+    for (const row of list) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'worst-row';
+      line.dataset.opening = row.opening;
+      const known = row.opening && row.opening !== 'unknown';
+      if (!known) line.dataset.unknown = 'true';
+      if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
+      line.title = known
+        ? `Filter Stats by ${row.opening}`
+        : 'No opening label stored for this game';
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = row.opening;
+      const detail = document.createElement('span');
+      detail.textContent = `${row.result} · ${row.accuracy === null ? '–' : `${row.accuracy}%`} · ${row.errors} err`;
+      head.append(name, detail);
+      main.appendChild(head);
+      if (row.pattern) {
+        const pattern = document.createElement('i');
+        pattern.textContent = row.pattern;
+        main.appendChild(pattern);
+      }
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = `${row.errors} err`;
+      line.append(main, meta);
+      if (known) {
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+          this.render(this.lastView);
+        });
+      }
+      line.setAttribute('aria-label', `${row.opening}, ${row.result}, ${row.accuracy === null ? 'no accuracy' : `${row.accuracy}% accuracy`}, ${row.errors} errors${row.pattern ? `, ${row.pattern}` : ''}${known ? ', click to filter' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no reviewed games yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', list.length
+      ? `Worst reviewed games by errors: ${list.slice(0, 3).map((row) => `${row.opening} ${row.errors} err`).join(', ')}`
+      : 'No reviewed games yet');
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
@@ -1616,6 +1740,9 @@ class WraithPanel {
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
+    });
+    on(this.el.copyReviews, 'click', () => {
+      if (this.handlers.copyReviews) this.handlers.copyReviews();
     });
     const refilter = () => this.render(this.lastView);
     on(this.el.statsColor, 'change', refilter);
@@ -2775,6 +2902,8 @@ class WraithPanel {
     this.paintConversion(history ? reportConversion(filtered) : null);
     this.paintPhases(history ? reportPhases(filtered) : null);
     this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
+    this.paintTimePressure(history ? reportTimePressure(filtered) : null);
+    this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive

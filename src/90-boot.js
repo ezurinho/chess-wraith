@@ -848,6 +848,7 @@ function registerButler() {
     playNow,
     copyReport,
     copyStats,
+    copyReviews,
     copyFen,
     copyPgn,
     copyAnnotatedPgn,
@@ -2561,6 +2562,24 @@ async function copyStats() {
   });
 }
 
+// The reviewed games only, as CSV. Building the export from the same helper the
+// unit tests cover keeps the clipboard text and the archive copy identical.
+async function copyReviews() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  const reviewed = list.filter((item) => item && item.review);
+  if (!reviewed.length) {
+    state.warn = 'no reviewed games to copy yet';
+    refreshPanel();
+    return;
+  }
+  const csv = reviewCsv(reviewed);
+  await copyConfirmed(csv, {
+    label: 'chess-wraith reviews',
+    done: `review csv copied (${reviewed.length})`,
+    empty: 'no reviewed games to copy yet',
+  });
+}
+
 // The position is what another engine or a Lichess analysis board needs: the
 // panel reads it off the board, so the FEN it shows is the FEN it copies.
 async function copyFen() {
@@ -2705,6 +2724,7 @@ const panel = new WraithPanel(cfg, {
   },
   copyReport,
   copyStats,
+  copyReviews,
   copyFen,
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,
@@ -2719,7 +2739,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

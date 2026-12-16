@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.106.0
+// @version      1.107.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.106.0';
+const VERSION = '1.107.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -529,6 +529,8 @@ function gameReview(log) {
   let worst = null;
   let accuracySum = 0;
   let accuracyCount = 0;
+  const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
+  const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
   for (const item of entries) {
     if (!item || typeof item !== 'object') continue;
     const quality = moveQuality(item.loss);
@@ -536,10 +538,13 @@ function gameReview(log) {
     const loss = Math.round(Number(item.loss));
     const ply = Math.max(0, Math.round(Number(item.ply) || 0));
     const error = quality.label === 'inaccuracy' || quality.label === 'mistake' || quality.label === 'blunder';
+    const accuracyValue = typeof item.accuracy === 'number' && Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100
+      ? item.accuracy
+      : null;
     scored += 1;
     bands[quality.label] += 1;
-    if (typeof item.accuracy === 'number' && Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100) {
-      accuracySum += item.accuracy;
+    if (accuracyValue !== null) {
+      accuracySum += accuracyValue;
       accuracyCount += 1;
     }
     if (!worst || loss > worst.loss || (loss === worst.loss && ply < worst.ply)) {
@@ -565,7 +570,32 @@ function gameReview(log) {
       : null;
     const low = clock !== null && clock <= 30;
     add(group(low ? 'time:low' : 'time:normal', low ? 'time pressure' : 'normal clock', 'time'), loss, error);
+    if (clock !== null) {
+      timePressure.timed += 1;
+      for (const [bucket, limit] of [['under30', 30], ['under15', 15]]) {
+        if (clock > limit) continue;
+        const row = timePressure[bucket];
+        row.moves += 1;
+        row.lost += loss;
+        if (error) row.errors += 1;
+        if (quality.label === 'blunder') row.blunders += 1;
+        if (accuracyValue !== null) {
+          row.accuracySum += accuracyValue;
+          row.accuracyMoves += 1;
+        }
+      }
+    }
   }
+  const packTimeBucket = (row) => ({
+    moves: row.moves,
+    errors: row.errors,
+    blunders: row.blunders,
+    lost: row.lost,
+    accuracy: row.accuracyMoves
+      ? Math.round((row.accuracySum / row.accuracyMoves) * 10) / 10
+      : null,
+    accuracyMoves: row.accuracyMoves
+  });
   const lensOrder = { phase: 0, piece: 1, time: 2 };
   const pattern = [...groups.values()]
     .filter((g) => g.errors > 0)
@@ -593,6 +623,11 @@ function gameReview(log) {
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
     phases,
+    timePressure: {
+      timed: timePressure.timed,
+      under30: packTimeBucket(timePressure.under30),
+      under15: packTimeBucket(timePressure.under15)
+    },
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null
@@ -5441,6 +5476,44 @@ function readReview(value) {
       };
     }
   }
+  // Time trouble from storage: each bucket keeps its counts and a bounded
+  // mean accuracy; a bucket with no accuracy sample reads as null, never 0.
+  let timePressure = null;
+  if (value.timePressure && typeof value.timePressure === 'object' && !Array.isArray(value.timePressure)) {
+    const emptyBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 });
+    const bucketOf = (source) => {
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return { row: emptyBucket(), usable: false };
+      const moves = reportCount(source.moves);
+      const errors = reportCount(source.errors);
+      const blunders = reportCount(source.blunders);
+      const lost = reportCount(source.lost);
+      const accuracy = typeof source.accuracy === 'number' && Number.isFinite(source.accuracy)
+        ? Math.max(0, Math.min(100, Math.round(source.accuracy * 10) / 10))
+        : null;
+      const accuracyMoves = reportCount(source.accuracyMoves) ?? 0;
+      const usable = moves !== null || errors !== null || blunders !== null || lost !== null || accuracy !== null;
+      return {
+        row: usable ? {
+          moves: moves ?? 0,
+          errors: errors ?? 0,
+          blunders: blunders ?? 0,
+          lost: lost ?? 0,
+          accuracy: accuracyMoves > 0 ? accuracy : null,
+          accuracyMoves
+        } : emptyBucket(),
+        usable
+      };
+    };
+    const low = bucketOf(value.timePressure.under30);
+    const tight = bucketOf(value.timePressure.under15);
+    if (low.usable || tight.usable) {
+      timePressure = {
+        timed: reportCount(value.timePressure.timed) ?? 0,
+        under30: low.row,
+        under15: tight.row
+      };
+    }
+  }
   if (inaccuracy === null && mistake === null && blunder === null && !worst && !pattern) return null;
   // Phase rows from storage: counts keep zero, anything unusable reads as zero,
   // and an object with nothing usable at all is no phase breakdown.
@@ -5474,6 +5547,7 @@ function readReview(value) {
     accuracy,
     worst,
     phases,
+    timePressure,
     pattern
   };
 }
@@ -6275,6 +6349,141 @@ function reportAccuracy(list) {
         ? ` ${ACCURACY_WINDOW * 2} reviewed games are needed for a trend.`
         : ` Last ${ACCURACY_WINDOW} averaged ${recent}%, the ${ACCURACY_WINDOW} before ${prior}%.`);
   return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
+}
+
+// Moves played with little time on the clock. The per-game review stores the
+// two buckets; the archive only adds them up across the reviewed games in the
+// filter. A game without timed moves is not a sample.
+function reportTimePressure(list) {
+  const make = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
+  const totals = { under30: make(), under15: make() };
+  let games = 0;
+  let timed = 0;
+  for (const item of reportGames(list)) {
+    const tp = item.review && item.review.timePressure;
+    if (!tp || typeof tp !== 'object') continue;
+    games += 1;
+    timed += reportCount(tp.timed) ?? 0;
+    for (const key of ['under30', 'under15']) {
+      const row = tp[key];
+      if (!row || typeof row !== 'object') continue;
+      totals[key].moves += reportCount(row.moves) ?? 0;
+      totals[key].errors += reportCount(row.errors) ?? 0;
+      totals[key].blunders += reportCount(row.blunders) ?? 0;
+      totals[key].lost += reportCount(row.lost) ?? 0;
+      const acc = typeof row.accuracy === 'number' && Number.isFinite(row.accuracy) ? row.accuracy : null;
+      const count = reportCount(row.accuracyMoves) ?? 0;
+      if (acc !== null && count > 0) {
+        totals[key].accuracySum += acc * count;
+        totals[key].accuracyMoves += count;
+      }
+    }
+  }
+  const finish = (row) => ({
+    moves: row.moves,
+    errors: row.errors,
+    blunders: row.blunders,
+    lost: row.lost,
+    accuracy: row.accuracyMoves
+      ? Math.round((row.accuracySum / row.accuracyMoves) * 10) / 10
+      : null
+  });
+  const under30 = finish(totals.under30);
+  const under15 = finish(totals.under15);
+  const label = games === 0 || timed === 0
+    ? (games ? 'no timed moves' : 'no timed moves yet')
+    : under30.moves === 0
+      ? 'no moves under 30 s'
+      : `${under30.accuracy === null ? '-' : `${under30.accuracy}%`} under 30 s · ${under30.errors} err`;
+  const detail = games === 0
+    ? 'Finish a game with graded moves and a clock to see time trouble.'
+    : timed === 0
+      ? 'The reviewed games have no clock samples.'
+      : `${under30.moves} graded move${under30.moves === 1 ? '' : 's'} under 30 s (${under30.errors} error${under30.errors === 1 ? '' : 's'}, ${under30.blunders} blunder${under30.blunders === 1 ? '' : 's'}), ${under15.moves} under 15 s.`;
+  return { games, timed, under30, under15, label, detail };
+}
+
+// The reviewed games that hurt most: highest error count, then lowest stored
+// accuracy, then the newest. A row without a review is not a sample; the list
+// respects the Side and Opening filters because the caller passes the filtered
+// archive.
+function reportWorstGames(list, limit = 5) {
+  const rows = [];
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object') continue;
+    const errors = reportCount(review.errors) ?? 0;
+    const accuracy = typeof review.accuracy === 'number' && Number.isFinite(review.accuracy)
+      ? review.accuracy
+      : null;
+    rows.push({
+      result: reportResult(item.result),
+      color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
+      opening: reportLabel(item.opening, 'unknown', 24),
+      accuracy,
+      errors,
+      blunders: reportCount(review.blunder) ?? 0,
+      pattern: review.pattern && review.pattern.label ? review.pattern.label : '',
+      at: reportPositive(item.at, 0)
+    });
+  }
+  rows.sort((a, b) => b.errors - a.errors
+    || (a.accuracy === null ? 101 : a.accuracy) - (b.accuracy === null ? 101 : b.accuracy)
+    || b.at - a.at);
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 5;
+  return rows.slice(0, cap);
+}
+
+// A spreadsheet copy of the reviewed games only. It keeps the review fields
+// beside the game row so the archive stays readable outside the panel; missing
+// samples are empty cells, and text that starts like a formula is prefixed.
+function reviewCsv(list) {
+  const cell = (value) => {
+    let text = value === null || value === undefined ? '' : String(value);
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const isoTimestamp = (value) => {
+    const at = Number(value);
+    if (!Number.isFinite(at) || at <= 0) return '';
+    try {
+      return new Date(at).toISOString();
+    } catch {
+      return '';
+    }
+  };
+  const header = ['at', 'result', 'color', 'opening', 'accuracy', 'errors', 'inaccuracy', 'mistake', 'blunder',
+    'worst_move', 'worst_loss', 'pattern', 'pattern_lost',
+    'under30_moves', 'under30_errors', 'under30_blunders', 'under30_accuracy', 'under30_lost',
+    'under15_moves', 'under15_errors', 'under15_blunders', 'under15_accuracy', 'under15_lost'];
+  const rows = [header];
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object') continue;
+    const tp = review.timePressure && typeof review.timePressure === 'object' ? review.timePressure : null;
+    const low = tp && tp.under30 && typeof tp.under30 === 'object' ? tp.under30 : {};
+    const tight = tp && tp.under15 && typeof tp.under15 === 'object' ? tp.under15 : {};
+    const worst = review.worst && typeof review.worst === 'object' ? review.worst : null;
+    const pattern = review.pattern && typeof review.pattern === 'object' ? review.pattern : null;
+    rows.push([
+      isoTimestamp(item.at),
+      item.result,
+      item.color ?? '',
+      item.opening ?? '',
+      review.accuracy ?? '',
+      review.errors ?? '',
+      review.inaccuracy ?? '',
+      review.mistake ?? '',
+      review.blunder ?? '',
+      worst ? `${worst.ply || 0} ${worst.san || ''}`.trim() : '',
+      worst ? worst.loss ?? '' : '',
+      pattern ? pattern.label ?? '' : '',
+      pattern ? pattern.lost ?? '' : '',
+      low.moves ?? '', low.errors ?? '', low.blunders ?? '', low.accuracy ?? '', low.lost ?? '',
+      tight.moves ?? '', tight.errors ?? '', tight.blunders ?? '', tight.accuracy ?? '', tight.lost ?? ''
+    ]);
+  }
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }
 
 function doctorRows(v = {}, now = Date.now()) {
@@ -7334,6 +7543,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .opening-row[aria-current="true"]{color:var(--ink);background:var(--acc-dim)}
 .opening-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
 .opening-row i{font:600 8px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2)}
+.time-cap{margin-top:7px}
+.worst-list{display:grid;gap:2px;margin-top:2px}
+.worst-row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);border-radius:4px;cursor:pointer;font:500 11px/1.45 var(--font-ui);color:var(--dim)}
+.worst-row:last-child{border-bottom:0}
+.worst-row:hover{background:var(--acc-dim);color:var(--ink-2)}
+.worst-row:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.worst-row[aria-current="true"]{background:var(--acc-dim)}
+.worst-row[data-unknown="true"]{cursor:default}
+.worst-row[data-unknown="true"]:hover{background:none;color:var(--dim)}
+.worst-row .wr-main{display:grid;gap:1px;min-width:0}
+.worst-row .wr-head{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;min-width:0}
+.worst-row .wr-head b{font:600 11px/1.45 var(--font-ui);color:var(--ink-2)}
+.worst-row .wr-head span{font:500 10.5px/1.45 var(--font-mono);color:var(--dim)}
+.worst-row .wr-meta{font:600 10px/1.45 var(--font-mono);color:var(--ink-2);white-space:nowrap;text-align:right}
+.worst-row i{display:block;font:500 10.5px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2);overflow-wrap:anywhere}
 .review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
 .review-tip[hidden]{display:none}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
@@ -7951,6 +8175,21 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Time trouble</span><span class="card-s" data-el="timePressureSamples">timed moves</span></div>
+          <div class="spread-cap time-cap"><span>under 30 seconds</span><b data-el="timePressureSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Under 30 s</span><b data-el="timePressureLow">–</b></div>
+            <div class="row"><span>Under 15 s</span><b data-el="timePressureTight">–</b></div>
+          </div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyReviews" title="Copy every reviewed game as CSV">copy reviews</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Worst games</span><span class="card-s">by errors</span></div>
+          <div class="worst-list" data-el="worstGames" aria-label="No reviewed games yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Rating</span><span class="card-s">saved games</span></div>
           <div class="rating-card">
             <div class="rating-head"><span>Rating path</span><b data-el="ratingChange">–</b></div>
@@ -8501,6 +8740,100 @@ class WraithPanel {
     }
   }
 
+  // Time trouble across the reviewed games in the filter. Moves under 30 s
+  // and under 15 s show their count, accuracy and errors; no timed moves reads
+  // as an honest empty state instead of a perfect score.
+  paintTimePressure(data) {
+    const d = data || reportTimePressure([]);
+    if (this.el.timePressureSamples) {
+      this.el.timePressureSamples.textContent = d.games
+        ? `${d.games} reviewed · ${d.timed} timed`
+        : 'timed moves';
+    }
+    if (this.el.timePressureSummary) {
+      this.el.timePressureSummary.textContent = d.games ? d.label : '–';
+      this.el.timePressureSummary.title = d.detail;
+    }
+    const cells = [
+      [this.el.timePressureLow, d.under30],
+      [this.el.timePressureTight, d.under15]
+    ];
+    for (const [el, row] of cells) {
+      if (!el) continue;
+      const has = d.games > 0 && row.moves > 0;
+      el.textContent = has
+        ? `${row.moves} move${row.moves === 1 ? '' : 's'} · ${row.accuracy === null ? '–' : `${row.accuracy}%`} · ${row.errors} err`
+        : (d.games ? 'no moves' : '–');
+      el.className = has ? (row.errors > 0 ? 'warn' : 'good') : '';
+      el.title = has
+        ? `${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.blunders} blunder${row.blunders === 1 ? '' : 's'}.`
+        : (d.games ? 'No graded move with the clock this low.' : 'Finish a game with graded moves and a clock to see time trouble.');
+    }
+  }
+
+  // Worst reviewed games in the filter: error count, accuracy and the pattern
+  // that hurt. A row with a known opening is a filter button, matching the
+  // opening rows above.
+  paintWorstGames(rows, opening) {
+    const box = this.el.worstGames;
+    if (!box) return;
+    const list = Array.isArray(rows) ? rows : [];
+    const key = `${opening || 'all'}|${JSON.stringify(list)}`;
+    if (this.worstKey === key) return;
+    this.worstKey = key;
+    const nodes = [];
+    for (const row of list) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'worst-row';
+      line.dataset.opening = row.opening;
+      const known = row.opening && row.opening !== 'unknown';
+      if (!known) line.dataset.unknown = 'true';
+      if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
+      line.title = known
+        ? `Filter Stats by ${row.opening}`
+        : 'No opening label stored for this game';
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = row.opening;
+      const detail = document.createElement('span');
+      detail.textContent = `${row.result} · ${row.accuracy === null ? '–' : `${row.accuracy}%`} · ${row.errors} err`;
+      head.append(name, detail);
+      main.appendChild(head);
+      if (row.pattern) {
+        const pattern = document.createElement('i');
+        pattern.textContent = row.pattern;
+        main.appendChild(pattern);
+      }
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = `${row.errors} err`;
+      line.append(main, meta);
+      if (known) {
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+          this.render(this.lastView);
+        });
+      }
+      line.setAttribute('aria-label', `${row.opening}, ${row.result}, ${row.accuracy === null ? 'no accuracy' : `${row.accuracy}% accuracy`}, ${row.errors} errors${row.pattern ? `, ${row.pattern}` : ''}${known ? ', click to filter' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no reviewed games yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', list.length
+      ? `Worst reviewed games by errors: ${list.slice(0, 3).map((row) => `${row.opening} ${row.errors} err`).join(', ')}`
+      : 'No reviewed games yet');
+  }
+
   paintDoctor() {
     const box = this.el.doctorRows;
     if (!box) return;
@@ -8567,6 +8900,9 @@ class WraithPanel {
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
+    });
+    on(this.el.copyReviews, 'click', () => {
+      if (this.handlers.copyReviews) this.handlers.copyReviews();
     });
     const refilter = () => this.render(this.lastView);
     on(this.el.statsColor, 'change', refilter);
@@ -9726,6 +10062,8 @@ class WraithPanel {
     this.paintConversion(history ? reportConversion(filtered) : null);
     this.paintPhases(history ? reportPhases(filtered) : null);
     this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
+    this.paintTimePressure(history ? reportTimePressure(filtered) : null);
+    this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
@@ -10779,6 +11117,7 @@ function registerButler() {
     playNow,
     copyReport,
     copyStats,
+    copyReviews,
     copyFen,
     copyPgn,
     copyAnnotatedPgn,
@@ -12492,6 +12831,24 @@ async function copyStats() {
   });
 }
 
+// The reviewed games only, as CSV. Building the export from the same helper the
+// unit tests cover keeps the clipboard text and the archive copy identical.
+async function copyReviews() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  const reviewed = list.filter((item) => item && item.review);
+  if (!reviewed.length) {
+    state.warn = 'no reviewed games to copy yet';
+    refreshPanel();
+    return;
+  }
+  const csv = reviewCsv(reviewed);
+  await copyConfirmed(csv, {
+    label: 'chess-wraith reviews',
+    done: `review csv copied (${reviewed.length})`,
+    empty: 'no reviewed games to copy yet',
+  });
+}
+
 // The position is what another engine or a Lichess analysis board needs: the
 // panel reads it off the board, so the FEN it shows is the FEN it copies.
 async function copyFen() {
@@ -12636,6 +12993,7 @@ const panel = new WraithPanel(cfg, {
   },
   copyReport,
   copyStats,
+  copyReviews,
   copyFen,
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,
@@ -12650,7 +13008,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|copy blocked|no games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

@@ -534,6 +534,44 @@ function readReview(value) {
       };
     }
   }
+  // Time trouble from storage: each bucket keeps its counts and a bounded
+  // mean accuracy; a bucket with no accuracy sample reads as null, never 0.
+  let timePressure = null;
+  if (value.timePressure && typeof value.timePressure === 'object' && !Array.isArray(value.timePressure)) {
+    const emptyBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 });
+    const bucketOf = (source) => {
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return { row: emptyBucket(), usable: false };
+      const moves = reportCount(source.moves);
+      const errors = reportCount(source.errors);
+      const blunders = reportCount(source.blunders);
+      const lost = reportCount(source.lost);
+      const accuracy = typeof source.accuracy === 'number' && Number.isFinite(source.accuracy)
+        ? Math.max(0, Math.min(100, Math.round(source.accuracy * 10) / 10))
+        : null;
+      const accuracyMoves = reportCount(source.accuracyMoves) ?? 0;
+      const usable = moves !== null || errors !== null || blunders !== null || lost !== null || accuracy !== null;
+      return {
+        row: usable ? {
+          moves: moves ?? 0,
+          errors: errors ?? 0,
+          blunders: blunders ?? 0,
+          lost: lost ?? 0,
+          accuracy: accuracyMoves > 0 ? accuracy : null,
+          accuracyMoves
+        } : emptyBucket(),
+        usable
+      };
+    };
+    const low = bucketOf(value.timePressure.under30);
+    const tight = bucketOf(value.timePressure.under15);
+    if (low.usable || tight.usable) {
+      timePressure = {
+        timed: reportCount(value.timePressure.timed) ?? 0,
+        under30: low.row,
+        under15: tight.row
+      };
+    }
+  }
   if (inaccuracy === null && mistake === null && blunder === null && !worst && !pattern) return null;
   // Phase rows from storage: counts keep zero, anything unusable reads as zero,
   // and an object with nothing usable at all is no phase breakdown.
@@ -567,6 +605,7 @@ function readReview(value) {
     accuracy,
     worst,
     phases,
+    timePressure,
     pattern
   };
 }
@@ -1368,6 +1407,141 @@ function reportAccuracy(list) {
         ? ` ${ACCURACY_WINDOW * 2} reviewed games are needed for a trend.`
         : ` Last ${ACCURACY_WINDOW} averaged ${recent}%, the ${ACCURACY_WINDOW} before ${prior}%.`);
   return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
+}
+
+// Moves played with little time on the clock. The per-game review stores the
+// two buckets; the archive only adds them up across the reviewed games in the
+// filter. A game without timed moves is not a sample.
+function reportTimePressure(list) {
+  const make = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
+  const totals = { under30: make(), under15: make() };
+  let games = 0;
+  let timed = 0;
+  for (const item of reportGames(list)) {
+    const tp = item.review && item.review.timePressure;
+    if (!tp || typeof tp !== 'object') continue;
+    games += 1;
+    timed += reportCount(tp.timed) ?? 0;
+    for (const key of ['under30', 'under15']) {
+      const row = tp[key];
+      if (!row || typeof row !== 'object') continue;
+      totals[key].moves += reportCount(row.moves) ?? 0;
+      totals[key].errors += reportCount(row.errors) ?? 0;
+      totals[key].blunders += reportCount(row.blunders) ?? 0;
+      totals[key].lost += reportCount(row.lost) ?? 0;
+      const acc = typeof row.accuracy === 'number' && Number.isFinite(row.accuracy) ? row.accuracy : null;
+      const count = reportCount(row.accuracyMoves) ?? 0;
+      if (acc !== null && count > 0) {
+        totals[key].accuracySum += acc * count;
+        totals[key].accuracyMoves += count;
+      }
+    }
+  }
+  const finish = (row) => ({
+    moves: row.moves,
+    errors: row.errors,
+    blunders: row.blunders,
+    lost: row.lost,
+    accuracy: row.accuracyMoves
+      ? Math.round((row.accuracySum / row.accuracyMoves) * 10) / 10
+      : null
+  });
+  const under30 = finish(totals.under30);
+  const under15 = finish(totals.under15);
+  const label = games === 0 || timed === 0
+    ? (games ? 'no timed moves' : 'no timed moves yet')
+    : under30.moves === 0
+      ? 'no moves under 30 s'
+      : `${under30.accuracy === null ? '-' : `${under30.accuracy}%`} under 30 s · ${under30.errors} err`;
+  const detail = games === 0
+    ? 'Finish a game with graded moves and a clock to see time trouble.'
+    : timed === 0
+      ? 'The reviewed games have no clock samples.'
+      : `${under30.moves} graded move${under30.moves === 1 ? '' : 's'} under 30 s (${under30.errors} error${under30.errors === 1 ? '' : 's'}, ${under30.blunders} blunder${under30.blunders === 1 ? '' : 's'}), ${under15.moves} under 15 s.`;
+  return { games, timed, under30, under15, label, detail };
+}
+
+// The reviewed games that hurt most: highest error count, then lowest stored
+// accuracy, then the newest. A row without a review is not a sample; the list
+// respects the Side and Opening filters because the caller passes the filtered
+// archive.
+function reportWorstGames(list, limit = 5) {
+  const rows = [];
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object') continue;
+    const errors = reportCount(review.errors) ?? 0;
+    const accuracy = typeof review.accuracy === 'number' && Number.isFinite(review.accuracy)
+      ? review.accuracy
+      : null;
+    rows.push({
+      result: reportResult(item.result),
+      color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
+      opening: reportLabel(item.opening, 'unknown', 24),
+      accuracy,
+      errors,
+      blunders: reportCount(review.blunder) ?? 0,
+      pattern: review.pattern && review.pattern.label ? review.pattern.label : '',
+      at: reportPositive(item.at, 0)
+    });
+  }
+  rows.sort((a, b) => b.errors - a.errors
+    || (a.accuracy === null ? 101 : a.accuracy) - (b.accuracy === null ? 101 : b.accuracy)
+    || b.at - a.at);
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 5;
+  return rows.slice(0, cap);
+}
+
+// A spreadsheet copy of the reviewed games only. It keeps the review fields
+// beside the game row so the archive stays readable outside the panel; missing
+// samples are empty cells, and text that starts like a formula is prefixed.
+function reviewCsv(list) {
+  const cell = (value) => {
+    let text = value === null || value === undefined ? '' : String(value);
+    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = "'" + text;
+    return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  };
+  const isoTimestamp = (value) => {
+    const at = Number(value);
+    if (!Number.isFinite(at) || at <= 0) return '';
+    try {
+      return new Date(at).toISOString();
+    } catch {
+      return '';
+    }
+  };
+  const header = ['at', 'result', 'color', 'opening', 'accuracy', 'errors', 'inaccuracy', 'mistake', 'blunder',
+    'worst_move', 'worst_loss', 'pattern', 'pattern_lost',
+    'under30_moves', 'under30_errors', 'under30_blunders', 'under30_accuracy', 'under30_lost',
+    'under15_moves', 'under15_errors', 'under15_blunders', 'under15_accuracy', 'under15_lost'];
+  const rows = [header];
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object') continue;
+    const tp = review.timePressure && typeof review.timePressure === 'object' ? review.timePressure : null;
+    const low = tp && tp.under30 && typeof tp.under30 === 'object' ? tp.under30 : {};
+    const tight = tp && tp.under15 && typeof tp.under15 === 'object' ? tp.under15 : {};
+    const worst = review.worst && typeof review.worst === 'object' ? review.worst : null;
+    const pattern = review.pattern && typeof review.pattern === 'object' ? review.pattern : null;
+    rows.push([
+      isoTimestamp(item.at),
+      item.result,
+      item.color ?? '',
+      item.opening ?? '',
+      review.accuracy ?? '',
+      review.errors ?? '',
+      review.inaccuracy ?? '',
+      review.mistake ?? '',
+      review.blunder ?? '',
+      worst ? `${worst.ply || 0} ${worst.san || ''}`.trim() : '',
+      worst ? worst.loss ?? '' : '',
+      pattern ? pattern.label ?? '' : '',
+      pattern ? pattern.lost ?? '' : '',
+      low.moves ?? '', low.errors ?? '', low.blunders ?? '', low.accuracy ?? '', low.lost ?? '',
+      tight.moves ?? '', tight.errors ?? '', tight.blunders ?? '', tight.accuracy ?? '', tight.lost ?? ''
+    ]);
+  }
+  return rows.map((row) => row.map(cell).join(',')).join('\r\n');
 }
 
 function doctorRows(v = {}, now = Date.now()) {

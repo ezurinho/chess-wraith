@@ -15,7 +15,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  '{ gamePhaseFor, gamePieceFor, gameReview, gameReport, readReview, reportCostlyPattern, reportRecentReviews, reportOpeningLeaks, reportOpeningSuggestion, OPENING_LEAK_MIN_GAMES, readReport, readReportHistory, reportKey, reportHistoryKey }'
+  '{ gamePhaseFor, gamePieceFor, gameReview, gameReport, readReview, reportCostlyPattern, reportRecentReviews, reportOpeningLeaks, reportOpeningSuggestion, OPENING_LEAK_MIN_GAMES, reportTimePressure, reportWorstGames, reviewCsv, readReport, readReportHistory, reportKey, reportHistoryKey }'
 );
 
 const FRAGMENTS = [
@@ -336,4 +336,147 @@ test('a graded move entry records phase, piece and clock for the review', () => 
   } finally {
     stop();
   }
+});
+
+
+test('the review keeps time trouble under 30 and 15 seconds', () => {
+  const review = api.gameReview([
+    { ply: 1, side: 'w', san: 'e4', loss: 4, accuracy: 99, clock: 300 },
+    { ply: 2, side: 'w', san: 'Nf3', loss: 60, accuracy: 70, clock: 25 },
+    { ply: 3, side: 'w', san: 'Qh5', loss: 220, accuracy: 20, clock: 12 },
+    { ply: 4, side: 'w', san: 'Bb5', loss: 90, accuracy: 50, clock: 10 },
+    { ply: 5, side: 'w', san: 'd4', loss: 30, accuracy: 85, clock: null },
+    { ply: 6, side: 'w', san: 'h3', loss: null, accuracy: 90, clock: 5 }
+  ]);
+  assert.equal(review.timePressure.timed, 4, 'only graded moves with a clock count');
+  assert.deepEqual(review.timePressure.under30, {
+    moves: 3, errors: 3, blunders: 1, lost: 370, accuracy: 46.7, accuracyMoves: 3
+  });
+  assert.deepEqual(review.timePressure.under15, {
+    moves: 2, errors: 2, blunders: 1, lost: 310, accuracy: 35, accuracyMoves: 2
+  });
+  const empty = api.gameReview([]);
+  assert.deepEqual(empty.timePressure, {
+    timed: 0,
+    under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 },
+    under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }
+  });
+});
+
+test('time trouble survives storage and junk reads as missing', () => {
+  const store = new Map();
+  const previous = global.localStorage;
+  global.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  };
+  try {
+    const log = [
+      { ply: 2, side: 'w', san: 'Nf3', loss: 60, phase: 'opening', piece: 'knight', accuracy: 70, clock: 25 },
+      { ply: 3, side: 'w', san: 'Qh5', loss: 220, phase: 'opening', piece: 'queen', accuracy: 20, clock: 12 }
+    ];
+    const report = api.gameReport({ result: 'loss', moves: 20, myLosses: [60, 220], moveLog: log, at: 1700000000000 });
+    store.set(api.reportKey('tester'), JSON.stringify(report));
+    const single = api.readReport('tester');
+    assert.equal(single.review.timePressure.timed, 2);
+    assert.equal(single.review.timePressure.under30.accuracy, 45);
+    assert.equal(single.review.timePressure.under15.moves, 1);
+
+    store.set(api.reportKey('tester'), JSON.stringify({
+      result: 'loss', at: 1,
+      review: { inaccuracy: 0, mistake: 0, blunder: 0, accuracy: 50, timePressure: { timed: 3, under30: { moves: 2, errors: '1', blunders: 0, lost: 120, accuracy: 150, accuracyMoves: 2 }, under15: 'junk' } }
+    }));
+    const coerced = api.readReport('tester').review;
+    assert.deepEqual(coerced.timePressure, {
+      timed: 3,
+      under30: { moves: 2, errors: 1, blunders: 0, lost: 120, accuracy: 100, accuracyMoves: 2 },
+      under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }
+    }, 'accuracy is clamped and counts are coerced');
+
+    store.set(api.reportKey('tester'), JSON.stringify({
+      result: 'loss', at: 1,
+      review: { inaccuracy: 0, mistake: 0, blunder: 0, timePressure: { timed: 'soon', under30: {}, under15: [] } }
+    }));
+    assert.equal(api.readReport('tester').review.timePressure, null, 'an empty time pressure object is no sample');
+  } finally {
+    global.localStorage = previous;
+  }
+});
+
+test('time pressure adds up across reviewed games only', () => {
+  const list = [
+    { result: 'win', at: 1, review: { errors: 0, timePressure: { timed: 4, under30: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } } } },
+    { result: 'loss', at: 2, review: { errors: 3, timePressure: { timed: 5, under30: { moves: 3, errors: 2, blunders: 1, lost: 320, accuracy: 55.3, accuracyMoves: 3 }, under15: { moves: 1, errors: 1, blunders: 1, lost: 180, accuracy: 20, accuracyMoves: 1 } } } },
+    { result: 'loss', at: 3, review: { errors: 1, timePressure: { timed: 2, under30: { moves: 1, errors: 1, blunders: 0, lost: 90, accuracy: 50, accuracyMoves: 1 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } } } },
+    { result: 'draw', at: 4, review: null },
+    { result: 'loss', at: 5, review: { errors: 1, timePressure: null } }
+  ];
+  const all = api.reportTimePressure(list);
+  assert.equal(all.games, 3);
+  assert.equal(all.timed, 11);
+  assert.deepEqual(all.under30, { moves: 4, errors: 3, blunders: 1, lost: 410, accuracy: 54 });
+  assert.deepEqual(all.under15, { moves: 1, errors: 1, blunders: 1, lost: 180, accuracy: 20 });
+  assert.equal(all.label, '54% under 30 s · 3 err');
+  const empty = api.reportTimePressure([]);
+  assert.equal(empty.games, 0);
+  assert.equal(empty.label, 'no timed moves yet');
+  assert.equal(empty.under30.moves, 0);
+  assert.equal(api.reportTimePressure(null).games, 0);
+});
+
+test('worst games sort by errors then accuracy and keep the newest on a tie', () => {
+  const list = [
+    { result: 'win', color: 'white', opening: 'e4', at: 1000, review: { errors: 0, accuracy: 95 } },
+    { result: 'loss', color: 'white', opening: 'e4', at: 2000, review: { errors: 3, accuracy: 60, pattern: { label: 'middle game' } } },
+    { result: 'loss', color: 'black', opening: 'd4', at: 3000, review: { errors: 1, accuracy: 52, pattern: { label: 'opening' } } },
+    { result: 'draw', color: 'black', opening: 'd4', at: 4000, review: null },
+    { result: 'loss', color: 'white', opening: 'c4', at: 5000, review: { errors: 1, accuracy: 52 } }
+  ];
+  const rows = api.reportWorstGames(list, 3);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((row) => [row.opening, row.errors, row.accuracy]),
+    [['e4', 3, 60], ['c4', 1, 52], ['d4', 1, 52]], 'ties keep the newest game first');
+  assert.equal(rows[0].pattern, 'middle game');
+  assert.equal(api.reportWorstGames([]).length, 0);
+  assert.equal(api.reportWorstGames(list, 0).length, 1, 'limit is at least one row');
+  assert.equal(api.reportWorstGames(null).length, 0);
+});
+
+test('the review CSV exports reviewed games with time trouble and safe cells', () => {
+  const list = [
+    { result: 'win', at: 1, opening: 'e4', review: null },
+    {
+      result: 'loss', color: 'white', opening: '=cmd', at: 1700000000000,
+      review: {
+        accuracy: 60, errors: 2, inaccuracy: 1, mistake: 0, blunder: 1,
+        worst: { ply: 21, side: 'w', san: 'Qh5', loss: 220, label: 'blunder' },
+        pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 280, errors: 2, moves: 3 },
+        timePressure: {
+          timed: 5,
+          under30: { moves: 2, errors: 1, blunders: 1, lost: 280, accuracy: 40, accuracyMoves: 2 },
+          under15: { moves: 1, errors: 1, blunders: 1, lost: 220, accuracy: 20, accuracyMoves: 1 }
+        }
+      }
+    }
+  ];
+  const csv = api.reviewCsv(list);
+  const lines = csv.split('\r\n');
+  assert.equal(lines.length, 2, 'header plus reviewed games only');
+  assert.match(lines[0], /^at,result,color,opening,accuracy,errors,inaccuracy,mistake,blunder,worst_move,worst_loss,pattern,pattern_lost,under30_moves/);
+  const cells = lines[1].split(',');
+  assert.equal(cells[0], '2023-11-14T22:13:20.000Z');
+  assert.equal(cells[1], 'loss');
+  assert.equal(cells[2], 'white');
+  assert.equal(cells[3], "'=cmd", 'a formula-like opening is prefixed');
+  assert.equal(cells[4], '60');
+  assert.equal(cells[5], '2');
+  assert.equal(cells[9], '21 Qh5');
+  assert.equal(cells[10], '220');
+  assert.equal(cells[11], 'middle game');
+  assert.equal(cells[12], '280');
+  assert.deepEqual(cells.slice(13, 18), ['2', '1', '1', '40', '280']);
+  assert.deepEqual(cells.slice(18, 23), ['1', '1', '1', '20', '220']);
+  assert.equal(api.reviewCsv([]).split('\r\n').length, 1, 'empty archive writes the header only');
+  assert.equal(api.reviewCsv(null).split('\r\n').length, 1);
 });

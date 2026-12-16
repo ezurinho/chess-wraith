@@ -1,4 +1,4 @@
-const VERSION = '1.106.0';
+const VERSION = '1.107.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
