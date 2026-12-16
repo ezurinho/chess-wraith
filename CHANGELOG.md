@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.103.0 - 2026-12-16
+
+- feat: post-game review card with error counts, accuracy, costliest pattern and last-eight error strip
+
 ## 1.102.0 - 2026-12-16
 
 - feat: Moves card quality line with the worst move, and a Blunders row in Stats (count saved with the report and exported as a CSV column)
