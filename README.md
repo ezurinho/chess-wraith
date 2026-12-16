@@ -3,15 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.109.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.109.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.110.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.110.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.109.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.109.0) · 2026-12-16**
+**[1.110.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.110.0) · 2026-12-16**
 
-- feat: Study plan card ranks next actions from the filtered games' own leaks; Clean games card tracks the blunder-free streak and best reviewed games; copy json exports the active Stats view as chess-wraith-stats JSON.
-- Study rules need real samples (two games for an opening leak or repeated pattern, two errors for a weak phase, three timed moves under 30 s with an error); short archives get an honest empty state.
+- test: write round 72 renders only on request so CI keeps a clean tree
+- test: write round 73 renders only on request so CI keeps a clean tree
+- chess 1.110.0: time controls and records cards, time_class CSV and stats JSON
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.110.0 - 2026-12-16
+
+- test: write round 72 renders only on request so CI keeps a clean tree
+- test: write round 73 renders only on request so CI keeps a clean tree
+- chess 1.110.0: time controls and records cards, time_class CSV and stats JSON
+
 ## 1.109.0 - 2026-12-16
 
 - feat: Study plan card ranks next actions from the filtered games' own leaks; Clean games card tracks the blunder-free streak and best reviewed games; copy json exports the active Stats view as chess-wraith-stats JSON.
