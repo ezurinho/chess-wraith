@@ -386,18 +386,44 @@ function searchBudgetMs(job) {
   const base = movetime * 6 + 6000;
   const clock = Number(job && job.clockSeconds);
   // Half the clock is already lost. Waiting longer than that for an engine that
-  // may be dead costs the game, not the move.
+  // may be dead costs the game, not the move. The floor reserve is kept out of
+  // the watchdog budget too, so a slow search cannot spend the safety margin.
   if (!Number.isFinite(clock) || clock <= 0) return base;
-  return Math.min(base, Math.max(1500, Math.round(clock * 500)));
+  const floor = clampInt(job && job.clockFloorSeconds, 0, 120, 0);
+  const reserve = Math.min(floor, clock * 0.35);
+  const spendable = Math.max(0, clock - reserve);
+  return Math.min(base, Math.max(900, Math.round(spendable * 600)));
 }
 
 // How long this move is allowed to search. The published budget assumes a full
 // clock; with four seconds left, a 900 ms search plus the click is a flag.
-function clockBoundMoveTime(moveTimeMs, clockSeconds) {
+// `floorSeconds` keeps a time reserve untouched: the search may spend at most
+// an eighth of what is left after the reserve, so the click and the visible
+// pause still fit.
+function clockBoundMoveTime(moveTimeMs, clockSeconds, floorSeconds = 0) {
   const move = clampInt(moveTimeMs, 120, 6000, 700);
   const clock = Number(clockSeconds);
   if (!Number.isFinite(clock) || clock <= 0) return move;
-  return Math.max(150, Math.min(move, Math.round(clock * 200)));
+  const floor = clampInt(floorSeconds, 0, 120, 0);
+  const reserve = Math.min(floor, clock * 0.35);
+  const spendable = Math.max(0, clock - reserve);
+  return Math.max(150, Math.min(move, Math.round(spendable * 125)));
+}
+
+// One place that turns the clock on the page into a plan the panel and the
+// chooser can read: reserved time, spendable time, the search budget and a
+// three-level state. No clock returns an inactive plan with null fields.
+function clockPlan(clockSeconds, cfg = {}) {
+  const clock = Number(clockSeconds);
+  if (!Number.isFinite(clock) || clock <= 0) {
+    return { active: false, clock: null, floor: 0, reserve: 0, spendable: 0, moveMs: null, state: 'none' };
+  }
+  const floor = clampInt(cfg.clockFloorSeconds, 3, 120, 12);
+  const reserve = Math.min(floor, clock * 0.35);
+  const spendable = Math.max(0, clock - reserve);
+  const moveMs = clockBoundMoveTime(cfg.moveTimeMs, clock, floor);
+  const state = clock <= floor ? 'low' : clock <= floor * 3 ? 'watch' : 'ok';
+  return { active: true, clock, floor, reserve, spendable, moveMs, state };
 }
 
 // The delay is the gap a person leaves between the opponent's move and their
@@ -685,8 +711,14 @@ function loadSettings(user) {
     merged.arrows = merged.arrows !== false;
     merged.replyArrow = merged.replyArrow !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
-    merged.autoRematch = Boolean(merged.autoRematch);
-  merged.preferRematch = Boolean(merged.preferRematch);
+    // Auto-next is always on; auto-rematch is gone. Old stored switches are
+    // dropped on load, never read back.
+    merged.autoNext = true;
+    if ('preferRematch' in merged || 'autoRematch' in merged) {
+      delete merged.preferRematch;
+      delete merged.autoRematch;
+      settingsNeedsSave = true;
+    }
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
     merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)

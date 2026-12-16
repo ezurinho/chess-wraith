@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '65-afk.js'],
-  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resultReadDecision, RESULT_READ_TRIES, resumeSession, rematchCooldownMs, REMATCH_PRIORITY, REMATCH_RETRY_MS, REMATCH_COOLDOWNS, Chess, CONFIG }`
+  `{ pickRematchButton, nextGameDelay, sessionLimit, parseGameResult, resultCounts, resultReadDecision, RESULT_READ_TRIES, resumeSession, rematchCooldownMs, REMATCH_RETRY_MS, REMATCH_COOLDOWNS, Chess, CONFIG }`
 );
 
 test('the session cap is a hard stop, not a rollover', () => {
@@ -85,8 +85,8 @@ test('a disabled rematch is skipped, not pressed', () => {
     { text: 'New 5 min' }
   ]);
   assert.equal(index, 1);
-  const preferred = api.pickRematchButton([{ text: 'New 5 min' }, { text: 'Rematch' }], [], true);
-  assert.equal(preferred, 1, 'preferRematch keeps the old rematch-first order');
+  const ignored = api.pickRematchButton([{ text: 'New 5 min' }, { text: 'Rematch' }], [], true);
+  assert.equal(ignored, 0, 'there is no rematch-first mode left to switch on');
 });
 
 test('the shortest new game is preferred over the longest', () => {
@@ -107,7 +107,7 @@ test('unrelated buttons are never chosen', () => {
 test('button text is matched regardless of case and extra spaces', () => {
   const index = api.pickRematchButton([{ text: '  NEW 5 MIN  ' }]);
   assert.equal(index, 0);
-  assert.equal(api.pickRematchButton([{ text: '  REMATCH  ' }], [], true), 0);
+  assert.equal(api.pickRematchButton([{ text: '  REMATCH  ' }], [], true), -1, 'rematch is never chosen');
 });
 
 test('a declined next game moves on to the next button the site offers', () => {
@@ -117,7 +117,9 @@ test('a declined next game moves on to the next button the site offers', () => {
   assert.equal(api.pickRematchButton(candidates, ['  NEW 5 MIN ']), 1, 'the skip is normalised');
   assert.equal(api.pickRematchButton(candidates, ['new 5 min', 'new 3 min']), -1, 'nothing left to press');
   assert.equal(api.pickRematchButton(candidates, null), 3, 'no skip list picks the shortest new game');
-  assert.equal(api.pickRematchButton(candidates, [], true), 0, 'preferRematch starts with the rematch');
+  assert.equal(api.pickRematchButton(candidates, [], true), 3, 'a stray flag cannot bring rematch back');
+  assert.equal(api.REMATCH_PRIORITY, undefined, 'no rematch priority list ships');
+  assert.equal(api.CONFIG.preferRematch, undefined, 'no rematch preference ships');
 });
 
 test('the retry pause gives the opponent time to answer without idling', () => {

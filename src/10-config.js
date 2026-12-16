@@ -17,10 +17,10 @@ const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 // The six hour timer is what browsers freeze in a background tab; the shortest
 // gap between two opportunistic checks (focus, visibility, reconnect) is this.
 const UPDATE_RECHECK_MS = 5 * 60 * 1000;
-// A rematch the opponent never accepts leaves the same dialog on screen. Twelve
-// seconds is long enough for chess.com to answer, short enough not to idle.
+// A next-game button the site never answers leaves the same dialog on screen.
+// Twelve seconds is long enough for chess.com to answer, short enough not to idle.
 const REMATCH_RETRY_MS = 12000;
-// Full AFK: a declined rematch or a dialog with no usable button is a wait, not
+// Full AFK: a declined next game or a dialog with no usable button is a wait, not
 // the end of the night. It is retried on a ladder: often enough to catch a late
 // opponent, rare enough not to hammer an empty table for hours.
 const REMATCH_COOLDOWNS = [30000, 60000, 120000, 300000];
@@ -70,19 +70,17 @@ const CONFIG = {
   // Tilt guard: stop the session after this many losses in a row. A win or a
   // draw clears the streak. Zero disables it.
   stopAfterLosses: 3,
-  // How long a pressed rematch waits before trying the next button the site
-  // offers (a declined rematch). Clamped by normalizeConfig.
+  // How long a pressed next-game button waits before trying the next one the
+  // site offers (a declined next game). Clamped by normalizeConfig.
   rematchRetryMs: 12000,
   // Written by the cap and read on the next boot. A reload must not rearm AUTO.
   sessionStopped: false,
   sessionStopReason: '',
 
-  // Next game is part of AUTO, not a separate switch: a finished game always asks
-  // for the next one. AFK only decides whether the tab keeps playing while hidden.
-  autoRematch: true,
-  // Auto-next, not auto-rematch: the button ladder asks for a new game (new
-  // opponent). Turn this on to press Rematch first like the old behaviour did.
-  preferRematch: false,
+  // Next game is part of AUTO, not a separate switch: a finished game always
+  // asks for the next one. Auto-rematch is gone: the ladder never presses the
+  // Rematch button, and an old stored switch for it is dropped on load.
+  autoNext: true,
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,

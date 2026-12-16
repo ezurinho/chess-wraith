@@ -3,9 +3,8 @@
 // one a person would press, and keep the tab from being frozen while you are
 // not looking. Nothing here guesses at account data.
 
-// Auto-next, not auto-rematch: the script asks the site for the next game
-// instead of a rematch against the same opponent. Rematch is still in the
-// ladder but only reachable when the user turns `preferRematch` on.
+// Auto-next only: the script asks the site for the next game (a new opponent)
+// and never presses Rematch. There is no switch to bring auto-rematch back.
 const NEXT_GAME_PRIORITY = [
   'next game',
   'new 5 min',
@@ -17,13 +16,11 @@ const NEXT_GAME_PRIORITY = [
   'new 30 min'
 ];
 
-const REMATCH_PRIORITY = ['rematch', ...NEXT_GAME_PRIORITY];
-
-// Pure: given the visible candidates, which one would a person press? The
-// shortest new game by default; Rematch first only with `preferRematch`.
+// Pure: given the visible candidates, which next game would a person press?
+// The shortest new game only; Rematch is not in the ladder and never chosen.
 // Disabled candidates are ignored, and the list order is only a tie-breaker.
 // `skipTexts` is how a declined button moves on to the next one the site offers.
-function pickRematchButton(candidates, skipTexts, preferRematch = false) {
+function pickRematchButton(candidates, skipTexts) {
   if (!Array.isArray(candidates) || candidates.length === 0) return -1;
   const skip = new Set(
     (Array.isArray(skipTexts) ? skipTexts : [])
@@ -39,8 +36,7 @@ function pickRematchButton(candidates, skipTexts, preferRematch = false) {
     .filter((item) => item.text && !item.disabled && !skip.has(item.text));
   if (usable.length === 0) return -1;
 
-  const ladder = preferRematch === true ? REMATCH_PRIORITY : NEXT_GAME_PRIORITY;
-  for (const wanted of ladder) {
+  for (const wanted of NEXT_GAME_PRIORITY) {
     const exact = usable.find((item) => item.text === wanted);
     if (exact) return exact.index;
     const partial = usable.find((item) => item.text.includes(wanted));
@@ -69,7 +65,7 @@ function delayRange(value, fallback) {
   // Number('') is 0 and Number(true) is 1: both made a corrupt pair look finite
   // and let setTimeout fire almost at once.
   if (pair.some((n) => n === null)) return fallback;
-  // A stored 0 is a rematch loop and a stored 1e12 is a stalled session; keep
+  // A stored 0 is a click loop and a stored 1e12 is a stalled session; keep
   // the pause inside a range a person could have chosen.
   const clamp = (ms) => Math.min(MAX_GAME_DELAY_MS, Math.max(MIN_GAME_DELAY_MS, ms));
   return [clamp(Math.min(pair[0], pair[1])), clamp(Math.max(pair[0], pair[1]))];
@@ -163,13 +159,13 @@ function visibleButtons() {
 
 // The element to click, or null. Kept separate from pickRematchButton so the
 // decision itself stays testable without a DOM.
-function findRematchButton(skipTexts, preferRematch = false) {
+function findRematchButton(skipTexts) {
   const nodes = visibleButtons();
   const candidates = nodes.map((el) => ({
     text: (el.textContent || '').trim(),
     disabled: Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true'
   }));
-  const index = pickRematchButton(candidates, skipTexts, preferRematch);
+  const index = pickRematchButton(candidates, skipTexts);
   return index >= 0 ? nodes[index] : null;
 }
 

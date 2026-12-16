@@ -2060,9 +2060,8 @@ check('the Rivals card and the Tune session card work in a real Chrome page', as
 
   const session = await page.evaluate(`(() => {
     ChessWraith.panel.setTab('tune');
-    const sw = ChessWraith.panel.panel.querySelector('[data-toggle="preferRematch"]');
-    const before = sw.getAttribute('aria-checked');
-    sw.click();
+    const rematchSwitches = ['preferRematch', 'autoRematch', 'autoNext']
+      .filter((name) => ChessWraith.panel.panel.querySelector('[data-toggle="' + name + '"]')).length;
     const tilt = ChessWraith.panel.el.stopLosses;
     tilt.value = '4';
     tilt.dispatchEvent(new Event('change', { bubbles: true }));
@@ -2071,19 +2070,22 @@ check('the Rivals card and the Tune session card work in a real Chrome page', as
     cap.dispatchEvent(new Event('change', { bubbles: true }));
     const stored = JSON.parse(localStorage.getItem('chess-wraith-settings-v1:tester') || '{}');
     return {
-      before, after: sw.getAttribute('aria-checked'),
+      rematchSwitches,
       preferRematch: ChessWraith.config.preferRematch,
+      autoRematch: ChessWraith.config.autoRematch,
+      autoNext: ChessWraith.config.autoNext,
       stopAfterLosses: ChessWraith.config.stopAfterLosses,
       sessionMaxGames: ChessWraith.config.sessionMaxGames,
-      stored: { preferRematch: stored.preferRematch, stopAfterLosses: stored.stopAfterLosses, sessionMaxGames: stored.sessionMaxGames }
+      storedKeys: Object.keys(stored).filter((key) => key === 'preferRematch' || key === 'autoRematch')
     };
   })()`);
-  assert.equal(session.before, 'false');
-  assert.equal(session.after, 'true', 'the switch shows its new state');
-  assert.equal(session.preferRematch, true, 'and the saved setting follows');
+  assert.equal(session.rematchSwitches, 0, 'the Tune card has no rematch switch');
+  assert.equal(session.preferRematch, undefined);
+  assert.equal(session.autoRematch, undefined);
+  assert.equal(session.autoNext, true, 'auto next stays on');
   assert.equal(session.stopAfterLosses, 4);
   assert.equal(session.sessionMaxGames, 12);
-  assert.deepEqual(session.stored, { preferRematch: true, stopAfterLosses: 4, sessionMaxGames: 12 });
+  assert.deepEqual(session.storedKeys, [], 'no rematch key is saved');
 });
 
 check('the setup check opens with a summary and fourteen rows', async (page) => {

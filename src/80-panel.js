@@ -536,6 +536,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .card-s[data-state="ok"]{color:var(--acc)}
 .card-s[data-state="warn"]{color:var(--ink-warn)}
 .card-s[data-state="bad"]{color:var(--ink-bad)}
+.card.clock-card[data-state="watch"] .card-s{color:var(--ink-warn)}
+.card.clock-card[data-state="low"] .card-s{color:var(--ink-bad)}
+.card.clock-card[data-state="low"]::before{background:var(--bad)}
 @keyframes nt-spin{to{transform:rotate(360deg)}}
 
 /* A 360 px screen is a real target, not a squeezed desktop. The panel keeps a
@@ -726,6 +729,14 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
           </div>
         </div>
+        <div class="card clock-card" data-el="clockCard">
+          <div class="card-h"><span class="card-t">clock</span><span class="card-s" data-el="clockState">no clock</span></div>
+          <div class="rows">
+            <div class="row"><span>left</span><b data-el="clockLeftCard">–</b></div>
+            <div class="row"><span>move budget</span><b data-el="clockBudget">–</b></div>
+            <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Account</span><span class="card-s">profile only</span></div>
           <div class="rows">
@@ -766,8 +777,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game and stops</span></div>
-          <div class="set"><span class="set-lbl">Rematch first<i>press Rematch instead of a new game</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="preferRematch" aria-checked="false" aria-label="Rematch first"></button></span></div>
+          <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game, never rematch</span></div>
           <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
           <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
         </div>
@@ -2213,6 +2223,12 @@ class WraithPanel {
 
     this.el.styleChip.textContent = v.styleLabel || LEGIT.label;
     this.el.clock.textContent = Number.isFinite(v.clock) ? `${Math.round(v.clock)}s` : '—';
+    const plan = v.clockPlan || { active: false, state: 'none' };
+    this.el.clockCard.dataset.state = plan.state || 'none';
+    this.el.clockState.textContent = plan.active ? plan.state : 'no clock';
+    this.el.clockLeftCard.textContent = plan.active ? `${Math.round(plan.clock)}s` : '–';
+    this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
+    this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
     this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
     this.el.warn.title = warn;

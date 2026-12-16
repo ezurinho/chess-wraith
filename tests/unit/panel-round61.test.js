@@ -23,34 +23,57 @@ function boot(seed) {
   return bootSource(FRAGMENTS.map(read).join('\n'), { seed });
 }
 
-test('the rematch-first switch is off by default, saves and survives a reload', () => {
-  const { window, api, stop } = boot();
+test('the Tune Session card has no rematch or rematch-first switch', () => {
+  const { window, api, stop } = boot((store) => store.setItem(KEY, JSON.stringify({
+    preferRematch: true,
+    autoRematch: true,
+    stopAfterLosses: 4
+  })));
   try {
     api.state.autoPlay = false;
-    const sw = api.panel.panel.querySelector('[data-toggle="preferRematch"]');
-    assert.ok(sw, 'the Tune Session card has a rematch-first switch');
-    assert.equal(sw.getAttribute('aria-checked'), 'false');
-    assert.equal(api.cfg.preferRematch, false);
-    sw.dispatchEvent(new window.Event('click', { bubbles: true }));
-    assert.equal(api.cfg.preferRematch, true);
-    assert.equal(sw.getAttribute('aria-checked'), 'true');
-    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).preferRematch, true);
-    sw.dispatchEvent(new window.Event('click', { bubbles: true }));
-    assert.equal(api.cfg.preferRematch, false);
-    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).preferRematch, false);
+    assert.equal(api.panel.panel.querySelector('[data-toggle="preferRematch"]'), null);
+    assert.equal(api.panel.panel.querySelector('[data-toggle="autoRematch"]'), null);
+    assert.equal(api.panel.panel.querySelector('[data-toggle="autoNext"]'), null);
+    assert.equal(api.cfg.preferRematch, undefined, 'no rematch preference exists');
+    assert.equal(api.cfg.autoRematch, undefined, 'no stored autoRematch revives');
+    assert.equal(api.cfg.autoNext, true, 'auto next is fixed on');
+    assert.equal(api.cfg.stopAfterLosses, 4, 'the other session settings still load');
+    const stored = JSON.parse(window.localStorage.getItem(KEY));
+    assert.equal('preferRematch' in stored, false, 'the old key is dropped on save');
+    assert.equal('autoRematch' in stored, false, 'the old auto-rematch key is dropped on save');
+    assert.match(api.panel.panel.textContent, /next game, never rematch/i);
   } finally {
     stop();
   }
-  const second = boot((store) => store.setItem(KEY, JSON.stringify({ preferRematch: true })));
+});
+
+test('the Live clock card shows the reserve, move budget and pressure state', () => {
+  const { api, stop } = boot();
   try {
-    second.api.state.autoPlay = false;
-    assert.equal(second.api.cfg.preferRematch, true, 'a saved true is read back');
-    const sw = second.api.panel.panel.querySelector('[data-toggle="preferRematch"]');
-    assert.equal(sw.getAttribute('aria-checked'), 'true', 'and the switch shows it');
-    second.api.panel.render(second.api.statusView());
-    assert.equal(sw.getAttribute('aria-checked'), 'true', 'render keeps the saved value');
+    api.state.autoPlay = false;
+    api.state.clockSeconds = 20;
+    api.cfg.moveTimeMs = 700;
+    api.cfg.clockFloorSeconds = 12;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.clockCard.dataset.state, 'watch');
+    assert.equal(api.panel.el.clockState.textContent, 'watch');
+    assert.equal(api.panel.el.clockLeftCard.textContent, '20s');
+    assert.equal(api.panel.el.clockBudget.textContent, '700 ms');
+    assert.equal(api.panel.el.clockReserve.textContent, '7.0s kept');
+    api.state.clockSeconds = 8;
+    api.cfg.moveTimeMs = 900;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.clockCard.dataset.state, 'low');
+    assert.equal(api.panel.el.clockState.textContent, 'low');
+    assert.equal(api.panel.el.clockBudget.textContent, '650 ms');
+    assert.equal(api.panel.el.clockReserve.textContent, '2.8s kept');
+    api.state.clockSeconds = null;
+    api.panel.render(api.statusView());
+    assert.equal(api.panel.el.clockCard.dataset.state, 'none');
+    assert.equal(api.panel.el.clockState.textContent, 'no clock');
+    assert.equal(api.panel.el.clockLeftCard.textContent, '–');
   } finally {
-    second.stop();
+    stop();
   }
 });
 

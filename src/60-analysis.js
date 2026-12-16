@@ -333,7 +333,14 @@ function chooseMove(lines, cfg, opts = {}) {
   const chance = target > 0
     ? improvisationChance(target)
     : clamp((band - spread / 2) / 300, 0, 0.95);
-  if (chance > 0 && !decisive && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
+  // In time trouble the human variety is the first thing that goes: no
+  // deliberate miss, no improvised move, and a narrow slack window close to
+  // the first line, even for a level-play account whose band is wide.
+  // Winning on the flag is not a strength edge.
+  const clock = Number(opts.clockSeconds);
+  const floor = Math.max(3, Number(cfg.clockFloorSeconds) || 12);
+  const pressure = Number.isFinite(clock) && clock > 0 && clock <= floor;
+  if (chance > 0 && !pressure && !decisive && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {
       const pool = opts.improvise.filter((c) => c && c.uci && c.uci !== best.bestUci);
@@ -357,13 +364,16 @@ function chooseMove(lines, cfg, opts = {}) {
   // A deliberate miss. Only the weaker presets carry a rate, it is capped at
   // 2.5x the normal slack so it stays plausible for the level, and it never
   // throws away a forced mate.
-  if (profile.miss > 0 && Math.random() < profile.miss) {
+  if (profile.miss > 0 && !pressure && Math.random() < profile.miss) {
     const misses = legal.filter((c) => c.cpLoss > profile.slack && c.cpLoss <= profile.slack * 2.5);
     if (misses.length > 0) {
       const picked = weightedPick(misses.map((c) => ({ ...c, weight: 1 / (1 + c.cpLoss / 60) })));
       if (picked) return { line: picked.line, cpLoss: picked.cpLoss, reason: 'miss' };
     }
   }
+
+  const pickSlack = pressure ? Math.min(profile.slack, 12) : profile.slack;
+  const pressureGuard = pressure && cfg.blunderShield !== false;
 
   const eligible = [];
   for (const cand of legal) {
@@ -372,14 +382,14 @@ function chooseMove(lines, cfg, opts = {}) {
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
     const bookMove = Boolean(cand.line.opening && opts.openingShares);
-    if (cand.cpLoss > profile.slack + allowance) continue;
+    if (cand.cpLoss > pickSlack + allowance) continue;
     // Decided position: the best move, or a tie that costs nothing. The
     // account's own opening habit keeps its usual allowance.
     if (decisive && cand.cpLoss > 0 && !bookMove) continue;
     // The shield vetoes a loose move that changes the result, not one that
     // only changes the number: a 30 cp drift in a quiet game can stay, a 30 cp
     // drift that drops ten points of winning chances cannot.
-    if (shield && !bookMove && isBlunderMove(cand.cpLoss)) continue;
+    if ((shield || pressureGuard) && !bookMove && isBlunderMove(cand.cpLoss)) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);

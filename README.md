@@ -28,8 +28,9 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 - Four word tabs: Live, Tune, Info and Stats. AUTO plays the suggested move with the timing saved from your games; Stop pauses the tab and AFK keeps playing.
 - Seven skins in Tune (carbon dark by default, plus RGB with a live hue): `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in the row. The Board card also has the reply arrow switch: off draws only your move.
 - The Updates card checks the release and offers the install link for a newer tag. Settings and history stay per account.
-- Auto next, not auto rematch: when a game ends the script asks chess.com for the next game (the shortest `new X min` / `new game` / `play again` button) instead of pressing Rematch. Rematch is only pressed when `preferRematch` is turned on in the saved settings. A pressed button waits `rematchRetryMs` (default 12 s) before it tries the next one the site offers.
-- The **Session** card in Tune edits those settings: the rematch-first switch, the tilt guard (`stopAfterLosses`, default 3, 0 disables it) and the game cap (`sessionMaxGames`, default 0, 0 disables it).
+- Auto next only: when a game ends the script asks chess.com for the next game (the shortest `new X min` / `new game` / `play again` button). There is no auto-rematch or rematch-first switch; Rematch is never pressed automatically, and old saved rematch settings are dropped on load. A pressed button waits `rematchRetryMs` (default 12 s) before it tries the next one the site offers.
+- The **Session** card in Tune edits the session caps: the tilt guard (`stopAfterLosses`, default 3, 0 disables it) and the game cap (`sessionMaxGames`, default 0, 0 disables it).
+- Clock management: the **clock** card in Live shows the remaining time, the move budget and the reserve kept back. Below `clockFloorSeconds` (default 12 s) the search is bounded so the reserve stays untouched, the blunder shield vetoes loose moves even for weak level-play accounts, and the chooser narrows its human slack to near-equal moves. The panel marks the clock `ok`, `watch` or `low`.
 - Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. It lives in the saved settings.
 
 ## Run from source

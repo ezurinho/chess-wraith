@@ -164,7 +164,7 @@ const cfg = loadSettings(currentAccount());
 function enforceAuto() {
   cfg.alwaysAuto = true;
   cfg.autoPlayOnLoad = true;
-  cfg.autoRematch = true;
+  cfg.autoNext = true;
   // Stop kills AFK for this tab, but the next load re-arms AUTO, so AFK comes
   // back with it. A chip press clears the marker first: that one is a choice.
   if (cfg.afkStopped) {
@@ -173,7 +173,7 @@ function enforceAuto() {
     cfg.afkStopped = false;
   }
 }
-const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoRematch !== true;
+const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoNext !== true;
 enforceAuto();
 if (settingsNeedsSave || autoPinned) saveSettings(cfg);
 const engine = new WraithEngine();
@@ -789,7 +789,7 @@ function registerButler() {
     // "Why did it not rematch?" answered without reading the source: what the
     // picker would press right now, and what it would press after a decline.
     rematchButton: (skip) => {
-      const el = findRematchButton(skip, cfg.preferRematch);
+      const el = findRematchButton(skip);
       return el ? (el.textContent || '').trim() : null;
     },
     scan: () => runScan(),
@@ -973,7 +973,7 @@ function stopRematch(reason) {
 // rematch the opponent never accepts otherwise leaves the session parked on a
 // dead dialog with no way back.
 function pressRematch() {
-  const button = findRematchButton(state.rematchTriedTexts, cfg.preferRematch);
+  const button = findRematchButton(state.rematchTriedTexts);
   if (!button) {
     stopRematch('no next game button; retrying shortly');
     return;
@@ -1163,6 +1163,7 @@ function statusView() {
       || (snap && snap.turnCertain === false ? 'turn not readable; not playing' : ''),
     events: state.events,
     clock: state.clockSeconds,
+    clockPlan: clockPlan(state.clockSeconds, cfg),
     opponent: state.opponentRating,
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
@@ -1379,7 +1380,8 @@ function analyze(snapshot, force) {
     flipped: snapshot.flipped,
     depth: depthForAccount(cfg.maxDepth, anchor),
     clockSeconds: state.clockSeconds,
-    moveTimeMs: clockBoundMoveTime(phaseMoveTime(cfg.moveTimeMs, snapshot.fen, plyOf(snapshot)), state.clockSeconds),
+    clockFloorSeconds: cfg.clockFloorSeconds,
+    moveTimeMs: clockBoundMoveTime(phaseMoveTime(cfg.moveTimeMs, snapshot.fen, plyOf(snapshot)), state.clockSeconds, cfg.clockFloorSeconds),
     // Below the engine floor the move this account would play is not in the top
     // four at all: the four best lines are all good, which is why the panel used
     // to promise a 293 cp/move account and deliver ~60. Ten lines reach the size
@@ -1433,7 +1435,7 @@ function probeRequest(fen, uciMoves, uci) {
 }
 
 function probeBudgetMs() {
-  const paced = Math.round(searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds }) * 0.6);
+  const paced = Math.round(searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds, clockFloorSeconds: cfg.clockFloorSeconds }) * 0.6);
   return Math.max(80, Math.min(400, cfg.moveTimeMs, Math.max(180, paced)));
 }
 
@@ -2333,7 +2335,7 @@ function attachBoard(boardEl) {
 function stopAuto(hide) {
   state.autoPlay = false;
   cfg.autoPlayOnLoad = false;
-  cfg.autoRematch = false;
+  cfg.autoNext = false;
   // Stop is also the AFK kill switch: no hidden play, no keep-alive audio.
   cfg.afkKeepAlive = false;
   cfg.pauseWhenHidden = true;
@@ -2447,7 +2449,7 @@ function reportText() {
     state.events.length
       ? `history ${state.events.map((item) => `${eventLabel(item.at, Date.now())} ${item.text}`).join(' | ')}`
       : 'history empty',
-    `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds })}ms`,
+    `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds, clockFloorSeconds: cfg.clockFloorSeconds })}ms`,
     `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (pace && pace.medianMs ? 'acct' : 'learned') : 'default'}${pace && pace.session && pace.session.peakHour != null ? ` · usual hour ${pace.session.peakHour}` : ''}${pace && pace.at ? ` · read ${paceAgeText(pace.at, Date.now())}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} ${opening.games === 1 ? 'game' : 'games'})${state.probes ? ` · probe ${state.probes}` : ''}`

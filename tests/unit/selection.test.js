@@ -66,6 +66,41 @@ test('there is one way to play and there is no switch out of it', () => {
   assert.equal(profile.elo, 1425);
 });
 
+test('a low clock narrows the slack and vetoes blunders even for level play', () => {
+  const lines = [line('e2e4', 40), line('d2d4', 25), line('a2a3', 10)];
+  const cfg = { ...baseCfg, humanSlackCp: 120, targetElo: 0, levelPlay: true, blunderShield: true };
+  const opts = { accountElo: 850, top1Streak: 0, rng: () => 0.01 };
+  for (let i = 0; i < 60; i++) {
+    const low = api.chooseMove(lines, cfg, { ...opts, clockSeconds: 8 });
+    assert.equal(low.line.bestUci, 'e2e4', 'low clock keeps the move inside 12 cp');
+    assert.equal(low.cpLoss, 0);
+  }
+  // Low clock also suppresses the level-play "improvised" blunder path.
+  const improvised = [
+    { uci: 'h2h3', san: 'h3' },
+    { uci: 'g2g3', san: 'g3' }
+  ];
+  for (let i = 0; i < 20; i++) {
+    const low = api.chooseMove([line('e2e4', 20), line('d2d4', 20)], cfg, {
+      ...opts,
+      accountElo: 850,
+      clockSeconds: 6,
+      improvise: improvised,
+      rng: () => 0
+    });
+    assert.equal(low.improvised, undefined, 'no deliberate miss on a low clock');
+    assert.ok(low.cpLoss <= 12);
+  }
+  // A healthy clock still allows the full band.
+  let varied = false;
+  for (let i = 0; i < 120; i++) {
+    const normal = api.chooseMove(lines, cfg, { ...opts, clockSeconds: 120, rng: () => 0.99 });
+    if (normal.line.bestUci !== 'e2e4') varied = true;
+    assert.ok(normal.cpLoss <= cfg.humanSlackCp || normal.reason === 'level');
+  }
+  assert.ok(varied, 'a healthy clock keeps human variety');
+});
+
 test('the slack is the ceiling on how far a pick may drift from the best', () => {
   const lines = [line('e2e4', 40), line('d2d4', -90), line('a2a3', -300)];
   const narrow = { ...baseCfg, humanSlackCp: 30 };

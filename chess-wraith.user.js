@@ -62,10 +62,10 @@ const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 // The six hour timer is what browsers freeze in a background tab; the shortest
 // gap between two opportunistic checks (focus, visibility, reconnect) is this.
 const UPDATE_RECHECK_MS = 5 * 60 * 1000;
-// A rematch the opponent never accepts leaves the same dialog on screen. Twelve
-// seconds is long enough for chess.com to answer, short enough not to idle.
+// A next-game button the site never answers leaves the same dialog on screen.
+// Twelve seconds is long enough for chess.com to answer, short enough not to idle.
 const REMATCH_RETRY_MS = 12000;
-// Full AFK: a declined rematch or a dialog with no usable button is a wait, not
+// Full AFK: a declined next game or a dialog with no usable button is a wait, not
 // the end of the night. It is retried on a ladder: often enough to catch a late
 // opponent, rare enough not to hammer an empty table for hours.
 const REMATCH_COOLDOWNS = [30000, 60000, 120000, 300000];
@@ -115,19 +115,17 @@ const CONFIG = {
   // Tilt guard: stop the session after this many losses in a row. A win or a
   // draw clears the streak. Zero disables it.
   stopAfterLosses: 3,
-  // How long a pressed rematch waits before trying the next button the site
-  // offers (a declined rematch). Clamped by normalizeConfig.
+  // How long a pressed next-game button waits before trying the next one the
+  // site offers (a declined next game). Clamped by normalizeConfig.
   rematchRetryMs: 12000,
   // Written by the cap and read on the next boot. A reload must not rearm AUTO.
   sessionStopped: false,
   sessionStopReason: '',
 
-  // Next game is part of AUTO, not a separate switch: a finished game always asks
-  // for the next one. AFK only decides whether the tab keeps playing while hidden.
-  autoRematch: true,
-  // Auto-next, not auto-rematch: the button ladder asks for a new game (new
-  // opponent). Turn this on to press Rematch first like the old behaviour did.
-  preferRematch: false,
+  // Next game is part of AUTO, not a separate switch: a finished game always
+  // asks for the next one. Auto-rematch is gone: the ladder never presses the
+  // Rematch button, and an old stored switch for it is dropped on load.
+  autoNext: true,
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,
@@ -579,18 +577,44 @@ function searchBudgetMs(job) {
   const base = movetime * 6 + 6000;
   const clock = Number(job && job.clockSeconds);
   // Half the clock is already lost. Waiting longer than that for an engine that
-  // may be dead costs the game, not the move.
+  // may be dead costs the game, not the move. The floor reserve is kept out of
+  // the watchdog budget too, so a slow search cannot spend the safety margin.
   if (!Number.isFinite(clock) || clock <= 0) return base;
-  return Math.min(base, Math.max(1500, Math.round(clock * 500)));
+  const floor = clampInt(job && job.clockFloorSeconds, 0, 120, 0);
+  const reserve = Math.min(floor, clock * 0.35);
+  const spendable = Math.max(0, clock - reserve);
+  return Math.min(base, Math.max(900, Math.round(spendable * 600)));
 }
 
 // How long this move is allowed to search. The published budget assumes a full
 // clock; with four seconds left, a 900 ms search plus the click is a flag.
-function clockBoundMoveTime(moveTimeMs, clockSeconds) {
+// `floorSeconds` keeps a time reserve untouched: the search may spend at most
+// an eighth of what is left after the reserve, so the click and the visible
+// pause still fit.
+function clockBoundMoveTime(moveTimeMs, clockSeconds, floorSeconds = 0) {
   const move = clampInt(moveTimeMs, 120, 6000, 700);
   const clock = Number(clockSeconds);
   if (!Number.isFinite(clock) || clock <= 0) return move;
-  return Math.max(150, Math.min(move, Math.round(clock * 200)));
+  const floor = clampInt(floorSeconds, 0, 120, 0);
+  const reserve = Math.min(floor, clock * 0.35);
+  const spendable = Math.max(0, clock - reserve);
+  return Math.max(150, Math.min(move, Math.round(spendable * 125)));
+}
+
+// One place that turns the clock on the page into a plan the panel and the
+// chooser can read: reserved time, spendable time, the search budget and a
+// three-level state. No clock returns an inactive plan with null fields.
+function clockPlan(clockSeconds, cfg = {}) {
+  const clock = Number(clockSeconds);
+  if (!Number.isFinite(clock) || clock <= 0) {
+    return { active: false, clock: null, floor: 0, reserve: 0, spendable: 0, moveMs: null, state: 'none' };
+  }
+  const floor = clampInt(cfg.clockFloorSeconds, 3, 120, 12);
+  const reserve = Math.min(floor, clock * 0.35);
+  const spendable = Math.max(0, clock - reserve);
+  const moveMs = clockBoundMoveTime(cfg.moveTimeMs, clock, floor);
+  const state = clock <= floor ? 'low' : clock <= floor * 3 ? 'watch' : 'ok';
+  return { active: true, clock, floor, reserve, spendable, moveMs, state };
 }
 
 // The delay is the gap a person leaves between the opponent's move and their
@@ -878,8 +902,14 @@ function loadSettings(user) {
     merged.arrows = merged.arrows !== false;
     merged.replyArrow = merged.replyArrow !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
-    merged.autoRematch = Boolean(merged.autoRematch);
-  merged.preferRematch = Boolean(merged.preferRematch);
+    // Auto-next is always on; auto-rematch is gone. Old stored switches are
+    // dropped on load, never read back.
+    merged.autoNext = true;
+    if ('preferRematch' in merged || 'autoRematch' in merged) {
+      delete merged.preferRematch;
+      delete merged.autoRematch;
+      settingsNeedsSave = true;
+    }
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
     merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)
@@ -4373,7 +4403,14 @@ function chooseMove(lines, cfg, opts = {}) {
   const chance = target > 0
     ? improvisationChance(target)
     : clamp((band - spread / 2) / 300, 0, 0.95);
-  if (chance > 0 && !decisive && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
+  // In time trouble the human variety is the first thing that goes: no
+  // deliberate miss, no improvised move, and a narrow slack window close to
+  // the first line, even for a level-play account whose band is wide.
+  // Winning on the flag is not a strength edge.
+  const clock = Number(opts.clockSeconds);
+  const floor = Math.max(3, Number(cfg.clockFloorSeconds) || 12);
+  const pressure = Number.isFinite(clock) && clock > 0 && clock <= floor;
+  if (chance > 0 && !pressure && !decisive && Array.isArray(opts.improvise) && opts.improvise.length > 1) {
     const rnd = typeof opts.rng === 'function' ? opts.rng : Math.random;
     if (rnd() < chance) {
       const pool = opts.improvise.filter((c) => c && c.uci && c.uci !== best.bestUci);
@@ -4397,13 +4434,16 @@ function chooseMove(lines, cfg, opts = {}) {
   // A deliberate miss. Only the weaker presets carry a rate, it is capped at
   // 2.5x the normal slack so it stays plausible for the level, and it never
   // throws away a forced mate.
-  if (profile.miss > 0 && Math.random() < profile.miss) {
+  if (profile.miss > 0 && !pressure && Math.random() < profile.miss) {
     const misses = legal.filter((c) => c.cpLoss > profile.slack && c.cpLoss <= profile.slack * 2.5);
     if (misses.length > 0) {
       const picked = weightedPick(misses.map((c) => ({ ...c, weight: 1 / (1 + c.cpLoss / 60) })));
       if (picked) return { line: picked.line, cpLoss: picked.cpLoss, reason: 'miss' };
     }
   }
+
+  const pickSlack = pressure ? Math.min(profile.slack, 12) : profile.slack;
+  const pressureGuard = pressure && cfg.blunderShield !== false;
 
   const eligible = [];
   for (const cand of legal) {
@@ -4412,14 +4452,14 @@ function chooseMove(lines, cfg, opts = {}) {
     // allowance is what makes the repertoire playable instead of decorative.
     const allowance = cand.line.opening && opts.openingShares ? 70 : 0;
     const bookMove = Boolean(cand.line.opening && opts.openingShares);
-    if (cand.cpLoss > profile.slack + allowance) continue;
+    if (cand.cpLoss > pickSlack + allowance) continue;
     // Decided position: the best move, or a tie that costs nothing. The
     // account's own opening habit keeps its usual allowance.
     if (decisive && cand.cpLoss > 0 && !bookMove) continue;
     // The shield vetoes a loose move that changes the result, not one that
     // only changes the number: a 30 cp drift in a quiet game can stay, a 30 cp
     // drift that drops ten points of winning chances cannot.
-    if (shield && !bookMove && isBlunderMove(cand.cpLoss)) continue;
+    if ((shield || pressureGuard) && !bookMove && isBlunderMove(cand.cpLoss)) continue;
     // In the opening the account's own move is the evidence, not the eval spread:
     // a pet line that costs 80 cp is still the line this player plays every game.
     const spread = cand.line.opening && opts.openingShares ? Math.max(120, profile.slack * 3) : Math.max(18, profile.slack / 2);
@@ -5780,9 +5820,8 @@ function saveReportHistory(user, list) {
 // one a person would press, and keep the tab from being frozen while you are
 // not looking. Nothing here guesses at account data.
 
-// Auto-next, not auto-rematch: the script asks the site for the next game
-// instead of a rematch against the same opponent. Rematch is still in the
-// ladder but only reachable when the user turns `preferRematch` on.
+// Auto-next only: the script asks the site for the next game (a new opponent)
+// and never presses Rematch. There is no switch to bring auto-rematch back.
 const NEXT_GAME_PRIORITY = [
   'next game',
   'new 5 min',
@@ -5794,13 +5833,11 @@ const NEXT_GAME_PRIORITY = [
   'new 30 min'
 ];
 
-const REMATCH_PRIORITY = ['rematch', ...NEXT_GAME_PRIORITY];
-
-// Pure: given the visible candidates, which one would a person press? The
-// shortest new game by default; Rematch first only with `preferRematch`.
+// Pure: given the visible candidates, which next game would a person press?
+// The shortest new game only; Rematch is not in the ladder and never chosen.
 // Disabled candidates are ignored, and the list order is only a tie-breaker.
 // `skipTexts` is how a declined button moves on to the next one the site offers.
-function pickRematchButton(candidates, skipTexts, preferRematch = false) {
+function pickRematchButton(candidates, skipTexts) {
   if (!Array.isArray(candidates) || candidates.length === 0) return -1;
   const skip = new Set(
     (Array.isArray(skipTexts) ? skipTexts : [])
@@ -5816,8 +5853,7 @@ function pickRematchButton(candidates, skipTexts, preferRematch = false) {
     .filter((item) => item.text && !item.disabled && !skip.has(item.text));
   if (usable.length === 0) return -1;
 
-  const ladder = preferRematch === true ? REMATCH_PRIORITY : NEXT_GAME_PRIORITY;
-  for (const wanted of ladder) {
+  for (const wanted of NEXT_GAME_PRIORITY) {
     const exact = usable.find((item) => item.text === wanted);
     if (exact) return exact.index;
     const partial = usable.find((item) => item.text.includes(wanted));
@@ -5846,7 +5882,7 @@ function delayRange(value, fallback) {
   // Number('') is 0 and Number(true) is 1: both made a corrupt pair look finite
   // and let setTimeout fire almost at once.
   if (pair.some((n) => n === null)) return fallback;
-  // A stored 0 is a rematch loop and a stored 1e12 is a stalled session; keep
+  // A stored 0 is a click loop and a stored 1e12 is a stalled session; keep
   // the pause inside a range a person could have chosen.
   const clamp = (ms) => Math.min(MAX_GAME_DELAY_MS, Math.max(MIN_GAME_DELAY_MS, ms));
   return [clamp(Math.min(pair[0], pair[1])), clamp(Math.max(pair[0], pair[1]))];
@@ -5940,13 +5976,13 @@ function visibleButtons() {
 
 // The element to click, or null. Kept separate from pickRematchButton so the
 // decision itself stays testable without a DOM.
-function findRematchButton(skipTexts, preferRematch = false) {
+function findRematchButton(skipTexts) {
   const nodes = visibleButtons();
   const candidates = nodes.map((el) => ({
     text: (el.textContent || '').trim(),
     disabled: Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true'
   }));
-  const index = pickRematchButton(candidates, skipTexts, preferRematch);
+  const index = pickRematchButton(candidates, skipTexts);
   return index >= 0 ? nodes[index] : null;
 }
 
@@ -6841,6 +6877,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .card-s[data-state="ok"]{color:var(--acc)}
 .card-s[data-state="warn"]{color:var(--ink-warn)}
 .card-s[data-state="bad"]{color:var(--ink-bad)}
+.card.clock-card[data-state="watch"] .card-s{color:var(--ink-warn)}
+.card.clock-card[data-state="low"] .card-s{color:var(--ink-bad)}
+.card.clock-card[data-state="low"]::before{background:var(--bad)}
 @keyframes nt-spin{to{transform:rotate(360deg)}}
 
 /* A 360 px screen is a real target, not a squeezed desktop. The panel keeps a
@@ -7031,6 +7070,14 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
           </div>
         </div>
+        <div class="card clock-card" data-el="clockCard">
+          <div class="card-h"><span class="card-t">clock</span><span class="card-s" data-el="clockState">no clock</span></div>
+          <div class="rows">
+            <div class="row"><span>left</span><b data-el="clockLeftCard">–</b></div>
+            <div class="row"><span>move budget</span><b data-el="clockBudget">–</b></div>
+            <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Account</span><span class="card-s">profile only</span></div>
           <div class="rows">
@@ -7071,8 +7118,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
         </div>
         <div class="card">
-          <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game and stops</span></div>
-          <div class="set"><span class="set-lbl">Rematch first<i>press Rematch instead of a new game</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="preferRematch" aria-checked="false" aria-label="Rematch first"></button></span></div>
+          <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game, never rematch</span></div>
           <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
           <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
         </div>
@@ -8518,6 +8564,12 @@ class WraithPanel {
 
     this.el.styleChip.textContent = v.styleLabel || LEGIT.label;
     this.el.clock.textContent = Number.isFinite(v.clock) ? `${Math.round(v.clock)}s` : '—';
+    const plan = v.clockPlan || { active: false, state: 'none' };
+    this.el.clockCard.dataset.state = plan.state || 'none';
+    this.el.clockState.textContent = plan.active ? plan.state : 'no clock';
+    this.el.clockLeftCard.textContent = plan.active ? `${Math.round(plan.clock)}s` : '–';
+    this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
+    this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
     this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
     this.el.warn.title = warn;
@@ -9079,7 +9131,7 @@ const cfg = loadSettings(currentAccount());
 function enforceAuto() {
   cfg.alwaysAuto = true;
   cfg.autoPlayOnLoad = true;
-  cfg.autoRematch = true;
+  cfg.autoNext = true;
   // Stop kills AFK for this tab, but the next load re-arms AUTO, so AFK comes
   // back with it. A chip press clears the marker first: that one is a choice.
   if (cfg.afkStopped) {
@@ -9088,7 +9140,7 @@ function enforceAuto() {
     cfg.afkStopped = false;
   }
 }
-const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoRematch !== true;
+const autoPinned = cfg.alwaysAuto !== true || cfg.autoPlayOnLoad !== true || cfg.autoNext !== true;
 enforceAuto();
 if (settingsNeedsSave || autoPinned) saveSettings(cfg);
 const engine = new WraithEngine();
@@ -9704,7 +9756,7 @@ function registerButler() {
     // "Why did it not rematch?" answered without reading the source: what the
     // picker would press right now, and what it would press after a decline.
     rematchButton: (skip) => {
-      const el = findRematchButton(skip, cfg.preferRematch);
+      const el = findRematchButton(skip);
       return el ? (el.textContent || '').trim() : null;
     },
     scan: () => runScan(),
@@ -9888,7 +9940,7 @@ function stopRematch(reason) {
 // rematch the opponent never accepts otherwise leaves the session parked on a
 // dead dialog with no way back.
 function pressRematch() {
-  const button = findRematchButton(state.rematchTriedTexts, cfg.preferRematch);
+  const button = findRematchButton(state.rematchTriedTexts);
   if (!button) {
     stopRematch('no next game button; retrying shortly');
     return;
@@ -10078,6 +10130,7 @@ function statusView() {
       || (snap && snap.turnCertain === false ? 'turn not readable; not playing' : ''),
     events: state.events,
     clock: state.clockSeconds,
+    clockPlan: clockPlan(state.clockSeconds, cfg),
     opponent: state.opponentRating,
     boardRating: state.boardRating,
     estimate: state.oppEloEstimate,
@@ -10294,7 +10347,8 @@ function analyze(snapshot, force) {
     flipped: snapshot.flipped,
     depth: depthForAccount(cfg.maxDepth, anchor),
     clockSeconds: state.clockSeconds,
-    moveTimeMs: clockBoundMoveTime(phaseMoveTime(cfg.moveTimeMs, snapshot.fen, plyOf(snapshot)), state.clockSeconds),
+    clockFloorSeconds: cfg.clockFloorSeconds,
+    moveTimeMs: clockBoundMoveTime(phaseMoveTime(cfg.moveTimeMs, snapshot.fen, plyOf(snapshot)), state.clockSeconds, cfg.clockFloorSeconds),
     // Below the engine floor the move this account would play is not in the top
     // four at all: the four best lines are all good, which is why the panel used
     // to promise a 293 cp/move account and deliver ~60. Ten lines reach the size
@@ -10348,7 +10402,7 @@ function probeRequest(fen, uciMoves, uci) {
 }
 
 function probeBudgetMs() {
-  const paced = Math.round(searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds }) * 0.6);
+  const paced = Math.round(searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds, clockFloorSeconds: cfg.clockFloorSeconds }) * 0.6);
   return Math.max(80, Math.min(400, cfg.moveTimeMs, Math.max(180, paced)));
 }
 
@@ -11248,7 +11302,7 @@ function attachBoard(boardEl) {
 function stopAuto(hide) {
   state.autoPlay = false;
   cfg.autoPlayOnLoad = false;
-  cfg.autoRematch = false;
+  cfg.autoNext = false;
   // Stop is also the AFK kill switch: no hidden play, no keep-alive audio.
   cfg.afkKeepAlive = false;
   cfg.pauseWhenHidden = true;
@@ -11362,7 +11416,7 @@ function reportText() {
     state.events.length
       ? `history ${state.events.map((item) => `${eventLabel(item.at, Date.now())} ${item.text}`).join(' | ')}`
       : 'history empty',
-    `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds })}ms`,
+    `clock ${Number.isFinite(state.clockSeconds) ? Math.round(state.clockSeconds) + 's' : 'none'} · last delay ${Math.round(state.lastDelayMs || 0)}ms · search ${Math.round(state.lastSearchMs || 0)}ms · search budget ${searchBudgetMs({ moveTimeMs: cfg.moveTimeMs, clockSeconds: state.clockSeconds, clockFloorSeconds: cfg.clockFloorSeconds })}ms`,
     `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (pace && pace.medianMs ? 'acct' : 'learned') : 'default'}${pace && pace.session && pace.session.peakHour != null ? ` · usual hour ${pace.session.peakHour}` : ''}${pace && pace.at ? ` · read ${paceAgeText(pace.at, Date.now())}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} ${opening.games === 1 ? 'game' : 'games'})${state.probes ? ` · probe ${state.probes}` : ''}`

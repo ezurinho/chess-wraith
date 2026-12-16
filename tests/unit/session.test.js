@@ -79,7 +79,7 @@ test('a finished game with AFK on presses the button a person would press', asyn
     '<button class="cc-button-component">Rematch</button>' +
     '<button class="cc-button-component">New 5 min</button></div></div></div>');
   try {
-    api.cfg.autoRematch = true;
+    api.cfg.autoNext = true;
     // The first scan may already have seen the dialog while AFK was off; make
     // the next one a fresh transition, which is what queues the next game.
     api.state.gameOverSeen = false;
@@ -91,7 +91,7 @@ test('a finished game with AFK on presses the button a person would press', asyn
     // The human delay is 1.7–4.2 s and the scan runs every 2 s; the budget has
     // to cover the worst case, not the average one.
     const ok = await until(() => pressed.length > 0, 15000);
-    assert.ok(ok, `no rematch; afk=${api.cfg.autoRematch} warn=${api.state.warn} seen=${api.state.gameOverSeen} tried=${api.state.rematchTried}` +
+    assert.ok(ok, `no rematch; afk=${api.cfg.autoNext} warn=${api.state.warn} seen=${api.state.gameOverSeen} tried=${api.state.rematchTried}` +
       ` scanning=${Boolean(api.state.analysis)} thinking=${api.state.thinking} lastScanAt=${api.state.lastScanAt} modal=${window.document.querySelectorAll('.game-over-modal-title-component').length}`);
     assert.deepEqual(pressed, ['New 5 min'], 'auto next picks the new game, never the rematch');
     // `gameOverSeen` and the rematch counters are deliberately not asserted: a
@@ -115,7 +115,7 @@ test('a reload after Stop re-arms AUTO and AFK together', async () => {
     store.setItem('chess-wraith-settings-v1:tester', JSON.stringify({
       fullAfkMigrated: true,
       autoPlayOnLoad: false,
-      autoRematch: false,
+      autoNext: false,
       afkKeepAlive: false,
       pauseWhenHidden: true,
       afkStopped: true
@@ -203,7 +203,7 @@ test('a reload on the game over dialog does not count that game twice', async ()
     }));
   });
   try {
-    api.cfg.autoRematch = false;
+    api.cfg.autoNext = false;
     assert.equal(await until(() => api.state.snapshot && api.state.gameOverSeen, 9000), true, 'the dialog is seen');
     await wait(400);
     assert.equal(api.state.gamesPlayed, 7, 'the session came back unchanged');
@@ -405,14 +405,14 @@ test('a stored off switch cannot turn AUTO off', async () => {
   const { api, stop } = boot(PAGE, (store) => {
     store.setItem('chess-wraith-settings-v1:tester', JSON.stringify({
       autoPlayOnLoad: false,
-      autoRematch: false,
+      autoNext: false,
       alwaysAuto: false
     }));
   });
   try {
     assert.equal(api.state.autoPlay, true, 'the page boots with AUTO on');
     assert.equal(api.cfg.autoPlayOnLoad, true, 'the stored false was pinned');
-    assert.equal(api.cfg.autoRematch, true, 'a finished game still queues the next one');
+    assert.equal(api.cfg.autoNext, true, 'a finished game still queues the next one');
     assert.equal(api.cfg.alwaysAuto, true);
   } finally {
     stop();
@@ -439,13 +439,13 @@ test('the panic key stops the session instead of only hiding the panel', () => {
   const { window, api, stop } = boot();
   try {
     api.state.autoPlay = true;
-    api.cfg.autoRematch = true;
+    api.cfg.autoNext = true;
     api.cfg.autoPlayOnLoad = true;
     api.cfg.afkKeepAlive = true;
     api.cfg.pauseWhenHidden = false;
     window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', altKey: true, shiftKey: true }));
     assert.equal(api.state.autoPlay, false, 'auto play is off');
-    assert.equal(api.cfg.autoRematch, false, 'the rematch is disarmed while stopped');
+    assert.equal(api.cfg.autoNext, false, 'the rematch is disarmed while stopped');
     assert.equal(api.cfg.autoPlayOnLoad, false, 'and it will not re-arm on the next load');
     assert.equal(api.cfg.afkKeepAlive, false, 'keep-alive audio is off');
     assert.equal(api.cfg.pauseWhenHidden, true, 'hidden play is off');
@@ -467,7 +467,7 @@ test('a game played as black scores from the colour on screen, not a default', a
     '<div class="game-over-modal-subtitle-component">by checkmate</div></div></div></div></div>';
   const { api, stop } = boot(html);
   try {
-    api.cfg.autoRematch = false;
+    api.cfg.autoNext = false;
     assert.equal(await until(() => api.state.gameOverSeen && api.state.snapshot), true, 'the dialog is seen');
     assert.equal(api.state.snapshot.flipped, true, 'the snapshot knows the board is flipped');
     assert.equal(api.state.results.loss, 1, 'White won and we are Black');
