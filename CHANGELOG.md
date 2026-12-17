@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.112.1 - 2026-12-17
+
+- Drill forecast: a drill marked done is counted in the day it is due (1d, 3d...) instead of today, and the queue rows and forecast repaint right after done or again.
+
 ## 1.112.0 - 2026-12-17
 
 - Drill forecast: the stats panel shows when drill cards are due (today, tomorrow, this week) and which opening comes next, read from the spaced-review queue. 160 ms opacity and transform reveal, off under reduce-motion.
