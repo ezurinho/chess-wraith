@@ -10,7 +10,7 @@ It shows the evaluation, the best move and the candidate lines, and it can play 
 
 **[1.112.2](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.2) · 2026-12-17**
 
-- build: refresh update.json for the new userscript hash
+- The header update pill shows its label (`updates`, the newer version, or the short check) at every width; it only pulses when a newer release exists. The title keeps its room at 1920, and `docs/renders/stats-forecast-*.png` (1920, 1440, 390) are tracked.
 - ui: show the update pill label in the header and add the drill forecast renders
 
 [Full changelog](CHANGELOG.md)
