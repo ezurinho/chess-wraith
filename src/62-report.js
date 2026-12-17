@@ -2065,8 +2065,11 @@ function reportDrillForecast(queue, now = Date.now()) {
   for (const card of cards) {
     const due = Number(card && card.due);
     if (!Number.isFinite(due) || due <= 0 || due > at + 7 * DRILL_DAY_MS) continue;
-    const offset = Math.floor((due - at) / DRILL_DAY_MS);
-    if (offset < 0) { days[0] += 1; late += 1; } else days[offset] += 1;
+    if (due <= at) { days[0] += 1; if (due < at) late += 1; continue; }
+    // Same day count the queue row shows: a drill marked done a moment ago is
+    // due in 1d, not today just because a few milliseconds have passed.
+    const offset = Math.min(7, Math.round((due - at) / DRILL_DAY_MS));
+    days[offset] += 1;
   }
   const week = days.slice(1).reduce((sum, n) => sum + n, 0);
   const peak = Math.min(7, days.reduce((best, n, i) => (n > days[best] ? i : best), 0));

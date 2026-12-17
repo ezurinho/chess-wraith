@@ -2015,7 +2015,11 @@ class WraithPanel {
         const done = drillMarkWithLog(current, readDrillLog(acct), card.key, action, Date.now());
         saveDrillState(acct, done.state);
         saveDrillLog(acct, done.log);
-        this.render(this.lastView);
+        // The next render must rebuild both the rows and the forecast from the
+        // saved state: the cached keys otherwise keep the old due dates.
+        this.drillKey = '';
+        this.forecastKey = '';
+        this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
       };
       done.addEventListener('click', () => mark('done'));
       again.addEventListener('click', () => mark('again'));
