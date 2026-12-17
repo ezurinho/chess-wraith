@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.112.0 - 2026-12-17
+
+- Drill forecast: the stats panel shows when drill cards are due (today, tomorrow, this week) and which opening comes next, read from the spaced-review queue. 160 ms opacity and transform reveal, off under reduce-motion.
+- Tests: new `tests/unit/drill-forecast.test.js`; live harness updated; renders refreshed.
+
 ## 1.111.0 - 2026-12-16
 
 - chess 1.111.0: Drill queue card turns Study plan leaks into a per-account spaced review with done (1, 3, 7, 14, 30 days), again reset and opening filter

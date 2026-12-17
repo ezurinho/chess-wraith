@@ -849,6 +849,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyReviews,
+    copyDrills,
     copyStatsJson,
     copyFen,
     copyPgn,
@@ -2573,6 +2574,27 @@ async function copyStats() {
   });
 }
 
+// The drill queue as a plain-text checklist: the same filtered queue the Stats
+// card paints, due first, one line per drill.
+async function copyDrills() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  const filter = panel && panel.filter ? panel.filter : { color: 'all', opening: 'all' };
+  const filtered = filterReports(list, filter.color, filter.opening);
+  const queue = list.length ? reportDrillQueue(filtered, readDrillState(currentAccount()), Date.now()) : null;
+  const text = queue ? drillQueueText(queue) : '';
+  if (!text) {
+    state.warn = 'no drills to copy yet';
+    refreshPanel();
+    return;
+  }
+  const count = queue.cards.length;
+  await copyConfirmed(text, {
+    label: 'chess-wraith drill plan',
+    done: `drill plan copied (${count} drill${count === 1 ? '' : 's'})`,
+    empty: 'no drills to copy yet',
+  });
+}
+
 // The reviewed games only, as CSV. Building the export from the same helper the
 // unit tests cover keeps the clipboard text and the archive copy identical.
 async function copyReviews() {
@@ -2760,6 +2782,7 @@ const panel = new WraithPanel(cfg, {
   copyReport,
   copyStats,
   copyReviews,
+  copyDrills,
   copyStatsJson,
   copyFen,
   copyPgn,
@@ -2775,7 +2798,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

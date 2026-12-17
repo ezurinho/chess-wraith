@@ -3015,6 +3015,113 @@ check('round 74: the Drill queue paints, saves spaced review and fits three size
   await page.resetViewport();
 });
 
+check('round 75: the Drill queue forecast, action log and copy plan work and fit three sizes', async (page) => {
+  await page.navigate();
+  const now = Date.now();
+  const archive = [
+    { result: 'loss', color: 'white', opening: 'e4', myAcpl: 120, at: now - 3 * 86400000, review: {
+      errors: 3, blunder: 2, accuracy: 55,
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 300, errors: 3, moves: 3 },
+      phases: { opening: { lost: 20, errors: 0, moves: 4 }, middle: { lost: 300, errors: 3, moves: 3 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 4, under30: { moves: 3, errors: 2, blunders: 1, lost: 200, accuracy: 50, accuracyMoves: 3 }, under15: { moves: 1, errors: 1, blunders: 1, lost: 100, accuracy: 20, accuracyMoves: 1 } }
+    } },
+    { result: 'loss', color: 'white', opening: 'e4', myAcpl: 110, at: now - 2 * 86400000, review: {
+      errors: 2, blunder: 1, accuracy: 62,
+      pattern: { key: 'phase:middle', label: 'middle game', lens: 'phase', lost: 200, errors: 2, moves: 2 },
+      phases: { opening: { lost: 10, errors: 0, moves: 3 }, middle: { lost: 200, errors: 2, moves: 2 }, endgame: { lost: 0, errors: 0, moves: 0 } },
+      timePressure: { timed: 4, under30: { moves: 1, errors: 0, blunders: 0, lost: 0, accuracy: 80, accuracyMoves: 1 }, under15: { moves: 0, errors: 0, blunders: 0, lost: 0, accuracy: null, accuracyMoves: 0 } }
+    } }
+  ];
+  const out = await page.evaluate(`(async () => {
+    const archive = ${JSON.stringify(archive)};
+    Object.keys(window.localStorage).filter((key) => key.includes(':drill')).forEach((key) => window.localStorage.removeItem(key));
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const settle = async () => { for (let i = 0; i < 8; i += 1) await wait(260); };
+    await settle();
+    const bars = () => [...el.drillForecastBars.children];
+    const before = {
+      line: el.drillForecastLine.textContent,
+      week: el.drillForecastWeek.textContent,
+      cols: bars().length,
+      counts: bars().map((col) => col.querySelector('b').textContent || '0'),
+      today: bars()[0].dataset.today,
+      aria: el.drillForecast.getAttribute('aria-label'),
+      copy: el.copyDrills.textContent
+    };
+    el.drillList.querySelector('.drill-btn').click();
+    await settle();
+    const logKey = Object.keys(window.localStorage).find((key) => key.includes(':drill-log:'));
+    const after = {
+      line: el.drillForecastLine.textContent,
+      counts: bars().map((col) => col.querySelector('b').textContent || '0'),
+      log: logKey ? JSON.parse(window.localStorage.getItem(logKey)) : null
+    };
+    return { before, after };
+  })()`);
+  assert.equal(out.before.cols, 8);
+  assert.equal(out.before.line, '4 due · 0 this week');
+  assert.match(out.before.week, /^peak day \+0d$/);
+  assert.deepEqual(out.before.counts, ['4', '0', '0', '0', '0', '0', '0', '0']);
+  assert.equal(out.before.today, '1');
+  assert.match(out.before.aria, /^Next seven days: today 4, in 1d 0/);
+  assert.equal(out.before.copy, 'copy plan');
+  assert.equal(out.after.line, '3 due · 1 this week');
+  assert.deepEqual(out.after.counts, ['3', '1', '0', '0', '0', '0', '0', '0']);
+  assert.ok(out.after.log && out.after.log.length === 1 && out.after.log[0].action === 'done', 'the action is saved in the drill log');
+
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.cfg.panelW = null;
+      p.cfg.panelH = null;
+      p.panel.style.width = '';
+      p.panel.style.height = '';
+      p.setTab('stats', false);
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 320))');
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.drillList.closest('.card');
+      const views = p.el.drillList.closest('.views');
+      views.scrollTop = 0;
+      views.scrollTop = card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      void views.offsetHeight;
+      const f = p.el.drillForecast.getBoundingClientRect();
+      const c = card.getBoundingClientRect();
+      const bars = p.el.drillForecastBars;
+      const cols = [...bars.children];
+      const overflowX = cols.some((col) => col.getBoundingClientRect().right > bars.getBoundingClientRect().right + 1);
+      const copy = p.el.copyDrills.getBoundingClientRect();
+      return {
+        cardOverflow: card.scrollWidth - card.clientWidth,
+        viewsOverflow: views.scrollWidth - views.clientWidth,
+        forecastInside: f.left >= c.left - 1 && f.right <= c.right + 1,
+        overflowX,
+        copyVisible: copy.width > 0 && copy.height > 0 && copy.right <= c.right + 1,
+        vw: window.innerWidth
+      };
+    })()`);
+    assert.equal(fit.vw, w, `the screen is really ${w} px`);
+    assert.ok(fit.cardOverflow <= 1, `the Drill queue card fits at ${w}: ${fit.cardOverflow}`);
+    assert.ok(fit.viewsOverflow <= 1, `no Stats overflow at ${w}: ${fit.viewsOverflow}`);
+    assert.equal(fit.forecastInside, true, `the forecast stays inside the card at ${w}`);
+    assert.equal(fit.overflowX, false, `the forecast columns stay inside the bar strip at ${w}`);
+    assert.equal(fit.copyVisible, true, `the copy plan button is visible at ${w}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-forecast-${w}x${h}.png`));
+    }
+  }
+  await page.resetViewport();
+});
+
 check('the panel fits 1920, 1366, 1280 and 1024 wide screens', async (page) => {
   await page.navigate();
   const sizes = [{ w: 1920, h: 1080 }, { w: 1366, h: 768 }, { w: 1280, h: 720 }, { w: 1024, h: 768 }];

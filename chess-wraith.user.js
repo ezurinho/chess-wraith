@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.111.0
+// @version      1.112.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.111.0';
+const VERSION = '1.112.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -168,7 +168,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.111.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.112.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -6991,6 +6991,67 @@ function saveDrillState(user, state) {
   }
 }
 
+// Per-account history of done and again marks: at most the newest 200 rows so a
+// long year of drills cannot fill the origin's storage quota.
+const DRILL_LOG_LIMIT = 200;
+
+function drillLogKey(user) {
+  const name = normalizeAccountName(user);
+  return `${STORAGE_KEY}:drill-log:${name || 'anonymous'}`;
+}
+
+function cleanDrillLog(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const action = item.action === 'done' || item.action === 'again' ? item.action : null;
+    const key = typeof item.key === 'string' ? item.key.trim() : '';
+    const at = Number(item.at);
+    if (!action || !key || key.length > 80 || !Number.isFinite(at) || at <= 0) continue;
+    out.push({ key, action, at: Math.trunc(at) });
+  }
+  return out.slice(-DRILL_LOG_LIMIT);
+}
+
+function readDrillLog(user) {
+  try {
+    const raw = localStorage.getItem(drillLogKey(user));
+    if (!raw) return [];
+    return cleanDrillLog(JSON.parse(raw));
+  } catch (error) {
+    return [];
+  }
+}
+
+function saveDrillLog(user, list) {
+  try {
+    const clean = cleanDrillLog(list);
+    if (!clean.length) localStorage.removeItem(drillLogKey(user));
+    else localStorage.setItem(drillLogKey(user), JSON.stringify(clean));
+  } catch (error) {
+    /* storage blocked: the queue still shows, without history */
+  }
+}
+
+// One queue action: the new state plus the new log, as an append of the
+// mark's own action with its timestamp. Existing rows stay untouched.
+function drillMarkWithLog(state, log, key, action, now = Date.now()) {
+  const next = drillMark(state, key, action, now);
+  const prev = cleanDrillLog(log);
+  if (typeof key !== 'string' || !key || next[key] === undefined) return { state: next, log: prev };
+  if (JSON.stringify(next) === JSON.stringify(cleanDrillState(state))) return { state: next, log: prev };
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  return {
+    state: next,
+    log: cleanDrillLog(prev.concat([{
+      key,
+      action: action === 'again' ? 'again' : 'done',
+      at
+    }]))
+  };
+}
+
 // Advance or reset one drill without mutating the stored state.
 function drillMark(state, key, action, now = Date.now()) {
   const next = Object.assign({}, cleanDrillState(state));
@@ -7048,6 +7109,48 @@ function reportDrillQueue(list, state = {}, now = Date.now()) {
       ? `${cards.length} drill${cards.length === 1 ? '' : 's'} from this filter. done advances 1, 3, 7, 14 and 30 days; again resets to today.`
       : plan.detail
   };
+}
+
+// Seven-day review forecast counted from the queue's own due dates: bucket 0
+// is everything already due today, then one bucket per local day ahead. A
+// drill due further out than a week is not in any bucket; the window total
+// counts every bucket and the week total is buckets 1 to 7.
+function reportDrillForecast(queue, now = Date.now()) {
+  const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const days = new Array(8).fill(0);
+  let late = 0;
+  for (const card of cards) {
+    const due = Number(card && card.due);
+    if (!Number.isFinite(due) || due <= 0 || due > at + 7 * DRILL_DAY_MS) continue;
+    const offset = Math.floor((due - at) / DRILL_DAY_MS);
+    if (offset < 0) { days[0] += 1; late += 1; } else days[offset] += 1;
+  }
+  const week = days.slice(1).reduce((sum, n) => sum + n, 0);
+  const peak = Math.min(7, days.reduce((best, n, i) => (n > days[best] ? i : best), 0));
+  return {
+    days,
+    due: days[0],
+    week,
+    total: days.reduce((sum, n) => sum + n, 0),
+    late,
+    peak,
+    label: cards.length ? `${days[0]} due · ${week} this week` : '–'
+  };
+}
+
+// The queue as a plain-text checklist: the due-first order the card shows, an
+// empty box per line and the box and due date at the end. Nothing that is not
+// in the queue is written, so an empty queue returns an empty string.
+function drillQueueText(queue) {
+  const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
+  if (!cards.length) return '';
+  const title = queue && typeof queue.label === 'string' && queue.label ? queue.label : '';
+  const lines = [title ? `Drill queue: ${title}` : 'Drill queue'];
+  for (const card of cards) {
+    lines.push(`[ ] ${card.title} · ${card.dueLabel} · box ${card.box}/${DRILL_INTERVALS.length}`);
+  }
+  return lines.join('\n');
 }
 
 const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
@@ -8166,6 +8269,17 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .drill-btn:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-dim)}
 .drill-btn:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 @media (max-width:420px){.drill-row{grid-template-columns:minmax(0,1fr)}.drill-acts{justify-content:flex-start}}
+.drill-forecast{display:grid;gap:4px;margin:0 0 7px}
+.drill-forecast-bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:30px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
+.drill-forecast-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%;min-width:0}
+.drill-forecast-col b{font:600 8px/1 var(--font-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.drill-forecast-col i{display:block;width:100%;max-width:16px;min-height:2px;background:var(--acc);border-radius:2px 2px 0 0;transform-origin:50% 100%;transition:transform .16s ease-out}
+.drill-forecast-col[data-today="1"] i{background:var(--ink-2)}
+.drill-forecast-col.zero b{color:var(--dim-2);font-weight:500}
+.drill-forecast-col.zero i{background:var(--line-strong)}
+.drill-forecast-caption{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font:600 8px/1.3 var(--font-mono);color:var(--dim-2);text-transform:lowercase}
+.drill-forecast-caption b{color:var(--acc)}
+@media (prefers-reduced-motion: reduce){.drill-forecast-col i{transition:none}}
 .review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
 .review-tip[hidden]{display:none}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
@@ -8824,7 +8938,14 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Drill queue</span><span class="card-s" data-el="drillSamples">from your games</span></div>
           <div class="spread-cap"><span>spaced review</span><b data-el="drillSummary">–</b></div>
+          <div class="drill-forecast" data-el="drillForecast" role="img" aria-label="No drills due in the next seven days">
+            <div class="drill-forecast-bars" data-el="drillForecastBars"></div>
+            <div class="drill-forecast-caption"><span data-el="drillForecastLine">–</span><span data-el="drillForecastWeek">–</span></div>
+          </div>
           <div class="drill-list" data-el="drillList" aria-label="No drills yet"></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyDrills" title="Copy the drill queue as a plain-text checklist">copy plan</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Clean games</span><span class="card-s" data-el="cleanSamples">reviewed games</span></div>
@@ -9628,6 +9749,52 @@ class WraithPanel {
       : 'No study plan yet');
   }
 
+  // Seven-day due forecast under the Drill queue header: one column per day
+  // from today, counted from the queue's own due dates. Columns scale to the
+  // tallest day, so a quiet week reads as an empty strip, not an invented one.
+  paintDrillForecast(queue) {
+    const bars = this.el.drillForecastBars;
+    const line = this.el.drillForecastLine;
+    const week = this.el.drillForecastWeek;
+    const wrap = this.el.drillForecast;
+    if (!bars) return;
+    const f = reportDrillForecast(queue);
+    const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
+    const key = `${cards.length}|${f.days.join(',')}`;
+    if (this.forecastKey !== key) {
+      this.forecastKey = key;
+      const max = Math.max(1, ...f.days);
+      const nodes = [];
+      for (let i = 0; i < f.days.length; i += 1) {
+        const n = f.days[i];
+        const col = document.createElement('div');
+        col.className = n ? 'drill-forecast-col' : 'drill-forecast-col zero';
+        if (i === 0) col.dataset.today = '1';
+        col.setAttribute('aria-label', `${i === 0 ? 'today' : `in ${i}d`}: ${n} drill${n === 1 ? '' : 's'}`);
+        const count = document.createElement('b');
+        count.textContent = n ? String(n) : '';
+        const bar = document.createElement('i');
+        bar.style.height = n ? `${Math.max(3, Math.round((n / max) * 18))}px` : '2px';
+        col.append(count, bar);
+        nodes.push(col);
+      }
+      bars.replaceChildren(...nodes);
+    }
+    if (line) line.textContent = f.label;
+    if (week) {
+      const late = f.late ? ` · ${f.late} late` : '';
+      week.textContent = cards.length ? `peak day +${f.peak}d${late}` : '';
+      week.title = cards.length
+        ? `${f.total} drill${f.total === 1 ? '' : 's'} in the next seven days; peak day is ${f.peak === 0 ? 'today' : `in ${f.peak}d`}.`
+        : 'No drills in the next seven days.';
+    }
+    if (wrap) {
+      wrap.setAttribute('aria-label', cards.length
+        ? `Next seven days: ${f.days.map((n, i) => `${i === 0 ? 'today' : `in ${i}d`} ${n}`).join(', ')}`
+        : 'No drills due in the next seven days');
+    }
+  }
+
   // Spaced drills from the same filtered leaks as the Study plan. Each row
   // persists a due date and box per account; done advances the interval and
   // again resets the drill to today. Opening rows also filter Stats.
@@ -9641,6 +9808,7 @@ class WraithPanel {
         : '–';
       this.el.drillSummary.title = d.detail;
     }
+    this.paintDrillForecast(d);
     const box = this.el.drillList;
     if (!box) return;
     const cards = Array.isArray(d.cards) ? d.cards : [];
@@ -9698,7 +9866,9 @@ class WraithPanel {
       const mark = (action) => {
         const acct = account || '';
         const current = readDrillState(acct);
-        saveDrillState(acct, drillMark(current, card.key, action, Date.now()));
+        const done = drillMarkWithLog(current, readDrillLog(acct), card.key, action, Date.now());
+        saveDrillState(acct, done.state);
+        saveDrillLog(acct, done.log);
         this.render(this.lastView);
       };
       done.addEventListener('click', () => mark('done'));
@@ -9910,6 +10080,9 @@ class WraithPanel {
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
+    });
+    on(this.el.copyDrills, 'click', () => {
+      if (this.handlers.copyDrills) this.handlers.copyDrills();
     });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
@@ -12139,6 +12312,7 @@ function registerButler() {
     copyReport,
     copyStats,
     copyReviews,
+    copyDrills,
     copyStatsJson,
     copyFen,
     copyPgn,
@@ -13863,6 +14037,27 @@ async function copyStats() {
   });
 }
 
+// The drill queue as a plain-text checklist: the same filtered queue the Stats
+// card paints, due first, one line per drill.
+async function copyDrills() {
+  const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
+  const filter = panel && panel.filter ? panel.filter : { color: 'all', opening: 'all' };
+  const filtered = filterReports(list, filter.color, filter.opening);
+  const queue = list.length ? reportDrillQueue(filtered, readDrillState(currentAccount()), Date.now()) : null;
+  const text = queue ? drillQueueText(queue) : '';
+  if (!text) {
+    state.warn = 'no drills to copy yet';
+    refreshPanel();
+    return;
+  }
+  const count = queue.cards.length;
+  await copyConfirmed(text, {
+    label: 'chess-wraith drill plan',
+    done: `drill plan copied (${count} drill${count === 1 ? '' : 's'})`,
+    empty: 'no drills to copy yet',
+  });
+}
+
 // The reviewed games only, as CSV. Building the export from the same helper the
 // unit tests cover keeps the clipboard text and the archive copy identical.
 async function copyReviews() {
@@ -14050,6 +14245,7 @@ const panel = new WraithPanel(cfg, {
   copyReport,
   copyStats,
   copyReviews,
+  copyDrills,
   copyStatsJson,
   copyFen,
   copyPgn,
@@ -14065,7 +14261,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

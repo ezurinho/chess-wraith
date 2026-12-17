@@ -1933,6 +1933,67 @@ function saveDrillState(user, state) {
   }
 }
 
+// Per-account history of done and again marks: at most the newest 200 rows so a
+// long year of drills cannot fill the origin's storage quota.
+const DRILL_LOG_LIMIT = 200;
+
+function drillLogKey(user) {
+  const name = normalizeAccountName(user);
+  return `${STORAGE_KEY}:drill-log:${name || 'anonymous'}`;
+}
+
+function cleanDrillLog(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const action = item.action === 'done' || item.action === 'again' ? item.action : null;
+    const key = typeof item.key === 'string' ? item.key.trim() : '';
+    const at = Number(item.at);
+    if (!action || !key || key.length > 80 || !Number.isFinite(at) || at <= 0) continue;
+    out.push({ key, action, at: Math.trunc(at) });
+  }
+  return out.slice(-DRILL_LOG_LIMIT);
+}
+
+function readDrillLog(user) {
+  try {
+    const raw = localStorage.getItem(drillLogKey(user));
+    if (!raw) return [];
+    return cleanDrillLog(JSON.parse(raw));
+  } catch (error) {
+    return [];
+  }
+}
+
+function saveDrillLog(user, list) {
+  try {
+    const clean = cleanDrillLog(list);
+    if (!clean.length) localStorage.removeItem(drillLogKey(user));
+    else localStorage.setItem(drillLogKey(user), JSON.stringify(clean));
+  } catch (error) {
+    /* storage blocked: the queue still shows, without history */
+  }
+}
+
+// One queue action: the new state plus the new log, as an append of the
+// mark's own action with its timestamp. Existing rows stay untouched.
+function drillMarkWithLog(state, log, key, action, now = Date.now()) {
+  const next = drillMark(state, key, action, now);
+  const prev = cleanDrillLog(log);
+  if (typeof key !== 'string' || !key || next[key] === undefined) return { state: next, log: prev };
+  if (JSON.stringify(next) === JSON.stringify(cleanDrillState(state))) return { state: next, log: prev };
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  return {
+    state: next,
+    log: cleanDrillLog(prev.concat([{
+      key,
+      action: action === 'again' ? 'again' : 'done',
+      at
+    }]))
+  };
+}
+
 // Advance or reset one drill without mutating the stored state.
 function drillMark(state, key, action, now = Date.now()) {
   const next = Object.assign({}, cleanDrillState(state));
@@ -1990,6 +2051,48 @@ function reportDrillQueue(list, state = {}, now = Date.now()) {
       ? `${cards.length} drill${cards.length === 1 ? '' : 's'} from this filter. done advances 1, 3, 7, 14 and 30 days; again resets to today.`
       : plan.detail
   };
+}
+
+// Seven-day review forecast counted from the queue's own due dates: bucket 0
+// is everything already due today, then one bucket per local day ahead. A
+// drill due further out than a week is not in any bucket; the window total
+// counts every bucket and the week total is buckets 1 to 7.
+function reportDrillForecast(queue, now = Date.now()) {
+  const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const days = new Array(8).fill(0);
+  let late = 0;
+  for (const card of cards) {
+    const due = Number(card && card.due);
+    if (!Number.isFinite(due) || due <= 0 || due > at + 7 * DRILL_DAY_MS) continue;
+    const offset = Math.floor((due - at) / DRILL_DAY_MS);
+    if (offset < 0) { days[0] += 1; late += 1; } else days[offset] += 1;
+  }
+  const week = days.slice(1).reduce((sum, n) => sum + n, 0);
+  const peak = Math.min(7, days.reduce((best, n, i) => (n > days[best] ? i : best), 0));
+  return {
+    days,
+    due: days[0],
+    week,
+    total: days.reduce((sum, n) => sum + n, 0),
+    late,
+    peak,
+    label: cards.length ? `${days[0]} due · ${week} this week` : '–'
+  };
+}
+
+// The queue as a plain-text checklist: the due-first order the card shows, an
+// empty box per line and the box and due date at the end. Nothing that is not
+// in the queue is written, so an empty queue returns an empty string.
+function drillQueueText(queue) {
+  const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
+  if (!cards.length) return '';
+  const title = queue && typeof queue.label === 'string' && queue.label ? queue.label : '';
+  const lines = [title ? `Drill queue: ${title}` : 'Drill queue'];
+  for (const card of cards) {
+    lines.push(`[ ] ${card.title} · ${card.dueLabel} · box ${card.box}/${DRILL_INTERVALS.length}`);
+  }
+  return lines.join('\n');
 }
 
 const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
