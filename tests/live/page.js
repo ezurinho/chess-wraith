@@ -232,8 +232,16 @@ function createPage(cdp, sessionId, origin, exception) {
     // checked build drew, not a later mock. A clip keeps the image on the
     // panel, so the fixture board does not fill half the frame.
     async screenshot(file, clip) {
-      const params = { format: 'png', fromSurface: true, captureBeyondViewport: true };
-      if (clip) params.clip = { ...clip, scale: 1 };
+      // Without an explicit panel clip, capture exactly the current viewport:
+      // a fixture wider than the viewport otherwise stretches a 390 px image
+      // to the content width (e.g. 504 px) and the docs no longer show 390.
+      const region = clip || await evaluate(
+        '({ x: 0, y: 0, width: window.innerWidth, height: window.innerHeight })'
+      );
+      const params = {
+        format: 'png', fromSurface: true, captureBeyondViewport: true,
+        clip: { ...region, scale: 1 }
+      };
       const shot = await cdp.send('Page.captureScreenshot', params, sessionId);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
