@@ -3,14 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.112.1-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.1) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.112.2-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.2) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.112.1](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.1) · 2026-12-17**
+**[1.112.2](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.2) · 2026-12-17**
 
-- Drill forecast: a drill marked done is counted in the day it is due (1d, 3d...) instead of today, and the queue rows and forecast repaint right after done or again.
+- build: refresh update.json for the new userscript hash
+- ui: show the update pill label in the header and add the drill forecast renders
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

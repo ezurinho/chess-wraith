@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.112.2 - 2026-12-17
+
+- The header update pill shows its label (`updates`, the newer version, or the short check) at every width; it only pulses when a newer release exists. The title keeps its room at 1920, and `docs/renders/stats-forecast-*.png` (1920, 1440, 390) are tracked.
+- ui: show the update pill label in the header and add the drill forecast renders
+
 ## 1.112.1 - 2026-12-17
 
 - Drill forecast: a drill marked done is counted in the day it is due (1d, 3d...) instead of today, and the queue rows and forecast repaint right after done or again.
