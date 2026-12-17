@@ -992,6 +992,7 @@ const PANEL_HTML = `
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
+            <div class="row"><span>Vs higher rated</span><b data-el="statsStronger">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -3395,6 +3396,13 @@ class WraithPanel {
     this.el.statsBehind.title = behind && behind.ahead.games
       ? `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save. From winning (${REPORT_AHEAD_CP} cp or higher): ${behind.ahead.hold}% held in ${behind.ahead.games} game${behind.ahead.games === 1 ? '' : 's'}.`
       : `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save.`;
+    const stronger = has && history ? reportVsStronger(filtered) : null;
+    this.el.statsStronger.textContent = stronger && stronger.stronger.games
+      ? `${stronger.stronger.score}% · ${stronger.stronger.games} game${stronger.stronger.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsStronger.title = stronger && stronger.stronger.games
+      ? `Score against opponents rated above the account on the page: ${stronger.stronger.wins}W ${stronger.stronger.draws}D ${stronger.stronger.losses}L. A draw is half a point. Against lower-rated opponents: ${stronger.weaker.score}% in ${stronger.weaker.games} game${stronger.weaker.games === 1 ? '' : 's'}.`
+      : 'Score against opponents rated above the account. Games without both ratings stay out.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

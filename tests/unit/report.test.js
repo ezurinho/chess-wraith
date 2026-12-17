@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportVsStronger, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('when behind counts saves from a lost position and holds from a winning one', () => {
@@ -774,4 +774,28 @@ test('the pace reuses the rating path that was already built', () => {
   const path = api.reportRatingPath(list);
   assert.deepEqual(api.reportRatingPace(list, 5, path), api.reportRatingPace(list));
   assert.equal(api.reportRatingPace(list, 5, path).slope, 10);
+});
+
+test('vs stronger splits the record by opponent rating and skips missing ratings', () => {
+  const list = [
+    { result: 'win', rating: 1200, oppRating: 1300 },   // stronger: win
+    { result: 'loss', rating: 1200, oppRating: 1250 },  // stronger: loss
+    { result: 'draw', rating: 1200, oppRating: 1400 },  // stronger: half
+    { result: 'win', rating: 1200, oppRating: 1100 },   // weaker: win
+    { result: 'win', rating: 1200, oppRating: 1200 },   // equal: neither
+    { result: 'win', rating: 1200 },                    // no opponent rating: out
+    { result: 'loss', oppRating: 1300 },                // no own rating: out
+  ];
+  const row = api.reportVsStronger(list);
+  assert.deepEqual(row.stronger, { games: 3, wins: 1, draws: 1, losses: 1, score: 50 });
+  assert.deepEqual(row.weaker, { games: 1, wins: 1, draws: 0, losses: 0, score: 100 });
+  assert.equal(row.games, 4);
+});
+
+test('vs stronger stays empty with no rated games', () => {
+  const row = api.reportVsStronger([{ result: 'win' }, null, { result: 'loss', rating: 'x', oppRating: 'y' }]);
+  assert.deepEqual(row.stronger, { games: 0, wins: 0, draws: 0, losses: 0, score: 0 });
+  assert.deepEqual(row.weaker, { games: 0, wins: 0, draws: 0, losses: 0, score: 0 });
+  assert.equal(row.games, 0);
+  assert.equal(api.reportVsStronger(null).games, 0);
 });

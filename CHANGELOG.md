@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.114.0 - 2026-12-17
+
+- Vs higher rated: a new stats row (`reportVsStronger`, `[data-el="statsStronger"]`) splits the filtered games by opponent rating on the page: games where the opponent's rating was above the account's give the `Vs higher rated` score, the reverse bucket is in the tooltip. Both ratings must be stored, equal ratings and games missing one stay out, and a draw is half a point.
+- `tests/unit/report.test.js` adds 2 checks (`vs stronger splits the record by opponent rating and skips missing ratings`, `vs stronger stays empty with no rated games`); README and `update.json` follow 1.114.0.
+
 ## 1.113.0 - 2026-12-17
 
 - Saves from lost: a new stats row (`reportWhenBehind`, `[data-el="statsBehind"]`) built from the engine's `peakCp`, the best score the account reached on its own turn. Games with `peakCp` at -200 cp or lower never got level: the row shows the score saved there (a draw is half a save). The title adds how many games from +200 cp or higher were held. Games the engine never scored stay out instead of being guessed.

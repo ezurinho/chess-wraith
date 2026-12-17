@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.113.0
+// @version      1.114.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.113.0';
+const VERSION = '1.114.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -5282,6 +5282,29 @@ function reportWhenBehind(list) {
   return { behind, ahead, games: behind.games + ahead.games };
 }
 
+// Record against opponents rated higher than the account, and the reverse.
+// Both ratings must be stored: a game with no opponent rating or no own
+// rating is not a sample, never assumed to be an equal. A draw is half a
+// point, the same rule as the rest of the report.
+function reportVsStronger(list) {
+  const stronger = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  const weaker = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  for (const item of reportGames(list)) {
+    const opp = reportNumberOrNull(item.oppRating);
+    const mine = reportNumberOrNull(item.rating);
+    if (opp === null || mine === null || opp <= 0 || mine <= 0) continue;
+    if (opp === mine) continue;
+    const bucket = opp > mine ? stronger : weaker;
+    bucket.games += 1;
+    if (item.result === 'win') bucket.wins += 1;
+    else if (item.result === 'draw') bucket.draws += 1;
+    else if (item.result === 'loss') bucket.losses += 1;
+  }
+  stronger.score = stronger.games ? Math.round(((stronger.wins + stronger.draws * 0.5) / stronger.games) * 100) : 0;
+  weaker.score = weaker.games ? Math.round(((weaker.wins + weaker.draws * 0.5) / weaker.games) * 100) : 0;
+  return { stronger, weaker, games: stronger.games + weaker.games };
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
@@ -8882,6 +8905,7 @@ const PANEL_HTML = `
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
+            <div class="row"><span>Vs higher rated</span><b data-el="statsStronger">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -11285,6 +11309,13 @@ class WraithPanel {
     this.el.statsBehind.title = behind && behind.ahead.games
       ? `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save. From winning (${REPORT_AHEAD_CP} cp or higher): ${behind.ahead.hold}% held in ${behind.ahead.games} game${behind.ahead.games === 1 ? '' : 's'}.`
       : `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save.`;
+    const stronger = has && history ? reportVsStronger(filtered) : null;
+    this.el.statsStronger.textContent = stronger && stronger.stronger.games
+      ? `${stronger.stronger.score}% · ${stronger.stronger.games} game${stronger.stronger.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsStronger.title = stronger && stronger.stronger.games
+      ? `Score against opponents rated above the account on the page: ${stronger.stronger.wins}W ${stronger.stronger.draws}D ${stronger.stronger.losses}L. A draw is half a point. Against lower-rated opponents: ${stronger.weaker.score}% in ${stronger.weaker.games} game${stronger.weaker.games === 1 ? '' : 's'}.`
+      : 'Score against opponents rated above the account. Games without both ratings stay out.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

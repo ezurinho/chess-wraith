@@ -224,6 +224,29 @@ function reportWhenBehind(list) {
   return { behind, ahead, games: behind.games + ahead.games };
 }
 
+// Record against opponents rated higher than the account, and the reverse.
+// Both ratings must be stored: a game with no opponent rating or no own
+// rating is not a sample, never assumed to be an equal. A draw is half a
+// point, the same rule as the rest of the report.
+function reportVsStronger(list) {
+  const stronger = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  const weaker = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  for (const item of reportGames(list)) {
+    const opp = reportNumberOrNull(item.oppRating);
+    const mine = reportNumberOrNull(item.rating);
+    if (opp === null || mine === null || opp <= 0 || mine <= 0) continue;
+    if (opp === mine) continue;
+    const bucket = opp > mine ? stronger : weaker;
+    bucket.games += 1;
+    if (item.result === 'win') bucket.wins += 1;
+    else if (item.result === 'draw') bucket.draws += 1;
+    else if (item.result === 'loss') bucket.losses += 1;
+  }
+  stronger.score = stronger.games ? Math.round(((stronger.wins + stronger.draws * 0.5) / stronger.games) * 100) : 0;
+  weaker.score = weaker.games ? Math.round(((weaker.wins + weaker.draws * 0.5) / weaker.games) * 100) : 0;
+  return { stronger, weaker, games: stronger.games + weaker.games };
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
