@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportVsStronger, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportVsStronger, reportOppGap, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('when behind counts saves from a lost position and holds from a winning one', () => {
@@ -798,4 +798,35 @@ test('vs stronger stays empty with no rated games', () => {
   assert.deepEqual(row.weaker, { games: 0, wins: 0, draws: 0, losses: 0, score: 0 });
   assert.equal(row.games, 0);
   assert.equal(api.reportVsStronger(null).games, 0);
+});
+
+test('rated gap averages opponent rating minus own rating over rated games', () => {
+  const list = [
+    { result: 'win', rating: 1200, oppRating: 1300 },   // +100
+    { result: 'loss', rating: 1200, oppRating: 1250 },  // +50
+    { result: 'draw', rating: 1200, oppRating: 1400 },  // +200
+    { result: 'win', rating: 1200, oppRating: 1100 },   // -100
+    { result: 'win', rating: 1200, oppRating: 1200 },   // even
+    { result: 'win', rating: 1200 },                    // no opponent rating: out
+    { result: 'loss', oppRating: 1300 },                // no own rating: out
+  ];
+  const row = api.reportOppGap(list);
+  assert.equal(row.games, 5);
+  assert.equal(row.average, 50);
+  assert.equal(row.stronger, 3);
+  assert.equal(row.weaker, 1);
+  assert.equal(row.even, 1);
+  assert.equal(row.label, '+50 avg · 5 games');
+  assert.match(row.detail, /3 stronger · 1 even · 1 weaker opponent\./);
+});
+
+test('rated gap stays empty with no rated games', () => {
+  const row = api.reportOppGap([{ result: 'win' }, null, { result: 'loss', rating: 'x', oppRating: 'y' }]);
+  assert.equal(row.games, 0);
+  assert.equal(row.average, null);
+  assert.equal(row.label, 'no rated games');
+  assert.equal(api.reportOppGap(null).games, 0);
+  const even = api.reportOppGap([{ result: 'win', rating: 1200, oppRating: 1200 }]);
+  assert.equal(even.average, 0);
+  assert.equal(even.label, '0 avg · 1 game');
 });

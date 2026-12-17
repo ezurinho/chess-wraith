@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.114.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.114.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.115.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.115.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.114.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.114.0) · 2026-12-17**
+**[1.115.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.115.0) · 2026-12-17**
 
-- Vs higher rated: a new stats row (`reportVsStronger`, `[data-el="statsStronger"]`) splits the filtered games by opponent rating on the page: games where the opponent's rating was above the account's give the `Vs higher rated` score, the reverse bucket is in the tooltip. Both ratings must be stored, equal ratings and games missing one stay out, and a draw is half a point.
-- `tests/unit/report.test.js` adds 2 checks (`vs stronger splits the record by opponent rating and skips missing ratings`, `vs stronger stays empty with no rated games`); README and `update.json` follow 1.114.0.
+- Rated gap: a new stats row (`reportOppGap`, `[data-el="statsGap"]`) shows the average of opponent rating minus the account rating over the filtered games that stored both ratings, e.g. `+50 avg · 5 games`. A positive gap means a stronger field on average; the tooltip splits the games into stronger, even and weaker opponents. A game without both ratings stays out of the sum and the count.
+- `tests/unit/report.test.js` adds 2 checks (`rated gap averages opponent rating minus own rating over rated games`, `rated gap stays empty with no rated games`); README and `update.json` follow 1.115.0.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

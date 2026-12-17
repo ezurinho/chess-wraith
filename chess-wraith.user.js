@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.114.0
+// @version      1.115.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.114.0';
+const VERSION = '1.115.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -5305,6 +5305,40 @@ function reportVsStronger(list) {
   return { stronger, weaker, games: stronger.games + weaker.games };
 }
 
+// The rating gap: the average of opponent rating minus own rating over the
+// games that stored both ratings. A positive number means the account faced a
+// stronger field on average; zero is an even field. A game without both
+// ratings is not a sample and stays out of the sum and the count.
+function reportOppGap(list) {
+  let games = 0;
+  let sum = 0;
+  let stronger = 0;
+  let weaker = 0;
+  for (const item of reportGames(list)) {
+    const opp = reportNumberOrNull(item.oppRating);
+    const mine = reportNumberOrNull(item.rating);
+    if (opp === null || mine === null || opp <= 0 || mine <= 0) continue;
+    const diff = opp - mine;
+    games += 1;
+    sum += diff;
+    if (diff > 0) stronger += 1;
+    else if (diff < 0) weaker += 1;
+  }
+  const average = games ? Math.round(sum / games) : null;
+  const sign = average === null ? '' : average > 0 ? '+' : '';
+  return {
+    games,
+    average,
+    stronger,
+    weaker,
+    even: games - stronger - weaker,
+    label: games ? `${sign}${average} avg · ${games} game${games === 1 ? '' : 's'}` : 'no rated games',
+    detail: games
+      ? `${stronger} stronger · ${games - stronger - weaker} even · ${weaker} weaker opponent${weaker === 1 ? '' : 's'}.`
+      : 'A game needs both ratings to count in the gap.'
+  };
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
@@ -8906,6 +8940,7 @@ const PANEL_HTML = `
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
             <div class="row"><span>Vs higher rated</span><b data-el="statsStronger">–</b></div>
+            <div class="row"><span>Rated gap</span><b data-el="statsGap">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -11316,6 +11351,11 @@ class WraithPanel {
     this.el.statsStronger.title = stronger && stronger.stronger.games
       ? `Score against opponents rated above the account on the page: ${stronger.stronger.wins}W ${stronger.stronger.draws}D ${stronger.stronger.losses}L. A draw is half a point. Against lower-rated opponents: ${stronger.weaker.score}% in ${stronger.weaker.games} game${stronger.weaker.games === 1 ? '' : 's'}.`
       : 'Score against opponents rated above the account. Games without both ratings stay out.';
+    const gap = has && history ? reportOppGap(filtered) : null;
+    this.el.statsGap.textContent = gap && gap.games ? gap.label : '–';
+    this.el.statsGap.title = gap && gap.games
+      ? `Average opponent rating minus the account rating over rated games: ${gap.detail} A positive gap means a stronger field on average.`
+      : 'Average opponent rating minus the account rating. Games without both ratings stay out.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

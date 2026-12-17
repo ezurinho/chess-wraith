@@ -993,6 +993,7 @@ const PANEL_HTML = `
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
             <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
             <div class="row"><span>Vs higher rated</span><b data-el="statsStronger">–</b></div>
+            <div class="row"><span>Rated gap</span><b data-el="statsGap">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -3403,6 +3404,11 @@ class WraithPanel {
     this.el.statsStronger.title = stronger && stronger.stronger.games
       ? `Score against opponents rated above the account on the page: ${stronger.stronger.wins}W ${stronger.stronger.draws}D ${stronger.stronger.losses}L. A draw is half a point. Against lower-rated opponents: ${stronger.weaker.score}% in ${stronger.weaker.games} game${stronger.weaker.games === 1 ? '' : 's'}.`
       : 'Score against opponents rated above the account. Games without both ratings stay out.';
+    const gap = has && history ? reportOppGap(filtered) : null;
+    this.el.statsGap.textContent = gap && gap.games ? gap.label : '–';
+    this.el.statsGap.title = gap && gap.games
+      ? `Average opponent rating minus the account rating over rated games: ${gap.detail} A positive gap means a stronger field on average.`
+      : 'Average opponent rating minus the account rating. Games without both ratings stay out.';
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

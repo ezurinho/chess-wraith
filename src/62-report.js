@@ -247,6 +247,40 @@ function reportVsStronger(list) {
   return { stronger, weaker, games: stronger.games + weaker.games };
 }
 
+// The rating gap: the average of opponent rating minus own rating over the
+// games that stored both ratings. A positive number means the account faced a
+// stronger field on average; zero is an even field. A game without both
+// ratings is not a sample and stays out of the sum and the count.
+function reportOppGap(list) {
+  let games = 0;
+  let sum = 0;
+  let stronger = 0;
+  let weaker = 0;
+  for (const item of reportGames(list)) {
+    const opp = reportNumberOrNull(item.oppRating);
+    const mine = reportNumberOrNull(item.rating);
+    if (opp === null || mine === null || opp <= 0 || mine <= 0) continue;
+    const diff = opp - mine;
+    games += 1;
+    sum += diff;
+    if (diff > 0) stronger += 1;
+    else if (diff < 0) weaker += 1;
+  }
+  const average = games ? Math.round(sum / games) : null;
+  const sign = average === null ? '' : average > 0 ? '+' : '';
+  return {
+    games,
+    average,
+    stronger,
+    weaker,
+    even: games - stronger - weaker,
+    label: games ? `${sign}${average} avg · ${games} game${games === 1 ? '' : 's'}` : 'no rated games',
+    detail: games
+      ? `${stronger} stronger · ${games - stronger - weaker} even · ${weaker} weaker opponent${weaker === 1 ? '' : 's'}.`
+      : 'A game needs both ratings to count in the gap.'
+  };
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
