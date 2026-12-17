@@ -191,6 +191,39 @@ function reportAfterLoss(list) {
   return row;
 }
 
+// How the account converts from a clearly lost or a clearly winning position.
+// peakCp is the best engine score reached on its own turn: a game with
+// peakCp <= -BEHIND_CP never got level, and one with peakCp >= AHEAD_CP was
+// winning at some point. Only games the engine scored count; a game with no
+// peak stays out instead of being guessed. A draw is half a save.
+const REPORT_BEHIND_CP = -200;
+const REPORT_AHEAD_CP = 200;
+function reportWhenBehind(list) {
+  const games = reportGames(list);
+  const behind = { games: 0, wins: 0, draws: 0, losses: 0, saved: 0, score: 0 };
+  const ahead = { games: 0, wins: 0, draws: 0, losses: 0, slipped: 0, hold: 0 };
+  for (const item of games) {
+    const peak = reportNumberOrNull(item.peakCp);
+    if (peak === null) continue;
+    if (peak <= REPORT_BEHIND_CP) {
+      behind.games += 1;
+      if (item.result === 'win') behind.wins += 1;
+      else if (item.result === 'draw') behind.draws += 1;
+      else if (item.result === 'loss') behind.losses += 1;
+    } else if (peak >= REPORT_AHEAD_CP) {
+      ahead.games += 1;
+      if (item.result === 'win') ahead.wins += 1;
+      else if (item.result === 'draw') ahead.draws += 1;
+      else if (item.result === 'loss') ahead.losses += 1;
+    }
+  }
+  behind.saved = behind.wins + behind.draws * 0.5;
+  behind.score = behind.games ? Math.round((behind.saved / behind.games) * 100) : 0;
+  ahead.slipped = ahead.losses + ahead.draws * 0.5;
+  ahead.hold = ahead.games ? Math.round(((ahead.games - ahead.slipped) / ahead.games) * 100) : 0;
+  return { behind, ahead, games: behind.games + ahead.games };
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {

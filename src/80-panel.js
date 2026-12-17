@@ -991,6 +991,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
+            <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -3387,6 +3388,13 @@ class WraithPanel {
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
     this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
+    const behind = has && history ? reportWhenBehind(filtered) : null;
+    this.el.statsBehind.textContent = behind && behind.behind.games
+      ? `${behind.behind.score}% · ${behind.behind.games} game${behind.behind.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsBehind.title = behind && behind.ahead.games
+      ? `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save. From winning (${REPORT_AHEAD_CP} cp or higher): ${behind.ahead.hold}% held in ${behind.ahead.games} game${behind.ahead.games === 1 ? '' : 's'}.`
+      : `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save.`;
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';

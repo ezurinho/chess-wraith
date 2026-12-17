@@ -6,8 +6,33 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
+
+test('when behind counts saves from a lost position and holds from a winning one', () => {
+  const list = [
+    { result: 'win', peakCp: -350 },   // saved from lost
+    { result: 'draw', peakCp: -250 },  // half save
+    { result: 'loss', peakCp: -400 },
+    { result: 'win', peakCp: 320 },    // held from winning
+    { result: 'loss', peakCp: 260 },   // slipped
+    { result: 'draw', peakCp: 500 },   // half slip
+    { result: 'win', peakCp: 0 },      // level: neither bucket
+    { result: 'win' },                 // no engine score: left out
+  ];
+  const row = api.reportWhenBehind(list);
+  assert.deepEqual(row.behind, { games: 3, wins: 1, draws: 1, losses: 1, saved: 1.5, score: 50 });
+  assert.deepEqual(row.ahead, { games: 3, wins: 1, draws: 1, losses: 1, slipped: 1.5, hold: 50 });
+  assert.equal(row.games, 6);
+});
+
+test('when behind stays empty on an empty or unscored history', () => {
+  const row = api.reportWhenBehind([{ result: 'win' }, null, { result: 'loss', peakCp: 'x' }]);
+  assert.deepEqual(row.behind, { games: 0, wins: 0, draws: 0, losses: 0, saved: 0, score: 0 });
+  assert.deepEqual(row.ahead, { games: 0, wins: 0, draws: 0, losses: 0, slipped: 0, hold: 0 });
+  assert.equal(row.games, 0);
+  assert.equal(api.reportWhenBehind(null).games, 0);
+});
 
 test('the form score counts the same last-ten slice as the letters', () => {
   const games = [

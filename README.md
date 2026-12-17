@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.112.2-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.2) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.113.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.113.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.112.2](https://github.com/ezurinho/chess-wraith/releases/tag/v1.112.2) · 2026-12-17**
+**[1.113.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.113.0) · 2026-12-17**
 
-- The header update pill shows its label (`updates`, the newer version, or the short check) at every width; it only pulses when a newer release exists. The title keeps its room at 1920, and `docs/renders/stats-forecast-*.png` (1920, 1440, 390) are tracked.
-- ui: show the update pill label in the header and add the drill forecast renders
+- Saves from lost: a new stats row (`reportWhenBehind`, `[data-el="statsBehind"]`) built from the engine's `peakCp`, the best score the account reached on its own turn. Games with `peakCp` at -200 cp or lower never got level: the row shows the score saved there (a draw is half a save). The title adds how many games from +200 cp or higher were held. Games the engine never scored stay out instead of being guessed.
+- `tests/unit/report.test.js` adds 2 checks for the two buckets, the half points and an empty history; `README.md` and `update.json` follow 1.113.0.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

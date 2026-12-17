@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.112.2
+// @version      1.113.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.112.2';
+const VERSION = '1.113.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -5249,6 +5249,39 @@ function reportAfterLoss(list) {
   return row;
 }
 
+// How the account converts from a clearly lost or a clearly winning position.
+// peakCp is the best engine score reached on its own turn: a game with
+// peakCp <= -BEHIND_CP never got level, and one with peakCp >= AHEAD_CP was
+// winning at some point. Only games the engine scored count; a game with no
+// peak stays out instead of being guessed. A draw is half a save.
+const REPORT_BEHIND_CP = -200;
+const REPORT_AHEAD_CP = 200;
+function reportWhenBehind(list) {
+  const games = reportGames(list);
+  const behind = { games: 0, wins: 0, draws: 0, losses: 0, saved: 0, score: 0 };
+  const ahead = { games: 0, wins: 0, draws: 0, losses: 0, slipped: 0, hold: 0 };
+  for (const item of games) {
+    const peak = reportNumberOrNull(item.peakCp);
+    if (peak === null) continue;
+    if (peak <= REPORT_BEHIND_CP) {
+      behind.games += 1;
+      if (item.result === 'win') behind.wins += 1;
+      else if (item.result === 'draw') behind.draws += 1;
+      else if (item.result === 'loss') behind.losses += 1;
+    } else if (peak >= REPORT_AHEAD_CP) {
+      ahead.games += 1;
+      if (item.result === 'win') ahead.wins += 1;
+      else if (item.result === 'draw') ahead.draws += 1;
+      else if (item.result === 'loss') ahead.losses += 1;
+    }
+  }
+  behind.saved = behind.wins + behind.draws * 0.5;
+  behind.score = behind.games ? Math.round((behind.saved / behind.games) * 100) : 0;
+  ahead.slipped = ahead.losses + ahead.draws * 0.5;
+  ahead.hold = ahead.games ? Math.round(((ahead.games - ahead.slipped) / ahead.games) * 100) : 0;
+  return { behind, ahead, games: behind.games + ahead.games };
+}
+
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
 function reportBestWeekday(list) {
@@ -8848,6 +8881,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
+            <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
             <div class="row"><span>Clock left</span><b data-el="statsClock">–</b></div>
           </div>
@@ -11244,6 +11278,13 @@ class WraithPanel {
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
     this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
+    const behind = has && history ? reportWhenBehind(filtered) : null;
+    this.el.statsBehind.textContent = behind && behind.behind.games
+      ? `${behind.behind.score}% · ${behind.behind.games} game${behind.behind.games === 1 ? '' : 's'}`
+      : '–';
+    this.el.statsBehind.title = behind && behind.ahead.games
+      ? `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save. From winning (${REPORT_AHEAD_CP} cp or higher): ${behind.ahead.hold}% held in ${behind.ahead.games} game${behind.ahead.games === 1 ? '' : 's'}.`
+      : `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save.`;
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
