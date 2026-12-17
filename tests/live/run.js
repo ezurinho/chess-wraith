@@ -3043,6 +3043,11 @@ check('round 75: the Drill queue forecast, action log and copy plan work and fit
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const settle = async () => { for (let i = 0; i < 8; i += 1) await wait(260); };
     await settle();
+    // The suite shares one profile: a drill log left by an earlier check would
+    // make the queue start from a saved position. Clear it, then re-render.
+    Object.keys(window.localStorage).filter((key) => key.includes(':drill')).forEach((key) => window.localStorage.removeItem(key));
+    ChessWraith.panel.render(ChessWraith.panel.lastView);
+    await settle();
     const bars = () => [...el.drillForecastBars.children];
     const before = {
       line: el.drillForecastLine.textContent,
@@ -3053,7 +3058,8 @@ check('round 75: the Drill queue forecast, action log and copy plan work and fit
       aria: el.drillForecast.getAttribute('aria-label'),
       copy: el.copyDrills.textContent
     };
-    el.drillList.querySelector('.drill-btn').click();
+    const markBtn = () => [...el.drillList.querySelectorAll('.drill-row')][0].querySelectorAll('.drill-btn')[0];
+    markBtn().click();
     await settle();
     const logKey = Object.keys(window.localStorage).find((key) => key.includes(':drill-log:'));
     const after = {
