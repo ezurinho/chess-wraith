@@ -8139,8 +8139,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 /* The label is always visible so the update control can be found at a glance;
    it uses its own smaller size so the header title keeps its full room. */
 .upd span{display:inline;font-size:8px;letter-spacing:.08em;text-transform:lowercase;line-height:1}
+/* The title's intrinsic width with the UI font is about 113 px at 12 px/800;
+   the brand never drops below that, so the pill label can never squeeze it. */
 @media (min-width: 900px){
-  .head .brand{min-width:106px;flex:1 1 auto}
+  .head .brand{min-width:118px;flex:1 1 auto}
   .upd span{font-size:8.5px}
 }
 .upd[data-newer="true"]{animation:nt-pulse 1.9s ease-in-out infinite}
