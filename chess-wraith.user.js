@@ -8132,11 +8132,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .panel[data-collapsed="true"] .body{display:none}
 .panel[data-collapsed="true"] .head{border-bottom:0}
 .panel[data-collapsed="true"] .head::after{display:none}
-.upd{display:inline-flex;align-items:center;gap:5px;margin-right:2px;padding:3px 6px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 7.5px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-decoration:none;white-space:nowrap;animation:nt-pulse 1.9s ease-in-out infinite}
-.upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent)}
-.upd svg{width:10px;height:10px;flex:none}
-/* Icon only: the title needs the room, and the label is in the tooltip. */
-.upd span{display:none}
+.upd{display:inline-flex;align-items:center;gap:4px;flex:none;margin-right:2px;padding:3px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--acc) 42%,transparent);background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);font:800 0px/1 var(--font-ui);letter-spacing:.08em;text-transform:lowercase;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .12s ease}
+.upd:hover{background:color-mix(in srgb,var(--acc) 24%,transparent);border-color:color-mix(in srgb,var(--acc) 70%,transparent)}
+.upd:active{transform:scale(.96)}
+.upd svg{width:11px;height:11px;flex:none}
+/* The label is always visible so the update control can be found at a glance;
+   it uses its own smaller size so the header title keeps its full room. */
+.upd span{display:inline;font-size:8px;letter-spacing:.08em;text-transform:lowercase;line-height:1}
+@media (min-width: 900px){
+  .head .brand{min-width:106px;flex:1 1 auto}
+  .upd span{font-size:8.5px}
+}
+.upd[data-newer="true"]{animation:nt-pulse 1.9s ease-in-out infinite}
 .themes .theme-toggle{flex:0 0 auto;height:22px;padding:0 8px}
 .theme-toggle{flex:none;padding:5px 10px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.04);color:var(--ink-2);font:700 8.5px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,transform .12s}
 .theme-toggle:hover{color:var(--ink);border-color:var(--acc)}
@@ -8222,7 +8229,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .band-bar{height:6px;border-radius:0;background:#23332a}
 .foot{padding:9px 14px;font-size:9px;letter-spacing:.04em}
 .history{padding:8px 14px 0;font-size:10px}
-.upd{font-size:9px;letter-spacing:.05em;animation:none}
+.upd{padding:3px 6px}
+.upd span{font-size:9px;letter-spacing:.05em}
+.upd[data-newer="true"]{animation:none}
 .kbd{font-size:9px;padding:2px 5px;border-radius:4px}
 .info-row{font-size:11.5px;padding:5px 0;gap:12px}
 .foot .warnline{font-size:9px}
@@ -11042,6 +11051,7 @@ class WraithPanel {
       ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
       : 'check for updates';
     this.el.update.setAttribute('aria-label', newer ? `Update available: v${latest}` : 'check for updates');
+    this.el.update.dataset.newer = newer ? 'true' : 'false';
     this.el.updateInstall.hidden = !newer;
     this.el.updateInstall.textContent = `install v${latest}`;
     this.el.updateInstall.href = `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
