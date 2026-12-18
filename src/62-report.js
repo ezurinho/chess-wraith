@@ -2273,8 +2273,19 @@ function reportRecords(list) {
   let bestAcpl = null;
   let bestAccuracy = null;
   let upset = null;
+  const byColor = {
+    white: { games: 0, wins: 0, percent: null },
+    black: { games: 0, wins: 0, percent: null }
+  };
   const days = new Map();
   for (const item of games) {
+    // Win rate by side: only games with a known color count. A side with no
+    // game stays null instead of a made-up 0%.
+    if (item.color === 'white' || item.color === 'black') {
+      const row = byColor[item.color];
+      row.games += 1;
+      if (item.result === 'win') row.wins += 1;
+    }
     // Biggest upset: the win against the highest-rated opponent relative to the
     // account's own rating. Both ratings must be on the report; a game with
     // only one is not a sample. Ties keep the earlier win.
@@ -2320,6 +2331,9 @@ function reportRecords(list) {
   }
   const bestDay = [...days.values()].filter((row) => row.wins > 0)
     .sort((a, b) => b.wins - a.wins || b.games - a.games || b.date.localeCompare(a.date))[0] || null;
+  for (const row of [byColor.white, byColor.black]) {
+    row.percent = row.games ? Math.round((row.wins / row.games) * 100) : null;
+  }
   const label = games.length
     ? `win streak ${winStreak} · unbeaten ${unbeatenStreak}`
     : 'no games yet';
@@ -2331,6 +2345,7 @@ function reportRecords(list) {
     bestAccuracy,
     bestDay,
     upset,
+    byColor,
     label,
     detail: games.length
       ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`

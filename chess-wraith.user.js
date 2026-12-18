@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.118.0
+// @version      1.119.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.118.0';
+const VERSION = '1.119.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -7342,8 +7342,19 @@ function reportRecords(list) {
   let bestAcpl = null;
   let bestAccuracy = null;
   let upset = null;
+  const byColor = {
+    white: { games: 0, wins: 0, percent: null },
+    black: { games: 0, wins: 0, percent: null }
+  };
   const days = new Map();
   for (const item of games) {
+    // Win rate by side: only games with a known color count. A side with no
+    // game stays null instead of a made-up 0%.
+    if (item.color === 'white' || item.color === 'black') {
+      const row = byColor[item.color];
+      row.games += 1;
+      if (item.result === 'win') row.wins += 1;
+    }
     // Biggest upset: the win against the highest-rated opponent relative to the
     // account's own rating. Both ratings must be on the report; a game with
     // only one is not a sample. Ties keep the earlier win.
@@ -7389,6 +7400,9 @@ function reportRecords(list) {
   }
   const bestDay = [...days.values()].filter((row) => row.wins > 0)
     .sort((a, b) => b.wins - a.wins || b.games - a.games || b.date.localeCompare(a.date))[0] || null;
+  for (const row of [byColor.white, byColor.black]) {
+    row.percent = row.games ? Math.round((row.wins / row.games) * 100) : null;
+  }
   const label = games.length
     ? `win streak ${winStreak} · unbeaten ${unbeatenStreak}`
     : 'no games yet';
@@ -7400,6 +7414,7 @@ function reportRecords(list) {
     bestAccuracy,
     bestDay,
     upset,
+    byColor,
     label,
     detail: games.length
       ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`
@@ -9140,6 +9155,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best accuracy</span><b data-el="recBestAcc">–</b></div>
             <div class="row"><span>Best day</span><b data-el="recBestDay">–</b></div>
             <div class="row"><span>Biggest upset</span><b data-el="recUpset">–</b></div>
+            <div class="row"><span>Win rate by side</span><b data-el="recColor">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -10194,6 +10210,16 @@ class WraithPanel {
         this.el.recUpset.textContent = '–';
         this.el.recUpset.title = 'No rated win with both ratings saved yet.';
       }
+    }
+    if (this.el.recColor) {
+      const c = d.byColor || {};
+      const side = (s) => (s && s.games ? `${s.percent}%` : '–');
+      const w = c.white || { games: 0, wins: 0, percent: null };
+      const b = c.black || { games: 0, wins: 0, percent: null };
+      this.el.recColor.textContent = d.games ? `W ${side(w)} · B ${side(b)}` : '–';
+      this.el.recColor.title = d.games
+        ? `Win rate by side in this filter. White ${w.wins}/${w.games} games, black ${b.wins}/${b.games} games.`
+        : 'No game saved yet.';
     }
   }
 

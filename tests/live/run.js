@@ -2957,6 +2957,8 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
       recBestAcc: el.recBestAcc.textContent,
       recBestDay: el.recBestDay.textContent,
       recUpset: el.recUpset.textContent,
+      recColor: el.recColor.textContent,
+      recColorTitle: el.recColor.title,
       recFits: recCard.scrollWidth <= recCard.clientWidth + 1,
       accRows: [...el.statsOpenings.querySelectorAll('.opening-row')].map((row) => row.textContent)
     };
@@ -2976,6 +2978,8 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
   assert.equal(wide.recBestAcc, '92% · e4');
   assert.match(wide.recBestDay, /^2W · \d\d-\d\d$/);
   assert.equal(wide.recUpset, '+280 · 1480 vs 1200', 'biggest upset reads opponent vs own rating');
+  assert.equal(wide.recColor, 'W 67% · B 100%', 'win rate by side reads white then black');
+  assert.match(wide.recColorTitle, /White 2\/3 games, black 2\/2 games/);
   assert.equal(wide.recFits, true, 'the Records card fits at 1366');
   assert.ok(wide.accRows.some((row) => /e4.*75% acc/.test(row)), `e4 opening accuracy: ${wide.accRows}`);
   assert.ok(wide.accRows.some((row) => /d4.*82\.5% acc/.test(row)), `d4 opening accuracy: ${wide.accRows}`);
@@ -3049,6 +3053,20 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
     await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
     if (SHOTS) {
       await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-opening-acc-${w}x${h}.png`));
+    }
+    // Round 79: the Records card with the win rate by side, at each size.
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.recSummary.closest('.card');
+      const views = p.el.recSummary.closest('.views');
+      views.scrollTop = 0;
+      views.scrollTop = card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      void views.offsetHeight;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-records-${w}x${h}.png`));
     }
   }
   await page.resetViewport();

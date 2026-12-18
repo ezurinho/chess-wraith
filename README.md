@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.118.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.118.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.119.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.119.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.118.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.118.0) · 2026-12-18**
+**[1.119.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.119.0) · 2026-12-18**
 
-- Opening accuracy: every row in the Openings card now shows the mean review accuracy of the games played in that opening (`reportOpeningRows` returns `accuracy` and `accuracyGames`, shown as `· 75% acc`). Only games with a stored review accuracy count; a game without a review or an out-of-range value stays out, and the mean keeps one decimal. Same idea as the Accuracy column of Chess.com opening stats.
-- `tests/unit/report.test.js` adds 1 check (`an opening row averages review accuracy and skips games without one`) and updates the opening table check for the two new fields; the live harness asserts the e4 and d4 rows in round 73 and renders `docs/renders/stats-opening-acc-{1920x1080,1440x900,390x844}.png`; README and `update.json` follow 1.118.0.
+- Win rate by side: a new Records row (`reportRecords().byColor`, `[data-el="recColor"]`) shows the win rate as white and as black in the current filter, e.g. `W 67% · B 100%`. Only games with a known color count; a side with no game reads `–`, never 0%. The percent is wins over games (draws are not wins), the same rule as the Time controls card.
+- `tests/unit/time-records.test.js` adds 1 check (`win rate by side counts only games with a known color`); the live harness asserts the row at 1366 and the title counts; README and `update.json` follow 1.119.0.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

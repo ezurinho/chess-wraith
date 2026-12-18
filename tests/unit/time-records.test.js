@@ -123,6 +123,28 @@ test('biggest upset is the win over the highest-rated opponent minus own rating'
   ]).upset, null);
 });
 
+test('win rate by side counts only games with a known color', () => {
+  const rec = api.reportRecords([
+    { result: 'win', color: 'white' },
+    { result: 'loss', color: 'white' },
+    { result: 'draw', color: 'white' },
+    { result: 'win', color: 'black' }
+  ]);
+  assert.equal(rec.byColor.white.games, 3);
+  assert.equal(rec.byColor.white.wins, 1);
+  assert.equal(rec.byColor.white.percent, 33);
+  assert.equal(rec.byColor.black.games, 1);
+  assert.equal(rec.byColor.black.percent, 100);
+  // No game for a side leaves it null, never 0%.
+  const onlyWhite = api.reportRecords([{ result: 'win', color: 'white' }, { result: 'win', color: 'unknown' }]);
+  assert.equal(onlyWhite.byColor.white.percent, 100);
+  assert.equal(onlyWhite.byColor.black.games, 0);
+  assert.equal(onlyWhite.byColor.black.percent, null);
+  const empty = api.reportRecords([]);
+  assert.equal(empty.byColor.white.percent, null);
+  assert.equal(empty.byColor.black.percent, null);
+});
+
 test('the CSV copy adds time_class and stats JSON carries the two cards', () => {
   const csv = api.reportCsv([
     { result: 'win', at: 1, timeClass: 'rapid', peakCp: 200 },
