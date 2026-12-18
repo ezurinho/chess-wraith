@@ -138,6 +138,56 @@ check('the panel mounts in the page inside its closed shadow root', async (page)
   assert.ok(info.right >= 8 && info.top >= 8, 'the panel starts inside the viewport');
 });
 
+check('simple is the default view and the chip opens advanced and remembers it', async (page) => {
+  const before = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const vis = (el) => getComputedStyle(el).display !== 'none';
+    return {
+      mode: p.panel.dataset.mode,
+      chip: p.el.modeTxt.textContent,
+      pressed: p.el.mode.getAttribute('aria-pressed'),
+      tune: vis(p.el.rail.querySelector('[data-tab-btn="tune"]')),
+      stats: vis(p.el.rail.querySelector('[data-tab-btn="stats"]')),
+      moves: vis(p.el.moveLogCard),
+      verdict: vis(p.el.verdict),
+      lines: vis(p.el.lines)
+    };
+  })()`);
+  assert.equal(before.mode, 'simple', 'a first visit is simple');
+  assert.equal(before.chip, 'SIMPLE');
+  assert.equal(before.pressed, 'false');
+  assert.equal(before.tune, false, 'the tune tab is hidden in simple');
+  assert.equal(before.stats, false, 'the stats tab is hidden in simple');
+  assert.equal(before.moves, false, 'the Moves card is hidden in simple');
+  assert.equal(before.verdict, true, 'the eval stays');
+  assert.equal(before.lines, true, 'the lines stay');
+
+  const target = await page.evaluate(`(() => {
+    const rect = ChessWraith.panel.el.mode.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, width: rect.width, height: rect.height };
+  })()`);
+  assert.ok(target.width > 0 && target.height > 0, 'the mode chip has a box to click');
+  await page.click(target.x, target.y);
+
+  const after = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const vis = (el) => getComputedStyle(el).display !== 'none';
+    return {
+      mode: p.panel.dataset.mode,
+      chip: p.el.modeTxt.textContent,
+      pressed: p.el.mode.getAttribute('aria-pressed'),
+      tune: vis(p.el.rail.querySelector('[data-tab-btn="tune"]')),
+      moves: vis(p.el.moveLogCard)
+    };
+  })()`);
+  assert.equal(after.mode, 'advanced', 'the click opened advanced');
+  assert.equal(after.chip, 'ADVANCED');
+  assert.equal(after.pressed, 'true');
+  assert.equal(after.tune, true, 'the tune tab is back');
+  assert.equal(after.moves, true, 'the Moves card is back');
+  assert.equal((await page.saved()).panelMode, 'advanced', 'the choice is saved');
+});
+
 check('the rail is a tablist and the active view is a tabpanel', async (page) => {
   const info = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
@@ -2737,6 +2787,101 @@ check('round 72: Study plan, Clean games and the stats JSON copy work in the pan
     if (SHOTS) {
       await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-plan-${w}x${h}.png`));
     }
+  }
+  await page.resetViewport();
+
+  // The stats rows card at three sizes: Rated gap and Worst weekday sit in the
+  // same rows list and must not overflow at 390.
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    const rowFit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setTab('stats');
+      const rows = p.el.statsGap.closest('.rows');
+      const views = rows.closest('.views');
+      const worstRow = p.el.statsWorstWeekday.closest('.row');
+      views.scrollTop = 0;
+      views.scrollTop = worstRow.getBoundingClientRect().top - views.getBoundingClientRect().top - 70;
+      void views.offsetHeight;
+      return {
+        vw: window.innerWidth,
+        overflow: views.scrollWidth - views.clientWidth,
+        rowsOverflow: rows.scrollWidth - rows.clientWidth,
+        gap: p.el.statsGap.textContent,
+        worst: p.el.statsWorstWeekday.textContent
+      };
+    })()`);
+    assert.equal(rowFit.vw, w);
+    assert.ok(rowFit.overflow <= 1, `no horizontal overflow at ${w}: ${rowFit.overflow}`);
+    assert.ok(rowFit.rowsOverflow <= 1, `the stats rows fit at ${w}: ${rowFit.rowsOverflow}`);
+    assert.equal(rowFit.gap, '–', 'the fixture has no ratings: Rated gap stays empty');
+    assert.match(rowFit.worst, /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+% · \d+ games?$/, `worst weekday reads in the rows: ${rowFit.worst}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-rows-${w}x${h}.png`));
+    }
+  }
+  await page.resetViewport();
+
+  // Round 76: simple and advanced modes at three sizes. Simple keeps the eval,
+  // the best move, the lines and the on/off chips; the chip opens the rest.
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setMode('simple', false);
+      p.setTab('live', false);
+      p.el.verdict.closest('.views').scrollTop = 0;
+      return true;
+    })()`);
+    const simple = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const views = p.el.verdict.closest('.views');
+      const vis = (el) => getComputedStyle(el).display !== 'none';
+      return {
+        mode: p.panel.dataset.mode,
+        tune: vis(p.el.rail.querySelector('[data-tab-btn="tune"]')),
+        moves: vis(p.el.moveLogCard),
+        verdict: vis(p.el.verdict),
+        lines: vis(p.el.lines),
+        overflow: views.scrollWidth - views.clientWidth
+      };
+    })()`);
+    assert.equal(simple.mode, 'simple');
+    assert.equal(simple.tune, false, 'the tune tab is hidden in simple');
+    assert.equal(simple.moves, false, 'the Moves card is hidden in simple');
+    assert.equal(simple.verdict, true, 'the eval stays');
+    assert.equal(simple.lines, true, 'the lines stay');
+    assert.ok(simple.overflow <= 1, `no simple overflow at ${w}: ${simple.overflow}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `mode-simple-${w}x${h}.png`));
+    }
+    const target = await page.evaluate(`(() => {
+      const rect = ChessWraith.panel.el.mode.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    await page.click(target.x, target.y);
+    const advanced = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const views = p.el.verdict.closest('.views');
+      const vis = (el) => getComputedStyle(el).display !== 'none';
+      return {
+        mode: p.panel.dataset.mode,
+        tune: vis(p.el.rail.querySelector('[data-tab-btn="tune"]')),
+        moves: vis(p.el.moveLogCard),
+        overflow: views.scrollWidth - views.clientWidth
+      };
+    })()`);
+    assert.equal(advanced.mode, 'advanced');
+    assert.equal(advanced.tune, true, 'the tune tab is back');
+    assert.equal(advanced.moves, true, 'the Moves card is back');
+    assert.ok(advanced.overflow <= 1, `no advanced overflow at ${w}: ${advanced.overflow}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `mode-advanced-${w}x${h}.png`));
+    }
+    await page.evaluate(`ChessWraith.panel.setMode('advanced', false); true`);
   }
   await page.resetViewport();
 

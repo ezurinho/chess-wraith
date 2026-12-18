@@ -6,7 +6,7 @@ const { loadFragments } = require('./helpers');
 
 const api = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '60-analysis.js', '62-report.js'],
-  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportVsStronger, reportOppGap, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
+  `{ gameReport, performanceFromAcpl, acplBand, pushReport, reportSummary, reportRatingPath, reportRatingPace, reportAcplSpread, reportLengthBuckets, reportCsv, pgnFromUci, pgnResultFor, reportStreak, reportBestWeekday, reportWorstWeekday, reportBestHour, reportWorstHour, filterReports, reportAfterLoss, reportWhenBehind, reportVsStronger, reportOppGap, reportOpeningRows, reportNextStudy, reportBestOpeningBySide, reportSideRows, reportFormLine, reportFormScore, readReport, reportKey, readReportHistory, reportHistoryKey, saveReportHistory, REPORT_MIN_SAMPLES, REPORT_HISTORY_LIMIT }`
 );
 
 test('when behind counts saves from a lost position and holds from a winning one', () => {
@@ -97,6 +97,33 @@ test('the archive finds the best local weekday and ignores empty days', () => {
     { result: 'win', at: monday + 60e3 }, { result: 'draw', at: monday + 120e3 },
     { result: 'unknown', at: monday + 180e3 }
   ]).label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(monday).getDay()]);
+});
+
+test('worst weekday is the lowest scoring day in the same filter', () => {
+  const monday = Date.UTC(2026, 0, 5, 12);
+  const tuesday = Date.UTC(2026, 0, 6, 12);
+  const list = [
+    { result: 'win', at: monday },
+    { result: 'win', at: monday + 3600e3 },
+    { result: 'loss', at: tuesday },
+    { result: 'loss', at: tuesday + 3600e3 },
+    { result: 'win', at: 0 }
+  ];
+  const worst = api.reportWorstWeekday(list);
+  assert.ok(worst);
+  assert.equal(worst.games, 2);
+  assert.equal(worst.score, 0);
+  assert.equal(worst.label, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(tuesday).getDay()]);
+  // One day only: the same day is both the best and the worst.
+  const single = api.reportWorstWeekday([{ result: 'draw', at: monday }]);
+  assert.equal(single.score, 50);
+  assert.equal(single.label, api.reportBestWeekday([{ result: 'draw', at: monday }]).label);
+});
+
+test('worst weekday stays empty with no dated games', () => {
+  assert.equal(api.reportWorstWeekday([]), null);
+  assert.equal(api.reportWorstWeekday(null), null);
+  assert.equal(api.reportWorstWeekday([{ result: 'win', at: 0 }, { result: 'loss', at: NaN }, null]), null);
 });
 
 test('a game without a timestamp has no weekday and no hour', () => {

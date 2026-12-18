@@ -254,6 +254,21 @@ test('a slow opponent sets a floor, a fast one does not', () => {
   }
 });
 
+test('a long think carries over: the next move comes quicker', () => {
+  const opts = { plyCount: 24, legalMoveCount: 30, clockSeconds: 180 };
+  // Same seed for each sample: the only difference is the previous delay.
+  const avg = (extra) => withSeed(0xca5e, () => {
+    let total = 0;
+    for (let i = 0; i < 300; i++) total += api.computeDelay(baseCfg, { ...opts, ...extra });
+    return total / 300;
+  });
+  const fresh = avg({});
+  const after = avg({ prevDelayMs: 6000 });
+  assert.ok(after < fresh * 0.95, `carry-over did not shorten the reply: ${after} vs ${fresh}`);
+  const quick = avg({ prevDelayMs: 400 });
+  assert.ok(Math.abs(quick - fresh) < 1, `a quick move has no carry-over: ${quick} vs ${fresh}`);
+});
+
 test('median and pushBounded behave on the edge cases the pace code feeds them', () => {
   assert.equal(api.median([]), null);
   assert.equal(api.median([5]), 5);

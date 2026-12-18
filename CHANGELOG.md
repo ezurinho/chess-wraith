@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.116.0 - 2026-12-18
+
+- Simple and Advanced views: a `VIEW` chip in the header switches between them (`setMode`, `panelMode` in the settings, simple by default). Simple keeps the eval, the best move, the lines and the on/off chips; Advanced opens the Tune, Info and Stats tabs and every card (`.adv-card`). The choice is saved, a simple view never sits on a hidden tab, and the swap rises in 180 ms (opacity and translateY only, off under reduced motion).
+- Update pill only when a newer release really exists: the header pill and its short changelog stay hidden when the build is up to date, the check failed or there is no answer yet; the Info card keeps the manual check and the state line.
+- Worst weekday: a new stats row (`reportWorstWeekday`, `[data-el="statsWorstWeekday"]`) shows the local weekday with the lowest score in the current filter, e.g. `Tue 0% · 2 games`, using the same rows as the best weekday (ties go to the day with more games, then the earlier day; a game with no timestamp stays out).
+- Human rhythm: `computeDelay` takes `prevDelayMs` and shortens the reply by 14% after a long think (more than 1.25 times the account baseline, or the window centre when there is no baseline); the play loop passes the previous delay from `state.delayHistory`. Independent draws had no carry-over and read as a metronome.
+- `tests/unit/panel-mode.test.js` adds 4 checks (simple default, the chip saves and returns to live, a stored choice wins and junk falls back, the stylesheet hides the other tabs and cards); `tests/unit/report.test.js` adds 2 checks (`worst weekday is the lowest scoring day in the same filter`, `worst weekday stays empty with no dated games`) and `tests/unit/selection.test.js` adds 1 (`a long think carries over: the next move comes quicker`); the live harness clicks the chip, checks the update pill states and renders the stats rows and both modes at 1920, 1440 and 390 (`docs/renders/stats-rows-*.png`, `mode-simple-*.png`, `mode-advanced-*.png`); README and `update.json` follow 1.116.0.
+
 ## 1.115.0 - 2026-12-17
 
 - Rated gap: a new stats row (`reportOppGap`, `[data-el="statsGap"]`) shows the average of opponent rating minus the account rating over the filtered games that stored both ratings, e.g. `+50 avg · 5 games`. A positive gap means a stronger field on average; the tooltip splits the games into stronger, even and weaker opponents. A game without both ratings stays out of the sum and the count.

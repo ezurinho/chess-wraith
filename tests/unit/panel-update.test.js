@@ -32,8 +32,9 @@ test('a same-version check shows up to date and offers no install', () => {
     assert.equal(api.panel.el.installed.textContent, '1.101.84');
     assert.equal(api.panel.el.latest.textContent, '1.101.84');
     assert.equal(api.panel.el.updateState.textContent, 'up to date · verified');
-    assert.equal(api.panel.el.update.hidden, false, 'the pill stays reachable when the build is current');
-    assert.equal(api.panel.el.update.textContent, 'updates', 'and it names the check');
+    assert.equal(api.panel.el.update.hidden, true, 'no pill when the build is current');
+    assert.equal(api.panel.el.update.textContent, 'updates', 'the idle label stays lowercase');
+    assert.equal(api.panel.el.updateNote.hidden, true, 'no changelog without a newer release');
     assert.equal(api.panel.el.updateInstall.hidden, true, 'no install action for the same build');
     assert.match(api.panel.el.updateNotes.href, /\/releases\/tag\/v1\.101\.84$/, 'notes link names the release');
   } finally {
@@ -45,7 +46,8 @@ test('a newer release shows the pill, the install action and its notes', () => {
   const { api, stop } = boot();
   try {
     api.panel.render({
-      version: '1.101.84', updateLatest: '1.101.85', updateAt: Date.now(), updateVerified: true
+      version: '1.101.84', updateLatest: '1.101.85', updateAt: Date.now(), updateVerified: true,
+      updateNotes: 'Worst weekday row and human rhythm'
     });
     assert.equal(api.panel.el.updateState.textContent, 'newer · verified');
     assert.equal(api.panel.el.update.hidden, false, 'header pill is visible');
@@ -54,6 +56,23 @@ test('a newer release shows the pill, the install action and its notes', () => {
     assert.match(api.panel.el.updateInstall.href, /releases\/download\/v1\.101\.85\/chess-wraith\.user\.js$/, 'install names the checked release');
     assert.match(api.panel.el.updateNotes.href, /\/releases\/tag\/v1\.101\.85$/, 'notes link names the newer tag');
     assert.equal(api.panel.el.update.getAttribute('aria-label'), 'Update available: v1.101.85');
+    assert.equal(api.panel.el.updateNote.hidden, false, 'the short changelog shows with a newer release');
+    assert.equal(api.panel.el.updateNote.textContent, 'Worst weekday row and human rhythm');
+  } finally {
+    stop();
+  }
+});
+
+test('a failed check hides the pill and the changelog', () => {
+  const { api, stop } = boot();
+  try {
+    api.panel.render({
+      version: '1.101.84', updateLatest: '', updateError: 'HTTP 0', updateAt: Date.now()
+    });
+    assert.equal(api.panel.el.update.hidden, true, 'no pill after a failed check');
+    assert.equal(api.panel.el.updateNote.hidden, true, 'no changelog after a failed check');
+    assert.equal(api.panel.el.updateInstall.hidden, true, 'no install action after a failed check');
+    assert.match(api.panel.el.updateState.textContent, /^failed/);
   } finally {
     stop();
   }

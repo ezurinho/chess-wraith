@@ -905,6 +905,7 @@ function loadSettings(user) {
     merged.onlyMyTurn = Boolean(merged.onlyMyTurn);
     merged.panelCollapsed = Boolean(merged.panelCollapsed);
     merged.panelTab = pickEnum(merged.panelTab, ['live', 'tune', 'info', 'stats'], CONFIG.panelTab);
+    merged.panelMode = pickEnum(merged.panelMode, ['simple', 'advanced'], CONFIG.panelMode);
     // A saved corner is two finite numbers or nothing; a blank string, a
     // boolean or a list is not a position. `Number('')` is 0, which used to
     // park the panel in the top-left corner instead of the default one.

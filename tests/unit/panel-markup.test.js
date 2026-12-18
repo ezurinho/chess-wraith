@@ -21,10 +21,10 @@ test('every data-el name is bound exactly once', () => {
   assert.deepEqual(duplicates, [], `bound twice: ${duplicates.join(', ')}`);
 });
 
-test('the panel has one visible update control', () => {
+test('the panel has one update control, hidden until a newer release is known', () => {
   const pills = [...source.matchAll(/class="upd"[^>]*/g)].map((m) => m[0]);
   assert.equal(pills.length, 1, 'expected exactly one update pill');
-  assert.doesNotMatch(pills[0], /\bhidden\b/, 'the control is always reachable');
+  assert.match(pills[0], /\bhidden\b/, 'the pill starts hidden; only a newer release shows it');
   assert.match(pills[0], /type="button"/, 'the control checks or opens, it is not a dead link');
   assert.match(source, /<span>updates<\/span>/, 'the idle label is lowercase');
   assert.match(source, /data-el="updateNotes"/, 'the card shows a short changelog');

@@ -475,6 +475,13 @@ function computeDelay(cfg, opts = {}) {
     ms = clamp(baseline * amp, baseline * 0.65, baseline * 1.5);
   }
 
+  // A long think usually buys a plan: the next move comes quicker. Real
+  // think times carry over from one move to the next; independent draws have
+  // no such shape and read as a metronome.
+  const prevDelay = Number.isFinite(opts.prevDelayMs) && opts.prevDelayMs > 0 ? opts.prevDelayMs : null;
+  const centre = baseline || (lo + hi) / 2;
+  if (prevDelay && prevDelay > centre * 1.25) ms *= 0.86;
+
   // Never answer much faster than the person across the board: a wall of
   // instant replies against someone taking ten seconds a move is a pattern.
   const tempo = Number.isFinite(opts.oppTempoMs) && opts.oppTempoMs > 300 ? opts.oppTempoMs : null;

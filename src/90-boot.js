@@ -1653,6 +1653,7 @@ function scheduleAutoMove(result) {
     clockSeconds: state.clockSeconds,
     oppTempoMs: median(state.tempoSamples),
     baselineMs: anchor.ms,
+    prevDelayMs: state.delayHistory[state.delayHistory.length - 1],
     budgetSeconds: state.clockPeak,
     // The published median and the class default are per class already; the
     // learned one is not, and still scales with the clock.

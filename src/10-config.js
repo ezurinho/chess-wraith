@@ -1,4 +1,4 @@
-const VERSION = '1.115.0';
+const VERSION = '1.116.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -98,6 +98,9 @@ const CONFIG = {
   panelCollapsed: false,
   // The rail remembers the view: `live`, `tune`, `info` or `stats`.
   panelTab: 'live',
+  // Simple is the default view: the eval, the best move, the lines and the
+  // on/off chips. `advanced` opens the other tabs and every card.
+  panelMode: 'simple',
   // Where the panel was left, in CSS pixels; null means the default corner.
   // Saved with the rest of the settings, so a reload keeps the panel where it
   // was instead of sending it back to the top-right.

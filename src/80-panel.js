@@ -90,6 +90,16 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .chip.afk.on{color:var(--ink-on-acc);background:var(--acc);border-color:var(--acc)}
 .chip.warn{color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 28%,transparent)}
 .chip .k{color:color-mix(in srgb,currentColor 55%,transparent);margin-right:4px}
+.chip.mode{color:var(--acc-2);border-color:var(--line-strong)}
+.chip.mode[aria-pressed="true"]{color:var(--ink-on-acc);background:var(--acc);border-color:var(--acc)}
+/* Simple is the default view: the eval, the best move, the lines and the
+   on/off chips. Advanced opens the other tabs and every card. */
+.panel[data-mode="simple"] .tab[data-tab-btn="tune"],
+.panel[data-mode="simple"] .tab[data-tab-btn="info"],
+.panel[data-mode="simple"] .tab[data-tab-btn="stats"]{display:none}
+.panel[data-mode="simple"] .adv-card{display:none}
+.panel.mode-swap .views{animation:cw-mode-in .18s cubic-bezier(.2,.9,.25,1) both}
+@keyframes cw-mode-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .pace{margin-left:auto;font:600 8px/1 var(--font-mono);letter-spacing:.06em;color:var(--dim-2);text-transform:lowercase}
 
 .race-line{height:2px;margin:0 11px;border-radius:99px;background:rgba(255,255,255,.05);overflow:hidden;opacity:0;transition:opacity .2s}
@@ -717,7 +727,7 @@ const PANEL_HTML = `
     <span class="title">CHESS WRAITH</span>
     <span class="sub"><span data-el="engine">starting</span> · <b>v${VERSION}</b></span>
   </div>
-  <button class="upd" data-el="update" type="button" title="check for updates" aria-label="check for updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>updates</span></button>
+  <button class="upd" data-el="update" type="button" hidden title="check for updates" aria-label="check for updates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></svg><span>updates</span></button>
   <button class="txtbtn stop" type="button" data-el="stop" title="Stop AUTO (Alt+Shift+S)" aria-label="Stop AUTO">Stop</button>
   <button class="txtbtn" type="button" data-el="min" title="Collapse (double-click the title)" aria-label="Collapse panel">Min</button>
   <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
@@ -727,6 +737,7 @@ const PANEL_HTML = `
     <button class="chip" type="button" data-el="auto" aria-pressed="true" title="AUTO is always on; click to resume if stopped"><span class="k">AUTO</span><span data-el="autoTxt">ON</span></button>
     <button class="chip afk" type="button" data-el="afk" aria-pressed="false"><span class="k">AFK</span><span data-el="afkTxt">OFF</span></button>
     <span class="chip legit" data-el="styleChip" style="cursor:default" title="One way to play: never the engine's raw best, always inside a human band">LEGIT</span>
+    <button class="chip mode" type="button" data-el="mode" aria-pressed="false" title="Simple shows the eval, best move, lines and on/off. Advanced shows every control and stat."><span class="k">VIEW</span><span data-el="modeTxt">SIMPLE</span></button>
     <span class="pace" data-el="clock">—</span>
   </div>
   <div class="race-line" aria-hidden="true"><i data-el="fill"></i></div>
@@ -750,7 +761,7 @@ const PANEL_HTML = `
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span><b data-el="verdictCp">–</b></div>
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
         </div>
-        <div class="evalgraph" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
           <svg class="eg-svg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
@@ -764,7 +775,7 @@ const PANEL_HTML = `
           <span class="sep" aria-hidden="true"></span>
           <div class="stat"><b class="mid" data-el="best">–</b><span>Best</span></div>
         </div>
-        <div class="band">
+        <div class="band adv-card">
           <div class="band-h"><span>Target</span><b data-el="target2">–</b></div>
           <div class="band-bar"><i data-el="bandFill"></i></div>
           <div class="band-f"><span>loss/move <b data-el="acpl2">–</b></span><span>band <b data-el="bandCap">–</b></span></div>
@@ -777,7 +788,7 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
           </div>
         </div>
-        <div class="card" data-el="moveLogCard">
+        <div class="card adv-card" data-el="moveLogCard">
           <div class="card-h"><span class="card-t">Moves</span><span class="card-s" data-el="moveLogCount">graded live</span></div>
           <div class="mlacc" data-el="moveAcc">
             <div class="mlacc-row"><span>accuracy · you</span><b data-el="accYou">–</b></div>
@@ -789,7 +800,7 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
           </div>
         </div>
-        <div class="card">
+        <div class="card adv-card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
           <div class="rows">
             <div class="row"><span>Opponent</span><b data-el="opp">–</b></div>
@@ -804,7 +815,7 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
           </div>
         </div>
-        <div class="card clock-card" data-el="clockCard">
+        <div class="card clock-card adv-card" data-el="clockCard">
           <div class="card-h"><span class="card-t">clock</span><span class="card-s" data-el="clockState">no clock</span></div>
           <div class="rows">
             <div class="row"><span>left</span><b data-el="clockLeftCard">–</b></div>
@@ -812,14 +823,14 @@ const PANEL_HTML = `
             <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
           </div>
         </div>
-        <div class="card" data-el="threatCard">
+        <div class="card adv-card" data-el="threatCard">
           <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>
           <div class="rows">
             <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper">–</b></div>
             <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper">–</b></div>
           </div>
         </div>
-        <div class="card">
+        <div class="card adv-card">
           <div class="card-h"><span class="card-t">Account</span><span class="card-s">profile only</span></div>
           <div class="rows">
             <div class="row"><span>User</span><b data-el="account">anonymous</b></div>
@@ -988,6 +999,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best streak</span><b data-el="statsBestStreak">–</b></div>
             <div class="row"><span>Last games</span><b data-el="statsFormLine">–</b></div>
             <div class="row"><span>Best weekday</span><b data-el="statsWeekday">–</b></div>
+            <div class="row"><span>Worst weekday</span><b data-el="statsWorstWeekday">–</b></div>
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
@@ -1221,6 +1233,7 @@ class WraithPanel {
     this.hidden = false;
     this.#wire();
     this.setTab(cfg.panelTab, false);
+    this.setMode(cfg.panelMode, false);
     this.setTheme(cfg.theme || 'carbon');
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
@@ -1912,13 +1925,16 @@ class WraithPanel {
   // Seven-day due forecast under the Drill queue header: one column per day
   // from today, counted from the queue's own due dates. Columns scale to the
   // tallest day, so a quiet week reads as an empty strip, not an invented one.
-  paintDrillForecast(queue) {
+  paintDrillForecast(queue, now) {
     const bars = this.el.drillForecastBars;
     const line = this.el.drillForecastLine;
     const week = this.el.drillForecastWeek;
     const wrap = this.el.drillForecast;
     if (!bars) return;
-    const f = reportDrillForecast(queue);
+    // The same clock the queue was built with: a fresh drill is due at that
+    // instant, and reading Date.now() again a few ms later would count every
+    // new drill as late.
+    const f = reportDrillForecast(queue, now);
     const cards = queue && Array.isArray(queue.cards) ? queue.cards : [];
     const key = `${cards.length}|${f.days.join(',')}`;
     if (this.forecastKey !== key) {
@@ -1958,7 +1974,7 @@ class WraithPanel {
   // Spaced drills from the same filtered leaks as the Study plan. Each row
   // persists a due date and box per account; done advances the interval and
   // again resets the drill to today. Opening rows also filter Stats.
-  paintDrills(data, opening, account) {
+  paintDrills(data, opening, account, now) {
     const d = data || reportDrillQueue([]);
     if (this.el.drillSamples) this.el.drillSamples.textContent = d.total ? d.label : 'from your games';
     if (this.el.drillSummary) {
@@ -1968,7 +1984,7 @@ class WraithPanel {
         : '–';
       this.el.drillSummary.title = d.detail;
     }
-    this.paintDrillForecast(d);
+    this.paintDrillForecast(d, now);
     const box = this.el.drillList;
     if (!box) return;
     const cards = Array.isArray(d.cards) ? d.cards : [];
@@ -2227,6 +2243,7 @@ class WraithPanel {
       this.render(this.lastView);
       this.el.statsOpening.focus();
     });
+    on(this.el.mode, 'click', () => this.setMode(this.cfg.panelMode === 'advanced' ? 'simple' : 'advanced'));
     on(this.el.auto, 'click', () => this.handlers.resumeAuto());
     on(this.el.stop, 'click', () => this.handlers.stop());
     on(this.el.afk, 'click', () => this.handlers.toggleAfk());
@@ -2944,6 +2961,31 @@ class WraithPanel {
     if (persist) this.handlers.settingsApplied(this.cfg);
   }
 
+  // Simple is the default: the eval, the best move, the lines and the on/off
+  // chips. Advanced opens the other tabs and every card. The choice is saved
+  // with the rest of the settings, and a simple view never sits on a hidden tab.
+  setMode(mode, persist = true) {
+    const name = mode === 'advanced' ? 'advanced' : 'simple';
+    this.cfg.panelMode = name;
+    this.panel.dataset.mode = name;
+    if (this.el.mode) {
+      this.el.mode.setAttribute('aria-pressed', String(name === 'advanced'));
+      this.el.mode.title = name === 'advanced'
+        ? 'Advanced shows every control and stat. Click for the simple view.'
+        : 'Simple shows the eval, best move, lines and on/off. Click for every control and stat.';
+    }
+    if (this.el.modeTxt) this.el.modeTxt.textContent = name === 'advanced' ? 'ADVANCED' : 'SIMPLE';
+    if (name === 'simple' && this.panel.dataset.tab && this.panel.dataset.tab !== 'live') {
+      this.setTab('live', false);
+    }
+    if (persist) {
+      this.panel.classList.remove('mode-swap');
+      void this.panel.offsetWidth;
+      this.panel.classList.add('mode-swap');
+      this.handlers.settingsApplied(this.cfg);
+    }
+  }
+
   toggleCollapsed() {
     const next = this.panel.dataset.collapsed !== 'true';
     this.panel.dataset.collapsed = String(next);
@@ -3191,9 +3233,10 @@ class WraithPanel {
     const newer = versionNewer(latest, installed);
     const tag = newer ? latest : installed;
     const releaseBase = `https://github.com/${UPDATE_REPO}/releases`;
-    // The pill is always on: with a newer release it opens the download, and
-    // with the current build it runs the check, so the control is never a dead
-    // element the user has to hunt for.
+    // The pill only shows when a newer release really exists. Up to date, a
+    // failed check or no answer yet leaves it hidden; the Info card keeps the
+    // manual check and the state line.
+    this.el.update.hidden = !newer;
     this.el.update.querySelector('span').textContent = newer ? latest : 'updates';
     this.el.update.title = newer
       ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
@@ -3206,7 +3249,7 @@ class WraithPanel {
     this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
     // The short changelog stays under the rows: one line, no modal.
     const notes = String(v.updateNotes || '');
-    this.el.updateNote.hidden = !notes;
+    this.el.updateNote.hidden = !(newer && notes);
     this.el.updateNote.textContent = notes;
     this.el.latest.textContent = latest ? latest : '–';
     const manifest = v.updateManifest;
@@ -3347,6 +3390,9 @@ class WraithPanel {
     const weekday = history ? reportBestWeekday(filtered) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
+    const worstWeekday = history ? reportWorstWeekday(filtered) : null;
+    this.el.statsWorstWeekday.textContent = worstWeekday ? `${worstWeekday.label} ${worstWeekday.score}% · ${worstWeekday.games} game${worstWeekday.games === 1 ? '' : 's'}` : '–';
+    this.el.statsWorstWeekday.title = 'Local weekday with the lowest score in this filter. A draw is half a point. A day with one game is a small sample.';
     const hour = history ? reportBestHour(filtered) : null;
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
@@ -3438,7 +3484,8 @@ class WraithPanel {
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
-    this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), Date.now()) : null, opening, v.account);
+    const drillNow = Date.now();
+    this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);
     this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
     this.paintTimeControls(history ? reportTimeControls(filtered) : null);
     this.paintRecords(history ? reportRecords(filtered) : null);

@@ -283,7 +283,7 @@ function reportOppGap(list) {
 
 // The best score by local weekday. A draw is half a point, and a day with no
 // games is not a sample. Ties go to the day with more games.
-function reportBestWeekday(list) {
+function reportWeekdayRows(list) {
   const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const rows = names.map((label, day) => ({ day, label, games: 0, wins: 0, draws: 0, losses: 0, score: 0 }));
   for (const item of reportGames(list)) {
@@ -299,8 +299,19 @@ function reportBestWeekday(list) {
     else if (item.result === 'loss') row.losses += 1;
   }
   for (const row of rows) row.score = row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : 0;
-  return rows.filter((row) => row.games > 0)
+  return rows.filter((row) => row.games > 0);
+}
+
+function reportBestWeekday(list) {
+  return reportWeekdayRows(list)
     .sort((a, b) => b.score - a.score || b.games - a.games || a.day - b.day)[0] || null;
+}
+
+// The weekday with the lowest score in the same filter. Ties go to the day
+// with more games, then the earlier day, the same rule as the best weekday.
+function reportWorstWeekday(list) {
+  return reportWeekdayRows(list)
+    .sort((a, b) => a.score - b.score || b.games - a.games || a.day - b.day)[0] || null;
 }
 
 // Six flat windows for the Stats chart. The best hour answers one question;

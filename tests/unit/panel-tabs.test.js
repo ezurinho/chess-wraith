@@ -25,7 +25,7 @@ function boot(seed) {
 
 test('the panel restores the last tab and exposes a real tablist', () => {
   const { api, stop } = boot((store) => {
-    store.setItem(KEY, JSON.stringify({ panelTab: 'tune' }));
+    store.setItem(KEY, JSON.stringify({ panelTab: 'tune', panelMode: 'advanced' }));
   });
   try {
     assert.equal(api.panel.panel.dataset.tab, 'tune');
