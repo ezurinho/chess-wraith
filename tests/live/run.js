@@ -2957,7 +2957,8 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
       recBestAcc: el.recBestAcc.textContent,
       recBestDay: el.recBestDay.textContent,
       recUpset: el.recUpset.textContent,
-      recFits: recCard.scrollWidth <= recCard.clientWidth + 1
+      recFits: recCard.scrollWidth <= recCard.clientWidth + 1,
+      accRows: [...el.statsOpenings.querySelectorAll('.opening-row')].map((row) => row.textContent)
     };
   })()`);
   assert.equal(wide.tcSamples, '4 games');
@@ -2976,6 +2977,8 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
   assert.match(wide.recBestDay, /^2W · \d\d-\d\d$/);
   assert.equal(wide.recUpset, '+280 · 1480 vs 1200', 'biggest upset reads opponent vs own rating');
   assert.equal(wide.recFits, true, 'the Records card fits at 1366');
+  assert.ok(wide.accRows.some((row) => /e4.*75% acc/.test(row)), `e4 opening accuracy: ${wide.accRows}`);
+  assert.ok(wide.accRows.some((row) => /d4.*82\.5% acc/.test(row)), `d4 opening accuracy: ${wide.accRows}`);
 
   const filtered = await page.evaluate(`(() => {
     const el = ChessWraith.panel.el;
@@ -3020,16 +3023,32 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
         vw: window.innerWidth,
         overflow: views.scrollWidth - views.clientWidth,
         tcOverflow: card.scrollWidth - card.clientWidth,
-        recOverflow: p.el.recSummary.closest('.card').scrollWidth - p.el.recSummary.closest('.card').clientWidth
+        recOverflow: p.el.recSummary.closest('.card').scrollWidth - p.el.recSummary.closest('.card').clientWidth,
+        openOverflow: p.opening ? 0 : p.el.statsOpenings.scrollWidth - p.el.statsOpenings.clientWidth
       };
     })()`);
     assert.equal(fit.vw, w);
     assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
     assert.ok(fit.tcOverflow <= 1, `the Time controls card fits at ${w}`);
     assert.ok(fit.recOverflow <= 1, `the Records card fits at ${w}`);
+    assert.ok(fit.openOverflow <= 1, `the Openings rows fit at ${w}: ${fit.openOverflow}`);
     await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
     if (SHOTS) {
       await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-time-${w}x${h}.png`));
+    }
+    // Round 78: the Openings card with the accuracy per opening, at each size.
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.statsOpenings.closest('.card');
+      const views = p.el.statsOpenings.closest('.views');
+      views.scrollTop = 0;
+      views.scrollTop = card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      void views.offsetHeight;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `stats-opening-acc-${w}x${h}.png`));
     }
   }
   await page.resetViewport();

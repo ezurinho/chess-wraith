@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.118.0 - 2026-12-18
+
+- Opening accuracy: every row in the Openings card now shows the mean review accuracy of the games played in that opening (`reportOpeningRows` returns `accuracy` and `accuracyGames`, shown as `· 75% acc`). Only games with a stored review accuracy count; a game without a review or an out-of-range value stays out, and the mean keeps one decimal. Same idea as the Accuracy column of Chess.com opening stats.
+- `tests/unit/report.test.js` adds 1 check (`an opening row averages review accuracy and skips games without one`) and updates the opening table check for the two new fields; the live harness asserts the e4 and d4 rows in round 73 and renders `docs/renders/stats-opening-acc-{1920x1080,1440x900,390x844}.png`; README and `update.json` follow 1.118.0.
+
 ## 1.117.0 - 2026-12-18
 
 - Biggest upset: a new Records row (`reportRecords().upset`, `[data-el="recUpset"]`) shows the win over the highest-rated opponent relative to the account's own rating as `+280 · 1480 vs 1200`. Both ratings must be saved on the report; a game with one rating, or a draw or loss, stays out. Ties keep the earlier win, and a rated win against a lower-rated rival keeps its negative gap. Same idea as the biggest-upset record in Chess.com history dashboards.

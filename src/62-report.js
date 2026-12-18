@@ -392,7 +392,7 @@ function reportOpeningRows(list, sort = 'leaks') {
   const byOpening = new Map();
   for (const item of games) {
     const row = byOpening.get(item.opening)
-      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], lastAt: 0 };
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], acc: [], lastAt: 0 };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
@@ -402,6 +402,11 @@ function reportOpeningRows(list, sort = 'leaks') {
     const at = Number(item.at);
     if (Number.isFinite(at) && at > row.lastAt) row.lastAt = at;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
+    // Mean review accuracy per opening, the same row Chess.com opening stats
+    // show: only games with a stored review accuracy count, a missing one is
+    // not a zero.
+    const acc = item.review && typeof item.review.accuracy === 'number' ? item.review.accuracy : NaN;
+    if (Number.isFinite(acc) && acc >= 0 && acc <= 100) row.acc.push(acc);
     byOpening.set(item.opening, row);
   }
   const rows = [...byOpening.values()].map((row) => ({
@@ -413,6 +418,8 @@ function reportOpeningRows(list, sort = 'leaks') {
     winRate: Math.round((row.wins / row.games) * 100),
     score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
     acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null,
+    accuracy: row.acc.length ? Math.round(meanOf(row.acc) * 10) / 10 : null,
+    accuracyGames: row.acc.length,
     lastAt: row.lastAt
   }));
   if (sort === 'score') {

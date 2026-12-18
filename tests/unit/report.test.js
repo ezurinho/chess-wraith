@@ -678,10 +678,29 @@ test('the opening table groups games, wins and loss per move', () => {
     { result: 'win', opening: 'unknown', myAcpl: 20 }
   ]);
   assert.deepEqual(rows, [
-    { opening: 'e4', games: 2, wins: 1, draws: 0, losses: 1, winRate: 50, score: 50, acpl: 60, lastAt: 0 },
-    { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null, lastAt: 0 }
+    { opening: 'e4', games: 2, wins: 1, draws: 0, losses: 1, winRate: 50, score: 50, acpl: 60, accuracy: null, accuracyGames: 0, lastAt: 0 },
+    { opening: 'd4', games: 1, wins: 0, draws: 1, losses: 0, winRate: 0, score: 50, acpl: null, accuracy: null, accuracyGames: 0, lastAt: 0 }
   ]);
   assert.deepEqual(api.reportOpeningRows([]), []);
+});
+
+test('an opening row averages review accuracy and skips games without one', () => {
+  const rows = api.reportOpeningRows([
+    { result: 'win', opening: 'e4', review: { accuracy: 92 } },
+    { result: 'loss', opening: 'e4', review: { accuracy: 58 } },
+    { result: 'win', opening: 'e4', review: null },
+    { result: 'win', opening: 'd4', review: { accuracy: 80 } },
+    { result: 'draw', opening: 'd4', review: { accuracy: 85 } },
+    { result: 'win', opening: 'c4', review: { accuracy: 120 } },
+    { result: 'win', opening: 'c4', review: { accuracy: -5 } }
+  ]);
+  const by = Object.fromEntries(rows.map((row) => [row.opening, row]));
+  assert.equal(by.e4.accuracy, 75, 'mean of 92 and 58; the game with no review stays out');
+  assert.equal(by.e4.accuracyGames, 2);
+  assert.equal(by.d4.accuracy, 82.5, 'one decimal on the mean');
+  assert.equal(by.d4.accuracyGames, 2);
+  assert.equal(by.c4.accuracy, null, 'out-of-range accuracy is not a sample');
+  assert.equal(by.c4.accuracyGames, 0);
 });
 
 test('an opening row dates its newest game and ignores a missing time', () => {

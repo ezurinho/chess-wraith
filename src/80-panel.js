@@ -3595,9 +3595,10 @@ class WraithPanel {
         // its last game when the archive has a readable timestamp.
         const lastSeen = row.lastAt > 0 && row.lastAt <= Date.now()
           ? ` · last ${formatAge(Date.now() - row.lastAt)}` : '';
+        const accText = Number.isFinite(row.accuracy) ? ` · ${row.accuracy}% acc` : '';
         sample.textContent = byScore
-          ? `${row.wins}W ${row.draws}D ${row.losses}L`
-          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
+          ? `${row.wins}W ${row.draws}D ${row.losses}L${accText}`
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${accText}${lastSeen}`;
         line.append(name, rate, sample);
         line.addEventListener('click', () => {
           if (!this.el.statsOpening) return;

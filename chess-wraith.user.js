@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.117.0
+// @version      1.118.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.117.0';
+const VERSION = '1.118.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -5461,7 +5461,7 @@ function reportOpeningRows(list, sort = 'leaks') {
   const byOpening = new Map();
   for (const item of games) {
     const row = byOpening.get(item.opening)
-      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], lastAt: 0 };
+      || { opening: item.opening, games: 0, wins: 0, draws: 0, losses: 0, acpl: [], acc: [], lastAt: 0 };
     row.games += 1;
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
@@ -5471,6 +5471,11 @@ function reportOpeningRows(list, sort = 'leaks') {
     const at = Number(item.at);
     if (Number.isFinite(at) && at > row.lastAt) row.lastAt = at;
     if (Number.isFinite(item.myAcpl)) row.acpl.push(item.myAcpl);
+    // Mean review accuracy per opening, the same row Chess.com opening stats
+    // show: only games with a stored review accuracy count, a missing one is
+    // not a zero.
+    const acc = item.review && typeof item.review.accuracy === 'number' ? item.review.accuracy : NaN;
+    if (Number.isFinite(acc) && acc >= 0 && acc <= 100) row.acc.push(acc);
     byOpening.set(item.opening, row);
   }
   const rows = [...byOpening.values()].map((row) => ({
@@ -5482,6 +5487,8 @@ function reportOpeningRows(list, sort = 'leaks') {
     winRate: Math.round((row.wins / row.games) * 100),
     score: Math.round(((row.wins + row.draws * 0.5) / row.games) * 100),
     acpl: row.acpl.length ? Math.round(meanOf(row.acpl)) : null,
+    accuracy: row.acc.length ? Math.round(meanOf(row.acc) * 10) / 10 : null,
+    accuracyGames: row.acc.length,
     lastAt: row.lastAt
   }));
   if (sort === 'score') {
@@ -11579,9 +11586,10 @@ class WraithPanel {
         // its last game when the archive has a readable timestamp.
         const lastSeen = row.lastAt > 0 && row.lastAt <= Date.now()
           ? ` · last ${formatAge(Date.now() - row.lastAt)}` : '';
+        const accText = Number.isFinite(row.accuracy) ? ` · ${row.accuracy}% acc` : '';
         sample.textContent = byScore
-          ? `${row.wins}W ${row.draws}D ${row.losses}L`
-          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${lastSeen}`;
+          ? `${row.wins}W ${row.draws}D ${row.losses}L${accText}`
+          : `${row.games} game${row.games === 1 ? '' : 's'}${Number.isFinite(row.acpl) ? ` · ${row.acpl} cp` : ''}${accText}${lastSeen}`;
         line.append(name, rate, sample);
         line.addEventListener('click', () => {
           if (!this.el.statsOpening) return;
