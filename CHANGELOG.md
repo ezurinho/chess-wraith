@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.120.0 - 2026-12-18
+
+- **Marked errors in the game review card**: the review stores every inaccuracy, mistake and blunder from the graded move log (`flagged` in `gameReview`) and the card lists them under `data-el="reviewFlags"` as `4. Nf6 · mistake · -68 cp · best Nc6`. Good moves stay out, rows stay in order of play, the list is capped at 12, and a review stored before the list existed says so instead of claiming a clean game.
+- **Export PGN**: the Moves card has `export PGN`, which saves the annotated game (NAG marks and centipawn comments) as `chess-wraith-1.120.0-<stamp>.pgn`; if the browser blocks the download, the PGN goes to the clipboard.
+- **Update check**: the install link comes from the release asset (`releaseAssetUrl`, only github.com release URLs for this repo are accepted), the short changelog falls back to the CHANGELOG.md section of the announced version when the API is rate limited (`changelogNoteFor`), and a failed check keeps an already-known newer version on the pill instead of hiding it.
+- `tests/unit/review-flags.test.js` adds 6 checks (update asset URL, changelog fallback, flagged list, cap, stored review, source contract); the live harness asserts the flagged row and the export button.
+
 ## 1.119.0 - 2026-12-18
 
 - Win rate by side: a new Records row (`reportRecords().byColor`, `[data-el="recColor"]`) shows the win rate as white and as black in the current filter, e.g. `W 67% · B 100%`. Only games with a known color count; a side with no game reads `–`, never 0%. The percent is wins over games (draws are not wins), the same rule as the Time controls card.

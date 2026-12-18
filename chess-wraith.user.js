@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.119.0
+// @version      1.120.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.119.0';
+const VERSION = '1.120.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -367,6 +367,48 @@ function shortenReleaseNote(body) {
     .slice(0, 120);
 }
 
+// The update download URL comes from the release itself: the asset GitHub
+// publishes for this file, not a guessed name. Only github.com release URLs
+// for this repo are accepted, so a malformed API answer cannot send the
+// browser somewhere else. A missing asset list reads as no URL (the caller
+// falls back to the latest/download path, which GitHub redirects to the tag).
+function releaseAssetUrl(payload, repo, assetName) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { return ''; }
+  }
+  const assets = data && Array.isArray(data.assets) ? data.assets : [];
+  const wanted = String(assetName || '');
+  const hit = assets.find((a) => a && typeof a === 'object' && a.name === wanted)
+    || assets.find((a) => a && typeof a === 'object' && typeof a.name === 'string' && a.name.endsWith('.user.js'));
+  const url = hit && typeof hit.browser_download_url === 'string' ? hit.browser_download_url.trim() : '';
+  const prefix = `https://github.com/${repo}/releases/download/`;
+  return url.startsWith(prefix) ? url : '';
+}
+
+// A short changelog line for the announced version, read from CHANGELOG.md on
+// raw GitHub when the release API is rate limited and has no body for us.
+// Only the section that names this exact version counts; an unknown version
+// returns empty instead of borrowing the previous release's note.
+function changelogNoteFor(markdown, version) {
+  const wanted = String(version || '').replace(/^v/i, '');
+  if (!wanted) return '';
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  let inside = false;
+  for (const line of lines) {
+    const heading = /^##\s+v?([\d.]+)/.exec(line);
+    if (heading) {
+      if (inside) break;
+      inside = heading[1] === wanted;
+      continue;
+    }
+    if (!inside) continue;
+    const bullet = /^\s*[-*]\s+(.+)$/.exec(line);
+    if (bullet) return shortenReleaseNote(bullet[1]);
+  }
+  return '';
+}
+
 // Two tabs of the same browser must not drive the same board. The lease is a
 // heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function tabLeaseDecision(entry, now, ttlMs, myId) {
@@ -532,6 +574,10 @@ function gameReview(log) {
   let worst = null;
   let accuracySum = 0;
   let accuracyCount = 0;
+  // Every inaccuracy, mistake and blunder in order of play, with the move that
+  // was played, what it cost and (when the chooser knew it) the better move.
+  // This is the marked error list a post-game review reads; good moves stay out.
+  const flagged = [];
   const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
   const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
   for (const item of entries) {
@@ -558,6 +604,16 @@ function gameReview(log) {
         loss,
         label: quality.label
       };
+    }
+    if (error) {
+      flagged.push({
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
+        loss,
+        label: quality.label,
+        best: typeof item.best === 'string' ? item.best.slice(0, 12) : ''
+      });
     }
     const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
       ? item.phase
@@ -635,6 +691,7 @@ function gameReview(log) {
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
+    flagged: flagged.sort((a, b) => a.ply - b.ply || a.loss - b.loss).slice(0, 12),
     phases,
     pieces,
     timePressure: {
@@ -5787,6 +5844,27 @@ function readReview(value) {
     }
     if (usable) pieces = clean;
   }
+  // Flagged moves from storage: the marked errors of the last game, in order.
+  // A row without a usable loss is dropped; a stored review from before this
+  // list existed reads as null, never as "no errors".
+  let flagged = null;
+  if (Array.isArray(value.flagged)) {
+    flagged = [];
+    for (const row of value.flagged) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const loss = reportCount(row.loss);
+      if (loss === null) continue;
+      flagged.push({
+        ply: reportPositive(row.ply, 0),
+        side: row.side === 'b' ? 'b' : 'w',
+        san: reportLabel(row.san, '', 12),
+        loss,
+        label: ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error',
+        best: reportLabel(row.best, '', 12)
+      });
+      if (flagged.length >= 12) break;
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -5801,6 +5879,7 @@ function readReview(value) {
     errors,
     accuracy,
     worst,
+    flagged,
     phases,
     pieces,
     timePressure,
@@ -8455,6 +8534,17 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 @media (prefers-reduced-motion: reduce){.drill-forecast-col i{transition:none}}
 .review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
 .review-tip[hidden]{display:none}
+.review-flags{display:flex;flex-direction:column;gap:3px;margin-top:9px}
+.review-flags:empty{display:none}
+.rfrow{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-top:1px solid var(--line);font:500 11px/1.3 var(--font-ui);color:var(--ink-2);min-width:0}
+.rfrow:first-child{border-top:0}
+.rfrow .rfn{flex:none;min-width:24px;color:var(--dim);font-variant-numeric:tabular-nums}
+.rfrow .rfs{flex:none;color:var(--ink);font-weight:700}
+.rfrow .mq{flex:none;padding:1px 5px;border-radius:99px;border:1px solid var(--line);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.05em;text-transform:lowercase}
+.rfrow .mq.warn{color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
+.rfrow .mq.bad{color:var(--ink-bad);border-color:color-mix(in srgb,var(--bad) 32%,transparent)}
+.rfrow .rfc{flex:none;color:var(--ink-bad);font-variant-numeric:tabular-nums}
+.rfrow .rfb{margin-left:auto;min-width:0;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
 .opening-leak:last-child{border-bottom:0}
 .opening-leak:hover{background:var(--acc-dim)}
@@ -8804,6 +8894,7 @@ const PANEL_HTML = `
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
+            <button class="act" type="button" data-el="exportPgn" title="Save the game as a .pgn file with the marked errors">export PGN</button>
           </div>
         </div>
         <div class="card adv-card">
@@ -8933,6 +9024,7 @@ const PANEL_HTML = `
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
           </div>
           <p class="review-tip" data-el="reviewTip" hidden></p>
+          <div class="review-flags" data-el="reviewFlags" role="list" aria-label="No flagged moves yet"></div>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
@@ -10319,6 +10411,9 @@ class WraithPanel {
     on(this.el.copyAnnotated, 'click', () => {
       if (this.handlers.copyAnnotated) this.handlers.copyAnnotated();
     });
+    on(this.el.exportPgn, 'click', () => {
+      if (this.handlers.exportPgn) this.handlers.exportPgn();
+    });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
     this.#wireTabs();
@@ -10950,6 +11045,58 @@ class WraithPanel {
         this.el.reviewWorst.title = '';
       }
     }
+    // Marked errors of the last reviewed game: move number, played move, what
+    // it lost and the better move the chooser knew. Rows come from the stored
+    // review, so they survive a reload; an older review without the list says
+    // so instead of claiming a clean game.
+    const flagsBox = this.el.reviewFlags;
+    if (flagsBox) {
+      const flags = review && Array.isArray(review.flagged) ? review.flagged : [];
+      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}`).join('|') || (review ? 'none' : 'noreview');
+      if (this.reviewFlagsKey !== flagKey) {
+        this.reviewFlagsKey = flagKey;
+        if (!review) {
+          flagsBox.replaceChildren();
+          flagsBox.setAttribute('aria-label', 'No reviewed game yet');
+        } else if (!flags.length) {
+          const empty = document.createElement('div');
+          empty.className = 'review-empty';
+          empty.textContent = review.flagged === null || review.flagged === undefined
+            ? 'no marked errors stored for this game'
+            : 'no marked errors in this game';
+          flagsBox.replaceChildren(empty);
+          flagsBox.setAttribute('aria-label', 'No marked errors');
+        } else {
+          const list = [];
+          for (const f of flags.slice(0, 8)) {
+            const row = document.createElement('div');
+            row.className = 'rfrow';
+            row.setAttribute('role', 'listitem');
+            row.dataset.label = String(f.label || '');
+            const num = document.createElement('span');
+            num.className = 'rfn';
+            num.textContent = moveNumberLabel(f.ply, f.side);
+            const san = document.createElement('b');
+            san.className = 'rfs';
+            san.textContent = String(f.san || '–');
+            const tag = document.createElement('span');
+            tag.className = `mq ${f.label === 'inaccuracy' ? 'warn' : 'bad'}`;
+            tag.textContent = String(f.label || 'error');
+            const cp = document.createElement('span');
+            cp.className = 'rfc';
+            cp.textContent = `-${Math.round(Number(f.loss) || 0)} cp`;
+            const best = document.createElement('span');
+            best.className = 'rfb';
+            best.textContent = f.best ? `best ${f.best}` : '';
+            row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}.`;
+            row.append(num, san, tag, cp, best);
+            list.push(row);
+          }
+          flagsBox.replaceChildren(...list);
+          flagsBox.setAttribute('aria-label', `Marked errors in the last reviewed game: ${flags.length}`);
+        }
+      }
+    }
     const recent = reportRecentReviews(rows, 8);
     const key = recent.map((item) => `${item.at || 0}:${item.errors}`).join('|');
     if (this.reviewKey === key) return;
@@ -11274,7 +11421,10 @@ class WraithPanel {
     this.el.update.dataset.newer = newer ? 'true' : 'false';
     this.el.updateInstall.hidden = !newer;
     this.el.updateInstall.textContent = `install v${latest}`;
-    this.el.updateInstall.href = `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
+    // The release API names the asset it published; a release without the
+    // matching asset (or a cached notice from before) falls back to the
+    // latest/download path, which GitHub redirects to the tag.
+    this.el.updateInstall.href = String(v.updateUrl || '') || `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
     this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
     // The short changelog stays under the rows: one line, no modal.
     const notes = String(v.updateNotes || '');
@@ -12017,6 +12167,7 @@ const state = {
   updateLatest: '',
   updateManifest: null,
   updateVerified: false,
+  updateUrl: '',
   updateAt: 0,
   updateError: '',
   updateNotes: '',
@@ -12361,12 +12512,38 @@ async function readRelease() {
   const version = parseReleaseTag(text);
   if (!version) throw new Error('release tag missing');
   let notes = '';
+  let url = '';
   try {
-    notes = shortenReleaseNote(JSON.parse(text).body);
+    const parsed = JSON.parse(text);
+    notes = shortenReleaseNote(parsed.body);
   } catch {
     // A body that does not parse is no note; the tag already answered.
   }
-  return { version, notes };
+  // The download link is the asset GitHub actually published for this release.
+  // A release with no matching asset keeps url empty and the caller falls back
+  // to the latest/download path.
+  url = releaseAssetUrl(text, UPDATE_REPO, 'chess-wraith.user.js');
+  return { version, notes, url };
+}
+
+// When the API is rate limited (60 requests an hour per IP without a token) the
+// manifest still names the version, but the release body is gone. CHANGELOG.md
+// on raw GitHub gives the same one-line note with no rate limit.
+const UPDATE_CHANGELOG_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/CHANGELOG.md`;
+async function readChangelogNote(version) {
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+    const response = await fetch(`${UPDATE_CHANGELOG_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal
+    });
+    if (!response || !response.ok) return '';
+    return changelogNoteFor(await response.text(), version);
+  } catch {
+    return '';
+  }
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
@@ -12413,9 +12590,9 @@ function readUpdateCache() {
   }
 }
 
-function writeUpdateCache(latest, manifest, notes) {
+function writeUpdateCache(latest, manifest, notes, url) {
   try {
-    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', at: Date.now() }));
+    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', url: url || '', at: Date.now() }));
   } catch {
     /* private mode: the in-memory value is still correct */
   }
@@ -12426,6 +12603,7 @@ function restoreUpdateCache() {
   if (!cached) return;
   state.updateAt = Number(cached.at) || 0;
   state.updateNotes = typeof cached.notes === 'string' ? cached.notes : '';
+  state.updateUrl = typeof cached.url === 'string' ? cached.url : '';
   if (versionNewer(cached.latest, VERSION)) state.updateLatest = cached.latest;
   const manifest = parseUpdateManifest(cached.manifest);
   if (manifest && manifest.version === cached.latest) {
@@ -12439,6 +12617,7 @@ async function checkUpdate(force) {
   if (!force && !updateCheckDue(Date.now(), state.updateAt, UPDATE_RECHECK_MS)) return false;
   state.updateChecking = true;
   refreshPanel();
+  const previousUrl = state.updateUrl || '';
   try {
     const [release, manifest] = await Promise.all([
       readRelease().catch(() => null),
@@ -12454,17 +12633,30 @@ async function checkUpdate(force) {
     // API already knows a newer tag the CDN has not caught up with, the answer
     // is still useful but the panel must not print "verified".
     const verified = Boolean(manifest && manifest.version === latest);
+    const notes = release && release.version === latest && release.notes
+      ? release.notes
+      : await readChangelogNote(latest).catch(() => '');
+    const url = release && release.version === latest && release.url
+      ? release.url
+      : (previousUrl && state.updateLatest === latest ? previousUrl : '');
     state.updateLatest = latest;
     state.updateManifest = verified ? manifest : null;
     state.updateVerified = verified;
+    state.updateUrl = url;
     state.updateError = '';
-    state.updateNotes = release && release.version === latest ? release.notes : '';
-    writeUpdateCache(latest, state.updateManifest, state.updateNotes);
+    state.updateNotes = notes || '';
+    writeUpdateCache(latest, state.updateManifest, state.updateNotes, state.updateUrl);
   } catch (error) {
-    state.updateLatest = '';
-    state.updateManifest = null;
-    state.updateVerified = false;
-    state.updateNotes = '';
+    // A failed check is not proof that no update exists: a newer version
+    // already seen stays on the pill, and the Info card still says the check
+    // failed. Losing a real notice to one rate-limited request is the bug the
+    // rate limit was supposed to never cause.
+    const kept = state.updateLatest && versionNewer(state.updateLatest, VERSION) ? state.updateLatest : '';
+    state.updateLatest = kept;
+    state.updateManifest = kept ? state.updateManifest : null;
+    state.updateVerified = kept ? state.updateVerified : false;
+    state.updateUrl = kept ? state.updateUrl : '';
+    state.updateNotes = kept ? state.updateNotes : '';
     state.updateError = String((error && error.message) || error).slice(0, 60);
   } finally {
     state.updateChecking = false;
@@ -12578,6 +12770,7 @@ function registerButler() {
     copyFen,
     copyPgn,
     copyAnnotatedPgn,
+    exportPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -12965,6 +13158,7 @@ function statusView() {
     updateLatest: state.updateLatest,
     updateManifest: state.updateManifest,
     updateVerified: state.updateVerified,
+    updateUrl: state.updateUrl,
     updateAt: state.updateAt,
     updateError: state.updateError,
     updateChecking: state.updateChecking,
@@ -13643,7 +13837,7 @@ function applyAcplGuard() {
 // would show, and a null loss until the measurement arrives. A decided position
 // is never priced later, so null stays "unrated" instead of reading as clean.
 function gradedMoveEntry(snap, move) {
-  const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null };
+  const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null, best: '' };
   try {
     if (snap) {
       const legal = Chess.generateLegalMoves(snap);
@@ -13665,6 +13859,10 @@ function settleLandedMove(grid, snap, choice, move) {
   if (choice && choice.cpLoss === 0) state.top1Streak += 1;
   else state.top1Streak = 0;
   const entry = gradedMoveEntry(snap, move);
+  // The move the chooser would have played, when it knew one: the review list
+  // shows it as "best" next to a flagged move, and the annotated PGN stays
+  // unchanged. A move made outside the chooser keeps an empty best.
+  if (choice && choice.line && choice.line.bestSan) entry.best = String(choice.line.bestSan).slice(0, 12);
   state.moveLog.push(entry);
   // A long game can run past 60 of our own moves; 120 of our moves covers the
   // longest rated game and stays bounded.
@@ -14425,6 +14623,39 @@ async function copyAnnotatedPgn() {
   });
 }
 
+// Export the current or finished game as a .pgn file. A Blob link with the
+// download attribute is the one path that works with no file picker; if the
+// browser blocks it, the annotated PGN still goes to the clipboard.
+async function exportPgn() {
+  const text = pgnClipboardText(true);
+  if (!text) {
+    state.warn = 'no move list to export yet';
+    refreshPanel();
+    return;
+  }
+  try {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const blob = new Blob([text], { type: 'application/x-chess-pgn' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chess-wraith-${VERSION}-${stamp}.pgn`;
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    state.warn = 'PGN exported';
+    refreshPanel();
+  } catch (error) {
+    await copyConfirmed(text, {
+      label: 'chess-wraith annotated PGN',
+      done: 'annotated PGN copied',
+      empty: 'no move list to export yet',
+    });
+  }
+}
+
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
 // mode off: Stop is the one pause, and it lives on the header's square button.
 function resumeAuto() {
@@ -14499,7 +14730,7 @@ const panel = new WraithPanel(cfg, {
   openUpdate: () => {
     const latest = String(state.updateLatest || '');
     if (versionNewer(latest, VERSION)) {
-      window.open(UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
+      window.open(state.updateUrl || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
     } else {
       checkUpdate(true);
     }
@@ -14512,6 +14743,7 @@ const panel = new WraithPanel(cfg, {
   copyFen,
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,
+  exportPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,

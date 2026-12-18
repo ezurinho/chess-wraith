@@ -293,6 +293,7 @@ const state = {
   updateLatest: '',
   updateManifest: null,
   updateVerified: false,
+  updateUrl: '',
   updateAt: 0,
   updateError: '',
   updateNotes: '',
@@ -637,12 +638,38 @@ async function readRelease() {
   const version = parseReleaseTag(text);
   if (!version) throw new Error('release tag missing');
   let notes = '';
+  let url = '';
   try {
-    notes = shortenReleaseNote(JSON.parse(text).body);
+    const parsed = JSON.parse(text);
+    notes = shortenReleaseNote(parsed.body);
   } catch {
     // A body that does not parse is no note; the tag already answered.
   }
-  return { version, notes };
+  // The download link is the asset GitHub actually published for this release.
+  // A release with no matching asset keeps url empty and the caller falls back
+  // to the latest/download path.
+  url = releaseAssetUrl(text, UPDATE_REPO, 'chess-wraith.user.js');
+  return { version, notes, url };
+}
+
+// When the API is rate limited (60 requests an hour per IP without a token) the
+// manifest still names the version, but the release body is gone. CHANGELOG.md
+// on raw GitHub gives the same one-line note with no rate limit.
+const UPDATE_CHANGELOG_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/CHANGELOG.md`;
+async function readChangelogNote(version) {
+  try {
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+    const response = await fetch(`${UPDATE_CHANGELOG_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal
+    });
+    if (!response || !response.ok) return '';
+    return changelogNoteFor(await response.text(), version);
+  } catch {
+    return '';
+  }
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
@@ -689,9 +716,9 @@ function readUpdateCache() {
   }
 }
 
-function writeUpdateCache(latest, manifest, notes) {
+function writeUpdateCache(latest, manifest, notes, url) {
   try {
-    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', at: Date.now() }));
+    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', url: url || '', at: Date.now() }));
   } catch {
     /* private mode: the in-memory value is still correct */
   }
@@ -702,6 +729,7 @@ function restoreUpdateCache() {
   if (!cached) return;
   state.updateAt = Number(cached.at) || 0;
   state.updateNotes = typeof cached.notes === 'string' ? cached.notes : '';
+  state.updateUrl = typeof cached.url === 'string' ? cached.url : '';
   if (versionNewer(cached.latest, VERSION)) state.updateLatest = cached.latest;
   const manifest = parseUpdateManifest(cached.manifest);
   if (manifest && manifest.version === cached.latest) {
@@ -715,6 +743,7 @@ async function checkUpdate(force) {
   if (!force && !updateCheckDue(Date.now(), state.updateAt, UPDATE_RECHECK_MS)) return false;
   state.updateChecking = true;
   refreshPanel();
+  const previousUrl = state.updateUrl || '';
   try {
     const [release, manifest] = await Promise.all([
       readRelease().catch(() => null),
@@ -730,17 +759,30 @@ async function checkUpdate(force) {
     // API already knows a newer tag the CDN has not caught up with, the answer
     // is still useful but the panel must not print "verified".
     const verified = Boolean(manifest && manifest.version === latest);
+    const notes = release && release.version === latest && release.notes
+      ? release.notes
+      : await readChangelogNote(latest).catch(() => '');
+    const url = release && release.version === latest && release.url
+      ? release.url
+      : (previousUrl && state.updateLatest === latest ? previousUrl : '');
     state.updateLatest = latest;
     state.updateManifest = verified ? manifest : null;
     state.updateVerified = verified;
+    state.updateUrl = url;
     state.updateError = '';
-    state.updateNotes = release && release.version === latest ? release.notes : '';
-    writeUpdateCache(latest, state.updateManifest, state.updateNotes);
+    state.updateNotes = notes || '';
+    writeUpdateCache(latest, state.updateManifest, state.updateNotes, state.updateUrl);
   } catch (error) {
-    state.updateLatest = '';
-    state.updateManifest = null;
-    state.updateVerified = false;
-    state.updateNotes = '';
+    // A failed check is not proof that no update exists: a newer version
+    // already seen stays on the pill, and the Info card still says the check
+    // failed. Losing a real notice to one rate-limited request is the bug the
+    // rate limit was supposed to never cause.
+    const kept = state.updateLatest && versionNewer(state.updateLatest, VERSION) ? state.updateLatest : '';
+    state.updateLatest = kept;
+    state.updateManifest = kept ? state.updateManifest : null;
+    state.updateVerified = kept ? state.updateVerified : false;
+    state.updateUrl = kept ? state.updateUrl : '';
+    state.updateNotes = kept ? state.updateNotes : '';
     state.updateError = String((error && error.message) || error).slice(0, 60);
   } finally {
     state.updateChecking = false;
@@ -854,6 +896,7 @@ function registerButler() {
     copyFen,
     copyPgn,
     copyAnnotatedPgn,
+    exportPgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -1241,6 +1284,7 @@ function statusView() {
     updateLatest: state.updateLatest,
     updateManifest: state.updateManifest,
     updateVerified: state.updateVerified,
+    updateUrl: state.updateUrl,
     updateAt: state.updateAt,
     updateError: state.updateError,
     updateChecking: state.updateChecking,
@@ -1919,7 +1963,7 @@ function applyAcplGuard() {
 // would show, and a null loss until the measurement arrives. A decided position
 // is never priced later, so null stays "unrated" instead of reading as clean.
 function gradedMoveEntry(snap, move) {
-  const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null };
+  const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null, best: '' };
   try {
     if (snap) {
       const legal = Chess.generateLegalMoves(snap);
@@ -1941,6 +1985,10 @@ function settleLandedMove(grid, snap, choice, move) {
   if (choice && choice.cpLoss === 0) state.top1Streak += 1;
   else state.top1Streak = 0;
   const entry = gradedMoveEntry(snap, move);
+  // The move the chooser would have played, when it knew one: the review list
+  // shows it as "best" next to a flagged move, and the annotated PGN stays
+  // unchanged. A move made outside the chooser keeps an empty best.
+  if (choice && choice.line && choice.line.bestSan) entry.best = String(choice.line.bestSan).slice(0, 12);
   state.moveLog.push(entry);
   // A long game can run past 60 of our own moves; 120 of our moves covers the
   // longest rated game and stays bounded.
@@ -2701,6 +2749,39 @@ async function copyAnnotatedPgn() {
   });
 }
 
+// Export the current or finished game as a .pgn file. A Blob link with the
+// download attribute is the one path that works with no file picker; if the
+// browser blocks it, the annotated PGN still goes to the clipboard.
+async function exportPgn() {
+  const text = pgnClipboardText(true);
+  if (!text) {
+    state.warn = 'no move list to export yet';
+    refreshPanel();
+    return;
+  }
+  try {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+    const blob = new Blob([text], { type: 'application/x-chess-pgn' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chess-wraith-${VERSION}-${stamp}.pgn`;
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    state.warn = 'PGN exported';
+    refreshPanel();
+  } catch (error) {
+    await copyConfirmed(text, {
+      label: 'chess-wraith annotated PGN',
+      done: 'annotated PGN copied',
+      empty: 'no move list to export yet',
+    });
+  }
+}
+
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
 // mode off: Stop is the one pause, and it lives on the header's square button.
 function resumeAuto() {
@@ -2775,7 +2856,7 @@ const panel = new WraithPanel(cfg, {
   openUpdate: () => {
     const latest = String(state.updateLatest || '');
     if (versionNewer(latest, VERSION)) {
-      window.open(UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
+      window.open(state.updateUrl || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
     } else {
       checkUpdate(true);
     }
@@ -2788,6 +2869,7 @@ const panel = new WraithPanel(cfg, {
   copyFen,
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,
+  exportPgn,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,

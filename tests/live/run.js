@@ -943,7 +943,7 @@ check('a won game is scored from a real result dialog, once', async (page) => {
     // One graded move from this game so the post-game review has real input:
     // a 180 cp opening blunder with 25 seconds on the clock.
     ChessWraith.state.moveLog = [
-      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25 }
+      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25, best: 'd4' }
     ];
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -966,7 +966,12 @@ check('a won game is scored from a real result dialog, once', async (page) => {
       reviewWorst: panel.reviewWorst.textContent,
       reviewBars: panel.reviewHistory.querySelectorAll('.review-bar').length,
       reviewStored: last && last.review && last.review.pattern && last.review.pattern.key,
-      lastAccuracy: last && last.review && last.review.accuracy
+      lastAccuracy: last && last.review && last.review.accuracy,
+      flagRows: panel.reviewFlags.querySelectorAll('.rfrow').length,
+      flagText: panel.reviewFlags.textContent.trim(),
+      flagTitle: panel.reviewFlags.querySelector('.rfrow') ? panel.reviewFlags.querySelector('.rfrow').title : '',
+      flagStored: last && last.review && Array.isArray(last.review.flagged) ? last.review.flagged.length : -1,
+      exportBtn: Boolean(panel.exportPgn)
     };
   })()`);
   assert.equal(info.gameOver, true, 'the dialog ended the game');
@@ -984,6 +989,21 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.equal(info.reviewBars, 1, 'the history strip has one bar for the reviewed game');
   assert.equal(info.reviewStored, 'phase:opening');
   assert.equal(info.lastAccuracy, 35);
+  assert.equal(info.flagRows, 1, 'the review card marks the flagged error');
+  assert.match(info.flagText, /1\.\s*e4\s*blunder\s*-180 cp\s*best d4/, 'the flagged row names move, cost and best move');
+  assert.match(info.flagTitle, /best move d4/, 'the flagged row explains the better move on hover');
+  assert.equal(info.flagStored, 1, 'the marked error list is stored with the review');
+  assert.equal(info.exportBtn, true, 'the Moves card has an export PGN button');
+
+  // Export PGN: clicking the button builds the annotated PGN and reports it.
+  const exported = await page.evaluate(`(() => {
+    ChessWraith.state.warn = '';
+    const before = document.querySelectorAll('a[download]').length;
+    ChessWraith.panel.el.exportPgn.click();
+    return { warn: ChessWraith.state.warn, before, after: document.querySelectorAll('a[download]').length };
+  })()`);
+  assert.equal(exported.warn, 'PGN exported', 'the export button saves the annotated PGN');
+  assert.equal(exported.after, exported.before, 'the download link removes itself after the click');
 
   const again = await page.evaluate(`(() => {
     ChessWraith.scan();

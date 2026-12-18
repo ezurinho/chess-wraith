@@ -173,6 +173,48 @@ function shortenReleaseNote(body) {
     .slice(0, 120);
 }
 
+// The update download URL comes from the release itself: the asset GitHub
+// publishes for this file, not a guessed name. Only github.com release URLs
+// for this repo are accepted, so a malformed API answer cannot send the
+// browser somewhere else. A missing asset list reads as no URL (the caller
+// falls back to the latest/download path, which GitHub redirects to the tag).
+function releaseAssetUrl(payload, repo, assetName) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { return ''; }
+  }
+  const assets = data && Array.isArray(data.assets) ? data.assets : [];
+  const wanted = String(assetName || '');
+  const hit = assets.find((a) => a && typeof a === 'object' && a.name === wanted)
+    || assets.find((a) => a && typeof a === 'object' && typeof a.name === 'string' && a.name.endsWith('.user.js'));
+  const url = hit && typeof hit.browser_download_url === 'string' ? hit.browser_download_url.trim() : '';
+  const prefix = `https://github.com/${repo}/releases/download/`;
+  return url.startsWith(prefix) ? url : '';
+}
+
+// A short changelog line for the announced version, read from CHANGELOG.md on
+// raw GitHub when the release API is rate limited and has no body for us.
+// Only the section that names this exact version counts; an unknown version
+// returns empty instead of borrowing the previous release's note.
+function changelogNoteFor(markdown, version) {
+  const wanted = String(version || '').replace(/^v/i, '');
+  if (!wanted) return '';
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  let inside = false;
+  for (const line of lines) {
+    const heading = /^##\s+v?([\d.]+)/.exec(line);
+    if (heading) {
+      if (inside) break;
+      inside = heading[1] === wanted;
+      continue;
+    }
+    if (!inside) continue;
+    const bullet = /^\s*[-*]\s+(.+)$/.exec(line);
+    if (bullet) return shortenReleaseNote(bullet[1]);
+  }
+  return '';
+}
+
 // Two tabs of the same browser must not drive the same board. The lease is a
 // heartbeat; whoever holds a fresh one keeps the wheel, a closed tab expires.
 function tabLeaseDecision(entry, now, ttlMs, myId) {
@@ -338,6 +380,10 @@ function gameReview(log) {
   let worst = null;
   let accuracySum = 0;
   let accuracyCount = 0;
+  // Every inaccuracy, mistake and blunder in order of play, with the move that
+  // was played, what it cost and (when the chooser knew it) the better move.
+  // This is the marked error list a post-game review reads; good moves stay out.
+  const flagged = [];
   const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
   const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
   for (const item of entries) {
@@ -364,6 +410,16 @@ function gameReview(log) {
         loss,
         label: quality.label
       };
+    }
+    if (error) {
+      flagged.push({
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
+        loss,
+        label: quality.label,
+        best: typeof item.best === 'string' ? item.best.slice(0, 12) : ''
+      });
     }
     const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
       ? item.phase
@@ -441,6 +497,7 @@ function gameReview(log) {
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
+    flagged: flagged.sort((a, b) => a.ply - b.ply || a.loss - b.loss).slice(0, 12),
     phases,
     pieces,
     timePressure: {

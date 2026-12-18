@@ -449,6 +449,17 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 @media (prefers-reduced-motion: reduce){.drill-forecast-col i{transition:none}}
 .review-tip{margin:7px 0 0;padding-left:7px;border-left:2px solid var(--acc);font:500 11.5px/1.4 var(--font-ui);color:var(--ink-2);overflow-wrap:anywhere}
 .review-tip[hidden]{display:none}
+.review-flags{display:flex;flex-direction:column;gap:3px;margin-top:9px}
+.review-flags:empty{display:none}
+.rfrow{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-top:1px solid var(--line);font:500 11px/1.3 var(--font-ui);color:var(--ink-2);min-width:0}
+.rfrow:first-child{border-top:0}
+.rfrow .rfn{flex:none;min-width:24px;color:var(--dim);font-variant-numeric:tabular-nums}
+.rfrow .rfs{flex:none;color:var(--ink);font-weight:700}
+.rfrow .mq{flex:none;padding:1px 5px;border-radius:99px;border:1px solid var(--line);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.05em;text-transform:lowercase}
+.rfrow .mq.warn{color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
+.rfrow .mq.bad{color:var(--ink-bad);border-color:color-mix(in srgb,var(--bad) 32%,transparent)}
+.rfrow .rfc{flex:none;color:var(--ink-bad);font-variant-numeric:tabular-nums}
+.rfrow .rfb{margin-left:auto;min-width:0;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
 .opening-leak:last-child{border-bottom:0}
 .opening-leak:hover{background:var(--acc-dim)}
@@ -798,6 +809,7 @@ const PANEL_HTML = `
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
+            <button class="act" type="button" data-el="exportPgn" title="Save the game as a .pgn file with the marked errors">export PGN</button>
           </div>
         </div>
         <div class="card adv-card">
@@ -927,6 +939,7 @@ const PANEL_HTML = `
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
           </div>
           <p class="review-tip" data-el="reviewTip" hidden></p>
+          <div class="review-flags" data-el="reviewFlags" role="list" aria-label="No flagged moves yet"></div>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
@@ -2313,6 +2326,9 @@ class WraithPanel {
     on(this.el.copyAnnotated, 'click', () => {
       if (this.handlers.copyAnnotated) this.handlers.copyAnnotated();
     });
+    on(this.el.exportPgn, 'click', () => {
+      if (this.handlers.exportPgn) this.handlers.exportPgn();
+    });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
     this.#wireTabs();
@@ -2944,6 +2960,58 @@ class WraithPanel {
         this.el.reviewWorst.title = '';
       }
     }
+    // Marked errors of the last reviewed game: move number, played move, what
+    // it lost and the better move the chooser knew. Rows come from the stored
+    // review, so they survive a reload; an older review without the list says
+    // so instead of claiming a clean game.
+    const flagsBox = this.el.reviewFlags;
+    if (flagsBox) {
+      const flags = review && Array.isArray(review.flagged) ? review.flagged : [];
+      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}`).join('|') || (review ? 'none' : 'noreview');
+      if (this.reviewFlagsKey !== flagKey) {
+        this.reviewFlagsKey = flagKey;
+        if (!review) {
+          flagsBox.replaceChildren();
+          flagsBox.setAttribute('aria-label', 'No reviewed game yet');
+        } else if (!flags.length) {
+          const empty = document.createElement('div');
+          empty.className = 'review-empty';
+          empty.textContent = review.flagged === null || review.flagged === undefined
+            ? 'no marked errors stored for this game'
+            : 'no marked errors in this game';
+          flagsBox.replaceChildren(empty);
+          flagsBox.setAttribute('aria-label', 'No marked errors');
+        } else {
+          const list = [];
+          for (const f of flags.slice(0, 8)) {
+            const row = document.createElement('div');
+            row.className = 'rfrow';
+            row.setAttribute('role', 'listitem');
+            row.dataset.label = String(f.label || '');
+            const num = document.createElement('span');
+            num.className = 'rfn';
+            num.textContent = moveNumberLabel(f.ply, f.side);
+            const san = document.createElement('b');
+            san.className = 'rfs';
+            san.textContent = String(f.san || '–');
+            const tag = document.createElement('span');
+            tag.className = `mq ${f.label === 'inaccuracy' ? 'warn' : 'bad'}`;
+            tag.textContent = String(f.label || 'error');
+            const cp = document.createElement('span');
+            cp.className = 'rfc';
+            cp.textContent = `-${Math.round(Number(f.loss) || 0)} cp`;
+            const best = document.createElement('span');
+            best.className = 'rfb';
+            best.textContent = f.best ? `best ${f.best}` : '';
+            row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}.`;
+            row.append(num, san, tag, cp, best);
+            list.push(row);
+          }
+          flagsBox.replaceChildren(...list);
+          flagsBox.setAttribute('aria-label', `Marked errors in the last reviewed game: ${flags.length}`);
+        }
+      }
+    }
     const recent = reportRecentReviews(rows, 8);
     const key = recent.map((item) => `${item.at || 0}:${item.errors}`).join('|');
     if (this.reviewKey === key) return;
@@ -3268,7 +3336,10 @@ class WraithPanel {
     this.el.update.dataset.newer = newer ? 'true' : 'false';
     this.el.updateInstall.hidden = !newer;
     this.el.updateInstall.textContent = `install v${latest}`;
-    this.el.updateInstall.href = `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
+    // The release API names the asset it published; a release without the
+    // matching asset (or a cached notice from before) falls back to the
+    // latest/download path, which GitHub redirects to the tag.
+    this.el.updateInstall.href = String(v.updateUrl || '') || `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
     this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
     // The short changelog stays under the rows: one line, no modal.
     const notes = String(v.updateNotes || '');

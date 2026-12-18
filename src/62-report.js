@@ -718,6 +718,27 @@ function readReview(value) {
     }
     if (usable) pieces = clean;
   }
+  // Flagged moves from storage: the marked errors of the last game, in order.
+  // A row without a usable loss is dropped; a stored review from before this
+  // list existed reads as null, never as "no errors".
+  let flagged = null;
+  if (Array.isArray(value.flagged)) {
+    flagged = [];
+    for (const row of value.flagged) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const loss = reportCount(row.loss);
+      if (loss === null) continue;
+      flagged.push({
+        ply: reportPositive(row.ply, 0),
+        side: row.side === 'b' ? 'b' : 'w',
+        san: reportLabel(row.san, '', 12),
+        loss,
+        label: ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error',
+        best: reportLabel(row.best, '', 12)
+      });
+      if (flagged.length >= 12) break;
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -732,6 +753,7 @@ function readReview(value) {
     errors,
     accuracy,
     worst,
+    flagged,
     phases,
     pieces,
     timePressure,
