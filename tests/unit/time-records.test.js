@@ -91,6 +91,36 @@ test('records count streaks and single-game marks without inventing missing valu
   const empty = api.reportRecords([]);
   assert.equal(empty.games, 0);
   assert.equal(empty.label, 'no games yet');
+  assert.equal(empty.upset, null);
+});
+
+test('biggest upset is the win over the highest-rated opponent minus own rating', () => {
+  const rec = api.reportRecords([
+    { result: 'win', rating: 1200, oppRating: 1350, opening: 'e4' },
+    { result: 'win', rating: 1200, oppRating: 1500, opening: 'd4' },
+    { result: 'loss', rating: 1200, oppRating: 1900, opening: 'c4' },
+    { result: 'win', rating: 1200, oppRating: 1100, opening: 'e4' },
+    { result: 'win', rating: 1200, opening: 'e4' },
+    { result: 'win', oppRating: 1600 }
+  ]);
+  assert.deepEqual(rec.upset, { diff: 300, opp: 1500, mine: 1200, opening: 'd4' });
+  // Equal gaps keep the earlier win; a rated win against a lower-rated rival
+  // stays the upset, with a negative gap instead of an empty cell.
+  const tie = api.reportRecords([
+    { result: 'win', rating: 1200, oppRating: 1320, opening: 'e4' },
+    { result: 'win', rating: 1200, oppRating: 1320, opening: 'd4' }
+  ]);
+  assert.equal(tie.upset.opening, 'e4');
+  assert.equal(tie.upset.diff, 120);
+  const lower = api.reportRecords([{ result: 'win', rating: 1300, oppRating: 1250 }]);
+  assert.equal(lower.upset.diff, -50);
+  assert.equal(lower.upset.opening, 'unknown');
+  // No rated win: draws and losses do not count, missing ratings are not zero.
+  assert.equal(api.reportRecords([
+    { result: 'draw', rating: 1200, oppRating: 1700 },
+    { result: 'loss', rating: 1200, oppRating: 1700 },
+    { result: 'win', rating: 0, oppRating: 1700 }
+  ]).upset, null);
 });
 
 test('the CSV copy adds time_class and stats JSON carries the two cards', () => {

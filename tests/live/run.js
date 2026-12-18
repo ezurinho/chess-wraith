@@ -2931,7 +2931,7 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
     { result: 'win', color: 'white', opening: 'e4', timeClass: 'blitz', myAcpl: 45, at: now - 30 * 3600000, review: { errors: 0, blunder: 0, accuracy: 92 } },
     { result: 'loss', color: 'white', opening: 'e4', timeClass: 'blitz', myAcpl: 105, at: now - 29 * 3600000, review: { errors: 2, blunder: 1, accuracy: 58 } },
     { result: 'win', color: 'black', opening: 'd4', timeClass: 'rapid', myAcpl: 60, at: now - 28 * 3600000, review: { errors: 1, blunder: 0, accuracy: 80 } },
-    { result: 'win', color: 'black', opening: 'd4', timeClass: 'rapid', myAcpl: 55, at: now - 4 * 3600000, review: { errors: 0, blunder: 0, accuracy: 85 } },
+    { result: 'win', color: 'black', opening: 'd4', timeClass: 'rapid', myAcpl: 55, at: now - 4 * 3600000, rating: 1200, oppRating: 1480, review: { errors: 0, blunder: 0, accuracy: 85 } },
     { result: 'win', color: 'white', opening: 'e4', timeClass: null, myAcpl: 70, at: now - 2 * 3600000, review: null }
   ];
   const wide = await page.evaluate(`(() => {
@@ -2956,6 +2956,7 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
       recBestAcpl: el.recBestAcpl.textContent,
       recBestAcc: el.recBestAcc.textContent,
       recBestDay: el.recBestDay.textContent,
+      recUpset: el.recUpset.textContent,
       recFits: recCard.scrollWidth <= recCard.clientWidth + 1
     };
   })()`);
@@ -2973,6 +2974,7 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
   assert.equal(wide.recBestAcpl, '45 cp · e4');
   assert.equal(wide.recBestAcc, '92% · e4');
   assert.match(wide.recBestDay, /^2W · \d\d-\d\d$/);
+  assert.equal(wide.recUpset, '+280 · 1480 vs 1200', 'biggest upset reads opponent vs own rating');
   assert.equal(wide.recFits, true, 'the Records card fits at 1366');
 
   const filtered = await page.evaluate(`(() => {

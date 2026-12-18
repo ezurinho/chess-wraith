@@ -1148,6 +1148,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="recBestAcpl">–</b></div>
             <div class="row"><span>Best accuracy</span><b data-el="recBestAcc">–</b></div>
             <div class="row"><span>Best day</span><b data-el="recBestDay">–</b></div>
+            <div class="row"><span>Biggest upset</span><b data-el="recUpset">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -2191,6 +2192,17 @@ class WraithPanel {
       this.el.recBestDay.title = d.bestDay
         ? `Most wins in one local day: ${d.bestDay.wins} in ${d.bestDay.games} game${d.bestDay.games === 1 ? '' : 's'} on ${d.bestDay.date}.`
         : 'No win saved yet.';
+    }
+    if (this.el.recUpset) {
+      const u = d.upset;
+      if (u) {
+        const sign = u.diff > 0 ? '+' : '';
+        this.el.recUpset.textContent = `${sign}${u.diff} · ${u.opp} vs ${u.mine}`;
+        this.el.recUpset.title = `Biggest upset in this filter: beat ${u.opp} as ${u.opening} while rated ${u.mine} (${sign}${u.diff} rating).`;
+      } else {
+        this.el.recUpset.textContent = '–';
+        this.el.recUpset.title = 'No rated win with both ratings saved yet.';
+      }
     }
   }
 

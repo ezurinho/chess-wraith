@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.117.0 - 2026-12-18
+
+- Biggest upset: a new Records row (`reportRecords().upset`, `[data-el="recUpset"]`) shows the win over the highest-rated opponent relative to the account's own rating as `+280 · 1480 vs 1200`. Both ratings must be saved on the report; a game with one rating, or a draw or loss, stays out. Ties keep the earlier win, and a rated win against a lower-rated rival keeps its negative gap. Same idea as the biggest-upset record in Chess.com history dashboards.
+- `tests/unit/time-records.test.js` adds 1 check (the biggest upset picks the highest gap, keeps the earlier win on a tie, keeps negative gaps and skips unrated or non-win games); the live harness gives one fixture win ratings and asserts the row at 1366; README and `update.json` follow 1.117.0.
+
 ## 1.116.0 - 2026-12-18
 
 - Simple and Advanced views: a `VIEW` chip in the header switches between them (`setMode`, `panelMode` in the settings, simple by default). Simple keeps the eval, the best move, the lines and the on/off chips; Advanced opens the Tune, Info and Stats tabs and every card (`.adv-card`). The choice is saved, a simple view never sits on a hidden tab, and the swap rises in 180 ms (opacity and translateY only, off under reduced motion).

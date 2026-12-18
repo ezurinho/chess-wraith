@@ -2265,8 +2265,22 @@ function reportRecords(list) {
   let unbeatenStreak = 0;
   let bestAcpl = null;
   let bestAccuracy = null;
+  let upset = null;
   const days = new Map();
   for (const item of games) {
+    // Biggest upset: the win against the highest-rated opponent relative to the
+    // account's own rating. Both ratings must be on the report; a game with
+    // only one is not a sample. Ties keep the earlier win.
+    if (item.result === 'win') {
+      const opp = reportNumberOrNull(item.oppRating);
+      const mine = reportNumberOrNull(item.rating);
+      if (opp !== null && mine !== null && opp > 0 && mine > 0) {
+        const diff = opp - mine;
+        if (upset === null || diff > upset.diff) {
+          upset = { diff, opp, mine, opening: reportLabel(item.opening, 'unknown', 24) };
+        }
+      }
+    }
     if (item.result === 'win') {
       winRun += 1;
       if (winRun > winStreak) winStreak = winRun;
@@ -2309,6 +2323,7 @@ function reportRecords(list) {
     bestAcpl,
     bestAccuracy,
     bestDay,
+    upset,
     label,
     detail: games.length
       ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`

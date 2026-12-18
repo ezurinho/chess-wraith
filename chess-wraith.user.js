@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.116.0
+// @version      1.117.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.116.0';
+const VERSION = '1.117.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -7334,8 +7334,22 @@ function reportRecords(list) {
   let unbeatenStreak = 0;
   let bestAcpl = null;
   let bestAccuracy = null;
+  let upset = null;
   const days = new Map();
   for (const item of games) {
+    // Biggest upset: the win against the highest-rated opponent relative to the
+    // account's own rating. Both ratings must be on the report; a game with
+    // only one is not a sample. Ties keep the earlier win.
+    if (item.result === 'win') {
+      const opp = reportNumberOrNull(item.oppRating);
+      const mine = reportNumberOrNull(item.rating);
+      if (opp !== null && mine !== null && opp > 0 && mine > 0) {
+        const diff = opp - mine;
+        if (upset === null || diff > upset.diff) {
+          upset = { diff, opp, mine, opening: reportLabel(item.opening, 'unknown', 24) };
+        }
+      }
+    }
     if (item.result === 'win') {
       winRun += 1;
       if (winRun > winStreak) winStreak = winRun;
@@ -7378,6 +7392,7 @@ function reportRecords(list) {
     bestAcpl,
     bestAccuracy,
     bestDay,
+    upset,
     label,
     detail: games.length
       ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`
@@ -9117,6 +9132,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best game</span><b data-el="recBestAcpl">–</b></div>
             <div class="row"><span>Best accuracy</span><b data-el="recBestAcc">–</b></div>
             <div class="row"><span>Best day</span><b data-el="recBestDay">–</b></div>
+            <div class="row"><span>Biggest upset</span><b data-el="recUpset">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -10160,6 +10176,17 @@ class WraithPanel {
       this.el.recBestDay.title = d.bestDay
         ? `Most wins in one local day: ${d.bestDay.wins} in ${d.bestDay.games} game${d.bestDay.games === 1 ? '' : 's'} on ${d.bestDay.date}.`
         : 'No win saved yet.';
+    }
+    if (this.el.recUpset) {
+      const u = d.upset;
+      if (u) {
+        const sign = u.diff > 0 ? '+' : '';
+        this.el.recUpset.textContent = `${sign}${u.diff} · ${u.opp} vs ${u.mine}`;
+        this.el.recUpset.title = `Biggest upset in this filter: beat ${u.opp} as ${u.opening} while rated ${u.mine} (${sign}${u.diff} rating).`;
+      } else {
+        this.el.recUpset.textContent = '–';
+        this.el.recUpset.title = 'No rated win with both ratings saved yet.';
+      }
     }
   }
 
