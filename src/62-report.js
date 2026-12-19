@@ -1725,6 +1725,43 @@ function reportWorstGames(list, limit = 5) {
   return rows.slice(0, cap);
 }
 
+// The marked mistakes of your own moves across the reviewed games in the
+// filter, newest game first and the costliest move of a game first. Only the
+// side you played is listed: a rival blunder is not your leak, and a game with
+// no stored colour has no side to attribute. A review from before the flagged
+// list existed contributes nothing here instead of claiming a clean game.
+function reportMistakeFeed(list, limit = 6) {
+  const rows = [];
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    if (!mine) continue;
+    const opening = reportLabel(item.opening, 'unknown', 24);
+    const result = reportResult(item.result);
+    const at = reportPositive(item.at, 0);
+    for (const f of review.flagged) {
+      if (!f || typeof f !== 'object' || f.side !== mine) continue;
+      const loss = reportCount(f.loss);
+      if (loss === null) continue;
+      rows.push({
+        at,
+        result,
+        opening,
+        ply: reportPositive(f.ply, 0),
+        side: f.side,
+        san: reportLabel(f.san, '', 12),
+        label: ['inaccuracy', 'mistake', 'blunder'].includes(f.label) ? f.label : 'error',
+        loss,
+        best: reportLabel(f.best, '', 12)
+      });
+    }
+  }
+  rows.sort((a, b) => b.at - a.at || b.loss - a.loss || a.ply - b.ply || a.san.localeCompare(b.san));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : 6;
+  return rows.slice(0, cap);
+}
+
 // A spreadsheet copy of the reviewed games only. It keeps the review fields
 // beside the game row so the archive stays readable outside the panel; missing
 // samples are empty cells, and text that starts like a formula is prefixed.

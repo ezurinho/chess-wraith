@@ -952,6 +952,7 @@ const PANEL_HTML = `
             <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
+            <div class="row"><span>Time trouble</span><b data-el="reviewTimeTrouble">–</b></div>
           </div>
           <p class="review-tip" data-el="reviewTip" hidden></p>
           <div class="review-flags" data-el="reviewFlags" role="list" aria-label="No flagged moves yet"></div>
@@ -1130,6 +1131,10 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Worst games</span><span class="card-s">by errors</span></div>
           <div class="worst-list" data-el="worstGames" aria-label="No reviewed games yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Mistakes to review</span><span class="card-s">your moves</span></div>
+          <div class="worst-list" data-el="mistakeFeed" aria-label="No marked mistakes yet"></div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
@@ -1894,6 +1899,67 @@ class WraithPanel {
     box.setAttribute('aria-label', list.length
       ? `Worst reviewed games by errors: ${list.slice(0, 3).map((row) => `${row.opening} ${row.errors} err`).join(', ')}`
       : 'No reviewed games yet');
+  }
+
+  // Your own marked mistakes across the reviewed games in the filter, newest
+  // game first and the costliest move first. A row with a known opening is a
+  // filter button, matching the Worst games card above.
+  paintMistakeFeed(rows, opening) {
+    const box = this.el.mistakeFeed;
+    if (!box) return;
+    const list = Array.isArray(rows) ? rows : [];
+    const key = `${opening || 'all'}|${JSON.stringify(list)}`;
+    if (this.mistakeKey === key) return;
+    this.mistakeKey = key;
+    const nodes = [];
+    for (const row of list) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'worst-row mistake-row';
+      line.dataset.opening = row.opening;
+      line.dataset.label = row.label;
+      const known = row.opening && row.opening !== 'unknown';
+      if (!known) line.dataset.unknown = 'true';
+      if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
+      const move = `${moveNumberLabel(row.ply, row.side)} ${row.san || '–'}`;
+      line.title = `${move} ${row.label}, ${row.loss} centipawns lost${row.best ? `; best move ${row.best}` : ''}${known ? ` · click to filter by ${row.opening}` : ''}`;
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = move;
+      const detail = document.createElement('span');
+      detail.textContent = row.opening;
+      head.append(name, detail);
+      main.appendChild(head);
+      const hint = document.createElement('i');
+      hint.textContent = `${row.label}${row.best ? ` · best ${row.best}` : ''}`;
+      main.appendChild(hint);
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = `-${row.loss} cp`;
+      line.append(main, meta);
+      if (known) {
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+          this.render(this.lastView);
+        });
+      }
+      line.setAttribute('aria-label', `${move}, ${row.label}, ${row.loss} centipawns lost${row.best ? `, best move ${row.best}` : ''}, ${row.opening}${known ? ', click to filter' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no marked mistakes yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', list.length
+      ? `Your marked mistakes to review: ${list.slice(0, 3).map((row) => `${row.label} ${row.san}`).join(', ')}`
+      : 'No marked mistakes yet');
   }
 
   // Next study actions from the filter's own games. Rows with an opening
@@ -3042,6 +3108,9 @@ class WraithPanel {
       this.el.reviewPattern.title = 'Finish a game with graded moves to see its costliest pattern.';
       this.el.reviewWorst.textContent = '–';
       this.el.reviewWorst.title = '';
+      this.el.reviewTimeTrouble.textContent = '–';
+      this.el.reviewTimeTrouble.className = '';
+      this.el.reviewTimeTrouble.title = 'Finish a game with graded moves to see time trouble.';
     } else {
       const inaccuracy = Number.isFinite(review.inaccuracy) ? review.inaccuracy : 0;
       const mistake = Number.isFinite(review.mistake) ? review.mistake : 0;
@@ -3072,6 +3141,24 @@ class WraithPanel {
       } else {
         this.el.reviewWorst.textContent = '–';
         this.el.reviewWorst.title = '';
+      }
+      const tp = review.timePressure && typeof review.timePressure === 'object' ? review.timePressure : null;
+      const low = tp && tp.under30 && typeof tp.under30 === 'object' ? tp.under30 : null;
+      if (!tp || !low || !Number.isFinite(tp.timed) || tp.timed === 0) {
+        this.el.reviewTimeTrouble.textContent = tp ? 'no timed moves' : 'no clock';
+        this.el.reviewTimeTrouble.className = '';
+        this.el.reviewTimeTrouble.title = tp
+          ? 'The last game had graded moves but no clock samples.'
+          : 'No clock samples were stored with the last game.';
+      } else if (!low.moves) {
+        this.el.reviewTimeTrouble.textContent = 'none under 30 s';
+        this.el.reviewTimeTrouble.className = 'good';
+        this.el.reviewTimeTrouble.title = `No graded move under 30 seconds (${tp.timed} timed move${tp.timed === 1 ? '' : 's'}).`;
+      } else {
+        const lowAcc = Number.isFinite(low.accuracy) ? `${low.accuracy}%` : '–';
+        this.el.reviewTimeTrouble.textContent = `${lowAcc} under 30 s · ${low.errors} err`;
+        this.el.reviewTimeTrouble.className = low.errors ? (low.blunders ? 'bad' : 'warn') : 'good';
+        this.el.reviewTimeTrouble.title = `${low.moves} graded move${low.moves === 1 ? '' : 's'} under 30 seconds in the last game, ${low.errors} error${low.errors === 1 ? '' : 's'}, ${low.blunders} blunder${low.blunders === 1 ? '' : 's'} (${low.lost} centipawns lost).`;
       }
     }
     // Marked errors of the last reviewed game: move number, played move, what
@@ -3691,6 +3778,7 @@ class WraithPanel {
     this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
+    this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
     const drillNow = Date.now();
     this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);

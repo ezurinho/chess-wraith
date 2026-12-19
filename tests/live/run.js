@@ -982,6 +982,8 @@ check('a won game is scored from a real result dialog, once', async (page) => {
       evalAfter: last && last.review && last.review.curve && last.review.curve[0] ? last.review.curve[0].after : null,
       reviewAccuracyOpp: panel.reviewAccuracyOpp ? panel.reviewAccuracyOpp.textContent : '',
       reviewOpening: panel.reviewOpening ? panel.reviewOpening.textContent : '',
+      reviewTimeTrouble: panel.reviewTimeTrouble ? panel.reviewTimeTrouble.textContent : '',
+      reviewTimeTroubleClass: panel.reviewTimeTrouble ? panel.reviewTimeTrouble.className : '',
       storedAccOpp: last && last.review && last.review.accuracyOpp,
       storedOpening: last && last.review ? last.review.opening : null,
       moveOpening: panel.moveLog.querySelector('.mop') ? panel.moveLog.querySelector('.mop').textContent : '',
@@ -1019,6 +1021,8 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.equal(info.reviewAccuracyOpp, '85%', 'the review card paints the rival accuracy');
   assert.equal(typeof info.storedOpening, 'string', 'the review stores the opening line as text');
   assert.equal(info.reviewOpening, info.storedOpening || '–', 'the review card paints the stored opening line');
+  assert.equal(info.reviewTimeTrouble, '35% under 30 s · 1 err', 'the review card sums time trouble from the clock samples');
+  assert.equal(info.reviewTimeTroubleClass, 'bad', 'a blunder on low time is marked bad');
   assert.equal(info.moveOpening, "King's Pawn", 'each graded move shows the opening it belongs to');
   assert.equal(info.exportBtn, true, 'the Moves card has an export PGN button');
 
@@ -2686,6 +2690,109 @@ check('round 70: Time trouble, Worst games and the review CSV work in the panel'
   assert.equal(narrow.timeFits, true, 'the Time trouble card holds 360 px');
   assert.equal(narrow.worstFits, true, 'the Worst games card holds 360 px');
   assert.equal(narrow.rowFits, true, 'a worst-game row holds 360 px');
+  await page.resetViewport();
+});
+
+check('round 84: Mistakes to review gathers your own flagged moves and fits', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const archive = [
+      { result: 'loss', color: 'white', opening: 'e4', at: 1000, review: {
+        errors: 2, accuracy: 60,
+        flagged: [
+          { ply: 10, side: 'w', san: 'Qh5', loss: 300, label: 'blunder', best: 'Nf3' },
+          { ply: 11, side: 'b', san: 'Nxe5', loss: 120, label: 'mistake', best: 'd6' }
+        ]
+      } },
+      { result: 'win', color: 'black', opening: 'd4', at: 2000, review: {
+        errors: 1, accuracy: 80,
+        flagged: [{ ply: 8, side: 'b', san: 'Qxd4', loss: 150, label: 'blunder', best: 'Nf6' }]
+      } }
+    ];
+    ChessWraith.state.reportHistory = archive;
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const rows = [...el.mistakeFeed.querySelectorAll('.mistake-row')];
+    const card = el.mistakeFeed.closest('.card');
+    const out = {
+      rows: rows.map((row) => ({
+        opening: row.dataset.opening,
+        label: row.dataset.label,
+        head: row.querySelector('.wr-head') ? row.querySelector('.wr-head').textContent : '',
+        hint: row.querySelector('i') ? row.querySelector('i').textContent : '',
+        meta: row.querySelector('.wr-meta') ? row.querySelector('.wr-meta').textContent : ''
+      })),
+      aria: el.mistakeFeed.getAttribute('aria-label'),
+      fits: card.scrollWidth <= card.clientWidth + 1
+    };
+    rows[0].click();
+    out.filtered = {
+      opening: el.statsOpening.value,
+      rows: [...el.mistakeFeed.querySelectorAll('.mistake-row')].map((row) => row.dataset.opening)
+    };
+    el.filterClear.click();
+    out.cleared = el.statsOpening.value;
+    return out;
+  })()`);
+  assert.equal(wide.rows.length, 2, 'only your own flagged moves are listed, newest game first');
+  assert.equal(wide.rows[0].opening, 'd4');
+  assert.equal(wide.rows[0].label, 'blunder');
+  assert.match(wide.rows[0].head, /4… Qxd4/, 'the row names the move');
+  assert.equal(wide.rows[0].opening, 'd4', 'and its opening');
+  assert.equal(wide.rows[0].hint, 'blunder · best Nf6');
+  assert.equal(wide.rows[0].meta, '-150 cp');
+  assert.equal(wide.rows[1].opening, 'e4');
+  assert.match(wide.rows[1].head, /5\. Qh5/);
+  assert.match(wide.aria, /Your marked mistakes to review: blunder Qxd4, blunder Qh5/);
+  assert.equal(wide.fits, true, 'the Mistakes to review card fits at 1366');
+  assert.equal(wide.filtered.opening, 'd4', 'a mistake row filters Stats by its opening');
+  assert.deepEqual(wide.filtered.rows, ['d4'], 'the feed follows the filter');
+  assert.equal(wide.cleared, 'all');
+
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    await page.evaluate(`(() => {
+      const el = ChessWraith.panel.el;
+      const row = el.mistakeFeed.querySelector('.mistake-row') || el.mistakeFeed;
+      row.scrollIntoView({ block: 'center' });
+    })()`);
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', `mistakes-${w}x${h}.png`));
+  }
+  await page.resetViewport();
+
+  const calm = await page.evaluate(`(() => {
+    ChessWraith.state.reportHistory = [];
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    return {
+      text: el.mistakeFeed.textContent.trim(),
+      aria: el.mistakeFeed.getAttribute('aria-label'),
+      tt: el.reviewTimeTrouble.textContent
+    };
+  })()`);
+  assert.equal(calm.text, 'no marked mistakes yet');
+  assert.equal(calm.aria, 'No marked mistakes yet');
+  await page.viewport(360, 640);
+  const narrow = await page.evaluate(`(() => {
+    ChessWraith.state.reportHistory = [{ result: 'loss', color: 'white', opening: 'e4', at: 1000, review: {
+      errors: 1, flagged: [{ ply: 10, side: 'w', san: 'Qh5', loss: 300, label: 'blunder', best: 'Nf3' }]
+    } }];
+    ChessWraith.panel.setTab('stats', false);
+    ChessWraith.scan();
+    const el = ChessWraith.panel.el;
+    const card = el.mistakeFeed.closest('.card');
+    const row = el.mistakeFeed.querySelector('.mistake-row');
+    return {
+      vw: window.innerWidth,
+      cardFits: card.scrollWidth <= card.clientWidth + 1,
+      rowFits: row ? row.scrollWidth <= row.clientWidth + 1 : false
+    };
+  })()`);
+  assert.equal(narrow.vw, 360);
+  assert.equal(narrow.cardFits, true, 'the Mistakes to review card holds 360 px');
+  assert.equal(narrow.rowFits, true, 'a mistake row holds 360 px');
   await page.resetViewport();
 });
 
