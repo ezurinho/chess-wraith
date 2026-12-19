@@ -384,6 +384,10 @@ function gameReview(log) {
   // was played, what it cost and (when the chooser knew it) the better move.
   // This is the marked error list a post-game review reads; good moves stay out.
   const flagged = [];
+  // Evaluation curve: every graded move keeps the eval before and after it
+  // (White's centipawns), so the review card can draw who was winning move by
+  // move without re-running the engine.
+  const curve = [];
   const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
   const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
   for (const item of entries) {
@@ -410,6 +414,17 @@ function gameReview(log) {
         loss,
         label: quality.label
       };
+    }
+    if (curve.length < 120 && Number.isFinite(item.beforeCp) && Number.isFinite(item.afterCp)) {
+      curve.push({
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
+        before: evalClampCp(item.beforeCp),
+        after: evalClampCp(item.afterCp),
+        loss,
+        label: quality.label
+      });
     }
     if (error) {
       flagged.push({
@@ -497,6 +512,7 @@ function gameReview(log) {
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
+    curve,
     flagged: flagged.sort((a, b) => a.ply - b.ply || a.loss - b.loss).slice(0, 12),
     phases,
     pieces,
@@ -509,6 +525,48 @@ function gameReview(log) {
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null
   };
+}
+
+// An eval point is clamped to +/-1000 cp so one mate score cannot flatten the
+// rest of the curve into a straight line.
+function evalClampCp(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(Math.max(-1000, Math.min(1000, n)));
+}
+
+// Points for the evaluation graph, in White's centipawns: before and after
+// every graded move, ordered by ply, with the errors marked so the chart can
+// dot them. `liveCp` adds the engine read of the position on the board now.
+function evalCurvePoints(entries, opts = {}) {
+  const rows = Array.isArray(entries) ? entries.slice() : [];
+  rows.sort((a, b) => (Number(a && a.ply) || 0) - (Number(b && b.ply) || 0));
+  const points = [];
+  const marks = [];
+  let lastPly = -1;
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const before = item.beforeCp !== undefined ? Number(item.beforeCp) : Number(item.before);
+    const after = item.afterCp !== undefined ? Number(item.afterCp) : Number(item.after);
+    if (!Number.isFinite(before) && !Number.isFinite(after)) continue;
+    let ply = Math.round(Number(item.ply) || 0);
+    if (ply <= lastPly) ply = lastPly + 1;
+    const start = Number.isFinite(before) ? before : after;
+    const end = Number.isFinite(after) ? after : before;
+    if (!points.length) points.push({ ply: Math.max(0, ply - 1), cp: evalClampCp(start) });
+    points.push({ ply, cp: evalClampCp(end) });
+    // A live graded log carries the loss, not the label: the review stores
+    // the label later, so the live graph has to classify the same way.
+    const q = item.label ? null : moveQuality(item.loss);
+    const label = item.label || (q ? q.label : '');
+    if (label === 'inaccuracy' || label === 'mistake' || label === 'blunder') {
+      marks.push({ ply, cp: evalClampCp(end), label, san: typeof item.san === 'string' ? item.san : '' });
+    }
+    lastPly = ply;
+  }
+  const live = opts.liveCp === null || opts.liveCp === undefined ? NaN : Number(opts.liveCp);
+  if (Number.isFinite(live)) points.push({ ply: lastPly >= 0 ? lastPly + 1 : 0, cp: evalClampCp(live), live: true });
+  return { points, marks };
 }
 
 // Material is the honest phase signal: the piece count is what the position is

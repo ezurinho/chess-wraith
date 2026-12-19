@@ -3,15 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.121.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.121.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.122.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.122.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.121.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.121.0) · 2026-12-19**
+**[1.122.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.122.0) · 2026-12-19**
 
-- **Head-to-head by rating**: a new Records row (`reportRecords().bySide`, `[data-el="recSide"]`) splits the score by whether the opponent's saved rating was higher or lower than the account's: `vs hi 50% · lo 75%`. Both ratings must be on the game; equal or missing ratings stay out and a draw is half a point. A bucket with no games reads `–` (tooltip `vs hi 50% · lo –` style, never 0%). The JSON copy carries `records.bySide`.
-- `tests/unit/time-records.test.js` adds 1 check (higher/lower buckets, draw half point, equal and missing ratings skipped, null score, JSON copy); the live harness asserts `vs hi 100% · lo –` and its tooltip; the Records card stays inside the panel at 1366, 1440 and 390.
+- **Evaluation graph in the Game review card**: a live SVG area chart of who is winning move by move (`evalCurvePoints`, `[data-el="evalChart"]`). Above the line White is ahead, below it Black; inaccuracies are orange dots, mistakes and blunders red. During a game it draws the graded log so far plus the engine read of the current position (tip ring animates in 180 ms, off with reduced motion); after the game it draws the curve stored with the review, so it survives a reload.
+- **Graded moves keep both evals**: every measured move stores the eval before and after it (`beforeCp`, `afterCp`, White's centipawns, clamped to +/-1000), and `gameReview` saves the curve in the review (`readReview` drops junk rows, old reviews read as null).
+- `tests/unit/eval-curve.test.js` adds 4 checks; the live harness asserts the chart, the error dot, the live tip, the stored curve and its values.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

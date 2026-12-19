@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.122.0 - 2026-12-19
+
+- **Evaluation graph in the Game review card**: a live SVG area chart of who is winning move by move (`evalCurvePoints`, `[data-el="evalChart"]`). Above the line White is ahead, below it Black; inaccuracies are orange dots, mistakes and blunders red. During a game it draws the graded log so far plus the engine read of the current position (tip ring animates in 180 ms, off with reduced motion); after the game it draws the curve stored with the review, so it survives a reload.
+- **Graded moves keep both evals**: every measured move stores the eval before and after it (`beforeCp`, `afterCp`, White's centipawns, clamped to +/-1000), and `gameReview` saves the curve in the review (`readReview` drops junk rows, old reviews read as null).
+- `tests/unit/eval-curve.test.js` adds 4 checks; the live harness asserts the chart, the error dot, the live tip, the stored curve and its values.
+
 ## 1.121.0 - 2026-12-19
 
 - **Head-to-head by rating**: a new Records row (`reportRecords().bySide`, `[data-el="recSide"]`) splits the score by whether the opponent's saved rating was higher or lower than the account's: `vs hi 50% · lo 75%`. Both ratings must be on the game; equal or missing ratings stay out and a draw is half a point. A bucket with no games reads `–` (tooltip `vs hi 50% · lo –` style, never 0%). The JSON copy carries `records.bySide`.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.121.0
+// @version      1.122.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.121.0';
+const VERSION = '1.122.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -578,6 +578,10 @@ function gameReview(log) {
   // was played, what it cost and (when the chooser knew it) the better move.
   // This is the marked error list a post-game review reads; good moves stay out.
   const flagged = [];
+  // Evaluation curve: every graded move keeps the eval before and after it
+  // (White's centipawns), so the review card can draw who was winning move by
+  // move without re-running the engine.
+  const curve = [];
   const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
   const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
   for (const item of entries) {
@@ -604,6 +608,17 @@ function gameReview(log) {
         loss,
         label: quality.label
       };
+    }
+    if (curve.length < 120 && Number.isFinite(item.beforeCp) && Number.isFinite(item.afterCp)) {
+      curve.push({
+        ply,
+        side: item.side === 'b' ? 'b' : 'w',
+        san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
+        before: evalClampCp(item.beforeCp),
+        after: evalClampCp(item.afterCp),
+        loss,
+        label: quality.label
+      });
     }
     if (error) {
       flagged.push({
@@ -691,6 +706,7 @@ function gameReview(log) {
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
     worst,
+    curve,
     flagged: flagged.sort((a, b) => a.ply - b.ply || a.loss - b.loss).slice(0, 12),
     phases,
     pieces,
@@ -703,6 +719,48 @@ function gameReview(log) {
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null
   };
+}
+
+// An eval point is clamped to +/-1000 cp so one mate score cannot flatten the
+// rest of the curve into a straight line.
+function evalClampCp(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(Math.max(-1000, Math.min(1000, n)));
+}
+
+// Points for the evaluation graph, in White's centipawns: before and after
+// every graded move, ordered by ply, with the errors marked so the chart can
+// dot them. `liveCp` adds the engine read of the position on the board now.
+function evalCurvePoints(entries, opts = {}) {
+  const rows = Array.isArray(entries) ? entries.slice() : [];
+  rows.sort((a, b) => (Number(a && a.ply) || 0) - (Number(b && b.ply) || 0));
+  const points = [];
+  const marks = [];
+  let lastPly = -1;
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const before = item.beforeCp !== undefined ? Number(item.beforeCp) : Number(item.before);
+    const after = item.afterCp !== undefined ? Number(item.afterCp) : Number(item.after);
+    if (!Number.isFinite(before) && !Number.isFinite(after)) continue;
+    let ply = Math.round(Number(item.ply) || 0);
+    if (ply <= lastPly) ply = lastPly + 1;
+    const start = Number.isFinite(before) ? before : after;
+    const end = Number.isFinite(after) ? after : before;
+    if (!points.length) points.push({ ply: Math.max(0, ply - 1), cp: evalClampCp(start) });
+    points.push({ ply, cp: evalClampCp(end) });
+    // A live graded log carries the loss, not the label: the review stores
+    // the label later, so the live graph has to classify the same way.
+    const q = item.label ? null : moveQuality(item.loss);
+    const label = item.label || (q ? q.label : '');
+    if (label === 'inaccuracy' || label === 'mistake' || label === 'blunder') {
+      marks.push({ ply, cp: evalClampCp(end), label, san: typeof item.san === 'string' ? item.san : '' });
+    }
+    lastPly = ply;
+  }
+  const live = opts.liveCp === null || opts.liveCp === undefined ? NaN : Number(opts.liveCp);
+  if (Number.isFinite(live)) points.push({ ply: lastPly >= 0 ? lastPly + 1 : 0, cp: evalClampCp(live), live: true });
+  return { points, marks };
 }
 
 // Material is the honest phase signal: the piece count is what the position is
@@ -5847,6 +5905,29 @@ function readReview(value) {
   // Flagged moves from storage: the marked errors of the last game, in order.
   // A row without a usable loss is dropped; a stored review from before this
   // list existed reads as null, never as "no errors".
+  // Evaluation curve from storage: before/after centipawns per graded move.
+  // Junk rows are dropped and a review stored before the curve existed reads
+  // as null, never as an empty flat line.
+  let curve = null;
+  if (Array.isArray(value.curve)) {
+    curve = [];
+    for (const row of value.curve) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const before = reportNumberOrNull(row.before);
+      const after = reportNumberOrNull(row.after);
+      if (before === null || after === null) continue;
+      curve.push({
+        ply: reportPositive(row.ply, 0),
+        side: row.side === 'b' ? 'b' : 'w',
+        san: reportLabel(row.san, '', 12),
+        before: Math.max(-1000, Math.min(1000, Math.round(before))),
+        after: Math.max(-1000, Math.min(1000, Math.round(after))),
+        loss: reportCount(row.loss) ?? 0,
+        label: ['inaccuracy', 'mistake', 'blunder', 'good', 'clean'].includes(row.label) ? row.label : 'clean'
+      });
+      if (curve.length >= 120) break;
+    }
+  }
   let flagged = null;
   if (Array.isArray(value.flagged)) {
     flagged = [];
@@ -5880,6 +5961,7 @@ function readReview(value) {
     accuracy,
     worst,
     flagged,
+    curve,
     phases,
     pieces,
     timePressure,
@@ -8315,6 +8397,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .review-bar.clean{opacity:.3}
 .review-bar.bad{background:var(--bad);opacity:.85}
 .review-empty{padding:2px 0;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.eval-chart{position:relative;height:86px;margin-top:9px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg-2,transparent)}
+.eval-chart svg{display:block;width:100%;height:100%}
+.eval-chart .ec-mid{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.eval-chart .ec-line{fill:none;stroke:var(--ink-2);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.eval-chart .ec-white{fill:var(--acc);opacity:.26}
+.eval-chart .ec-black{fill:var(--bad);opacity:.24}
+.eval-chart .ec-mark{fill:var(--bad);stroke:var(--bg,#111);stroke-width:.6;vector-effect:non-scaling-stroke}
+.eval-chart .ec-mark.warn{fill:var(--warn)}
+.eval-chart .ec-live{fill:var(--acc);stroke:var(--bg,#111);stroke-width:1;vector-effect:non-scaling-stroke;transition:transform 180ms ease}
+.eval-chart .ec-cap{font:600 9px/1 var(--font-ui);fill:var(--dim);letter-spacing:.04em}
+@media (prefers-reduced-motion:reduce){.eval-chart .ec-live{transition:none}}
 .mlrow{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font:600 11px/1.35 var(--font-ui)}
 .mlrow:first-child{animation:ml-in .16s ease both}
 .mlrow:last-child{border-bottom:0}
@@ -9045,6 +9138,7 @@ const PANEL_HTML = `
           </div>
           <p class="review-tip" data-el="reviewTip" hidden></p>
           <div class="review-flags" data-el="reviewFlags" role="list" aria-label="No flagged moves yet"></div>
+          <div class="eval-chart" data-el="evalChart" role="img" aria-label="Evaluation graph: no graded moves yet"></div>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
@@ -11017,8 +11111,79 @@ class WraithPanel {
   // The post-game review card: the last finished game at a glance and a flat
   // error strip over the last reviewed games. All text is lowercase labels and
   // mono numbers, like the rest of the panel; no gradients and no animation.
+  // Who is winning, move by move: an SVG area chart in White's centipawns.
+  // During a game it draws the live graded log (plus the engine read of the
+  // position on the board); after the game it draws the curve stored with the
+  // review, so it survives a reload. Errors are dotted and the tip is marked.
+  #paintEvalChart(rep) {
+    const box = this.el.evalChart;
+    if (!box) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const view = this.lastView || {};
+    const liveLog = Array.isArray(view.moveLog)
+      ? view.moveLog.filter((e) => e && Number.isFinite(e.beforeCp) && Number.isFinite(e.afterCp))
+      : [];
+    const stored = rep && rep.review && Array.isArray(rep.review.curve) ? rep.review.curve : [];
+    const live = liveLog.length > 0;
+    const curve = live ? evalCurvePoints(liveLog, { liveCp: view.liveEval }) : evalCurvePoints(stored);
+    const points = curve.points;
+    if (points.length < 2) {
+      if (this.evalKey !== 'empty') {
+        this.evalKey = 'empty';
+        const empty = document.createElement('div');
+        empty.className = 'review-empty';
+        empty.textContent = 'eval graph: no graded moves yet';
+        box.replaceChildren(empty);
+      }
+      box.setAttribute('aria-label', 'Evaluation graph: no graded moves yet');
+      return;
+    }
+    const key = (live ? 'L' : 'S') + points.map((p) => `${p.ply}:${p.cp}${p.live ? '!' : ''}`).join('|')
+      + '#' + curve.marks.map((m) => `${m.ply}:${m.label}`).join(',');
+    if (this.evalKey === key) return;
+    this.evalKey = key;
+    const maxPly = Math.max(1, points[points.length - 1].ply);
+    const X = (ply) => (Math.max(0, ply) / maxPly) * 100;
+    const Y = (cp) => 22 - (cp / 1000) * 19;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 44');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const add = (name, attrs) => {
+      const node = document.createElementNS(NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      svg.appendChild(node);
+      return node;
+    };
+    const whitePts = points.map((p) => `${X(p.ply).toFixed(2)},${Y(Math.max(0, p.cp)).toFixed(2)}`).join(' ');
+    const blackPts = points.map((p) => `${X(p.ply).toFixed(2)},${Y(Math.min(0, p.cp)).toFixed(2)}`).join(' ');
+    add('polygon', { class: 'ec-white', points: `0,22 ${whitePts} 100,22` });
+    add('polygon', { class: 'ec-black', points: `0,22 ${blackPts} 100,22` });
+    add('line', { class: 'ec-mid', x1: 0, x2: 100, y1: 22, y2: 22 });
+    add('polyline', { class: 'ec-line', points: points.map((p) => `${X(p.ply).toFixed(2)},${Y(p.cp).toFixed(2)}`).join(' ') });
+    for (const m of curve.marks) {
+      const dot = add('circle', {
+        class: m.label === 'inaccuracy' ? 'ec-mark warn' : 'ec-mark',
+        cx: X(m.ply).toFixed(2),
+        cy: Y(m.cp).toFixed(2),
+        r: 1.5
+      });
+      const title = document.createElementNS(NS, 'title');
+      title.textContent = `ply ${m.ply}${m.san ? ` ${m.san}` : ''} · ${m.label}`;
+      dot.appendChild(title);
+    }
+    const tip = points[points.length - 1];
+    add('circle', { class: 'ec-live', cx: X(tip.ply).toFixed(2), cy: Y(tip.cp).toFixed(2), r: 1.9 });
+    box.replaceChildren(svg);
+    const lead = Math.abs(tip.cp) / 100;
+    const side = tip.cp >= 0 ? 'white' : 'black';
+    box.setAttribute('aria-label', `Evaluation graph: ${side} ahead by ${lead.toFixed(1)} after ${tip.ply} ${tip.ply === 1 ? 'ply' : 'plies'}${live ? ', live' : ''}`);
+    box.title = `${live ? 'Live evaluation' : 'Evaluation'} from White's side: ${tip.cp >= 0 ? '+' : '-'}${lead.toFixed(1)} after ${tip.ply} ${tip.ply === 1 ? 'ply' : 'plies'}. Above the line White is winning, below it Black. Dots mark your inaccuracies, mistakes and blunders.`;
+  }
+
   #paintReview(rep, history) {
     const review = rep && rep.review && typeof rep.review === 'object' ? rep.review : null;
+    this.#paintEvalChart(rep);
     const rows = Array.isArray(history) ? history : [];
     this.el.reviewGame.textContent = rep && rep.result
       ? `${rep.result}${rep.at ? ` · ${eventLabel(rep.at, Date.now())}` : ''}`
@@ -13197,6 +13362,10 @@ function statusView() {
     results: state.results,
     report: state.lastReport,
     reportHistory: state.reportHistory,
+    moveLog: state.moveLog,
+    liveEval: state.analysis && state.snapshot && state.analysis.fen === state.snapshot.fen
+      && state.analysis.lines && state.analysis.lines[0] && Number.isFinite(state.analysis.lines[0].whiteCp)
+      ? state.analysis.lines[0].whiteCp : null,
     reportSummary: reportSummary(state.reportHistory),
     sessionMs: Date.now() - state.sessionStart,
     sessionMaxMs: cfg.sessionMaxMs,
@@ -13296,6 +13465,12 @@ async function measureLanded(info) {
   // evaluation, so the loss says nothing about the move and drags the average
   // towards a number nobody earned. Measured 2026-11-30: four improvised moves in
   // a won game, every one of them 0 cp. Only near-balanced positions are scored.
+  // The curve keeps the eval on both sides of every graded move, even in a
+  // decided position, so the graph still shows who was winning at the end.
+  if (info.entry) {
+    info.entry.beforeCp = Math.max(-1000, Math.min(1000, Math.round(start)));
+    info.entry.afterCp = Math.max(-1000, Math.min(1000, Math.round(after)));
+  }
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) {

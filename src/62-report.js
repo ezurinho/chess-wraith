@@ -721,6 +721,29 @@ function readReview(value) {
   // Flagged moves from storage: the marked errors of the last game, in order.
   // A row without a usable loss is dropped; a stored review from before this
   // list existed reads as null, never as "no errors".
+  // Evaluation curve from storage: before/after centipawns per graded move.
+  // Junk rows are dropped and a review stored before the curve existed reads
+  // as null, never as an empty flat line.
+  let curve = null;
+  if (Array.isArray(value.curve)) {
+    curve = [];
+    for (const row of value.curve) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const before = reportNumberOrNull(row.before);
+      const after = reportNumberOrNull(row.after);
+      if (before === null || after === null) continue;
+      curve.push({
+        ply: reportPositive(row.ply, 0),
+        side: row.side === 'b' ? 'b' : 'w',
+        san: reportLabel(row.san, '', 12),
+        before: Math.max(-1000, Math.min(1000, Math.round(before))),
+        after: Math.max(-1000, Math.min(1000, Math.round(after))),
+        loss: reportCount(row.loss) ?? 0,
+        label: ['inaccuracy', 'mistake', 'blunder', 'good', 'clean'].includes(row.label) ? row.label : 'clean'
+      });
+      if (curve.length >= 120) break;
+    }
+  }
   let flagged = null;
   if (Array.isArray(value.flagged)) {
     flagged = [];
@@ -754,6 +777,7 @@ function readReview(value) {
     accuracy,
     worst,
     flagged,
+    curve,
     phases,
     pieces,
     timePressure,

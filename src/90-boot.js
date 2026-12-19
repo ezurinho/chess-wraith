@@ -1292,6 +1292,10 @@ function statusView() {
     results: state.results,
     report: state.lastReport,
     reportHistory: state.reportHistory,
+    moveLog: state.moveLog,
+    liveEval: state.analysis && state.snapshot && state.analysis.fen === state.snapshot.fen
+      && state.analysis.lines && state.analysis.lines[0] && Number.isFinite(state.analysis.lines[0].whiteCp)
+      ? state.analysis.lines[0].whiteCp : null,
     reportSummary: reportSummary(state.reportHistory),
     sessionMs: Date.now() - state.sessionStart,
     sessionMaxMs: cfg.sessionMaxMs,
@@ -1391,6 +1395,12 @@ async function measureLanded(info) {
   // evaluation, so the loss says nothing about the move and drags the average
   // towards a number nobody earned. Measured 2026-11-30: four improvised moves in
   // a won game, every one of them 0 cp. Only near-balanced positions are scored.
+  // The curve keeps the eval on both sides of every graded move, even in a
+  // decided position, so the graph still shows who was winning at the end.
+  if (info.entry) {
+    info.entry.beforeCp = Math.max(-1000, Math.min(1000, Math.round(start)));
+    info.entry.afterCp = Math.max(-1000, Math.min(1000, Math.round(after)));
+  }
   if (Math.abs(start) >= 400) return;
   const loss = myLossFromWhiteCp(info.turn, start, after);
   if (loss !== null) {

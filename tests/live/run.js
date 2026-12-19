@@ -943,7 +943,7 @@ check('a won game is scored from a real result dialog, once', async (page) => {
     // One graded move from this game so the post-game review has real input:
     // a 180 cp opening blunder with 25 seconds on the clock.
     ChessWraith.state.moveLog = [
-      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25, best: 'd4' }
+      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25, best: 'd4', beforeCp: 40, afterCp: -140 }
     ];
     ChessWraith.scan();
     const state = ChessWraith.state;
@@ -971,6 +971,14 @@ check('a won game is scored from a real result dialog, once', async (page) => {
       flagText: panel.reviewFlags.textContent.trim(),
       flagTitle: panel.reviewFlags.querySelector('.rfrow') ? panel.reviewFlags.querySelector('.rfrow').title : '',
       flagStored: last && last.review && Array.isArray(last.review.flagged) ? last.review.flagged.length : -1,
+      evalSvg: panel.evalChart.querySelector('svg') ? 1 : 0,
+      evalMarks: panel.evalChart.querySelectorAll('.ec-mark').length,
+      evalLive: panel.evalChart.querySelectorAll('.ec-live').length,
+      evalLine: panel.evalChart.querySelectorAll('.ec-line').length,
+      evalLabel: panel.evalChart.getAttribute('aria-label'),
+      evalStore: last && last.review && Array.isArray(last.review.curve) ? last.review.curve.length : -1,
+      evalBefore: last && last.review && last.review.curve && last.review.curve[0] ? last.review.curve[0].before : null,
+      evalAfter: last && last.review && last.review.curve && last.review.curve[0] ? last.review.curve[0].after : null,
       exportBtn: Boolean(panel.exportPgn)
     };
   })()`);
@@ -993,6 +1001,14 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.match(info.flagText, /1\.\s*e4\s*blunder\s*-180 cp\s*best d4/, 'the flagged row names move, cost and best move');
   assert.match(info.flagTitle, /best move d4/, 'the flagged row explains the better move on hover');
   assert.equal(info.flagStored, 1, 'the marked error list is stored with the review');
+  assert.equal(info.evalSvg, 1, 'the review card draws the eval graph');
+  assert.equal(info.evalLine, 1, 'the graph has one evaluation line');
+  assert.equal(info.evalMarks, 1, 'the blunder is dotted on the graph');
+  assert.equal(info.evalLive, 1, 'the current position is marked on the graph');
+  assert.match(info.evalLabel, /^Evaluation graph: (white|black) ahead by [0-9.]+ after \d+ pl/, 'the graph names who is winning');
+  assert.equal(info.evalStore, 1, 'the eval curve is stored with the review');
+  assert.equal(info.evalBefore, 40);
+  assert.equal(info.evalAfter, -140);
   assert.equal(info.exportBtn, true, 'the Moves card has an export PGN button');
 
   // Export PGN: clicking the button builds the annotated PGN and reports it.
@@ -1004,6 +1020,34 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   })()`);
   assert.equal(exported.warn, 'PGN exported', 'the export button saves the annotated PGN');
   assert.equal(exported.after, exported.before, 'the download link removes itself after the click');
+
+  // The eval graph in the post-game review card at three widths.
+  if (SHOTS) {
+    for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+      await page.viewport(w, h);
+      await page.evaluate(`(() => {
+        const p = ChessWraith.panel;
+        p.cfg.panelW = null;
+        p.cfg.panelH = null;
+        p.panel.style.width = '';
+        p.panel.style.height = '';
+        p.setTab('info', false);
+        return true;
+      })()`);
+      await page.evaluate('new Promise((resolve) => setTimeout(resolve, 180))');
+      await page.evaluate(`(() => {
+        const p = ChessWraith.panel;
+        const views = p.el.evalChart.closest('.views');
+        const card = p.el.reviewCard;
+        if (views && card) views.scrollTop = card.offsetTop - 6;
+        if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' });
+        return true;
+      })()`);
+      await page.evaluate('new Promise((resolve) => setTimeout(resolve, 320))');
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `review-eval-${w}x${h}.png`));
+    }
+    await page.resetViewport();
+  }
 
   const again = await page.evaluate(`(() => {
     ChessWraith.scan();

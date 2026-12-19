@@ -210,6 +210,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .review-bar.clean{opacity:.3}
 .review-bar.bad{background:var(--bad);opacity:.85}
 .review-empty{padding:2px 0;font:500 10px/1.4 var(--font-ui);color:var(--dim)}
+.eval-chart{position:relative;height:86px;margin-top:9px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg-2,transparent)}
+.eval-chart svg{display:block;width:100%;height:100%}
+.eval-chart .ec-mid{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.eval-chart .ec-line{fill:none;stroke:var(--ink-2);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.eval-chart .ec-white{fill:var(--acc);opacity:.26}
+.eval-chart .ec-black{fill:var(--bad);opacity:.24}
+.eval-chart .ec-mark{fill:var(--bad);stroke:var(--bg,#111);stroke-width:.6;vector-effect:non-scaling-stroke}
+.eval-chart .ec-mark.warn{fill:var(--warn)}
+.eval-chart .ec-live{fill:var(--acc);stroke:var(--bg,#111);stroke-width:1;vector-effect:non-scaling-stroke;transition:transform 180ms ease}
+.eval-chart .ec-cap{font:600 9px/1 var(--font-ui);fill:var(--dim);letter-spacing:.04em}
+@media (prefers-reduced-motion:reduce){.eval-chart .ec-live{transition:none}}
 .mlrow{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font:600 11px/1.35 var(--font-ui)}
 .mlrow:first-child{animation:ml-in .16s ease both}
 .mlrow:last-child{border-bottom:0}
@@ -940,6 +951,7 @@ const PANEL_HTML = `
           </div>
           <p class="review-tip" data-el="reviewTip" hidden></p>
           <div class="review-flags" data-el="reviewFlags" role="list" aria-label="No flagged moves yet"></div>
+          <div class="eval-chart" data-el="evalChart" role="img" aria-label="Evaluation graph: no graded moves yet"></div>
           <div class="review-strip" data-el="reviewHistory" role="img" aria-label="No reviewed games yet"></div>
         </div>
         <div class="card">
@@ -2912,8 +2924,79 @@ class WraithPanel {
   // The post-game review card: the last finished game at a glance and a flat
   // error strip over the last reviewed games. All text is lowercase labels and
   // mono numbers, like the rest of the panel; no gradients and no animation.
+  // Who is winning, move by move: an SVG area chart in White's centipawns.
+  // During a game it draws the live graded log (plus the engine read of the
+  // position on the board); after the game it draws the curve stored with the
+  // review, so it survives a reload. Errors are dotted and the tip is marked.
+  #paintEvalChart(rep) {
+    const box = this.el.evalChart;
+    if (!box) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const view = this.lastView || {};
+    const liveLog = Array.isArray(view.moveLog)
+      ? view.moveLog.filter((e) => e && Number.isFinite(e.beforeCp) && Number.isFinite(e.afterCp))
+      : [];
+    const stored = rep && rep.review && Array.isArray(rep.review.curve) ? rep.review.curve : [];
+    const live = liveLog.length > 0;
+    const curve = live ? evalCurvePoints(liveLog, { liveCp: view.liveEval }) : evalCurvePoints(stored);
+    const points = curve.points;
+    if (points.length < 2) {
+      if (this.evalKey !== 'empty') {
+        this.evalKey = 'empty';
+        const empty = document.createElement('div');
+        empty.className = 'review-empty';
+        empty.textContent = 'eval graph: no graded moves yet';
+        box.replaceChildren(empty);
+      }
+      box.setAttribute('aria-label', 'Evaluation graph: no graded moves yet');
+      return;
+    }
+    const key = (live ? 'L' : 'S') + points.map((p) => `${p.ply}:${p.cp}${p.live ? '!' : ''}`).join('|')
+      + '#' + curve.marks.map((m) => `${m.ply}:${m.label}`).join(',');
+    if (this.evalKey === key) return;
+    this.evalKey = key;
+    const maxPly = Math.max(1, points[points.length - 1].ply);
+    const X = (ply) => (Math.max(0, ply) / maxPly) * 100;
+    const Y = (cp) => 22 - (cp / 1000) * 19;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 44');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const add = (name, attrs) => {
+      const node = document.createElementNS(NS, name);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      svg.appendChild(node);
+      return node;
+    };
+    const whitePts = points.map((p) => `${X(p.ply).toFixed(2)},${Y(Math.max(0, p.cp)).toFixed(2)}`).join(' ');
+    const blackPts = points.map((p) => `${X(p.ply).toFixed(2)},${Y(Math.min(0, p.cp)).toFixed(2)}`).join(' ');
+    add('polygon', { class: 'ec-white', points: `0,22 ${whitePts} 100,22` });
+    add('polygon', { class: 'ec-black', points: `0,22 ${blackPts} 100,22` });
+    add('line', { class: 'ec-mid', x1: 0, x2: 100, y1: 22, y2: 22 });
+    add('polyline', { class: 'ec-line', points: points.map((p) => `${X(p.ply).toFixed(2)},${Y(p.cp).toFixed(2)}`).join(' ') });
+    for (const m of curve.marks) {
+      const dot = add('circle', {
+        class: m.label === 'inaccuracy' ? 'ec-mark warn' : 'ec-mark',
+        cx: X(m.ply).toFixed(2),
+        cy: Y(m.cp).toFixed(2),
+        r: 1.5
+      });
+      const title = document.createElementNS(NS, 'title');
+      title.textContent = `ply ${m.ply}${m.san ? ` ${m.san}` : ''} · ${m.label}`;
+      dot.appendChild(title);
+    }
+    const tip = points[points.length - 1];
+    add('circle', { class: 'ec-live', cx: X(tip.ply).toFixed(2), cy: Y(tip.cp).toFixed(2), r: 1.9 });
+    box.replaceChildren(svg);
+    const lead = Math.abs(tip.cp) / 100;
+    const side = tip.cp >= 0 ? 'white' : 'black';
+    box.setAttribute('aria-label', `Evaluation graph: ${side} ahead by ${lead.toFixed(1)} after ${tip.ply} ${tip.ply === 1 ? 'ply' : 'plies'}${live ? ', live' : ''}`);
+    box.title = `${live ? 'Live evaluation' : 'Evaluation'} from White's side: ${tip.cp >= 0 ? '+' : '-'}${lead.toFixed(1)} after ${tip.ply} ${tip.ply === 1 ? 'ply' : 'plies'}. Above the line White is winning, below it Black. Dots mark your inaccuracies, mistakes and blunders.`;
+  }
+
   #paintReview(rep, history) {
     const review = rep && rep.review && typeof rep.review === 'object' ? rep.review : null;
+    this.#paintEvalChart(rep);
     const rows = Array.isArray(history) ? history : [];
     this.el.reviewGame.textContent = rep && rep.result
       ? `${rep.result}${rep.at ? ` · ${eventLabel(rep.at, Date.now())}` : ''}`
