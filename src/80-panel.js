@@ -1163,6 +1163,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best day</span><b data-el="recBestDay">–</b></div>
             <div class="row"><span>Biggest upset</span><b data-el="recUpset">–</b></div>
             <div class="row"><span>Win rate by side</span><b data-el="recColor">–</b></div>
+            <div class="row"><span>Vs rated</span><b data-el="recSide">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -2227,6 +2228,16 @@ class WraithPanel {
       this.el.recColor.title = d.games
         ? `Win rate by side in this filter. White ${w.wins}/${w.games} games, black ${b.wins}/${b.games} games.`
         : 'No game saved yet.';
+    }
+    if (this.el.recSide) {
+      const s = d.bySide || {};
+      const hi = s.stronger || { games: 0 };
+      const lo = s.weaker || { games: 0 };
+      const pct = (bucket) => (bucket.games ? `${bucket.score}%` : '–');
+      this.el.recSide.textContent = hi.games || lo.games ? `vs hi ${pct(hi)} · lo ${pct(lo)}` : '–';
+      this.el.recSide.title = hi.games || lo.games
+        ? `Score by opponent rating in this filter. Higher-rated: ${hi.wins}W ${hi.draws}D ${hi.losses}L in ${hi.games} games; lower-rated: ${lo.wins}W ${lo.draws}D ${lo.losses}L in ${lo.games} games.`
+        : 'No rated game with both ratings saved yet.';
     }
   }
 

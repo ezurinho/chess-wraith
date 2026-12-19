@@ -145,6 +145,26 @@ test('win rate by side counts only games with a known color', () => {
   assert.equal(empty.byColor.black.percent, null);
 });
 
+test('bySide splits the score by opponent rating and skips missing or equal ratings', () => {
+  const rec = api.reportRecords([
+    { result: 'win', rating: 1200, oppRating: 1400 },
+    { result: 'loss', rating: 1200, oppRating: 1500 },
+    { result: 'draw', rating: 1200, oppRating: 1100 },
+    { result: 'win', rating: 1200, oppRating: 1000 },
+    { result: 'win', rating: 1200, oppRating: 1200 },
+    { result: 'win', rating: 1200 },
+    { result: 'win', oppRating: 1500 },
+    { result: 'loss', rating: 0, oppRating: 1500 }
+  ]);
+  assert.deepEqual(rec.bySide.stronger, { games: 2, wins: 1, draws: 0, losses: 1, score: 50 });
+  assert.deepEqual(rec.bySide.weaker, { games: 2, wins: 1, draws: 1, losses: 0, score: 75 });
+  const empty = api.reportRecords([{ result: 'win', rating: 1200, oppRating: 1200 }]);
+  assert.equal(empty.bySide.stronger.games, 0);
+  assert.equal(empty.bySide.stronger.score, null, 'no sample is null, never 0%');
+  assert.equal(empty.bySide.weaker.score, null);
+  assert.equal(api.statsJson([{ result: 'win', rating: 1200, oppRating: 1300, at: 1 }]).includes('bySide'), true);
+});
+
 test('the CSV copy adds time_class and stats JSON carries the two cards', () => {
   const csv = api.reportCsv([
     { result: 'win', at: 1, timeClass: 'rapid', peakCp: 200 },

@@ -2979,6 +2979,8 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
       recUpset: el.recUpset.textContent,
       recColor: el.recColor.textContent,
       recColorTitle: el.recColor.title,
+      recSide: el.recSide.textContent,
+      recSideTitle: el.recSide.title,
       recFits: recCard.scrollWidth <= recCard.clientWidth + 1,
       accRows: [...el.statsOpenings.querySelectorAll('.opening-row')].map((row) => row.textContent)
     };
@@ -3000,6 +3002,8 @@ check('round 73: Time controls and Records cards paint, fit and survive a filter
   assert.equal(wide.recUpset, '+280 · 1480 vs 1200', 'biggest upset reads opponent vs own rating');
   assert.equal(wide.recColor, 'W 67% · B 100%', 'win rate by side reads white then black');
   assert.match(wide.recColorTitle, /White 2\/3 games, black 2\/2 games/);
+  assert.equal(wide.recSide, 'vs hi 100% · lo –', 'vs rated reads the stronger bucket and a dash for no weaker games');
+  assert.match(wide.recSideTitle, /Higher-rated: 1W 0D 0L in 1 games; lower-rated: 0W 0D 0L in 0 games/);
   assert.equal(wide.recFits, true, 'the Records card fits at 1366');
   assert.ok(wide.accRows.some((row) => /e4.*75% acc/.test(row)), `e4 opening accuracy: ${wide.accRows}`);
   assert.ok(wide.accRows.some((row) => /d4.*82\.5% acc/.test(row)), `d4 opening accuracy: ${wide.accRows}`);

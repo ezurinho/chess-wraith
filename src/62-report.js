@@ -2299,8 +2299,24 @@ function reportRecords(list) {
     white: { games: 0, wins: 0, percent: null },
     black: { games: 0, wins: 0, percent: null }
   };
+  // Head-to-head by side: win rate split by whether the opponent's saved
+  // rating was above or below the account's rating. Both ratings must be on
+  // the report; ties are skipped, and a draw counts as half a point.
+  const bySide = {
+    stronger: { games: 0, wins: 0, draws: 0, losses: 0, score: 0 },
+    weaker: { games: 0, wins: 0, draws: 0, losses: 0, score: 0 }
+  };
   const days = new Map();
   for (const item of games) {
+    const opp = reportNumberOrNull(item.oppRating);
+    const mine = reportNumberOrNull(item.rating);
+    if (opp !== null && mine !== null && opp > 0 && mine > 0 && opp !== mine) {
+      const bucket = bySide[opp > mine ? 'stronger' : 'weaker'];
+      bucket.games += 1;
+      if (item.result === 'win') bucket.wins += 1;
+      else if (item.result === 'draw') bucket.draws += 1;
+      else bucket.losses += 1;
+    }
     // Win rate by side: only games with a known color count. A side with no
     // game stays null instead of a made-up 0%.
     if (item.color === 'white' || item.color === 'black') {
@@ -2356,6 +2372,9 @@ function reportRecords(list) {
   for (const row of [byColor.white, byColor.black]) {
     row.percent = row.games ? Math.round((row.wins / row.games) * 100) : null;
   }
+  for (const bucket of [bySide.stronger, bySide.weaker]) {
+    bucket.score = bucket.games ? Math.round(((bucket.wins + bucket.draws * 0.5) / bucket.games) * 100) : null;
+  }
   const label = games.length
     ? `win streak ${winStreak} · unbeaten ${unbeatenStreak}`
     : 'no games yet';
@@ -2368,6 +2387,7 @@ function reportRecords(list) {
     bestDay,
     upset,
     byColor,
+    bySide,
     label,
     detail: games.length
       ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`

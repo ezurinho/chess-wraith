@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.120.0
+// @version      1.121.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.120.0';
+const VERSION = '1.121.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -7425,8 +7425,24 @@ function reportRecords(list) {
     white: { games: 0, wins: 0, percent: null },
     black: { games: 0, wins: 0, percent: null }
   };
+  // Head-to-head by side: win rate split by whether the opponent's saved
+  // rating was above or below the account's rating. Both ratings must be on
+  // the report; ties are skipped, and a draw counts as half a point.
+  const bySide = {
+    stronger: { games: 0, wins: 0, draws: 0, losses: 0, score: 0 },
+    weaker: { games: 0, wins: 0, draws: 0, losses: 0, score: 0 }
+  };
   const days = new Map();
   for (const item of games) {
+    const opp = reportNumberOrNull(item.oppRating);
+    const mine = reportNumberOrNull(item.rating);
+    if (opp !== null && mine !== null && opp > 0 && mine > 0 && opp !== mine) {
+      const bucket = bySide[opp > mine ? 'stronger' : 'weaker'];
+      bucket.games += 1;
+      if (item.result === 'win') bucket.wins += 1;
+      else if (item.result === 'draw') bucket.draws += 1;
+      else bucket.losses += 1;
+    }
     // Win rate by side: only games with a known color count. A side with no
     // game stays null instead of a made-up 0%.
     if (item.color === 'white' || item.color === 'black') {
@@ -7482,6 +7498,9 @@ function reportRecords(list) {
   for (const row of [byColor.white, byColor.black]) {
     row.percent = row.games ? Math.round((row.wins / row.games) * 100) : null;
   }
+  for (const bucket of [bySide.stronger, bySide.weaker]) {
+    bucket.score = bucket.games ? Math.round(((bucket.wins + bucket.draws * 0.5) / bucket.games) * 100) : null;
+  }
   const label = games.length
     ? `win streak ${winStreak} · unbeaten ${unbeatenStreak}`
     : 'no games yet';
@@ -7494,6 +7513,7 @@ function reportRecords(list) {
     bestDay,
     upset,
     byColor,
+    bySide,
     label,
     detail: games.length
       ? `${games.length} game${games.length === 1 ? '' : 's'} in this filter.`
@@ -9248,6 +9268,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best day</span><b data-el="recBestDay">–</b></div>
             <div class="row"><span>Biggest upset</span><b data-el="recUpset">–</b></div>
             <div class="row"><span>Win rate by side</span><b data-el="recColor">–</b></div>
+            <div class="row"><span>Vs rated</span><b data-el="recSide">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -10312,6 +10333,16 @@ class WraithPanel {
       this.el.recColor.title = d.games
         ? `Win rate by side in this filter. White ${w.wins}/${w.games} games, black ${b.wins}/${b.games} games.`
         : 'No game saved yet.';
+    }
+    if (this.el.recSide) {
+      const s = d.bySide || {};
+      const hi = s.stronger || { games: 0 };
+      const lo = s.weaker || { games: 0 };
+      const pct = (bucket) => (bucket.games ? `${bucket.score}%` : '–');
+      this.el.recSide.textContent = hi.games || lo.games ? `vs hi ${pct(hi)} · lo ${pct(lo)}` : '–';
+      this.el.recSide.title = hi.games || lo.games
+        ? `Score by opponent rating in this filter. Higher-rated: ${hi.wins}W ${hi.draws}D ${hi.losses}L in ${hi.games} games; lower-rated: ${lo.wins}W ${lo.draws}D ${lo.losses}L in ${lo.games} games.`
+        : 'No rated game with both ratings saved yet.';
     }
   }
 

@@ -3,17 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.120.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.120.0) · [Changelog](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-1.121.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.121.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.120.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.120.0) · 2026-12-18**
+**[1.121.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.121.0) · 2026-12-19**
 
-- **Marked errors in the game review card**: the review stores every inaccuracy, mistake and blunder from the graded move log (`flagged` in `gameReview`) and the card lists them under `data-el="reviewFlags"` as `4. Nf6 · mistake · -68 cp · best Nc6`. Good moves stay out, rows stay in order of play, the list is capped at 12, and a review stored before the list existed says so instead of claiming a clean game.
-- **Export PGN**: the Moves card has `export PGN`, which saves the annotated game (NAG marks and centipawn comments) as `chess-wraith-1.120.0-<stamp>.pgn`; if the browser blocks the download, the PGN goes to the clipboard.
-- **Update check**: the install link comes from the release asset (`releaseAssetUrl`, only github.com release URLs for this repo are accepted), the short changelog falls back to the CHANGELOG.md section of the announced version when the API is rate limited (`changelogNoteFor`), and a failed check keeps an already-known newer version on the pill instead of hiding it.
-- `tests/unit/review-flags.test.js` adds 6 checks (update asset URL, changelog fallback, flagged list, cap, stored review, source contract); the live harness asserts the flagged row and the export button.
+- **Head-to-head by rating**: a new Records row (`reportRecords().bySide`, `[data-el="recSide"]`) splits the score by whether the opponent's saved rating was higher or lower than the account's: `vs hi 50% · lo 75%`. Both ratings must be on the game; equal or missing ratings stay out and a draw is half a point. A bucket with no games reads `–` (tooltip `vs hi 50% · lo –` style, never 0%). The JSON copy carries `records.bySide`.
+- `tests/unit/time-records.test.js` adds 1 check (higher/lower buckets, draw half point, equal and missing ratings skipped, null score, JSON copy); the live harness asserts `vs hi 100% · lo –` and its tooltip; the Records card stays inside the panel at 1366, 1440 and 390.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
