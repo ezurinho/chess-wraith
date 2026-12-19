@@ -363,8 +363,9 @@ const REVIEW_PIECE_NAMES = {
 // among three lenses: phase, piece and time pressure (30 seconds or less).
 // Only inaccuracies, mistakes and blunders count as errors; a clean game has
 // no pattern instead of an invented one.
-function gameReview(log) {
+function gameReview(log, opts = {}) {
   const entries = Array.isArray(log) ? log : [];
+  const extra = opts && typeof opts === 'object' ? opts : {};
   const bands = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
   const groups = new Map();
   const group = (key, label, lens) => {
@@ -511,6 +512,11 @@ function gameReview(log) {
     ...bands,
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
+    // Round 83: the rival's accuracy from the same lichess curve (null when
+    // no rival move was measured) and the opening line the game followed, so
+    // the review card can show both without re-reading the engine.
+    accuracyOpp: (typeof meanAccuracy === 'function' ? meanAccuracy(extra.oppAccuracy) : null),
+    opening: typeof extra.opening === 'string' ? extra.opening.slice(0, 48) : '',
     worst,
     curve,
     flagged: flagged.sort((a, b) => a.ply - b.ply || a.loss - b.loss).slice(0, 12),

@@ -657,7 +657,115 @@ const OPENING_BOOK = [
   { moves: ['Nf3', 'd5', 'c4'], name: 'Reti Opening' },
   { moves: ['c4'], name: 'English Opening' },
   { moves: ['c4', 'e5'], name: 'English Opening, Reversed Sicilian' },
-  { moves: ['c4', 'c5'], name: 'English Opening, Symmetrical' }
+  { moves: ['c4', 'c5'], name: 'English Opening, Symmetrical' },
+  // Round 83: the common lines a club player meets, so the book still has a
+  // name after move 2 and every graded move can carry the opening it belongs
+  // to. Names follow the ECO list (Wikipedia / 365chess / chess.lc, checked
+  // 2026-12-19). Lines that would rename an existing entry are kept deeper.
+  { moves: ['e4', 'e5', 'Nc3'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Nc3', 'Nf6'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Nc3', 'Nc6'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Nc3', 'Bc5'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Bc4'], name: "Bishop's Opening" },
+  { moves: ['e4', 'e5', 'Bc4', 'Nf6'], name: "Bishop's Opening" },
+  { moves: ['e4', 'e5', 'f4', 'exf4'], name: "King's Gambit Accepted" },
+  { moves: ['e4', 'e5', 'd4'], name: 'Center Game' },
+  { moves: ['e4', 'e5', 'd4', 'exd4'], name: 'Center Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4'], name: 'Ruy Lopez, Morphy Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Bxc6'], name: 'Ruy Lopez, Exchange Variation' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'd6'], name: 'Ruy Lopez, Steinitz Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nd4'], name: "Ruy Lopez, Bird's Defense" },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'f5'], name: 'Ruy Lopez, Schliemann Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Bc5'], name: 'Ruy Lopez, Cordel Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nge7'], name: 'Ruy Lopez, Cozio Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4'], name: 'Blackburne Shilling Gambit' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'Ng5', 'd5'], name: 'Two Knights Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4'], name: 'Scotch Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4', 'Nxd4'], name: 'Scotch Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Nc3'], name: 'Three Knights Opening' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Nc3', 'Nf6'], name: 'Four Knights Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nf6', 'Nxe5'], name: "Petrov's Defense" },
+  { moves: ['e4', 'e5', 'Nf3', 'd6', 'd4'], name: 'Philidor Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'f5'], name: 'Latvian Gambit' },
+  { moves: ['e4', 'c5', 'c3'], name: 'Sicilian Defense, Alapin Variation' },
+  { moves: ['e4', 'c5', 'c3', 'Nf6'], name: 'Sicilian Defense, Alapin Variation' },
+  { moves: ['e4', 'c5', 'c3', 'd5'], name: 'Sicilian Defense, Alapin Variation' },
+  { moves: ['e4', 'c5', 'd4', 'cxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'd4', 'cxd4', 'c3'], name: 'Sicilian, Smith-Morra Gambit' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'e6', 'd4', 'cxd4', 'Nxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6', 'Bb5'], name: 'Sicilian, Rossolimo Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'Bb5'], name: 'Sicilian, Moscow Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6'], name: 'Sicilian, Najdorf Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6'], name: 'Sicilian, Dragon Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'e5'], name: 'Sicilian, Sveshnikov Variation' },
+  { moves: ['e4', 'c5', 'Nc3', 'Nc6'], name: 'Sicilian, Closed' },
+  { moves: ['e4', 'e6', 'd4'], name: 'French Defense' },
+  { moves: ['e4', 'e6', 'd4', 'd5'], name: 'French Defense' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'exd5'], name: 'French Defense, Exchange Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'e5'], name: 'French Defense, Advance Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'Nd2'], name: 'French Defense, Tarrasch Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4'], name: 'French Defense, Winawer Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Nf6'], name: 'French Defense, Classical Variation' },
+  { moves: ['e4', 'c6', 'd4'], name: 'Caro-Kann Defense' },
+  { moves: ['e4', 'c6', 'd4', 'd5'], name: 'Caro-Kann Defense' },
+  { moves: ['e4', 'c6', 'd4', 'd5', 'e5'], name: 'Caro-Kann Defense, Advance Variation' },
+  { moves: ['e4', 'c6', 'd4', 'd5', 'exd5'], name: 'Caro-Kann Defense, Exchange Variation' },
+  { moves: ['e4', 'd5', 'exd5'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'd5', 'exd5', 'Qxd5'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'd6', 'd4', 'Nf6', 'Nc3', 'g6'], name: 'Pirc Defense' },
+  { moves: ['e4', 'Nf6', 'e5'], name: "Alekhine's Defense" },
+  { moves: ['e4', 'Nc6'], name: 'Nimzowitsch Defense' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nf3'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nf3', 'Nf6'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nf3'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nc3'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'e6'], name: 'Semi-Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'c6'], name: 'Semi-Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Nf3', 'c6'], name: 'Semi-Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'Nc6'], name: 'Chigorin Defense' },
+  { moves: ['d4', 'd5', 'c4', 'Nf6'], name: 'Marshall Defense' },
+  { moves: ['d4', 'd5', 'c4', 'dxc4', 'Nf3'], name: "Queen's Gambit Accepted" },
+  { moves: ['d4', 'd5', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'd5', 'Nf3', 'Nf6', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'd5', 'Nf3', 'Nf6', 'e3'], name: 'Colle System' },
+  { moves: ['d4', 'Nf6', 'Bg5'], name: 'Trompowsky Attack' },
+  { moves: ['d4', 'Nf6', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'Nf6', 'Nf3', 'g6', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'g3'], name: 'Catalan Opening' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nf3'], name: 'Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'e3'], name: 'Nimzo-Indian Defense, Rubinstein Variation' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'Qc2'], name: 'Nimzo-Indian Defense, Classical Variation' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'd5'], name: 'Grünfeld Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'd5', 'cxd5', 'Nxd5'], name: 'Grünfeld Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'Bg7', 'e4', 'd6', 'Nf3'], name: "King's Indian Defense" },
+  { moves: ['d4', 'Nf6', 'c4', 'c5'], name: 'Benoni Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'c5', 'd5', 'e6'], name: 'Modern Benoni' },
+  { moves: ['d4', 'Nf6', 'c4', 'c5', 'd5', 'b5'], name: 'Benko Gambit' },
+  { moves: ['d4', 'Nf6', 'c4', 'e5'], name: 'Budapest Gambit' },
+  { moves: ['d4', 'c5'], name: 'Benoni Defense' },
+  { moves: ['d4', 'c5', 'd5'], name: 'Benoni Defense' },
+  { moves: ['Nf3', 'Nf6'], name: 'Reti Opening' },
+  { moves: ['Nf3', 'd5', 'g3'], name: "King's Indian Attack" },
+  { moves: ['g3'], name: "King's Indian Attack" },
+  { moves: ['g3', 'd5'], name: "King's Indian Attack" },
+  { moves: ['b3'], name: 'Nimzo-Larsen Attack' },
+  { moves: ['b3', 'd5'], name: 'Nimzo-Larsen Attack' },
+  { moves: ['b3', 'Nf6'], name: 'Nimzo-Larsen Attack' },
+  { moves: ['f4'], name: "Bird's Opening" },
+  { moves: ['f4', 'd5'], name: "Bird's Opening" },
+  { moves: ['c4', 'Nf6'], name: 'English Opening' },
+  { moves: ['c4', 'e6'], name: 'English Opening' },
+  { moves: ['c4', 'Nf6', 'Nc3'], name: 'English Opening' },
+  { moves: ['c4', 'Nf6', 'Nf3'], name: 'English Opening' },
+  { moves: ['c4', 'Nf6', 'Nc3', 'e6'], name: 'English Opening' },
+  { moves: ['c4', 'e5', 'Nc3'], name: 'English Opening, Reversed Sicilian' },
+  { moves: ['c4', 'c5', 'Nc3'], name: 'English Opening, Symmetrical' }
 ];
 
 function openingBook(sanMoves) {
@@ -677,6 +785,61 @@ function openingBookLabel(sanMoves) {
   const info = openingBook(sanMoves);
   if (!info.name) return '–';
   return info.book ? `${info.name} · book` : `${info.name} · out of book`;
+}
+
+// Round 83: the opening as it changes move by move. `openingTrack` walks the
+// played SAN list one ply at a time and keeps the longest name that still has
+// a line going forward, so the Moves card can label every graded move with
+// the opening it belongs to and the review can say on which ply the game
+// left the book. A first move no line knows stays `unknown`; nothing is
+// guessed.
+function openingTrack(sanMoves) {
+  const list = (Array.isArray(sanMoves) ? sanMoves : []).map(sanKey).filter(Boolean);
+  if (!list.length) return { name: '', book: false, plies: 0, atPly: 0, leftAt: 0 };
+  let name = '';
+  let atPly = 0;
+  let leftAt = 0;
+  let book = false;
+  for (let i = 1; i <= list.length; i += 1) {
+    const prefix = list.slice(0, i);
+    // The name at this ply is the longest line the moves played so far match
+    // completely: a longer entry that only shares the first move is not this
+    // opening yet.
+    const info = openingBook(prefix);
+    let inBook = false;
+    for (const entry of OPENING_BOOK) {
+      if (entry.moves.length < i) continue;
+      let fits = true;
+      for (let j = 0; j < i; j += 1) {
+        if (entry.moves[j] !== prefix[j]) { fits = false; break; }
+      }
+      if (fits) { inBook = true; break; }
+    }
+    if (!inBook) { leftAt = i; book = false; break; }
+    if (info.name && info.name !== 'unknown') { name = info.name; atPly = i; }
+    book = true;
+  }
+  return { name: name || 'unknown', book, plies: list.length, atPly, leftAt };
+}
+
+// One short line for the review card: the line name while it is still in the
+// book, and the ply where it left otherwise. `–` on no move, `unknown` when
+// the very first move is outside every known line.
+function openingTrackLabel(sanMoves) {
+  const track = openingTrack(sanMoves);
+  if (!track.plies) return '–';
+  if (track.name === 'unknown') return 'unknown';
+  if (track.book) return openingBookLabel(sanMoves);
+  return `${track.name} · left book at ply ${track.leftAt}`;
+}
+
+// Opening name right after one more move: what the Moves card shows next to
+// the grade of that move. Only while the line is still inside the book, an
+// empty string past it so old rows do not carry a stale name.
+function openingAfterMove(sanMoves) {
+  const track = openingTrack(sanMoves);
+  if (!track.plies || !track.book || track.name === 'unknown') return '';
+  return String(track.name).slice(0, 40);
 }
 
 // Hanging pieces are the single most common way a won game turns: a piece left

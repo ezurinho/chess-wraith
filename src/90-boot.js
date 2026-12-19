@@ -549,12 +549,24 @@ function openingFor() {
 }
 
 // The moves already played, as SAN from the start position: the tree is keyed by
-// what was played, and the tracker only has UCI.
-function openingPrefix(snap) {
-  const uci = snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.slice(0, OPENING_PLIES) : [];
+// what was played, and the tracker only has UCI. The review tracker reads more
+// plies than the repertoire tree so it can name where a game left the book.
+const OPENING_TRACK_PLIES = 24;
+function openingPrefix(snap, limit = OPENING_PLIES) {
+  const uci = snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.slice(0, limit) : [];
   if (!uci.length || typeof Chess === 'undefined' || !Chess.pvToSan) return [];
   const start = Chess.START_FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   return (Chess.pvToSan(start, uci) || []).map(sanKey);
+}
+
+// The opening right after the move that is about to be graded: the played
+// moves plus this one, as SAN. Empty once the line is out of the book.
+function openingAfter(snap, move) {
+  if (!snap || typeof Chess === 'undefined' || !Chess.pvToSan) return '';
+  const played = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const start = Chess.START_FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const line = Chess.pvToSan(start, played.concat([move]));
+  return openingAfterMove(line || []);
 }
 
 function openingShares() {
@@ -1237,7 +1249,7 @@ function statusView() {
       ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
         { mateIn: state.analysis.lines[0].mateIn })
       : '',
-    openingBook: snap ? openingBookLabel(openingPrefix(snap)) : '',
+    openingBook: snap ? openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES)) : '',
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take). Null when there is no
     // readable board, so the panel says no board instead of none loose.
@@ -1985,6 +1997,12 @@ function gradedMoveEntry(snap, move) {
   }
   entry.phase = snap && snap.fen ? gamePhaseFor(snap.fen, entry.ply) : (entry.ply > 0 && entry.ply <= 16 ? 'opening' : 'middle');
   entry.piece = gamePieceFor(entry.san);
+  try {
+    const opening = openingAfter(snap, move);
+    if (opening) entry.opening = opening;
+  } catch {
+    /* the row keeps its grade: a missing opening name is not a move error */
+  }
   if (Number.isFinite(state.clockSeconds) && state.clockSeconds > 0) entry.clock = Math.round(state.clockSeconds);
   return entry;
 }
@@ -2280,6 +2298,8 @@ function runScan() {
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
           timeClass: Number(state.clockPeak) > 0 ? timeClassFromSeconds(Number(state.clockPeak)) : null,
           opening: openingPrefix(snapshot)[0] || 'unknown',
+          openingLine: openingTrackLabel(openingPrefix(snapshot, OPENING_TRACK_PLIES)),
+          oppAccuracy: state.oppAccuracy.slice(),
           at: Date.now()
         });
         state.reportHistory = pushReport(state.reportHistory, state.lastReport);

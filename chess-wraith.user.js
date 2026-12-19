@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.122.0
+// @version      1.123.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.122.0';
+const VERSION = '1.123.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -557,8 +557,9 @@ const REVIEW_PIECE_NAMES = {
 // among three lenses: phase, piece and time pressure (30 seconds or less).
 // Only inaccuracies, mistakes and blunders count as errors; a clean game has
 // no pattern instead of an invented one.
-function gameReview(log) {
+function gameReview(log, opts = {}) {
   const entries = Array.isArray(log) ? log : [];
+  const extra = opts && typeof opts === 'object' ? opts : {};
   const bands = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
   const groups = new Map();
   const group = (key, label, lens) => {
@@ -705,6 +706,11 @@ function gameReview(log) {
     ...bands,
     errors: bands.inaccuracy + bands.mistake + bands.blunder,
     accuracy: accuracyCount ? Math.round((accuracySum / accuracyCount) * 10) / 10 : null,
+    // Round 83: the rival's accuracy from the same lichess curve (null when
+    // no rival move was measured) and the opening line the game followed, so
+    // the review card can show both without re-reading the engine.
+    accuracyOpp: (typeof meanAccuracy === 'function' ? meanAccuracy(extra.oppAccuracy) : null),
+    opening: typeof extra.opening === 'string' ? extra.opening.slice(0, 48) : '',
     worst,
     curve,
     flagged: flagged.sort((a, b) => a.ply - b.ply || a.loss - b.loss).slice(0, 12),
@@ -5055,7 +5061,115 @@ const OPENING_BOOK = [
   { moves: ['Nf3', 'd5', 'c4'], name: 'Reti Opening' },
   { moves: ['c4'], name: 'English Opening' },
   { moves: ['c4', 'e5'], name: 'English Opening, Reversed Sicilian' },
-  { moves: ['c4', 'c5'], name: 'English Opening, Symmetrical' }
+  { moves: ['c4', 'c5'], name: 'English Opening, Symmetrical' },
+  // Round 83: the common lines a club player meets, so the book still has a
+  // name after move 2 and every graded move can carry the opening it belongs
+  // to. Names follow the ECO list (Wikipedia / 365chess / chess.lc, checked
+  // 2026-12-19). Lines that would rename an existing entry are kept deeper.
+  { moves: ['e4', 'e5', 'Nc3'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Nc3', 'Nf6'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Nc3', 'Nc6'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Nc3', 'Bc5'], name: 'Vienna Game' },
+  { moves: ['e4', 'e5', 'Bc4'], name: "Bishop's Opening" },
+  { moves: ['e4', 'e5', 'Bc4', 'Nf6'], name: "Bishop's Opening" },
+  { moves: ['e4', 'e5', 'f4', 'exf4'], name: "King's Gambit Accepted" },
+  { moves: ['e4', 'e5', 'd4'], name: 'Center Game' },
+  { moves: ['e4', 'e5', 'd4', 'exd4'], name: 'Center Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Ba4'], name: 'Ruy Lopez, Morphy Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6', 'Bxc6'], name: 'Ruy Lopez, Exchange Variation' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'd6'], name: 'Ruy Lopez, Steinitz Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nd4'], name: "Ruy Lopez, Bird's Defense" },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'f5'], name: 'Ruy Lopez, Schliemann Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Bc5'], name: 'Ruy Lopez, Cordel Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'Nge7'], name: 'Ruy Lopez, Cozio Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4'], name: 'Blackburne Shilling Gambit' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'Ng5', 'd5'], name: 'Two Knights Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4'], name: 'Scotch Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'd4', 'exd4', 'Nxd4'], name: 'Scotch Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Nc3'], name: 'Three Knights Opening' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Nc3', 'Nf6'], name: 'Four Knights Game' },
+  { moves: ['e4', 'e5', 'Nf3', 'Nf6', 'Nxe5'], name: "Petrov's Defense" },
+  { moves: ['e4', 'e5', 'Nf3', 'd6', 'd4'], name: 'Philidor Defense' },
+  { moves: ['e4', 'e5', 'Nf3', 'f5'], name: 'Latvian Gambit' },
+  { moves: ['e4', 'c5', 'c3'], name: 'Sicilian Defense, Alapin Variation' },
+  { moves: ['e4', 'c5', 'c3', 'Nf6'], name: 'Sicilian Defense, Alapin Variation' },
+  { moves: ['e4', 'c5', 'c3', 'd5'], name: 'Sicilian Defense, Alapin Variation' },
+  { moves: ['e4', 'c5', 'd4', 'cxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'd4', 'cxd4', 'c3'], name: 'Sicilian, Smith-Morra Gambit' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'e6', 'd4', 'cxd4', 'Nxd4'], name: 'Sicilian, Open' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6', 'Bb5'], name: 'Sicilian, Rossolimo Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'Bb5'], name: 'Sicilian, Moscow Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6'], name: 'Sicilian, Najdorf Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'g6'], name: 'Sicilian, Dragon Variation' },
+  { moves: ['e4', 'c5', 'Nf3', 'Nc6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'e5'], name: 'Sicilian, Sveshnikov Variation' },
+  { moves: ['e4', 'c5', 'Nc3', 'Nc6'], name: 'Sicilian, Closed' },
+  { moves: ['e4', 'e6', 'd4'], name: 'French Defense' },
+  { moves: ['e4', 'e6', 'd4', 'd5'], name: 'French Defense' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'exd5'], name: 'French Defense, Exchange Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'e5'], name: 'French Defense, Advance Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'Nd2'], name: 'French Defense, Tarrasch Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Bb4'], name: 'French Defense, Winawer Variation' },
+  { moves: ['e4', 'e6', 'd4', 'd5', 'Nc3', 'Nf6'], name: 'French Defense, Classical Variation' },
+  { moves: ['e4', 'c6', 'd4'], name: 'Caro-Kann Defense' },
+  { moves: ['e4', 'c6', 'd4', 'd5'], name: 'Caro-Kann Defense' },
+  { moves: ['e4', 'c6', 'd4', 'd5', 'e5'], name: 'Caro-Kann Defense, Advance Variation' },
+  { moves: ['e4', 'c6', 'd4', 'd5', 'exd5'], name: 'Caro-Kann Defense, Exchange Variation' },
+  { moves: ['e4', 'd5', 'exd5'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'd5', 'exd5', 'Qxd5'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'd5', 'exd5', 'Qxd5', 'Nc3'], name: 'Scandinavian Defense' },
+  { moves: ['e4', 'd6', 'd4', 'Nf6', 'Nc3', 'g6'], name: 'Pirc Defense' },
+  { moves: ['e4', 'Nf6', 'e5'], name: "Alekhine's Defense" },
+  { moves: ['e4', 'Nc6'], name: 'Nimzowitsch Defense' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nf3'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nf3', 'Nf6'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6'], name: "Queen's Gambit Declined" },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nf3'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nc3'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6'], name: 'Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'c6', 'Nf3', 'Nf6', 'Nc3', 'e6'], name: 'Semi-Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'c6'], name: 'Semi-Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Nf3', 'c6'], name: 'Semi-Slav Defense' },
+  { moves: ['d4', 'd5', 'c4', 'Nc6'], name: 'Chigorin Defense' },
+  { moves: ['d4', 'd5', 'c4', 'Nf6'], name: 'Marshall Defense' },
+  { moves: ['d4', 'd5', 'c4', 'dxc4', 'Nf3'], name: "Queen's Gambit Accepted" },
+  { moves: ['d4', 'd5', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'd5', 'Nf3', 'Nf6', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'd5', 'Nf3', 'Nf6', 'e3'], name: 'Colle System' },
+  { moves: ['d4', 'Nf6', 'Bg5'], name: 'Trompowsky Attack' },
+  { moves: ['d4', 'Nf6', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'Nf6', 'Nf3', 'g6', 'Bf4'], name: 'London System' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'g3'], name: 'Catalan Opening' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nf3'], name: 'Indian Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'e3'], name: 'Nimzo-Indian Defense, Rubinstein Variation' },
+  { moves: ['d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'Qc2'], name: 'Nimzo-Indian Defense, Classical Variation' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'd5'], name: 'Grünfeld Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'd5', 'cxd5', 'Nxd5'], name: 'Grünfeld Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'g6', 'Nc3', 'Bg7', 'e4', 'd6', 'Nf3'], name: "King's Indian Defense" },
+  { moves: ['d4', 'Nf6', 'c4', 'c5'], name: 'Benoni Defense' },
+  { moves: ['d4', 'Nf6', 'c4', 'c5', 'd5', 'e6'], name: 'Modern Benoni' },
+  { moves: ['d4', 'Nf6', 'c4', 'c5', 'd5', 'b5'], name: 'Benko Gambit' },
+  { moves: ['d4', 'Nf6', 'c4', 'e5'], name: 'Budapest Gambit' },
+  { moves: ['d4', 'c5'], name: 'Benoni Defense' },
+  { moves: ['d4', 'c5', 'd5'], name: 'Benoni Defense' },
+  { moves: ['Nf3', 'Nf6'], name: 'Reti Opening' },
+  { moves: ['Nf3', 'd5', 'g3'], name: "King's Indian Attack" },
+  { moves: ['g3'], name: "King's Indian Attack" },
+  { moves: ['g3', 'd5'], name: "King's Indian Attack" },
+  { moves: ['b3'], name: 'Nimzo-Larsen Attack' },
+  { moves: ['b3', 'd5'], name: 'Nimzo-Larsen Attack' },
+  { moves: ['b3', 'Nf6'], name: 'Nimzo-Larsen Attack' },
+  { moves: ['f4'], name: "Bird's Opening" },
+  { moves: ['f4', 'd5'], name: "Bird's Opening" },
+  { moves: ['c4', 'Nf6'], name: 'English Opening' },
+  { moves: ['c4', 'e6'], name: 'English Opening' },
+  { moves: ['c4', 'Nf6', 'Nc3'], name: 'English Opening' },
+  { moves: ['c4', 'Nf6', 'Nf3'], name: 'English Opening' },
+  { moves: ['c4', 'Nf6', 'Nc3', 'e6'], name: 'English Opening' },
+  { moves: ['c4', 'e5', 'Nc3'], name: 'English Opening, Reversed Sicilian' },
+  { moves: ['c4', 'c5', 'Nc3'], name: 'English Opening, Symmetrical' }
 ];
 
 function openingBook(sanMoves) {
@@ -5075,6 +5189,61 @@ function openingBookLabel(sanMoves) {
   const info = openingBook(sanMoves);
   if (!info.name) return '–';
   return info.book ? `${info.name} · book` : `${info.name} · out of book`;
+}
+
+// Round 83: the opening as it changes move by move. `openingTrack` walks the
+// played SAN list one ply at a time and keeps the longest name that still has
+// a line going forward, so the Moves card can label every graded move with
+// the opening it belongs to and the review can say on which ply the game
+// left the book. A first move no line knows stays `unknown`; nothing is
+// guessed.
+function openingTrack(sanMoves) {
+  const list = (Array.isArray(sanMoves) ? sanMoves : []).map(sanKey).filter(Boolean);
+  if (!list.length) return { name: '', book: false, plies: 0, atPly: 0, leftAt: 0 };
+  let name = '';
+  let atPly = 0;
+  let leftAt = 0;
+  let book = false;
+  for (let i = 1; i <= list.length; i += 1) {
+    const prefix = list.slice(0, i);
+    // The name at this ply is the longest line the moves played so far match
+    // completely: a longer entry that only shares the first move is not this
+    // opening yet.
+    const info = openingBook(prefix);
+    let inBook = false;
+    for (const entry of OPENING_BOOK) {
+      if (entry.moves.length < i) continue;
+      let fits = true;
+      for (let j = 0; j < i; j += 1) {
+        if (entry.moves[j] !== prefix[j]) { fits = false; break; }
+      }
+      if (fits) { inBook = true; break; }
+    }
+    if (!inBook) { leftAt = i; book = false; break; }
+    if (info.name && info.name !== 'unknown') { name = info.name; atPly = i; }
+    book = true;
+  }
+  return { name: name || 'unknown', book, plies: list.length, atPly, leftAt };
+}
+
+// One short line for the review card: the line name while it is still in the
+// book, and the ply where it left otherwise. `–` on no move, `unknown` when
+// the very first move is outside every known line.
+function openingTrackLabel(sanMoves) {
+  const track = openingTrack(sanMoves);
+  if (!track.plies) return '–';
+  if (track.name === 'unknown') return 'unknown';
+  if (track.book) return openingBookLabel(sanMoves);
+  return `${track.name} · left book at ply ${track.leftAt}`;
+}
+
+// Opening name right after one more move: what the Moves card shows next to
+// the grade of that move. Only while the line is still inside the book, an
+// empty string past it so old rows do not carry a stale name.
+function openingAfterMove(sanMoves) {
+  const track = openingTrack(sanMoves);
+  if (!track.plies || !track.book || track.name === 'unknown') return '';
+  return String(track.name).slice(0, 40);
 }
 
 // Hanging pieces are the single most common way a won game turns: a piece left
@@ -5271,7 +5440,9 @@ function gameReport(input) {
     : null;
   // The post-game review is built from the graded move log before a new game
   // clears it. A report built without a log keeps no review instead of zeroes.
-  const review = Array.isArray(o.moveLog) ? gameReview(o.moveLog) : null;
+  const review = Array.isArray(o.moveLog)
+    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine })
+    : null;
   return {
     result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
@@ -5800,6 +5971,12 @@ function readReview(value) {
   const accuracy = typeof value.accuracy === 'number' && Number.isFinite(value.accuracy)
     ? Math.max(0, Math.min(100, Math.round(value.accuracy * 10) / 10))
     : null;
+  // Round 83: the rival accuracy and the opening line stored with the review.
+  // An older review without them reads as missing, never as zero.
+  const accuracyOpp = typeof value.accuracyOpp === 'number' && Number.isFinite(value.accuracyOpp)
+    ? Math.max(0, Math.min(100, Math.round(value.accuracyOpp * 10) / 10))
+    : null;
+  const openingLine = reportLabel(value.opening, '', 48);
   let worst = null;
   if (value.worst && typeof value.worst === 'object' && !Array.isArray(value.worst)) {
     const loss = reportCount(value.worst.loss);
@@ -5959,6 +6136,8 @@ function readReview(value) {
     blunder: blunder || 0,
     errors,
     accuracy,
+    accuracyOpp,
+    opening: openingLine,
     worst,
     flagged,
     curve,
@@ -8412,7 +8591,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .mlrow:first-child{animation:ml-in .16s ease both}
 .mlrow:last-child{border-bottom:0}
 .mlrow b{flex:0 0 30px;font:600 9px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
-.mlrow .msan{flex:1;min-width:0;font:700 11px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlrow .msan{flex:none;font:700 11px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.mlrow .mop{flex:1 1 auto;min-width:0;font:600 9.5px/1.35 var(--font-ui);letter-spacing:.01em;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlrow .mop:empty{visibility:hidden}
 .mlrow .mq{flex:none;padding:1px 5px;border-radius:99px;border:1px solid var(--line);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;color:var(--dim)}
 .mlrow .mq.good{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
 .mlrow .mq.warn{color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
@@ -9132,6 +9313,8 @@ const PANEL_HTML = `
           <div class="rows">
             <div class="row"><span>Errors</span><b data-el="reviewErrors">–</b></div>
             <div class="row"><span>Accuracy</span><b data-el="reviewAccuracy">–</b></div>
+            <div class="row"><span>Accuracy · rival</span><b data-el="reviewAccuracyOpp">–</b></div>
+            <div class="row"><span>Opening</span><b data-el="reviewOpening">–</b></div>
             <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
@@ -11069,7 +11252,7 @@ class WraithPanel {
     const box = this.el.moveLog;
     if (!box) return;
     const entries = Array.isArray(log) ? log : [];
-    const key = entries.map((e) => `${e.ply}|${e.side}|${e.san}|${e.loss}`).join(';');
+    const key = entries.map((e) => `${e.ply}|${e.side}|${e.san}|${e.loss}|${e.opening || ''}`).join(';');
     if (this.moveLogKey === key) return;
     this.moveLogKey = key;
     const count = this.el.moveLogCount;
@@ -11094,6 +11277,10 @@ class WraithPanel {
       const san = document.createElement('span');
       san.className = 'msan';
       san.textContent = String(e.san || '–');
+      // Opening name after this move, while the game is still in the book.
+      const op = document.createElement('span');
+      op.className = 'mop';
+      op.textContent = typeof e.opening === 'string' ? e.opening : '';
       const q = moveQuality(e.loss);
       const chip = document.createElement('span');
       chip.className = `mq${q ? ` ${q.tone}` : ''}`;
@@ -11102,7 +11289,8 @@ class WraithPanel {
       cp.className = 'mcp';
       const scored = e.loss !== null && e.loss !== undefined && Number.isFinite(Number(e.loss));
       cp.textContent = scored ? `${Math.round(Number(e.loss))} cp` : '–';
-      row.append(num, san, chip, cp);
+      row.append(num, san, op, chip, cp);
+      if (op.textContent) row.title = `${moveNumberLabel(e.ply, e.side)} ${e.san || ''} · ${op.textContent}`;
       box.appendChild(row);
     }
     box.setAttribute('aria-label', `Your graded moves in this game, newest first: ${entries.length}`);
@@ -11211,6 +11399,10 @@ class WraithPanel {
       this.el.reviewErrors.title = 'No graded moves in the last finished game.';
       this.el.reviewAccuracy.textContent = '–';
       this.el.reviewAccuracy.title = 'No measured move in the last finished game.';
+      this.el.reviewAccuracyOpp.textContent = '–';
+      this.el.reviewAccuracyOpp.title = 'No measured rival move in the last finished game.';
+      this.el.reviewOpening.textContent = '–';
+      this.el.reviewOpening.title = 'No opening line stored for the last finished game.';
       this.el.reviewPattern.textContent = '–';
       this.el.reviewPattern.className = '';
       this.el.reviewPattern.title = 'Finish a game with graded moves to see its costliest pattern.';
@@ -11226,6 +11418,13 @@ class WraithPanel {
       this.el.reviewErrors.title = `${inaccuracy} inaccurac${inaccuracy === 1 ? 'y' : 'ies'}, ${mistake} mistake${mistake === 1 ? '' : 's'}, ${blunder} blunder${blunder === 1 ? '' : 's'}`;
       this.el.reviewAccuracy.textContent = Number.isFinite(review.accuracy) ? `${review.accuracy}%` : '–';
       this.el.reviewAccuracy.title = 'Mean per-move accuracy over the graded moves of the last finished game.';
+      this.el.reviewAccuracyOpp.textContent = Number.isFinite(review.accuracyOpp) ? `${review.accuracyOpp}%` : '–';
+      this.el.reviewAccuracyOpp.title = 'Mean per-move accuracy of the rival in the last finished game, from the same win-percent curve.';
+      const openingLine = typeof review.opening === 'string' ? review.opening : '';
+      this.el.reviewOpening.textContent = openingLine || '–';
+      this.el.reviewOpening.title = openingLine && openingLine !== '–' && openingLine !== 'unknown'
+        ? `Opening line of the last finished game: ${openingLine}${/ · book$/.test(openingLine) ? ' (still inside the bundled book)' : ''}.`
+        : 'No opening line stored for the last finished game.';
       const pat = review.pattern;
       this.el.reviewPattern.textContent = pat && pat.label ? `${pat.label} · ${pat.lost} cp` : 'no costly pattern';
       this.el.reviewPattern.className = pat ? 'warn' : 'good';
@@ -12619,12 +12818,24 @@ function openingFor() {
 }
 
 // The moves already played, as SAN from the start position: the tree is keyed by
-// what was played, and the tracker only has UCI.
-function openingPrefix(snap) {
-  const uci = snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.slice(0, OPENING_PLIES) : [];
+// what was played, and the tracker only has UCI. The review tracker reads more
+// plies than the repertoire tree so it can name where a game left the book.
+const OPENING_TRACK_PLIES = 24;
+function openingPrefix(snap, limit = OPENING_PLIES) {
+  const uci = snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.slice(0, limit) : [];
   if (!uci.length || typeof Chess === 'undefined' || !Chess.pvToSan) return [];
   const start = Chess.START_FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   return (Chess.pvToSan(start, uci) || []).map(sanKey);
+}
+
+// The opening right after the move that is about to be graded: the played
+// moves plus this one, as SAN. Empty once the line is out of the book.
+function openingAfter(snap, move) {
+  if (!snap || typeof Chess === 'undefined' || !Chess.pvToSan) return '';
+  const played = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const start = Chess.START_FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const line = Chess.pvToSan(start, played.concat([move]));
+  return openingAfterMove(line || []);
 }
 
 function openingShares() {
@@ -13307,7 +13518,7 @@ function statusView() {
       ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
         { mateIn: state.analysis.lines[0].mateIn })
       : '',
-    openingBook: snap ? openingBookLabel(openingPrefix(snap)) : '',
+    openingBook: snap ? openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES)) : '',
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take). Null when there is no
     // readable board, so the panel says no board instead of none loose.
@@ -14055,6 +14266,12 @@ function gradedMoveEntry(snap, move) {
   }
   entry.phase = snap && snap.fen ? gamePhaseFor(snap.fen, entry.ply) : (entry.ply > 0 && entry.ply <= 16 ? 'opening' : 'middle');
   entry.piece = gamePieceFor(entry.san);
+  try {
+    const opening = openingAfter(snap, move);
+    if (opening) entry.opening = opening;
+  } catch {
+    /* the row keeps its grade: a missing opening name is not a move error */
+  }
   if (Number.isFinite(state.clockSeconds) && state.clockSeconds > 0) entry.clock = Math.round(state.clockSeconds);
   return entry;
 }
@@ -14350,6 +14567,8 @@ function runScan() {
           color: mySide(snapshot.flipped) === 'b' ? 'black' : 'white',
           timeClass: Number(state.clockPeak) > 0 ? timeClassFromSeconds(Number(state.clockPeak)) : null,
           opening: openingPrefix(snapshot)[0] || 'unknown',
+          openingLine: openingTrackLabel(openingPrefix(snapshot, OPENING_TRACK_PLIES)),
+          oppAccuracy: state.oppAccuracy.slice(),
           at: Date.now()
         });
         state.reportHistory = pushReport(state.reportHistory, state.lastReport);

@@ -943,8 +943,9 @@ check('a won game is scored from a real result dialog, once', async (page) => {
     // One graded move from this game so the post-game review has real input:
     // a 180 cp opening blunder with 25 seconds on the clock.
     ChessWraith.state.moveLog = [
-      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25, best: 'd4', beforeCp: 40, afterCp: -140 }
+      { ply: 1, side: 'w', san: 'e4', loss: 180, accuracy: 35, phase: 'opening', piece: 'pawn', clock: 25, best: 'd4', beforeCp: 40, afterCp: -140, opening: "King's Pawn" }
     ];
+    ChessWraith.state.oppAccuracy = [80, 90];
     ChessWraith.scan();
     const state = ChessWraith.state;
     const last = state.reportHistory[state.reportHistory.length - 1] || null;
@@ -979,6 +980,11 @@ check('a won game is scored from a real result dialog, once', async (page) => {
       evalStore: last && last.review && Array.isArray(last.review.curve) ? last.review.curve.length : -1,
       evalBefore: last && last.review && last.review.curve && last.review.curve[0] ? last.review.curve[0].before : null,
       evalAfter: last && last.review && last.review.curve && last.review.curve[0] ? last.review.curve[0].after : null,
+      reviewAccuracyOpp: panel.reviewAccuracyOpp ? panel.reviewAccuracyOpp.textContent : '',
+      reviewOpening: panel.reviewOpening ? panel.reviewOpening.textContent : '',
+      storedAccOpp: last && last.review && last.review.accuracyOpp,
+      storedOpening: last && last.review ? last.review.opening : null,
+      moveOpening: panel.moveLog.querySelector('.mop') ? panel.moveLog.querySelector('.mop').textContent : '',
       exportBtn: Boolean(panel.exportPgn)
     };
   })()`);
@@ -1009,6 +1015,11 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.equal(info.evalStore, 1, 'the eval curve is stored with the review');
   assert.equal(info.evalBefore, 40);
   assert.equal(info.evalAfter, -140);
+  assert.equal(info.storedAccOpp, 85, 'the review stores the rival accuracy from the same curve');
+  assert.equal(info.reviewAccuracyOpp, '85%', 'the review card paints the rival accuracy');
+  assert.equal(typeof info.storedOpening, 'string', 'the review stores the opening line as text');
+  assert.equal(info.reviewOpening, info.storedOpening || '–', 'the review card paints the stored opening line');
+  assert.equal(info.moveOpening, "King's Pawn", 'each graded move shows the opening it belongs to');
   assert.equal(info.exportBtn, true, 'the Moves card has an export PGN button');
 
   // Export PGN: clicking the button builds the annotated PGN and reports it.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.123.0 - 2026-12-19
+
+- **Opening name move by move**: the bundled opening book now covers the common club lines (Vienna, Bishop's Opening, Four Knights, Alapin and Open Sicilian, Najdorf, Dragon, Sveshnikov, Rossolimo, Moscow, French Winawer/Classical/Advance/Exchange, Caro-Kann Advance/Exchange, Semi-Slav, London System, Trompowsky, Catalan, Grünfeld, Modern Benoni, Benko Gambit, Budapest Gambit, Nimzo-Indian Rubinstein/Classical, King's Indian Attack, Nimzo-Larsen, Bird's Opening and more; names checked against the ECO lists on 2026-12-19). New `openingTrack` / `openingTrackLabel` walk the played SAN list one ply at a time: the live Opening row says the line and on which ply the game left the book (`Ruy Lopez, Morphy Defense · left book at ply 8`), and every graded move in the Moves card carries the opening it belongs to while the game is in book (`openingAfterMove`, `.mop` span). Past the book a row keeps no stale name.
+- **Rival accuracy and opening line in the Game review card**: `gameReview(log, { oppAccuracy, opening })` stores the rival's mean accuracy from the same lichess win-percent curve and the opening line the game followed; the card paints two new rows, `Accuracy · rival` (`[data-el="reviewAccuracyOpp"]`) and `Opening` (`[data-el="reviewOpening"]`). `readReview` keeps or refuses both like every other stored field; an older review without them reads as missing, never as zero.
+- `tests/unit/opening-track.test.js` adds 7 checks (track per ply, verified book names, `openingAfterMove`, unknown/empty input, review fields and storage, panel rows and `.mop`, `gradedMoveEntry` in and out of book); the live harness asserts the rival accuracy row, the opening row and the per-move opening label.
+
 ## 1.122.0 - 2026-12-19
 
 - **Evaluation graph in the Game review card**: a live SVG area chart of who is winning move by move (`evalCurvePoints`, `[data-el="evalChart"]`). Above the line White is ahead, below it Black; inaccuracies are orange dots, mistakes and blunders red. During a game it draws the graded log so far plus the engine read of the current position (tip ring animates in 180 ms, off with reduced motion); after the game it draws the curve stored with the review, so it survives a reload.

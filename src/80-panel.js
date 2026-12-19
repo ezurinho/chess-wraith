@@ -225,7 +225,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .mlrow:first-child{animation:ml-in .16s ease both}
 .mlrow:last-child{border-bottom:0}
 .mlrow b{flex:0 0 30px;font:600 9px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim-2)}
-.mlrow .msan{flex:1;min-width:0;font:700 11px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlrow .msan{flex:none;font:700 11px/1.35 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.mlrow .mop{flex:1 1 auto;min-width:0;font:600 9.5px/1.35 var(--font-ui);letter-spacing:.01em;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlrow .mop:empty{visibility:hidden}
 .mlrow .mq{flex:none;padding:1px 5px;border-radius:99px;border:1px solid var(--line);font:700 8.5px/1.3 var(--font-ui);letter-spacing:.05em;text-transform:lowercase;color:var(--dim)}
 .mlrow .mq.good{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
 .mlrow .mq.warn{color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 32%,transparent)}
@@ -945,6 +947,8 @@ const PANEL_HTML = `
           <div class="rows">
             <div class="row"><span>Errors</span><b data-el="reviewErrors">–</b></div>
             <div class="row"><span>Accuracy</span><b data-el="reviewAccuracy">–</b></div>
+            <div class="row"><span>Accuracy · rival</span><b data-el="reviewAccuracyOpp">–</b></div>
+            <div class="row"><span>Opening</span><b data-el="reviewOpening">–</b></div>
             <div class="row"><span>Costliest pattern</span><b data-el="reviewPattern">–</b></div>
             <div class="row"><span>Worst move</span><b data-el="reviewWorst">–</b></div>
             <div class="row"><span>Peak lead</span><b data-el="reviewPeak">–</b></div>
@@ -2882,7 +2886,7 @@ class WraithPanel {
     const box = this.el.moveLog;
     if (!box) return;
     const entries = Array.isArray(log) ? log : [];
-    const key = entries.map((e) => `${e.ply}|${e.side}|${e.san}|${e.loss}`).join(';');
+    const key = entries.map((e) => `${e.ply}|${e.side}|${e.san}|${e.loss}|${e.opening || ''}`).join(';');
     if (this.moveLogKey === key) return;
     this.moveLogKey = key;
     const count = this.el.moveLogCount;
@@ -2907,6 +2911,10 @@ class WraithPanel {
       const san = document.createElement('span');
       san.className = 'msan';
       san.textContent = String(e.san || '–');
+      // Opening name after this move, while the game is still in the book.
+      const op = document.createElement('span');
+      op.className = 'mop';
+      op.textContent = typeof e.opening === 'string' ? e.opening : '';
       const q = moveQuality(e.loss);
       const chip = document.createElement('span');
       chip.className = `mq${q ? ` ${q.tone}` : ''}`;
@@ -2915,7 +2923,8 @@ class WraithPanel {
       cp.className = 'mcp';
       const scored = e.loss !== null && e.loss !== undefined && Number.isFinite(Number(e.loss));
       cp.textContent = scored ? `${Math.round(Number(e.loss))} cp` : '–';
-      row.append(num, san, chip, cp);
+      row.append(num, san, op, chip, cp);
+      if (op.textContent) row.title = `${moveNumberLabel(e.ply, e.side)} ${e.san || ''} · ${op.textContent}`;
       box.appendChild(row);
     }
     box.setAttribute('aria-label', `Your graded moves in this game, newest first: ${entries.length}`);
@@ -3024,6 +3033,10 @@ class WraithPanel {
       this.el.reviewErrors.title = 'No graded moves in the last finished game.';
       this.el.reviewAccuracy.textContent = '–';
       this.el.reviewAccuracy.title = 'No measured move in the last finished game.';
+      this.el.reviewAccuracyOpp.textContent = '–';
+      this.el.reviewAccuracyOpp.title = 'No measured rival move in the last finished game.';
+      this.el.reviewOpening.textContent = '–';
+      this.el.reviewOpening.title = 'No opening line stored for the last finished game.';
       this.el.reviewPattern.textContent = '–';
       this.el.reviewPattern.className = '';
       this.el.reviewPattern.title = 'Finish a game with graded moves to see its costliest pattern.';
@@ -3039,6 +3052,13 @@ class WraithPanel {
       this.el.reviewErrors.title = `${inaccuracy} inaccurac${inaccuracy === 1 ? 'y' : 'ies'}, ${mistake} mistake${mistake === 1 ? '' : 's'}, ${blunder} blunder${blunder === 1 ? '' : 's'}`;
       this.el.reviewAccuracy.textContent = Number.isFinite(review.accuracy) ? `${review.accuracy}%` : '–';
       this.el.reviewAccuracy.title = 'Mean per-move accuracy over the graded moves of the last finished game.';
+      this.el.reviewAccuracyOpp.textContent = Number.isFinite(review.accuracyOpp) ? `${review.accuracyOpp}%` : '–';
+      this.el.reviewAccuracyOpp.title = 'Mean per-move accuracy of the rival in the last finished game, from the same win-percent curve.';
+      const openingLine = typeof review.opening === 'string' ? review.opening : '';
+      this.el.reviewOpening.textContent = openingLine || '–';
+      this.el.reviewOpening.title = openingLine && openingLine !== '–' && openingLine !== 'unknown'
+        ? `Opening line of the last finished game: ${openingLine}${/ · book$/.test(openingLine) ? ' (still inside the bundled book)' : ''}.`
+        : 'No opening line stored for the last finished game.';
       const pat = review.pattern;
       this.el.reviewPattern.textContent = pat && pat.label ? `${pat.label} · ${pat.lost} cp` : 'no costly pattern';
       this.el.reviewPattern.className = pat ? 'warn' : 'good';

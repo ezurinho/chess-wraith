@@ -140,10 +140,11 @@ test('the live card names the opening and says book or out of book', () => {
     assert.equal(view.openingBook, 'Ruy Lopez · book');
     api.panel.render(view);
     assert.equal(api.panel.el.openingBook.textContent, 'Ruy Lopez · book');
+    // Round 83: past the book the row names the ply where the game left it.
     snap.uciMoves = ['e2e4', 'e7e5', 'g1f3', 'b8c6', 'f1b5', 'a7a6', 'b5a4', 'g8f6', 'e1g1'];
     api.state.snapshot = snap;
     api.panel.render(api.statusView());
-    assert.equal(api.panel.el.openingBook.textContent, 'Ruy Lopez, Morphy Defense · out of book');
+    assert.equal(api.panel.el.openingBook.textContent, 'Ruy Lopez, Morphy Defense · left book at ply 8');
     api.state.snapshot = null;
     api.panel.render(api.statusView());
     assert.equal(api.panel.el.openingBook.textContent, '–');

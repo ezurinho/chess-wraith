@@ -87,7 +87,9 @@ function gameReport(input) {
     : null;
   // The post-game review is built from the graded move log before a new game
   // clears it. A report built without a log keeps no review instead of zeroes.
-  const review = Array.isArray(o.moveLog) ? gameReview(o.moveLog) : null;
+  const review = Array.isArray(o.moveLog)
+    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine })
+    : null;
   return {
     result: reportResult(o.result),
     moves: reportPositive(o.moves, null),
@@ -616,6 +618,12 @@ function readReview(value) {
   const accuracy = typeof value.accuracy === 'number' && Number.isFinite(value.accuracy)
     ? Math.max(0, Math.min(100, Math.round(value.accuracy * 10) / 10))
     : null;
+  // Round 83: the rival accuracy and the opening line stored with the review.
+  // An older review without them reads as missing, never as zero.
+  const accuracyOpp = typeof value.accuracyOpp === 'number' && Number.isFinite(value.accuracyOpp)
+    ? Math.max(0, Math.min(100, Math.round(value.accuracyOpp * 10) / 10))
+    : null;
+  const openingLine = reportLabel(value.opening, '', 48);
   let worst = null;
   if (value.worst && typeof value.worst === 'object' && !Array.isArray(value.worst)) {
     const loss = reportCount(value.worst.loss);
@@ -775,6 +783,8 @@ function readReview(value) {
     blunder: blunder || 0,
     errors,
     accuracy,
+    accuracyOpp,
+    opening: openingLine,
     worst,
     flagged,
     curve,
