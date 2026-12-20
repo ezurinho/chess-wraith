@@ -1033,7 +1033,7 @@ check('a won game is scored from a real result dialog, once', async (page) => {
     ChessWraith.panel.el.exportPgn.click();
     return { warn: ChessWraith.state.warn, before, after: document.querySelectorAll('a[download]').length, downloads: 0 };
   })()`);
-  await page.waitForTimeout(400);
+  await sleep(400);
   exported.warn = await page.evaluate("ChessWraith.state.warn");
   exported.after = await page.evaluate("document.querySelectorAll('a[download]').length");
   assert.ok(/^(PGN |copy blocked)/.test(exported.warn), 'the export button reports the saved or copied PGN: ' + exported.warn);
