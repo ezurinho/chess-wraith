@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.124.0
+// @version      1.125.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.124.0';
+const VERSION = '1.125.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -15173,9 +15173,61 @@ async function copyAnnotatedPgn() {
   });
 }
 
-// Export the current or finished game as a .pgn file. A Blob link with the
-// download attribute is the one path that works with no file picker; if the
-// browser blocks it, the annotated PGN still goes to the clipboard.
+// Export the current or finished game as a .pgn file. The browser download
+// folder is never used: the script asks once for a PGN folder (pick
+// %LOCALAPPDATA%\chess-wraith\pgn), remembers the handle in IndexedDB and
+// writes every later PGN straight there. When no folder picker is available or
+// the picker is declined, the PGN goes to the clipboard and to local storage,
+// never to Downloads.
+const PGN_DIR_KEY = 'pgnDir';
+const PGN_LAST_KEY = 'chess-wraith-pgn-last';
+function pgnFileName(stamp) { return `chess-wraith-${VERSION}-${stamp}.pgn`; }
+function pgnStoredDir(db) {
+  return new Promise((resolve) => {
+    try {
+      const req = db.transaction('handles').objectStore('handles').get(PGN_DIR_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch (error) { resolve(null); }
+  });
+}
+function pgnDirLoad() {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('chess-wraith-fs', 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('handles')) req.result.createObjectStore('handles'); };
+      req.onsuccess = () => resolve(pgnStoredDir(req.result));
+      req.onerror = () => resolve(null);
+    } catch (error) { resolve(null); }
+  });
+}
+function pgnDirSave(handle) {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('chess-wraith-fs', 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('handles')) req.result.createObjectStore('handles'); };
+      req.onsuccess = () => {
+        try {
+          const tx = req.result.transaction('handles', 'readwrite');
+          tx.objectStore('handles').put(handle, PGN_DIR_KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch (error) { resolve(false); }
+      };
+      req.onerror = () => resolve(false);
+    } catch (error) { resolve(false); }
+  });
+}
+async function pgnDirHandle() {
+  let handle = await pgnDirLoad();
+  if (handle) {
+    try { if ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted') return handle; } catch (error) { /* stale handle */ }
+  }
+  if (typeof window.showDirectoryPicker !== 'function') return null;
+  handle = await window.showDirectoryPicker({ id: 'chess-wraith-pgn', mode: 'readwrite', startIn: 'documents' });
+  await pgnDirSave(handle);
+  return handle;
+}
 async function exportPgn() {
   const text = pgnClipboardText(true);
   if (!text) {
@@ -15183,27 +15235,26 @@ async function exportPgn() {
     refreshPanel();
     return;
   }
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const name = pgnFileName(stamp);
   try {
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-    const blob = new Blob([text], { type: 'application/x-chess-pgn' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chess-wraith-${VERSION}-${stamp}.pgn`;
-    a.style.display = 'none';
-    (document.body || document.documentElement).appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    state.warn = 'PGN exported';
-    refreshPanel();
-  } catch (error) {
-    await copyConfirmed(text, {
-      label: 'chess-wraith annotated PGN',
-      done: 'annotated PGN copied',
-      empty: 'no move list to export yet',
-    });
-  }
+    const dir = await pgnDirHandle();
+    if (dir) {
+      const file = await dir.getFileHandle(name, { create: true });
+      const writable = await file.createWritable();
+      await writable.write(text);
+      await writable.close();
+      state.warn = 'PGN saved to your chess-wraith PGN folder';
+      refreshPanel();
+      return;
+    }
+  } catch (error) { /* picker declined or no permission: clipboard path below */ }
+  try { localStorage.setItem(PGN_LAST_KEY, JSON.stringify({ name, at: Date.now(), text })); } catch (error) { /* private mode */ }
+  await copyConfirmed(text, {
+    label: 'chess-wraith annotated PGN',
+    done: 'PGN copied · pick a PGN folder to save files',
+    empty: 'no move list to copy yet',
+  });
 }
 
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the

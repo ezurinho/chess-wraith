@@ -3,16 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![version](https://img.shields.io/badge/version-1.124.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.124.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.125.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.125.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.125.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.124.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.124.0) · 2026-12-19**
+**[1.125.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.125.0) · 2026-12-20**
 
-- **Mistakes to review card in Stats**: `reportMistakeFeed(list, limit)` gathers the marked errors of your own moves from the stored flagged lists of every reviewed game in the filter, newest game first and the costliest move of a game first. A rival blunder is not listed, a game with no stored colour has no side to attribute, and a review from before the flagged list existed contributes nothing. Each row shows the move, its opening, the label, the better move and the centipawns lost (`-150 cp`), and clicking a known opening filters Stats by it like the Worst games rows. `[data-el="mistakeFeed"]`, honest empty state `no marked mistakes yet`, six rows by default.
-- **Time trouble row in the Game review card**: `[data-el="reviewTimeTrouble"]` reads the stored time-pressure buckets of the last game: `35% under 30 s · 1 err` (bad on a blunder, warn on an error, good when clean), `none under 30 s` when the game had timed moves but none that low, and `no clock` / `no timed moves` instead of an invented score. Like the Stats card it counts only moves the clock measured.
-- `tests/unit/mistake-feed.test.js` adds 4 checks (own moves only and newest first, costliest-first with unknown colour left out, empty inputs and cap, panel row/card markup and the time-pressure buckets); the live harness asserts the review row text and class and drives the Mistakes card with a click filter, a calm empty state and a 360 px fit.
+- **PGN export never writes to Downloads**: `exportPgn()` asks once for a PGN folder (pick `%LOCALAPPDATA%\chess-wraith\pgn`), stores the folder handle in IndexedDB (`chess-wraith-fs`) and writes every PGN straight there with `createWritable`; later exports are silent. When the browser has no folder picker or the picker is declined, the PGN goes to the clipboard and to local storage (`chess-wraith-pgn-last`), never to the browser download folder. The Blob `a.download` link is gone.
+- `tests/unit/pgn-folder.test.js` checks the folder-picker path, the IndexedDB store and that no anchor download exists.
+- The four old `chess-wraith-*.pgn` files left in Downloads were deleted.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -72,7 +72,7 @@ npm run check
 - A **Worst games** card in Stats lists the reviewed games in the filter by error count, then lowest accuracy, then newest; each row names the opening, result, accuracy, errors and saved pattern, and clicking a known opening filters Stats by it.
 - A **Mistakes to review** card in Stats gathers the marked errors of your own moves from every reviewed game in the filter, newest game first and the costliest move first: move, opening, label, better move and centipawns lost (`-150 cp`). A rival blunder is not listed and a game without a stored colour stays out; clicking a known opening filters Stats by it like the Worst games rows, and an empty archive says `no marked mistakes yet`.
 - A **Time trouble** row in the Game review card reads the last game's stored clock buckets: `35% under 30 s · 1 err` (bad on a blunder, warn on an error, good when clean), `none under 30 s`, or `no clock` / `no timed moves` instead of an invented score.
-- The Moves card has a **copy annotated PGN** button: the game as PGN with `{ 80 cp · mistake }` comments on every graded move and the standard `?!` / `?` / `??` NAG numbers on inaccuracies, mistakes and blunders, plus `[Annotator "Chess Wraith"]` and `[Accuracy "<value>"]` when the finished game was measured. The plain `copy PGN` button keeps its old move text and headers. **export PGN** saves the same annotated game as a `.pgn` file (`chess-wraith-<version>-<stamp>.pgn`); if the browser blocks the download it falls back to the clipboard.
+- The Moves card has a **copy annotated PGN** button: the game as PGN with `{ 80 cp · mistake }` comments on every graded move and the standard `?!` / `?` / `??` NAG numbers on inaccuracies, mistakes and blunders, plus `[Annotator "Chess Wraith"]` and `[Accuracy "<value>"]` when the finished game was measured. The plain `copy PGN` button keeps its old move text and headers. **export PGN** saves the same annotated game as a `.pgn` file (`chess-wraith-<version>-<stamp>.pgn`) in a folder you pick once (use `%LOCALAPPDATA%\chess-wraith\pgn`); the folder is remembered and later exports are silent. It never writes to the browser Downloads folder: with no folder picker the PGN goes to the clipboard and local storage.
 - A **Drill queue** card in Stats turns the Study plan's real leaks into a spaced review list stored per account. Each drill shows `due now` or `in Nd` and its box; `done` advances 1, 3, 7, 14 and 30 days, `again` resets it to today, and an opening drill filters Stats when clicked.
 - A **Next study** filter and **Check my setup** rows. Flat skin, readable at 360 px, with four tabs on one row.
 

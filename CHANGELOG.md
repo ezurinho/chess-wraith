@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.125.0 - 2026-12-20
+
+- **PGN export never writes to Downloads**: `exportPgn()` asks once for a PGN folder (pick `%LOCALAPPDATA%\chess-wraith\pgn`), stores the folder handle in IndexedDB (`chess-wraith-fs`) and writes every PGN straight there with `createWritable`; later exports are silent. When the browser has no folder picker or the picker is declined, the PGN goes to the clipboard and to local storage (`chess-wraith-pgn-last`), never to the browser download folder. The Blob `a.download` link is gone.
+- `tests/unit/pgn-folder.test.js` checks the folder-picker path, the IndexedDB store and that no anchor download exists.
+- The four old `chess-wraith-*.pgn` files left in Downloads were deleted.
+
 ## 1.124.0 - 2026-12-19
 
 - **Mistakes to review card in Stats**: `reportMistakeFeed(list, limit)` gathers the marked errors of your own moves from the stored flagged lists of every reviewed game in the filter, newest game first and the costliest move of a game first. A rival blunder is not listed, a game with no stored colour has no side to attribute, and a review from before the flagged list existed contributes nothing. Each row shows the move, its opening, the label, the better move and the centipawns lost (`-150 cp`), and clicking a known opening filters Stats by it like the Worst games rows. `[data-el="mistakeFeed"]`, honest empty state `no marked mistakes yet`, six rows by default.

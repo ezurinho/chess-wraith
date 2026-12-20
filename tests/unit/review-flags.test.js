@@ -129,7 +129,9 @@ test('the panel paints the flagged list and offers export PGN; boot wires it', (
   assert.match(panel, /\.review-flags\{/);
   assert.match(boot, /exportPgn,/);
   assert.match(boot, /async function exportPgn\(\)/);
-  assert.match(boot, /new Blob\(\[text\]/);
+  assert.match(boot, /window\.showDirectoryPicker\(\{ id: 'chess-wraith-pgn'/);
+  assert.match(boot, /createWritable\(\)/);
+  assert.equal(/a\.download\s*=/.test(boot), false, 'no download link into the browser folder');
   assert.match(boot, /releaseAssetUrl\(text, UPDATE_REPO, 'chess-wraith\.user\.js'\)/);
   assert.match(boot, /readChangelogNote\(latest\)/);
   assert.match(boot, /const kept = state\.updateLatest && versionNewer\(state\.updateLatest, VERSION\)/);

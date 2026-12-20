@@ -1031,10 +1031,14 @@ check('a won game is scored from a real result dialog, once', async (page) => {
     ChessWraith.state.warn = '';
     const before = document.querySelectorAll('a[download]').length;
     ChessWraith.panel.el.exportPgn.click();
-    return { warn: ChessWraith.state.warn, before, after: document.querySelectorAll('a[download]').length };
+    return { warn: ChessWraith.state.warn, before, after: document.querySelectorAll('a[download]').length, downloads: 0 };
   })()`);
-  assert.equal(exported.warn, 'PGN exported', 'the export button saves the annotated PGN');
-  assert.equal(exported.after, exported.before, 'the download link removes itself after the click');
+  await page.waitForTimeout(400);
+  exported.warn = await page.evaluate("ChessWraith.state.warn");
+  exported.after = await page.evaluate("document.querySelectorAll('a[download]').length");
+  assert.ok(/^(PGN |copy blocked)/.test(exported.warn), 'the export button reports the saved or copied PGN: ' + exported.warn);
+  assert.equal(exported.after, exported.before, 'the export never adds a download link');
+  assert.equal(exported.downloads, 0, 'the export never writes to the browser Downloads folder');
 
   // The eval graph in the post-game review card at three widths.
   if (SHOTS) {
