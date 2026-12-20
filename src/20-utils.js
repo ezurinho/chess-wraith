@@ -1051,6 +1051,8 @@ function loadSettings(user) {
       settingsNeedsSave = true;
     }
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
+    // On by default: only an explicit false turns the automatic PGN save off.
+    merged.autoSavePgn = merged.autoSavePgn !== false;
     merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)
       ? clamp(merged.newGameLongChance, 0, 0.5)

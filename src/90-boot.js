@@ -211,6 +211,8 @@ const state = {
   improvisedPicks: 0,
   // The card after the last finished game; read back per account on boot.
   lastReport: null,
+  // The last PGN written automatically: { name, at }. Null until one lands.
+  pgnAuto: null,
   // The last twenty games, oldest first. The Stats tab reads this, not the card.
   reportHistory: [],
   effectiveElo: null,
@@ -909,6 +911,7 @@ function registerButler() {
     copyPgn,
     copyAnnotatedPgn,
     exportPgn,
+    autoSavePgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -1313,6 +1316,15 @@ function statusView() {
     sessionMaxMs: cfg.sessionMaxMs,
     restMs: Math.max(0, cfg.sessionMaxMs - (Date.now() - state.sessionStart)),
     games: state.gamesPlayed,
+    pgnAuto: pgnAutoStatus(state.pgnAuto),
+    fullAuto: fullAutoView({
+      autoPlay: state.autoPlay,
+      gameOverSeen: state.gameOverSeen,
+      rematchRounds: state.rematchRounds,
+      autoSavePgn: cfg.autoSavePgn,
+      pgnStatus: pgnAutoStatus(state.pgnAuto),
+      games: state.gamesPlayed
+    }),
     version: VERSION
   };
 }
@@ -2305,6 +2317,9 @@ function runScan() {
         state.reportHistory = pushReport(state.reportHistory, state.lastReport);
         saveReport(state.settingsAccount || currentAccount(), state.lastReport);
         saveReportHistory(state.settingsAccount || currentAccount(), state.reportHistory);
+        // Full auto: the finished game goes to the remembered PGN folder with no
+        // click. It never opens a picker and never falls back to Downloads.
+        autoSavePgn();
         if (state.lastReport.myAcpl != null) noteEvent(`report: ${result} · ${state.lastReport.myAcpl} cp`);
         if (state.lastReport.review && state.lastReport.review.errors > 0) {
           noteEvent(`review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'}${state.lastReport.review.pattern ? ` · ${state.lastReport.review.pattern.label}` : ''}`);
@@ -2861,6 +2876,44 @@ async function exportPgn() {
     done: 'PGN copied · pick a PGN folder to save files',
     empty: 'no move list to copy yet',
   });
+}
+
+// Full auto PGN: write the annotated game into the PGN folder the user picked
+// once with export PGN. Unlike exportPgn this never opens the folder picker and
+// never touches the clipboard or the download folder: with no remembered folder,
+// or a permission that is no longer granted, it does nothing and waits for the
+// next game. A prompt that needs a click belongs to the button, not to a scan.
+async function pgnStoredHandle() {
+  const handle = await pgnDirLoad();
+  if (!handle) return null;
+  try {
+    if ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted') return handle;
+  } catch (error) { /* stale handle */ }
+  return null;
+}
+function pgnAutoStatus(last) {
+  if (last && last.name) return `auto-saved ${last.name}`;
+  return 'PGN auto-save on · export PGN picks the folder once';
+}
+async function autoSavePgn() {
+  if (cfg.autoSavePgn === false) return false;
+  const text = pgnClipboardText(true);
+  if (!text) return false;
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const name = pgnFileName(stamp);
+  try {
+    const dir = await pgnStoredHandle();
+    if (!dir) return false;
+    const file = await dir.getFileHandle(name, { create: true });
+    const writable = await file.createWritable();
+    await writable.write(text);
+    await writable.close();
+    state.pgnAuto = { name, at: Date.now() };
+    noteEvent(`pgn: auto-saved ${name}`);
+    return true;
+  } catch (error) {
+    return false;
+  }
 }
 
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the

@@ -1,4 +1,4 @@
-const VERSION = '1.126.0';
+const VERSION = '1.127.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -84,6 +84,9 @@ const CONFIG = {
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,
+  // Every scored game is written to the remembered PGN folder (the one picked
+  // once with export PGN), with no click and no dialog. Off keeps it manual.
+  autoSavePgn: true,
   // Written by Stop: AFK dies with the tab, and the next load brings it back
   // with AUTO. A chip press clears it, because that is a choice, not a panic.
   afkStopped: false,
@@ -126,7 +129,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.126.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.127.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

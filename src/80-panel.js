@@ -824,6 +824,7 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
             <button class="act" type="button" data-el="exportPgn" title="Save the game as a .pgn file with the marked errors">export PGN</button>
           </div>
+          <div class="mlsum" data-el="pgnAuto" data-state="idle" role="status" aria-live="polite">PGN auto-save on · export PGN picks the folder once</div>
         </div>
         <div class="card adv-card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -893,6 +894,8 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Next game<i>automatic when a game ends</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio, starts on the first click</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
+          <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game goes to your PGN folder</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
+          <div class="mlsum" data-el="fullAuto" data-state="playing" role="status" aria-live="polite">full auto · next game armed</div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game, never rematch</span></div>
@@ -3345,6 +3348,18 @@ class WraithPanel {
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);
+    if (this.el.pgnAuto) {
+      const auto = String(v.pgnAuto || '');
+      this.el.pgnAuto.textContent = auto || 'PGN auto-save on · export PGN picks the folder once';
+      this.el.pgnAuto.dataset.state = /^auto-saved /.test(auto) ? 'saved' : 'idle';
+      this.el.pgnAuto.title = auto;
+    }
+    if (this.el.fullAuto) {
+      const full = v.fullAuto && typeof v.fullAuto === 'object' ? v.fullAuto : {};
+      this.el.fullAuto.textContent = String(full.text || 'full auto · waiting for a board');
+      this.el.fullAuto.dataset.state = String(full.state || 'paused');
+      this.el.fullAuto.title = String(full.text || '');
+    }
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     // One line for the question a player asks between moves: whose move is

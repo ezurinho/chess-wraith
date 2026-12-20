@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.126.0
+// @version      1.127.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.126.0';
+const VERSION = '1.127.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -129,6 +129,9 @@ const CONFIG = {
   // Full AFK out of the box: the keep-alive starts as soon as the browser lets
   // the audio context run, and a hidden tab keeps playing.
   afkKeepAlive: true,
+  // Every scored game is written to the remembered PGN folder (the one picked
+  // once with export PGN), with no click and no dialog. Off keeps it manual.
+  autoSavePgn: true,
   // Written by Stop: AFK dies with the tab, and the next load brings it back
   // with AUTO. A chip press clears it, because that is a choice, not a panic.
   afkStopped: false,
@@ -171,7 +174,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.126.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.127.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -1245,6 +1248,8 @@ function loadSettings(user) {
       settingsNeedsSave = true;
     }
     merged.afkKeepAlive = Boolean(merged.afkKeepAlive);
+    // On by default: only an explicit false turns the automatic PGN save off.
+    merged.autoSavePgn = merged.autoSavePgn !== false;
     merged.afkStopped = merged.afkStopped === true;
     merged.newGameLongChance = Number.isFinite(merged.newGameLongChance)
       ? clamp(merged.newGameLongChance, 0, 0.5)
@@ -8227,6 +8232,27 @@ function keepAliveStatus() {
   return keepAliveState;
 }
 
+// Full auto in one line: the three gears of an unattended session are auto
+// play, the next-game ladder and the PGN auto-save. This reads them from the
+// live state and never claims a step that is off: a paused run says paused
+// first, a finished game says which retry the ladder is on, and a save that is
+// switched off or has no folder yet is named as such instead of promised.
+function fullAutoView(v) {
+  const view = v && typeof v === 'object' ? v : {};
+  const pgn = view.autoSavePgn === false
+    ? 'PGN auto-save off'
+    : String(view.pgnStatus || 'PGN auto-save on');
+  const games = Number.isFinite(view.games) && view.games > 0 ? `game ${view.games} · ` : '';
+  if (!view.autoPlay) {
+    return { state: 'paused', text: `full auto paused · press AUTO to resume · ${pgn}` };
+  }
+  if (view.gameOverSeen) {
+    const rounds = Number.isFinite(view.rematchRounds) && view.rematchRounds > 0 ? `retry ${view.rematchRounds}` : 'now';
+    return { state: 'next', text: `full auto · ${games}next game ${rounds} · ${pgn}` };
+  }
+  return { state: 'playing', text: `full auto · ${games}playing · next game armed · ${pgn}` };
+}
+
 // Synthetic board input. Verified on the live chess.com board: a click pair and
 // a drag both move the piece (e2e4, e7e5, g1f3). Coordinates are jittered and
 // the pointer travels a curved path, so the event stream is not a fixed cadence.
@@ -9234,6 +9260,7 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
             <button class="act" type="button" data-el="exportPgn" title="Save the game as a .pgn file with the marked errors">export PGN</button>
           </div>
+          <div class="mlsum" data-el="pgnAuto" data-state="idle" role="status" aria-live="polite">PGN auto-save on · export PGN picks the folder once</div>
         </div>
         <div class="card adv-card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -9303,6 +9330,8 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Next game<i>automatic when a game ends</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio, starts on the first click</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
+          <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game goes to your PGN folder</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
+          <div class="mlsum" data-el="fullAuto" data-state="playing" role="status" aria-live="polite">full auto · next game armed</div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game, never rematch</span></div>
@@ -11755,6 +11784,18 @@ class WraithPanel {
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);
+    if (this.el.pgnAuto) {
+      const auto = String(v.pgnAuto || '');
+      this.el.pgnAuto.textContent = auto || 'PGN auto-save on · export PGN picks the folder once';
+      this.el.pgnAuto.dataset.state = /^auto-saved /.test(auto) ? 'saved' : 'idle';
+      this.el.pgnAuto.title = auto;
+    }
+    if (this.el.fullAuto) {
+      const full = v.fullAuto && typeof v.fullAuto === 'object' ? v.fullAuto : {};
+      this.el.fullAuto.textContent = String(full.text || 'full auto · waiting for a board');
+      this.el.fullAuto.dataset.state = String(full.state || 'paused');
+      this.el.fullAuto.title = String(full.text || '');
+    }
 
     this.el.turn.textContent = v.turn ? (v.turn === 'w' ? 'White to move' : 'Black to move') : '–';
     // One line for the question a player asks between moves: whose move is
@@ -12612,6 +12653,8 @@ const state = {
   improvisedPicks: 0,
   // The card after the last finished game; read back per account on boot.
   lastReport: null,
+  // The last PGN written automatically: { name, at }. Null until one lands.
+  pgnAuto: null,
   // The last twenty games, oldest first. The Stats tab reads this, not the card.
   reportHistory: [],
   effectiveElo: null,
@@ -13310,6 +13353,7 @@ function registerButler() {
     copyPgn,
     copyAnnotatedPgn,
     exportPgn,
+    autoSavePgn,
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -13714,6 +13758,15 @@ function statusView() {
     sessionMaxMs: cfg.sessionMaxMs,
     restMs: Math.max(0, cfg.sessionMaxMs - (Date.now() - state.sessionStart)),
     games: state.gamesPlayed,
+    pgnAuto: pgnAutoStatus(state.pgnAuto),
+    fullAuto: fullAutoView({
+      autoPlay: state.autoPlay,
+      gameOverSeen: state.gameOverSeen,
+      rematchRounds: state.rematchRounds,
+      autoSavePgn: cfg.autoSavePgn,
+      pgnStatus: pgnAutoStatus(state.pgnAuto),
+      games: state.gamesPlayed
+    }),
     version: VERSION
   };
 }
@@ -14706,6 +14759,9 @@ function runScan() {
         state.reportHistory = pushReport(state.reportHistory, state.lastReport);
         saveReport(state.settingsAccount || currentAccount(), state.lastReport);
         saveReportHistory(state.settingsAccount || currentAccount(), state.reportHistory);
+        // Full auto: the finished game goes to the remembered PGN folder with no
+        // click. It never opens a picker and never falls back to Downloads.
+        autoSavePgn();
         if (state.lastReport.myAcpl != null) noteEvent(`report: ${result} · ${state.lastReport.myAcpl} cp`);
         if (state.lastReport.review && state.lastReport.review.errors > 0) {
           noteEvent(`review: ${state.lastReport.review.errors} error${state.lastReport.review.errors === 1 ? '' : 's'}${state.lastReport.review.pattern ? ` · ${state.lastReport.review.pattern.label}` : ''}`);
@@ -15262,6 +15318,44 @@ async function exportPgn() {
     done: 'PGN copied · pick a PGN folder to save files',
     empty: 'no move list to copy yet',
   });
+}
+
+// Full auto PGN: write the annotated game into the PGN folder the user picked
+// once with export PGN. Unlike exportPgn this never opens the folder picker and
+// never touches the clipboard or the download folder: with no remembered folder,
+// or a permission that is no longer granted, it does nothing and waits for the
+// next game. A prompt that needs a click belongs to the button, not to a scan.
+async function pgnStoredHandle() {
+  const handle = await pgnDirLoad();
+  if (!handle) return null;
+  try {
+    if ((await handle.queryPermission({ mode: 'readwrite' })) === 'granted') return handle;
+  } catch (error) { /* stale handle */ }
+  return null;
+}
+function pgnAutoStatus(last) {
+  if (last && last.name) return `auto-saved ${last.name}`;
+  return 'PGN auto-save on · export PGN picks the folder once';
+}
+async function autoSavePgn() {
+  if (cfg.autoSavePgn === false) return false;
+  const text = pgnClipboardText(true);
+  if (!text) return false;
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const name = pgnFileName(stamp);
+  try {
+    const dir = await pgnStoredHandle();
+    if (!dir) return false;
+    const file = await dir.getFileHandle(name, { create: true });
+    const writable = await file.createWritable();
+    await writable.write(text);
+    await writable.close();
+    state.pgnAuto = { name, at: Date.now() };
+    noteEvent(`pgn: auto-saved ${name}`);
+    return true;
+  } catch (error) {
+    return false;
+  }
 }
 
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the

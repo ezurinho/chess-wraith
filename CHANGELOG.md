@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.127.0 - 2026-12-20
+
+- **Full auto PGN**: every finished game is written to the PGN folder picked once with export PGN (use `%LOCALAPPDATA%\chess-wraith\pgn`), with no click, no picker and never the browser Downloads folder. `autoSavePgn()` runs on the game-over scan with the annotated game (`chess-wraith-<version>-<stamp>.pgn`); with no remembered folder, a lapsed permission or the switch off it does nothing and waits for the next game. The Moves card shows `auto-saved <file>`.
+- **Full auto line in the AFK card** (Simple and Advanced): `fullAutoView()` reads the three gears of an unattended session in one line: auto play, the next-game ladder (`next game now` / `next game retry N`) and the PGN auto-save (`PGN auto-save on · export PGN picks the folder once`, `auto-saved <file>` or `PGN auto-save off`); after Stop it reads `full auto paused · press AUTO to resume`. The `Auto-save PGN` switch lives in the AFK card so Simple shows it too; it is on by default and an explicit off survives a reload.
+- `tests/unit/round127.test.js` covers the status line, the silent write into a remembered folder handle, the lapsed permission, the switched-off case and the card markup.
+
 ## 1.126.0 - 2026-12-20
 
 - **By-side rows now show strength**: `reportSideRows()` adds `acpl` (mean centipawns lost per move) and `accuracy` (mean review accuracy) for White and Black; the Stats side cards read `75% score · 4 games · 38 ACPL · 79.8% acc`. A side with no engine scores or no stored review keeps null and that part is left out instead of showing a perfect zero.

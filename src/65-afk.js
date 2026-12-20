@@ -340,3 +340,24 @@ function keepAliveStatus() {
   }
   return keepAliveState;
 }
+
+// Full auto in one line: the three gears of an unattended session are auto
+// play, the next-game ladder and the PGN auto-save. This reads them from the
+// live state and never claims a step that is off: a paused run says paused
+// first, a finished game says which retry the ladder is on, and a save that is
+// switched off or has no folder yet is named as such instead of promised.
+function fullAutoView(v) {
+  const view = v && typeof v === 'object' ? v : {};
+  const pgn = view.autoSavePgn === false
+    ? 'PGN auto-save off'
+    : String(view.pgnStatus || 'PGN auto-save on');
+  const games = Number.isFinite(view.games) && view.games > 0 ? `game ${view.games} · ` : '';
+  if (!view.autoPlay) {
+    return { state: 'paused', text: `full auto paused · press AUTO to resume · ${pgn}` };
+  }
+  if (view.gameOverSeen) {
+    const rounds = Number.isFinite(view.rematchRounds) && view.rematchRounds > 0 ? `retry ${view.rematchRounds}` : 'now';
+    return { state: 'next', text: `full auto · ${games}next game ${rounds} · ${pgn}` };
+  }
+  return { state: 'playing', text: `full auto · ${games}playing · next game armed · ${pgn}` };
+}

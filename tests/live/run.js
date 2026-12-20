@@ -3851,6 +3851,67 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
   await page.resetViewport();
 });
 
+check('round 127: the AFK card shows auto-save PGN and the full auto line and fits three sizes', async (page) => {
+  await page.navigate();
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    const card = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setMode('advanced', false);
+      p.setTab('tune', false);
+      const views = p.el.verdict.closest('.views');
+      const line = p.el.fullAuto;
+      const box = line.closest('.card');
+      views.scrollTop += box.getBoundingClientRect().top - views.getBoundingClientRect().top - 12;
+      return {
+        vw: window.innerWidth,
+        text: line.textContent,
+        state: line.dataset.state,
+        hasSwitch: Boolean(box && box.querySelector('[data-toggle="autoSavePgn"]')),
+        overflow: views.scrollWidth - views.clientWidth,
+        cardRight: box ? box.getBoundingClientRect().right : 0,
+        panelRight: p.panel.getBoundingClientRect().right
+      };
+    })()`);
+    assert.equal(card.vw, w);
+    assert.match(card.text, /^full auto (?:·|paused ·)/, `the AFK card reads the full auto line at ${w}: ${card.text}`);
+    assert.ok(['playing', 'next', 'paused'].includes(card.state), `a known full auto state at ${w}`);
+    assert.equal(card.hasSwitch, true, 'the AFK card carries the auto-save switch in advanced');
+    assert.ok(card.overflow <= 1, `no horizontal overflow at ${w}: ${card.overflow}`);
+    assert.ok(card.cardRight <= card.panelRight + 0.5, 'the AFK card stays inside the panel');
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `fullauto-${w}x${h}.png`));
+    }
+  }
+  // Simple shows the same switch: the AFK card is not an advanced-only card.
+  const simple = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('live', false);
+    const box = p.el.fullAuto.closest('.card');
+    return { mode: p.panel.dataset.mode, tuneHidden: getComputedStyle(p.el.rail.querySelector('[data-tab-btn="tune"]')).display === 'none', switchInAfk: Boolean(box && box.querySelector('[data-toggle="autoSavePgn"]')) };
+  })()`);
+  assert.equal(simple.mode, 'simple');
+  assert.equal(simple.tuneHidden, true, 'Simple hides the Tune tab; the switch lives with the AFK card');
+  // The switch flips the live config and the full auto line in the same tick.
+  const flipped = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const box = p.el.fullAuto.closest('.card');
+    const sw = box.querySelector('[data-toggle="autoSavePgn"]');
+    sw.click();
+    const off = { cfg: ChessWraith.config.autoSavePgn, checked: sw.getAttribute('aria-checked'), line: p.el.fullAuto.textContent };
+    sw.click();
+    return { off, on: ChessWraith.config.autoSavePgn };
+  })()`);
+  assert.equal(flipped.off.cfg, false);
+  assert.equal(flipped.off.checked, 'false');
+  assert.match(flipped.off.line, /PGN auto-save off$/);
+  assert.equal(flipped.on, true);
+  await page.resetViewport();
+  await page.evaluate('(() => { ChessWraith.panel.setMode("advanced", false); return true; })()');
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

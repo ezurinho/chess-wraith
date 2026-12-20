@@ -182,13 +182,14 @@ function bootSource(source, options = {}) {
     clearTimeout: (id) => { timers.delete(id); clearTimeout(id); },
     setInterval: trackedInterval,
     clearInterval: (id) => { timers.delete(id); clearInterval(id); },
-    console, Math, Date, JSON, Promise
+    console, Math, Date, JSON, Promise,
+    ...(options.globals || {})
   });
   // The fragments run in the context scope, so they can be exported by name. The
   // built bundle closes over its own IIFE and only leaves `ChessWraith` behind.
   const tail = options.export === false
     ? ''
-    : '\n;globalThis.__cw = { state, cfg, engine, panel, scanBoard, boardReport, isGameOverDom, adoptAccountSettings, resumeAuto, heartbeatTab, report: reportText, reportCsv, copyStats, openingShares, openingProbeTarget, statusView, selftest: ChessWraith.selftest, Chess, gradedMoveEntry, settleLandedMove, onNewGame, pushMyLoss, notePeakLead };';
+    : '\n;globalThis.__cw = { state, cfg, engine, panel, scanBoard, boardReport, isGameOverDom, adoptAccountSettings, resumeAuto, heartbeatTab, report: reportText, reportCsv, copyStats, openingShares, openingProbeTarget, statusView, autoSavePgn, selftest: ChessWraith.selftest, Chess, gradedMoveEntry, settleLandedMove, onNewGame, pushMyLoss, notePeakLead };';
   vm.runInContext(`${source}\n${tail}`, context, {
     filename: options.filename || 'chess-wraith-boot.js'
   });
