@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.125.0
+// @version      1.126.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.125.0';
+const VERSION = '1.126.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -171,7 +171,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.112.2/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.126.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -5502,16 +5502,23 @@ function reportSideRows(list) {
   for (const color of ['white', 'black']) {
     const games = filterReports(list, color, 'all');
     if (!games.length) continue;
-    const wins = games.filter((item) => item.result === 'win').length;
-    const draws = games.filter((item) => item.result === 'draw').length;
-    rows.push({
-      color,
-      games: games.length,
-      wins,
-      draws,
-      losses: games.length - wins - draws,
-      score: Math.round(((wins + draws * 0.5) / games.length) * 100)
-    });
+      const wins = games.filter((item) => item.result === 'win').length;
+      const draws = games.filter((item) => item.result === 'draw').length;
+      // Mean loss per move and mean review accuracy for this side. Only games
+      // that carry the number count; a side with no engine scores keeps null
+      // instead of a perfect zero.
+      const acpls = games.map((item) => item.myAcpl).filter((value) => typeof value === 'number' && Number.isFinite(value));
+      const accs = games.map((item) => (item.review && typeof item.review.accuracy === 'number' ? item.review.accuracy : NaN)).filter((value) => Number.isFinite(value));
+      rows.push({
+        color,
+        games: games.length,
+        wins,
+        draws,
+        losses: games.length - wins - draws,
+        score: Math.round(((wins + draws * 0.5) / games.length) * 100),
+        acpl: acpls.length ? Math.round(meanOf(acpls)) : null,
+        accuracy: accs.length ? Math.round(meanOf(accs) * 10) / 10 : null
+      });
   }
   return rows;
 }
@@ -12206,7 +12213,7 @@ class WraithPanel {
         const record = document.createElement('b');
         record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
         const score = document.createElement('i');
-        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
+        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}` + (row.acpl != null ? ` · ${row.acpl} ACPL` : '') + (row.accuracy != null ? ` · ${row.accuracy}% acc` : '');
         line.append(name, record, score);
         sideNodes.push(line);
       }

@@ -761,12 +761,21 @@ test('the side table counts a draw as half a point on each side', () => {
     { result: 'win', color: 'unknown' }
   ]);
   assert.deepEqual(rows, [
-    { color: 'white', games: 2, wins: 1, draws: 0, losses: 1, score: 50 },
-    { color: 'black', games: 2, wins: 1, draws: 1, losses: 0, score: 75 }
+    { color: 'white', games: 2, wins: 1, draws: 0, losses: 1, score: 50, acpl: null, accuracy: null },
+    { color: 'black', games: 2, wins: 1, draws: 1, losses: 0, score: 75, acpl: null, accuracy: null }
   ]);
+  const sides = api.reportSideRows([
+    { result: 'win', color: 'white', myAcpl: 30, review: { accuracy: 88.2 } },
+    { result: 'loss', color: 'white', myAcpl: 50, review: { accuracy: 71.4 } },
+    { result: 'win', color: 'black' }
+  ]);
+  assert.equal(sides[0].acpl, 40, 'white mean loss per move');
+  assert.equal(sides[0].accuracy, 79.8, 'white mean review accuracy');
+  assert.equal(sides[1].acpl, null, 'a side without engine scores keeps null');
+  assert.equal(sides[1].accuracy, null, 'a side without reviews keeps null');
   assert.deepEqual(api.reportSideRows([]), [], 'an empty archive has no side rows');
   assert.deepEqual(api.reportSideRows([{ result: 'draw', color: 'white' }]), [
-    { color: 'white', games: 1, wins: 0, draws: 1, losses: 0, score: 50 }
+    { color: 'white', games: 1, wins: 0, draws: 1, losses: 0, score: 50, acpl: null, accuracy: null }
   ], 'a side with no games is not a row');
 });
 

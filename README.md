@@ -3,16 +3,16 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.125.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.125.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.125.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.126.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.126.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.126.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.125.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.125.0) · 2026-12-20**
+**[1.126.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.126.0) · 2026-12-20**
 
-- **PGN export never writes to Downloads**: `exportPgn()` asks once for a PGN folder (pick `%LOCALAPPDATA%\chess-wraith\pgn`), stores the folder handle in IndexedDB (`chess-wraith-fs`) and writes every PGN straight there with `createWritable`; later exports are silent. When the browser has no folder picker or the picker is declined, the PGN goes to the clipboard and to local storage (`chess-wraith-pgn-last`), never to the browser download folder. The Blob `a.download` link is gone.
-- `tests/unit/pgn-folder.test.js` checks the folder-picker path, the IndexedDB store and that no anchor download exists.
-- The four old `chess-wraith-*.pgn` files left in Downloads were deleted.
+- **By-side rows now show strength**: `reportSideRows()` adds `acpl` (mean centipawns lost per move) and `accuracy` (mean review accuracy) for White and Black; the Stats side cards read `75% score · 4 games · 38 ACPL · 79.8% acc`. A side with no engine scores or no stored review keeps null and that part is left out instead of showing a perfect zero.
+- **Engine mirror pin is back on the release**: `ENGINE_MIRROR` pointed at `v1.112.2`, so the canary job failed on the version check; it now points at `v1.126.0`, the same vendor files.
+- `tests/unit/report.test.js` covers the side averages and the null cases.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

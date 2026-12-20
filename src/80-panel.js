@@ -3803,7 +3803,7 @@ class WraithPanel {
         const record = document.createElement('b');
         record.textContent = `${row.wins}W ${row.draws}D ${row.losses}L`;
         const score = document.createElement('i');
-        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}`;
+        score.textContent = `${row.score}% score · ${row.games} game${row.games === 1 ? '' : 's'}` + (row.acpl != null ? ` · ${row.acpl} ACPL` : '') + (row.accuracy != null ? ` · ${row.accuracy}% acc` : '');
         line.append(name, record, score);
         sideNodes.push(line);
       }

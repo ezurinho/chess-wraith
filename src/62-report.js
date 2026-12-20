@@ -149,16 +149,23 @@ function reportSideRows(list) {
   for (const color of ['white', 'black']) {
     const games = filterReports(list, color, 'all');
     if (!games.length) continue;
-    const wins = games.filter((item) => item.result === 'win').length;
-    const draws = games.filter((item) => item.result === 'draw').length;
-    rows.push({
-      color,
-      games: games.length,
-      wins,
-      draws,
-      losses: games.length - wins - draws,
-      score: Math.round(((wins + draws * 0.5) / games.length) * 100)
-    });
+      const wins = games.filter((item) => item.result === 'win').length;
+      const draws = games.filter((item) => item.result === 'draw').length;
+      // Mean loss per move and mean review accuracy for this side. Only games
+      // that carry the number count; a side with no engine scores keeps null
+      // instead of a perfect zero.
+      const acpls = games.map((item) => item.myAcpl).filter((value) => typeof value === 'number' && Number.isFinite(value));
+      const accs = games.map((item) => (item.review && typeof item.review.accuracy === 'number' ? item.review.accuracy : NaN)).filter((value) => Number.isFinite(value));
+      rows.push({
+        color,
+        games: games.length,
+        wins,
+        draws,
+        losses: games.length - wins - draws,
+        score: Math.round(((wins + draws * 0.5) / games.length) * 100),
+        acpl: acpls.length ? Math.round(meanOf(acpls)) : null,
+        accuracy: accs.length ? Math.round(meanOf(accs) * 10) / 10 : null
+      });
   }
   return rows;
 }
