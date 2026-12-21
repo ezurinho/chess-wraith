@@ -541,9 +541,11 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
-  // to grow in both directions without touching the screen edge. Tune grew one
-  // card with the Session controls, so the window grows with it.
-  await page.viewport(1600, 1540);
+  // to grow in both directions without touching the screen edge. The Tune
+  // card grew with the Session controls, so the window grows with it: the
+  // panel auto height is about 1505 px and the drag adds 80 px, which needs a
+  // viewport taller than 1540 (it clamped at vh - 32 and only moved 3 px).
+  await page.viewport(1600, 1680);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
@@ -578,6 +580,10 @@ check('the resize handle drags the panel in both directions and saves it', async
 });
 
 check('the saved size comes back on reload and double-click fits it again', async (page) => {
+  // The saved height only fits a screen of the same size: reload at the tall
+  // viewport the drag used, or the boot clamp correctly shrinks it to the
+  // headless window and the style no longer matches the saved number.
+  await page.viewport(1600, 1680);
   const savedBefore = await page.saved();
   assert.equal(Number.isInteger(savedBefore.panelW), true, 'the width was saved to restore');
   assert.equal(Number.isInteger(savedBefore.panelH), true, 'and the height');

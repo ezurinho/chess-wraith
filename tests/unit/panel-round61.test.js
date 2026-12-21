@@ -214,15 +214,24 @@ test('a finished game PGN carries the rival rating on the other side', async () 
     api.state.lastReport = {
       result: 'win', moves: 2, color: 'white', rating: 1334, oppRating: 1275, at: Date.now()
     };
+    // The copy runs through an async clipboard call; poll instead of assuming
+    // one macrotask is enough. Under a loaded CI runner a single setTimeout(0)
+    // can fire before the write lands, and the second click then reads the
+    // first game's PGN.
+    const waitFor = async (done, ms = 3000) => {
+      const start = Date.now();
+      while (!done() && Date.now() - start < ms) await new Promise((resolve) => setTimeout(resolve, 5));
+      return done();
+    };
     api.panel.el.copyPgn.dispatchEvent(new window.Event('click', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.ok(await waitFor(() => /\[BlackElo "1275"\]/.test(copied)), 'the first copy reached the clipboard');
     assert.match(copied, /\[WhiteElo "1334"\]/);
     assert.match(copied, /\[BlackElo "1275"\]/);
     assert.match(copied, /1\. e4 e5 1-0\n$/);
     // An unknown rival rating leaves its tag off instead of inventing one.
     api.state.lastReport = { result: 'win', moves: 2, color: 'white', rating: 1334, oppRating: null, at: Date.now() };
     api.panel.el.copyPgn.dispatchEvent(new window.Event('click', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.ok(await waitFor(() => /\[WhiteElo "1334"\]/.test(copied) && !/\[BlackElo/.test(copied)), 'the second copy replaced the clipboard');
     assert.match(copied, /\[WhiteElo "1334"\]/);
     assert.doesNotMatch(copied, /\[BlackElo/);
   } finally {

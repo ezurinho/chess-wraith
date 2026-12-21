@@ -316,6 +316,11 @@ const state = {
   eloSource: 'target',
   clockPeak: 0,
   passiveTab: false,
+  // A copy confirmation stays in the footer for a few seconds even when the
+  // engine is offline and keeps re-announcing its retry countdown: the copy
+  // is the direct result of the click and must not be replaced by noise.
+  copyNotice: '',
+  copyNoticeUntil: 0,
   throttled: false,
   lastScanAt: 0,
   lastTickAt: 0,
@@ -2697,6 +2702,8 @@ async function copyConfirmed(text, options = {}) {
   }
   const copied = await copyText(text, label);
   state.warn = copied ? done : 'copy blocked; select the box and copy';
+  state.copyNotice = state.warn;
+  state.copyNoticeUntil = Date.now() + 4000;
   refreshPanel();
 }
 
@@ -3089,7 +3096,12 @@ engine.onError = (message) => {
   const text = String(message || '');
   const retry = /retrying in (\d+)s/i.exec(text);
   if (/offline|boot failed/i.test(text)) {
-    state.warn = `engine offline${retry ? `; retrying in ${retry[1]}s` : ''}`;
+    if (state.copyNotice && Date.now() < state.copyNoticeUntil) {
+      state.warn = state.copyNotice;
+    } else {
+      state.copyNotice = '';
+      state.warn = `engine offline${retry ? `; retrying in ${retry[1]}s` : ''}`;
+    }
     console.warn('[ChessWraith] engine:', text);
   } else {
     state.warn = text;
