@@ -341,6 +341,15 @@ function keepAliveStatus() {
   return keepAliveState;
 }
 
+// Next game countdown: whole seconds left until the next-game timer fires.
+// Zero or garbage reads as 0 (no countdown, the line falls back to the plain
+// ladder text); a positive wait under one second still reads 1s, never 0s.
+function nextInSeconds(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.max(1, Math.ceil(n / 1000));
+}
+
 // Full auto in one line: the three gears of an unattended session are auto
 // play, the next-game ladder and the PGN auto-save. This reads them from the
 // live state and never claims a step that is off: a paused run says paused
@@ -356,6 +365,10 @@ function fullAutoView(v) {
     return { state: 'paused', text: `full auto paused · press AUTO to resume · ${pgn}` };
   }
   if (view.gameOverSeen) {
+    const left = nextInSeconds(view.nextInMs);
+    if (left > 0) {
+      return { state: 'next', text: `full auto · ${games}next game in ${left}s · ${pgn}` };
+    }
     const rounds = Number.isFinite(view.rematchRounds) && view.rematchRounds > 0 ? `retry ${view.rematchRounds}` : 'now';
     return { state: 'next', text: `full auto · ${games}next game ${rounds} · ${pgn}` };
   }

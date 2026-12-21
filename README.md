@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.128.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.128.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.128.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.129.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.129.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.129.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.128.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.128.0) · 2026-12-21**
+**[1.129.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.129.0) · 2026-12-21**
 
-- **Today record in the Tune Session card** (Simple and Advanced): the session counter starts again on every reload and on every new run, so the card now also answers "how much did I play today?". One record per account keyed by the local date shows `today · 3 games · 2W 1L 0D · 67% won`, or `today · no finished games yet` before the first result. It rolls over by itself at midnight (`normalizeDay`), takes only real results (win, loss, draw) and is bumped once per scored game next to the session tally (`bumpToday` in the game-over scan). Stored as `chess-wraith-today-v1:<account>`; corrupt or blocked storage never throws.
-- `tests/unit/round128.test.js` covers the day key and rollover, invalid results, the line wording, the card markup, the boot read and the panel paint.
+- **Next game countdown in the AFK line** (Simple and Advanced): while the next-game timer is armed the full auto line reads `full auto · next game in 12s · PGN auto-save on`, counting down in whole seconds on the two-second tick, instead of a static `next game now` / `next game retry N`. The line falls back to the plain ladder text when no timer is pending and never shows `0s`. New pure helper `nextInSeconds` in `src/65-afk.js`; `fullAutoView` reads `nextInMs`; `state.nextGameAt` in `src/90-boot.js` tracks the pending timer for the next-game wait, the retry ladder and the late-dialog look.
+- `tests/unit/round129.test.js` covers the rounding and garbage waits, the line wording in every state and the boot/tick wiring.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -26,8 +26,8 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 
 ## Use
 
-- Four word tabs: Live, Tune, Info and Stats. AUTO plays the suggested move with the timing saved from your games; Stop pauses the tab and AFK keeps playing. The Tune **AFK** card carries the full auto line: `full auto · game 4 · playing · next game armed · PGN auto-save on · export PGN picks the folder once`, `next game retry 2` while the next-game ladder waits, or `full auto paused · press AUTO to resume`.
-- **Full auto PGN**: every finished game is saved with no click into the PGN folder picked once with `export PGN` (pick `%LOCALAPPDATA%\chess-wraith\pgn`); the Moves card reads `auto-saved chess-wraith-1.128.0-<stamp>.pgn`. With no folder yet, or with the `Auto-save PGN` switch off, nothing is written and the browser Downloads folder is never used.
+- Four word tabs: Live, Tune, Info and Stats. AUTO plays the suggested move with the timing saved from your games; Stop pauses the tab and AFK keeps playing. The Tune **AFK** card carries the full auto line: `full auto · game 4 · playing · next game armed · PGN auto-save on · export PGN picks the folder once`, `next game in 12s · PGN auto-save on` while the next-game timer counts down, `next game retry 2` while the next-game ladder waits, or `full auto paused · press AUTO to resume`.
+- **Full auto PGN**: every finished game is saved with no click into the PGN folder picked once with `export PGN` (pick `%LOCALAPPDATA%\chess-wraith\pgn`); the Moves card reads `auto-saved chess-wraith-1.129.0-<stamp>.pgn`. With no folder yet, or with the `Auto-save PGN` switch off, nothing is written and the browser Downloads folder is never used.
 - Seven skins in Tune (carbon dark by default, plus RGB with a live hue): `Alt+Shift+T` cycles them and `Alt+1..7` picks one by its place in the row. The Board card also has the reply arrow switch: off draws only your move.
 - The Updates card checks the release and offers the install link for a newer tag. The install link is the release asset GitHub published (`releaseAssetUrl`), the short changelog falls back to the CHANGELOG.md section when the API is rate limited, and a failed check keeps an already-known newer version on the pill. Settings and history stay per account.
 - Auto next only: when a game ends the script asks chess.com for the next game (the shortest `new X min` / `new game` / `play again` button). There is no auto-rematch or rematch-first switch; Rematch is never pressed automatically, and old saved rematch settings are dropped on load. A pressed button waits `rematchRetryMs` (default 12 s) before it tries the next one the site offers.

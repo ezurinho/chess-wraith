@@ -263,6 +263,8 @@ const state = {
   resultText: '',
   rematchTried: false,
   rematchTimer: null,
+  // Wall-clock moment the pending next-game timer fires (0 = no timer).
+  nextGameAt: 0,
   rematchAttempts: 0,
   rematchTriedTexts: [],
   rematchMisses: 0,
@@ -1026,6 +1028,7 @@ function clearRematchTimer() {
     clearTimeout(state.rematchTimer);
     state.rematchTimer = null;
   }
+  state.nextGameAt = 0;
 }
 
 function syncKeepAlive() {
@@ -1048,8 +1051,10 @@ function resetRematchState(keepRounds = false) {
 function scheduleRematchRetry() {
   const wait = rematchCooldownMs(state.rematchRounds);
   state.rematchRounds += 1;
+  state.nextGameAt = Date.now() + wait;
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
+    state.nextGameAt = 0;
     if (!state.autoPlay || !state.gameOverSeen) return;
     resetRematchState(true);
     queueRematch();
@@ -1087,8 +1092,11 @@ function pressRematch() {
     stopRematch('next game declined; retrying shortly');
     return;
   }
+  const retryAt = clampInt(cfg.rematchRetryMs, 300, 60000, REMATCH_RETRY_MS);
+  state.nextGameAt = Date.now() + retryAt;
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
+    state.nextGameAt = 0;
     if (!state.autoPlay) return;
     // A new game clears this timer in onNewGame, so an unseen one here is a
     // dialog that left between the press and the board changing.
@@ -1102,7 +1110,7 @@ function pressRematch() {
       return;
     }
     pressRematch();
-  }, clampInt(cfg.rematchRetryMs, 300, 60000, REMATCH_RETRY_MS));
+  }, retryAt);
   refreshPanel();
 }
 
@@ -1150,17 +1158,22 @@ function queueRematch() {
     return;
   }
   const delay = nextGameDelay(cfg);
+  state.nextGameAt = Date.now() + delay;
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
+    state.nextGameAt = 0;
     if (!state.autoPlay) return;
     if (!hasGameOverModal()) {
       // The dialog can paint late. Look once more before calling it a miss.
       state.rematchMisses += 1;
       if (state.rematchMisses < 3) {
+        state.nextGameAt = Date.now() + 4000;
         state.rematchTimer = setTimeout(() => {
           state.rematchTimer = null;
+          state.nextGameAt = 0;
           queueRematch();
         }, 4000);
+        refreshPanel();
         return;
       }
       // Three looks and no dialog: wait a rung and look again. Setting
@@ -1354,6 +1367,7 @@ function statusView() {
       autoPlay: state.autoPlay,
       gameOverSeen: state.gameOverSeen,
       rematchRounds: state.rematchRounds,
+      nextInMs: state.nextGameAt ? state.nextGameAt - Date.now() : 0,
       autoSavePgn: cfg.autoSavePgn,
       pgnStatus: pgnAutoStatus(state.pgnAuto),
       games: state.gamesPlayed
@@ -3200,6 +3214,9 @@ function boot() {
       }
     }
     state.lastTickAt = tickAt;
+    // The next-game countdown in the AFK line ticks in whole seconds: repaint
+    // while a next-game timer is armed so the number moves without a scan.
+    if (state.nextGameAt && state.gameOverSeen) refreshPanel();
     if (!state.boardEl || !state.boardEl.isConnected) {
       scheduleScan(0);
       return;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.129.0 - 2026-12-21
+
+- **Next game countdown in the AFK line** (Simple and Advanced): while the next-game timer is armed the full auto line reads `full auto · next game in 12s · PGN auto-save on`, counting down in whole seconds on the two-second tick, instead of a static `next game now` / `next game retry N`. The line falls back to the plain ladder text when no timer is pending and never shows `0s`. New pure helper `nextInSeconds` in `src/65-afk.js`; `fullAutoView` reads `nextInMs`; `state.nextGameAt` in `src/90-boot.js` tracks the pending timer for the next-game wait, the retry ladder and the late-dialog look.
+- `tests/unit/round129.test.js` covers the rounding and garbage waits, the line wording in every state and the boot/tick wiring.
+
 ## 1.128.0 - 2026-12-21
 
 - **Today record in the Tune Session card** (Simple and Advanced): the session counter starts again on every reload and on every new run, so the card now also answers "how much did I play today?". One record per account keyed by the local date shows `today · 3 games · 2W 1L 0D · 67% won`, or `today · no finished games yet` before the first result. It rolls over by itself at midnight (`normalizeDay`), takes only real results (win, loss, draw) and is bumped once per scored game next to the session tally (`bumpToday` in the game-over scan). Stored as `chess-wraith-today-v1:<account>`; corrupt or blocked storage never throws.

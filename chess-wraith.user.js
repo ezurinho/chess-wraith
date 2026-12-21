@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.128.0
+// @version      1.129.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.128.0';
+const VERSION = '1.129.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -174,7 +174,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.128.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.129.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -8232,6 +8232,15 @@ function keepAliveStatus() {
   return keepAliveState;
 }
 
+// Next game countdown: whole seconds left until the next-game timer fires.
+// Zero or garbage reads as 0 (no countdown, the line falls back to the plain
+// ladder text); a positive wait under one second still reads 1s, never 0s.
+function nextInSeconds(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.max(1, Math.ceil(n / 1000));
+}
+
 // Full auto in one line: the three gears of an unattended session are auto
 // play, the next-game ladder and the PGN auto-save. This reads them from the
 // live state and never claims a step that is off: a paused run says paused
@@ -8247,6 +8256,10 @@ function fullAutoView(v) {
     return { state: 'paused', text: `full auto paused · press AUTO to resume · ${pgn}` };
   }
   if (view.gameOverSeen) {
+    const left = nextInSeconds(view.nextInMs);
+    if (left > 0) {
+      return { state: 'next', text: `full auto · ${games}next game in ${left}s · ${pgn}` };
+    }
     const rounds = Number.isFinite(view.rematchRounds) && view.rematchRounds > 0 ? `retry ${view.rematchRounds}` : 'now';
     return { state: 'next', text: `full auto · ${games}next game ${rounds} · ${pgn}` };
   }
@@ -12764,6 +12777,8 @@ const state = {
   resultText: '',
   rematchTried: false,
   rematchTimer: null,
+  // Wall-clock moment the pending next-game timer fires (0 = no timer).
+  nextGameAt: 0,
   rematchAttempts: 0,
   rematchTriedTexts: [],
   rematchMisses: 0,
@@ -13527,6 +13542,7 @@ function clearRematchTimer() {
     clearTimeout(state.rematchTimer);
     state.rematchTimer = null;
   }
+  state.nextGameAt = 0;
 }
 
 function syncKeepAlive() {
@@ -13549,8 +13565,10 @@ function resetRematchState(keepRounds = false) {
 function scheduleRematchRetry() {
   const wait = rematchCooldownMs(state.rematchRounds);
   state.rematchRounds += 1;
+  state.nextGameAt = Date.now() + wait;
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
+    state.nextGameAt = 0;
     if (!state.autoPlay || !state.gameOverSeen) return;
     resetRematchState(true);
     queueRematch();
@@ -13588,8 +13606,11 @@ function pressRematch() {
     stopRematch('next game declined; retrying shortly');
     return;
   }
+  const retryAt = clampInt(cfg.rematchRetryMs, 300, 60000, REMATCH_RETRY_MS);
+  state.nextGameAt = Date.now() + retryAt;
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
+    state.nextGameAt = 0;
     if (!state.autoPlay) return;
     // A new game clears this timer in onNewGame, so an unseen one here is a
     // dialog that left between the press and the board changing.
@@ -13603,7 +13624,7 @@ function pressRematch() {
       return;
     }
     pressRematch();
-  }, clampInt(cfg.rematchRetryMs, 300, 60000, REMATCH_RETRY_MS));
+  }, retryAt);
   refreshPanel();
 }
 
@@ -13651,17 +13672,22 @@ function queueRematch() {
     return;
   }
   const delay = nextGameDelay(cfg);
+  state.nextGameAt = Date.now() + delay;
   state.rematchTimer = setTimeout(() => {
     state.rematchTimer = null;
+    state.nextGameAt = 0;
     if (!state.autoPlay) return;
     if (!hasGameOverModal()) {
       // The dialog can paint late. Look once more before calling it a miss.
       state.rematchMisses += 1;
       if (state.rematchMisses < 3) {
+        state.nextGameAt = Date.now() + 4000;
         state.rematchTimer = setTimeout(() => {
           state.rematchTimer = null;
+          state.nextGameAt = 0;
           queueRematch();
         }, 4000);
+        refreshPanel();
         return;
       }
       // Three looks and no dialog: wait a rung and look again. Setting
@@ -13855,6 +13881,7 @@ function statusView() {
       autoPlay: state.autoPlay,
       gameOverSeen: state.gameOverSeen,
       rematchRounds: state.rematchRounds,
+      nextInMs: state.nextGameAt ? state.nextGameAt - Date.now() : 0,
       autoSavePgn: cfg.autoSavePgn,
       pgnStatus: pgnAutoStatus(state.pgnAuto),
       games: state.gamesPlayed
@@ -15701,6 +15728,9 @@ function boot() {
       }
     }
     state.lastTickAt = tickAt;
+    // The next-game countdown in the AFK line ticks in whole seconds: repaint
+    // while a next-game timer is armed so the number moves without a scan.
+    if (state.nextGameAt && state.gameOverSeen) refreshPanel();
     if (!state.boardEl || !state.boardEl.isConnected) {
       scheduleScan(0);
       return;
