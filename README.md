@@ -3,15 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.130.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.130.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.130.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.131.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.131.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.131.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.130.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.130.0) · 2026-12-21**
+**[1.131.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.131.0) · 2026-12-21**
 
-- **Average game length in the Session row** (Simple and Advanced): once a game has ended the Live Session row reads `3-1-0 · 75% · avg 4:01` — the session clock divided by the finished games, `avg 1h 05m` past an hour — instead of only the tally and win share. With no finished game or no clock yet the row stays as before, and a very short game reads `avg 0:01`, never `avg 0:00`. New pure helper `avgGameText` in `src/65-afk.js`; the title names the average per finished game.
-- `tests/unit/round130.test.js` covers the division and the hour format, empty and garbage input, and the row with and without a clock.
+- **Copy day button in the Tune Session card** (Simple and Advanced): the new `copy day` button under the today line puts the day's finished games on the clipboard as one plain line — `chess-wraith day 2026-12-21 · 3 games · 2W 1L 0D · 67% won`. With no finished game yet it copies nothing and the footer says `no finished games today to copy`; a stored date that is not a plain YYYY-MM-DD is dropped, and a scoreless day copies only the count. New pure helper `dayCopyText` in `src/65-afk.js`; `copyDay` in `src/90-boot.js` goes through the shared `copyConfirmed` path.
+- `tests/unit/round131.test.js` covers the line wording, the empty and garbage cases and the button copying the live day.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -32,7 +32,7 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 - The Updates card checks the release and offers the install link for a newer tag. The install link is the release asset GitHub published (`releaseAssetUrl`), the short changelog falls back to the CHANGELOG.md section when the API is rate limited, and a failed check keeps an already-known newer version on the pill. Settings and history stay per account.
 - Auto next only: when a game ends the script asks chess.com for the next game (the shortest `new X min` / `new game` / `play again` button). There is no auto-rematch or rematch-first switch; Rematch is never pressed automatically, and old saved rematch settings are dropped on load. A pressed button waits `rematchRetryMs` (default 12 s) before it tries the next one the site offers.
 - The Live **Session** row reads `3-1-0 · 75% · avg 4:01`: wins-losses-draws, win share and the average length of the finished games in this run (`avg 1h 05m` past an hour).
-- The **Session** card in Tune edits the session caps: the tilt guard (`stopAfterLosses`, default 3, 0 disables it) and the game cap (`sessionMaxGames`, default 0, 0 disables it), and shows finished games today for this account: `today · 3 games · 2W 1L 0D · 67% won` (resets by itself at midnight, stored as `chess-wraith-today-v1:<account>`).
+- The **Session** card in Tune edits the session caps: the tilt guard (`stopAfterLosses`, default 3, 0 disables it) and the game cap (`sessionMaxGames`, default 0, 0 disables it), and shows finished games today for this account: `today · 3 games · 2W 1L 0D · 67% won` (resets by itself at midnight, stored as `chess-wraith-today-v1:<account>`). The `copy day` button under it copies that record as one plain line: `chess-wraith day 2026-12-21 · 3 games · 2W 1L 0D · 67% won`.
 - Clock management: the **clock** card in Live shows the remaining time, the move budget and the reserve kept back. Below `clockFloorSeconds` (default 12 s) the search is bounded so the reserve stays untouched, the blunder shield vetoes loose moves even for weak level-play accounts, and the chooser narrows its human slack to near-equal moves. The panel marks the clock `ok`, `watch` or `low`.
 - Tilt guard: AUTO stops after `stopAfterLosses` losses in a row (default 3, 0 disables it) and says why; a win or a draw clears the streak. It lives in the saved settings.
 

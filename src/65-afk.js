@@ -440,3 +440,20 @@ function todayLine(day) {
   const score = played > 0 ? ` · ${win}W ${loss}L ${draw}D · ${pct}% won` : '';
   return `today · ${games} game${games === 1 ? '' : 's'}${score}`;
 }
+
+// One copyable line for the Today record: the local day, the finished games
+// and the short score. No game yet returns nothing, so the button never puts
+// an empty sentence on the clipboard. A stored date that is not a plain
+// YYYY-MM-DD is dropped instead of copied.
+function dayCopyText(day) {
+  const d = day && typeof day === 'object' ? day : {};
+  const win = todayCount(d.win);
+  const loss = todayCount(d.loss);
+  const draw = todayCount(d.draw);
+  const played = win + loss + draw;
+  const games = Math.max(todayCount(d.games), played);
+  if (games <= 0) return '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || '')) ? String(d.date) : '';
+  const pct = played > 0 ? ` · ${win}W ${loss}L ${draw}D · ${Math.round((win * 100) / played)}% won` : '';
+  return `chess-wraith day${date ? ` ${date}` : ''} · ${games} game${games === 1 ? '' : 's'}${pct}`;
+}

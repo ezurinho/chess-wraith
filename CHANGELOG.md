@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.131.0 - 2026-12-21
+
+- **Copy day button in the Tune Session card** (Simple and Advanced): the new `copy day` button under the today line puts the day's finished games on the clipboard as one plain line — `chess-wraith day 2026-12-21 · 3 games · 2W 1L 0D · 67% won`. With no finished game yet it copies nothing and the footer says `no finished games today to copy`; a stored date that is not a plain YYYY-MM-DD is dropped, and a scoreless day copies only the count. New pure helper `dayCopyText` in `src/65-afk.js`; `copyDay` in `src/90-boot.js` goes through the shared `copyConfirmed` path.
+- `tests/unit/round131.test.js` covers the line wording, the empty and garbage cases and the button copying the live day.
+
 ## 1.130.0 - 2026-12-21
 
 - **Average game length in the Session row** (Simple and Advanced): once a game has ended the Live Session row reads `3-1-0 · 75% · avg 4:01` — the session clock divided by the finished games, `avg 1h 05m` past an hour — instead of only the tally and win share. With no finished game or no clock yet the row stays as before, and a very short game reads `avg 0:01`, never `avg 0:00`. New pure helper `avgGameText` in `src/65-afk.js`; the title names the average per finished game.

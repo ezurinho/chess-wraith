@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.130.0
+// @version      1.131.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.130.0';
+const VERSION = '1.131.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -174,7 +174,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.130.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.131.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -8332,6 +8332,23 @@ function todayLine(day) {
   return `today · ${games} game${games === 1 ? '' : 's'}${score}`;
 }
 
+// One copyable line for the Today record: the local day, the finished games
+// and the short score. No game yet returns nothing, so the button never puts
+// an empty sentence on the clipboard. A stored date that is not a plain
+// YYYY-MM-DD is dropped instead of copied.
+function dayCopyText(day) {
+  const d = day && typeof day === 'object' ? day : {};
+  const win = todayCount(d.win);
+  const loss = todayCount(d.loss);
+  const draw = todayCount(d.draw);
+  const played = win + loss + draw;
+  const games = Math.max(todayCount(d.games), played);
+  if (games <= 0) return '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || '')) ? String(d.date) : '';
+  const pct = played > 0 ? ` · ${win}W ${loss}L ${draw}D · ${Math.round((win * 100) / played)}% won` : '';
+  return `chess-wraith day${date ? ` ${date}` : ''} · ${games} game${games === 1 ? '' : 's'}${pct}`;
+}
+
 // Synthetic board input. Verified on the live chess.com board: a click pair and
 // a drag both move the piece (e2e4, e7e5, g1f3). Coordinates are jittered and
 // the pointer travels a curved path, so the event stream is not a fixed cadence.
@@ -9417,6 +9434,9 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
           <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
           <div class="mlsum" data-el="sessionToday" data-state="idle" role="status" aria-live="polite">today · no finished games yet</div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyDay" title="Copy today's finished games as one line of text">copy day</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
@@ -10906,6 +10926,9 @@ class WraithPanel {
     });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
+    });
+    on(this.el.copyDay, 'click', () => {
+      if (this.handlers.copyDay) this.handlers.copyDay();
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
@@ -13466,6 +13489,7 @@ function registerButler() {
     analyzeNow: () => analyze(state.snapshot, true),
     playNow,
     copyReport,
+    copyDay,
     copyStats,
     copyReviews,
     copyDrills,
@@ -15232,6 +15256,18 @@ async function copyReport() {
   await copyConfirmed(reportText(), { label: 'chess-wraith report', done: 'report copied' });
 }
 
+// Today's finished games on this account as one line: plain text so it can go
+// into a chat or a note. Nothing to copy says so instead of copying an empty
+// string.
+async function copyDay() {
+  const text = dayCopyText(state.today);
+  await copyConfirmed(text, {
+    label: 'chess-wraith day',
+    done: 'day copied',
+    empty: 'no finished games today to copy',
+  });
+}
+
 async function copyStats() {
   const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
   const count = `${list.length} ${list.length === 1 ? 'game' : 'games'}`;
@@ -15573,6 +15609,7 @@ const panel = new WraithPanel(cfg, {
     }
   },
   copyReport,
+  copyDay,
   copyStats,
   copyReviews,
   copyDrills,
@@ -15592,7 +15629,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|day copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

@@ -937,6 +937,7 @@ function registerButler() {
     analyzeNow: () => analyze(state.snapshot, true),
     playNow,
     copyReport,
+    copyDay,
     copyStats,
     copyReviews,
     copyDrills,
@@ -2703,6 +2704,18 @@ async function copyReport() {
   await copyConfirmed(reportText(), { label: 'chess-wraith report', done: 'report copied' });
 }
 
+// Today's finished games on this account as one line: plain text so it can go
+// into a chat or a note. Nothing to copy says so instead of copying an empty
+// string.
+async function copyDay() {
+  const text = dayCopyText(state.today);
+  await copyConfirmed(text, {
+    label: 'chess-wraith day',
+    done: 'day copied',
+    empty: 'no finished games today to copy',
+  });
+}
+
 async function copyStats() {
   const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
   const count = `${list.length} ${list.length === 1 ? 'game' : 'games'}`;
@@ -3044,6 +3057,7 @@ const panel = new WraithPanel(cfg, {
     }
   },
   copyReport,
+  copyDay,
   copyStats,
   copyReviews,
   copyDrills,
@@ -3063,7 +3077,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|day copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

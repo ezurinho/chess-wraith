@@ -902,6 +902,9 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
           <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
           <div class="mlsum" data-el="sessionToday" data-state="idle" role="status" aria-live="polite">today · no finished games yet</div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyDay" title="Copy today's finished games as one line of text">copy day</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
@@ -2391,6 +2394,9 @@ class WraithPanel {
     });
     on(this.el.copyReport, 'click', () => {
       if (this.handlers.copyReport) this.handlers.copyReport();
+    });
+    on(this.el.copyDay, 'click', () => {
+      if (this.handlers.copyDay) this.handlers.copyDay();
     });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
