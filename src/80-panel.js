@@ -901,6 +901,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game, never rematch</span></div>
           <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
           <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
+          <div class="mlsum" data-el="sessionToday" data-state="idle" role="status" aria-live="polite">today · no finished games yet</div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
@@ -3439,6 +3440,12 @@ class WraithPanel {
     this.el.sessionScore.title = played > 0
       ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
       : '';
+    if (this.el.sessionToday) {
+      const today = String(v.today || 'today · no finished games yet');
+      this.el.sessionToday.textContent = today;
+      this.el.sessionToday.dataset.state = /no finished games/.test(today) ? 'idle' : 'played';
+      this.el.sessionToday.title = 'Finished games today on this account; the session counter starts again on each run';
+    }
     this.el.guard.textContent = boost > 0 ? `+${boost} cp` : 'off';
     this.el.rating.textContent = v.accountRating
       ? `${v.accountRating} ${v.ratingClass || ''}`.trim()

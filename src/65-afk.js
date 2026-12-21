@@ -361,3 +361,55 @@ function fullAutoView(v) {
   }
   return { state: 'playing', text: `full auto · ${games}playing · next game armed · ${pgn}` };
 }
+
+// Finished games today, per account: the session counter starts again on every
+// reload and on every new run, so "how much did I play today?" had no answer.
+// One record per account keyed by the local date: it rolls over by itself when
+// the day changes, ignores anything that is not a finished game and never
+// counts the same game twice because the caller scores one result per game.
+function localDayKey(now) {
+  const d = new Date(Number.isFinite(now) ? now : Date.now());
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function todayCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function emptyDay(date) {
+  return { date: String(date || ''), games: 0, win: 0, loss: 0, draw: 0 };
+}
+
+function normalizeDay(stored, now) {
+  const date = localDayKey(now);
+  const v = stored && typeof stored === 'object' ? stored : null;
+  if (!v || v.date !== date) return emptyDay(date);
+  const win = todayCount(v.win);
+  const loss = todayCount(v.loss);
+  const draw = todayCount(v.draw);
+  return { date, games: Math.max(todayCount(v.games), win + loss + draw), win, loss, draw };
+}
+
+function addDayResult(day, result, now) {
+  const next = normalizeDay(day, now);
+  if (result !== 'win' && result !== 'loss' && result !== 'draw') return next;
+  next[result] += 1;
+  next.games += 1;
+  return next;
+}
+
+function todayLine(day) {
+  const d = day && typeof day === 'object' ? day : {};
+  const win = todayCount(d.win);
+  const loss = todayCount(d.loss);
+  const draw = todayCount(d.draw);
+  const played = win + loss + draw;
+  const games = Math.max(todayCount(d.games), played);
+  if (games <= 0) return 'today · no finished games yet';
+  const pct = played > 0 ? Math.round((win * 100) / played) : 0;
+  const score = played > 0 ? ` · ${win}W ${loss}L ${draw}D · ${pct}% won` : '';
+  return `today · ${games} game${games === 1 ? '' : 's'}${score}`;
+}

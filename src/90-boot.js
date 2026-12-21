@@ -13,6 +13,7 @@ const RATING_RETRY_MS = 15 * 60 * 1000;
 const TAB_KEY = 'chess-wraith-tab-v1';
 const HISTORY_KEY = 'chess-wraith-history-v1';
 const SESSION_KEY = 'chess-wraith-session-v1';
+const TODAY_KEY = 'chess-wraith-today-v1';
 const TAB_TTL_MS = 9000;
 const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 // A move landing while a hand is on the board is the one case where the script
@@ -51,6 +52,8 @@ function adoptAccountSettings(user) {
   state.probeLine = null;
   state.probedKey = '';
   resumeSessionState();
+  // The day record is per account as well: a different login starts its own.
+  state.today = readToday();
   refreshPanel();
   return true;
 }
@@ -117,6 +120,34 @@ function saveSession() {
   } catch (error) {
     /* storage blocked: the limit still holds for this tab */
   }
+}
+
+function todayKey() {
+  return `${TODAY_KEY}:${state.settingsAccount || currentAccount()}`;
+}
+
+function readToday() {
+  try {
+    const raw = localStorage.getItem(todayKey());
+    return normalizeDay(raw ? JSON.parse(raw) : null, Date.now());
+  } catch (error) {
+    return emptyDay(localDayKey(Date.now()));
+  }
+}
+
+function saveToday() {
+  try {
+    localStorage.setItem(todayKey(), JSON.stringify(state.today));
+  } catch (error) {
+    /* storage blocked: the count still holds for this tab */
+  }
+}
+
+// One call per finished game, next to the session tally it extends.
+function bumpToday(result) {
+  state.today = addDayResult(state.today, result, Date.now());
+  saveToday();
+  return state.today;
 }
 
 function clearSession() {
@@ -249,6 +280,7 @@ const state = {
   defers: 0,
   sessionStart: Date.now(),
   gamesPlayed: 1,
+  today: emptyDay(localDayKey(Date.now())),
   slackBoost: 0,
   events: readHistory(),
   // Which account the loaded settings belong to; see adoptAccountSettings().
@@ -1305,6 +1337,7 @@ function statusView() {
     updateChecking: state.updateChecking,
     throttled: state.throttled,
     results: state.results,
+    today: todayLine(state.today),
     report: state.lastReport,
     reportHistory: state.reportHistory,
     moveLog: state.moveLog,
@@ -2293,6 +2326,7 @@ function runScan() {
         state.resultGame = state.gamesPlayed;
         state.resultText = text;
         state.results[result] += 1;
+        bumpToday(result);
         if (result === 'loss') state.lossStreak = (Number(state.lossStreak) || 0) + 1;
         else state.lossStreak = 0;
         saveSession();

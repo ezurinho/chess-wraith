@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.128.0 - 2026-12-21
+
+- **Today record in the Tune Session card** (Simple and Advanced): the session counter starts again on every reload and on every new run, so the card now also answers "how much did I play today?". One record per account keyed by the local date shows `today · 3 games · 2W 1L 0D · 67% won`, or `today · no finished games yet` before the first result. It rolls over by itself at midnight (`normalizeDay`), takes only real results (win, loss, draw) and is bumped once per scored game next to the session tally (`bumpToday` in the game-over scan). Stored as `chess-wraith-today-v1:<account>`; corrupt or blocked storage never throws.
+- `tests/unit/round128.test.js` covers the day key and rollover, invalid results, the line wording, the card markup, the boot read and the panel paint.
+
 ## 1.127.0 - 2026-12-20
 
 - **Full auto PGN**: every finished game is written to the PGN folder picked once with export PGN (use `%LOCALAPPDATA%\chess-wraith\pgn`), with no click, no picker and never the browser Downloads folder. `autoSavePgn()` runs on the game-over scan with the annotated game (`chess-wraith-<version>-<stamp>.pgn`); with no remembered folder, a lapsed permission or the switch off it does nothing and waits for the next game. The Moves card shows `auto-saved <file>`.

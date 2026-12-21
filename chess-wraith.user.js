@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.127.0
+// @version      1.128.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.127.0';
+const VERSION = '1.128.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -174,7 +174,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.127.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.128.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -8253,6 +8253,58 @@ function fullAutoView(v) {
   return { state: 'playing', text: `full auto · ${games}playing · next game armed · ${pgn}` };
 }
 
+// Finished games today, per account: the session counter starts again on every
+// reload and on every new run, so "how much did I play today?" had no answer.
+// One record per account keyed by the local date: it rolls over by itself when
+// the day changes, ignores anything that is not a finished game and never
+// counts the same game twice because the caller scores one result per game.
+function localDayKey(now) {
+  const d = new Date(Number.isFinite(now) ? now : Date.now());
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function todayCount(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function emptyDay(date) {
+  return { date: String(date || ''), games: 0, win: 0, loss: 0, draw: 0 };
+}
+
+function normalizeDay(stored, now) {
+  const date = localDayKey(now);
+  const v = stored && typeof stored === 'object' ? stored : null;
+  if (!v || v.date !== date) return emptyDay(date);
+  const win = todayCount(v.win);
+  const loss = todayCount(v.loss);
+  const draw = todayCount(v.draw);
+  return { date, games: Math.max(todayCount(v.games), win + loss + draw), win, loss, draw };
+}
+
+function addDayResult(day, result, now) {
+  const next = normalizeDay(day, now);
+  if (result !== 'win' && result !== 'loss' && result !== 'draw') return next;
+  next[result] += 1;
+  next.games += 1;
+  return next;
+}
+
+function todayLine(day) {
+  const d = day && typeof day === 'object' ? day : {};
+  const win = todayCount(d.win);
+  const loss = todayCount(d.loss);
+  const draw = todayCount(d.draw);
+  const played = win + loss + draw;
+  const games = Math.max(todayCount(d.games), played);
+  if (games <= 0) return 'today · no finished games yet';
+  const pct = played > 0 ? Math.round((win * 100) / played) : 0;
+  const score = played > 0 ? ` · ${win}W ${loss}L ${draw}D · ${pct}% won` : '';
+  return `today · ${games} game${games === 1 ? '' : 's'}${score}`;
+}
+
 // Synthetic board input. Verified on the live chess.com board: a click pair and
 // a drag both move the piece (e2e4, e7e5, g1f3). Coordinates are jittered and
 // the pointer travels a curved path, so the event stream is not a fixed cadence.
@@ -9337,6 +9389,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Session</span><span class="card-s">next game, never rematch</span></div>
           <div class="set"><span class="set-lbl">Tilt guard<i>0 = off; losses in a row that stop AUTO</i></span><span class="set-val"><input class="num" type="number" data-el="stopLosses" min="0" max="50" step="1"></span></div>
           <div class="set"><span class="set-lbl">Game cap<i>0 = off; games in one run</i></span><span class="set-val"><input class="num" type="number" data-el="sessionGames" min="0" max="200" step="1"></span></div>
+          <div class="mlsum" data-el="sessionToday" data-state="idle" role="status" aria-live="polite">today · no finished games yet</div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
@@ -11875,6 +11928,12 @@ class WraithPanel {
     this.el.sessionScore.title = played > 0
       ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
       : '';
+    if (this.el.sessionToday) {
+      const today = String(v.today || 'today · no finished games yet');
+      this.el.sessionToday.textContent = today;
+      this.el.sessionToday.dataset.state = /no finished games/.test(today) ? 'idle' : 'played';
+      this.el.sessionToday.title = 'Finished games today on this account; the session counter starts again on each run';
+    }
     this.el.guard.textContent = boost > 0 ? `+${boost} cp` : 'off';
     this.el.rating.textContent = v.accountRating
       ? `${v.accountRating} ${v.ratingClass || ''}`.trim()
@@ -12455,6 +12514,7 @@ const RATING_RETRY_MS = 15 * 60 * 1000;
 const TAB_KEY = 'chess-wraith-tab-v1';
 const HISTORY_KEY = 'chess-wraith-history-v1';
 const SESSION_KEY = 'chess-wraith-session-v1';
+const TODAY_KEY = 'chess-wraith-today-v1';
 const TAB_TTL_MS = 9000;
 const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
 // A move landing while a hand is on the board is the one case where the script
@@ -12493,6 +12553,8 @@ function adoptAccountSettings(user) {
   state.probeLine = null;
   state.probedKey = '';
   resumeSessionState();
+  // The day record is per account as well: a different login starts its own.
+  state.today = readToday();
   refreshPanel();
   return true;
 }
@@ -12559,6 +12621,34 @@ function saveSession() {
   } catch (error) {
     /* storage blocked: the limit still holds for this tab */
   }
+}
+
+function todayKey() {
+  return `${TODAY_KEY}:${state.settingsAccount || currentAccount()}`;
+}
+
+function readToday() {
+  try {
+    const raw = localStorage.getItem(todayKey());
+    return normalizeDay(raw ? JSON.parse(raw) : null, Date.now());
+  } catch (error) {
+    return emptyDay(localDayKey(Date.now()));
+  }
+}
+
+function saveToday() {
+  try {
+    localStorage.setItem(todayKey(), JSON.stringify(state.today));
+  } catch (error) {
+    /* storage blocked: the count still holds for this tab */
+  }
+}
+
+// One call per finished game, next to the session tally it extends.
+function bumpToday(result) {
+  state.today = addDayResult(state.today, result, Date.now());
+  saveToday();
+  return state.today;
 }
 
 function clearSession() {
@@ -12691,6 +12781,7 @@ const state = {
   defers: 0,
   sessionStart: Date.now(),
   gamesPlayed: 1,
+  today: emptyDay(localDayKey(Date.now())),
   slackBoost: 0,
   events: readHistory(),
   // Which account the loaded settings belong to; see adoptAccountSettings().
@@ -13747,6 +13838,7 @@ function statusView() {
     updateChecking: state.updateChecking,
     throttled: state.throttled,
     results: state.results,
+    today: todayLine(state.today),
     report: state.lastReport,
     reportHistory: state.reportHistory,
     moveLog: state.moveLog,
@@ -14735,6 +14827,7 @@ function runScan() {
         state.resultGame = state.gamesPlayed;
         state.resultText = text;
         state.results[result] += 1;
+        bumpToday(result);
         if (result === 'loss') state.lossStreak = (Number(state.lossStreak) || 0) + 1;
         else state.lossStreak = 0;
         saveSession();
