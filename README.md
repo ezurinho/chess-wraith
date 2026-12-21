@@ -3,17 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.131.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.132.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.132.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.133.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.133.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.133.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.132.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.132.0) · 2026-12-21**
+**[1.133.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.133.0) · 2026-12-21**
 
-- **Copy confirmations stay readable when the engine is offline**: the 1 s retry tick used to overwrite the footer line (`PGN copied`, `stats json copied (3)`, `day copied`) with `retry 20s` before the user could read it. `copyConfirmed` now keeps a 4 s notice (`state.copyNotice` / `copyNoticeUntil`) that `engine.onError` keeps while the engine keeps retrying; when it expires the normal offline line returns.
-- **Live harness back to 60/60**: the resize drag and the saved-size reload now run at a 1600x1680 viewport (the Tune card grew, so the `vh - 32` clamp at 1540 px left the drag only 3 px of room), and the round 72 stats-json check reads the confirmation instead of the retry text.
-- **Round 61 PGN test no longer races CI**: it polls the clipboard after each click instead of waiting one `setTimeout(0)`, so a loaded runner cannot read the first game's `BlackElo` on the second click.
-- `tests/unit/panel-round61.test.js` updated; 629 unit tests, 60/60 browser checks.
+- RGB cycle speed: the Theme card has a second small button next to the light/dark switch, `rgb: normal`, that cycles the RGB skin hue speed normal (6 s) -> fast (3 s) -> slow (12 s) and stores the choice as `rgbSpeed` in settings. The panel writes `data-rgb-speed` and `--nt-hue-period`, and the rgb animation runs `nt-rgb-hue var(--nt-hue-period) linear infinite`; fixed themes do not move, and reduced motion still turns the RGB animation off. Pure helpers `rgbSpeedNext` and `rgbPeriod` in `src/20-utils.js`; wiring in `src/80-panel.js` (`setRgbSpeed`, button in the Theme card); default `rgbSpeed: 'normal'` in `src/10-config.js`.
+- Tests: `tests/unit/round133.test.js` (5 checks: cycle order, junk clamping, CSS period and reduced motion, shipped wiring, built bundle).
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

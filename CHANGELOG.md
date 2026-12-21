@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.133.0 - 2026-12-21
+
+- RGB cycle speed: the Theme card has a second small button next to the light/dark switch, `rgb: normal`, that cycles the RGB skin hue speed normal (6 s) -> fast (3 s) -> slow (12 s) and stores the choice as `rgbSpeed` in settings. The panel writes `data-rgb-speed` and `--nt-hue-period`, and the rgb animation runs `nt-rgb-hue var(--nt-hue-period) linear infinite`; fixed themes do not move, and reduced motion still turns the RGB animation off. Pure helpers `rgbSpeedNext` and `rgbPeriod` in `src/20-utils.js`; wiring in `src/80-panel.js` (`setRgbSpeed`, button in the Theme card); default `rgbSpeed: 'normal'` in `src/10-config.js`.
+- Tests: `tests/unit/round133.test.js` (5 checks: cycle order, junk clamping, CSS period and reduced motion, shipped wiring, built bundle).
+
 ## 1.132.0 - 2026-12-21
 
 - **Copy confirmations stay readable when the engine is offline**: the 1 s retry tick used to overwrite the footer line (`PGN copied`, `stats json copied (3)`, `day copied`) with `retry 20s` before the user could read it. `copyConfirmed` now keeps a 4 s notice (`state.copyNotice` / `copyNoticeUntil`) that `engine.onError` keeps while the engine keeps retrying; when it expires the normal offline line returns.

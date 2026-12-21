@@ -1,4 +1,4 @@
-const VERSION = '1.132.0';
+const VERSION = '1.133.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -96,6 +96,7 @@ const CONFIG = {
 
   // Panel
   theme: 'carbon', // dark first; 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
+  rgbSpeed: 'normal', // RGB skin cycle speed: 'normal' (6 s) | 'fast' (3 s) | 'slow' (12 s)
   motion: 'standard', // 'calm' | 'standard' | 'full'
 
   panelCollapsed: false,
@@ -129,7 +130,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.132.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.133.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

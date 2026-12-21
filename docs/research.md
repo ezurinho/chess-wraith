@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 82 files | 626 tests in 82 files (most of them boot the whole script) |
+| Tests | 83 files | 631 tests in 83 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -988,3 +988,14 @@ the live site, this repo does not. Both now boot the built userscript in a real
 headless Chrome and drive the panel through CDP (`tests/live/run.js`); the live
 chess.com board itself is still a manual probe.
 
+## Chess.com userscripts in the wild (2026-12-21)
+
+Checked the public chess.com userscripts on Greasy Fork and OpenUserJS before this
+release: Super Chess Bot (quantavil, MIT; Stockfish 19 Lite or Julia 1.1 in a Web
+Worker, premove queue, human-like jitter, auto-promotion), Chess.com Bot with
+Evaluation Bar (thehackerclient), 0mlml/chesshook (autoqueue, engine arrows,
+automove with a min/max move time), Violevo/Chess-Bot and Chess.com Stockfish Auto
+Move. All of them lean on engine strength, delay ranges and overlays. None of them
+lets the player tune how fast the RGB skin turns its hue, so 1.133.0 adds that:
+`rgb: normal` cycles the RGB cycle normal (6 s) -> fast (3 s) -> slow (12 s) in the
+Theme card.

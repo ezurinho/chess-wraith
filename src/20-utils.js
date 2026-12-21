@@ -1198,3 +1198,20 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
     (base.height || PANEL_MIN_H) + dy, viewportWidth, viewportHeight);
   return { reset: false, width: size.width, height: size.height };
 }
+
+// RGB skin cycle speed. The RGB theme rotates its hue once every 6 s; the
+// `rgb speed` button in the Theme card cycles normal -> fast (3 s) -> slow
+// (12 s). rgbSpeedNext clamps junk back to normal so a broken stored value
+// never leaves the button in a dead state, and rgbPeriod returns the CSS
+// duration used by the rgb block.
+const RGB_SPEEDS = ['normal', 'fast', 'slow'];
+function rgbSpeedNext(value) {
+  const at = RGB_SPEEDS.indexOf(value);
+  if (at < 0) return 'normal';
+  return RGB_SPEEDS[(at + 1) % RGB_SPEEDS.length];
+}
+function rgbPeriod(value) {
+  if (value === 'fast') return '3s';
+  if (value === 'slow') return '12s';
+  return '6s';
+}

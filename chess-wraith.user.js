@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.132.0
+// @version      1.133.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.132.0';
+const VERSION = '1.133.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -141,6 +141,7 @@ const CONFIG = {
 
   // Panel
   theme: 'carbon', // dark first; 'paper' | 'carbon' | 'aurora' | 'sunset' | 'ice' | 'violet' | 'rgb'
+  rgbSpeed: 'normal', // RGB skin cycle speed: 'normal' (6 s) | 'fast' (3 s) | 'slow' (12 s)
   motion: 'standard', // 'calm' | 'standard' | 'full'
 
   panelCollapsed: false,
@@ -174,7 +175,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.132.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.133.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -1394,6 +1395,23 @@ function panelSizeKey(width, height, key, shiftKey, viewportWidth, viewportHeigh
   const size = panelSizeFor((base.width || PANEL_MIN_W) + dx,
     (base.height || PANEL_MIN_H) + dy, viewportWidth, viewportHeight);
   return { reset: false, width: size.width, height: size.height };
+}
+
+// RGB skin cycle speed. The RGB theme rotates its hue once every 6 s; the
+// `rgb speed` button in the Theme card cycles normal -> fast (3 s) -> slow
+// (12 s). rgbSpeedNext clamps junk back to normal so a broken stored value
+// never leaves the button in a dead state, and rgbPeriod returns the CSS
+// duration used by the rgb block.
+const RGB_SPEEDS = ['normal', 'fast', 'slow'];
+function rgbSpeedNext(value) {
+  const at = RGB_SPEEDS.indexOf(value);
+  if (at < 0) return 'normal';
+  return RGB_SPEEDS[(at + 1) % RGB_SPEEDS.length];
+}
+function rgbPeriod(value) {
+  if (value === 'fast') return '3s';
+  if (value === 'slow') return '12s';
+  return '6s';
 }
 
 (function initChessBenchLogic(root) {
@@ -8578,12 +8596,14 @@ const PANEL_CSS = `
 .panel[data-theme="ice"]{--acc:#66e3ff;--acc-2:#d7f7ff;--ink:#eefaff;--ink-2:#c9e9f6;--dim:#7e97a4;--dim-2:#7a93a0;--bg-hi:rgba(8,16,24,.985);--bg-lo:rgba(4,8,14,.995)}
 .panel[data-theme="violet"]{--acc:#c08bff;--acc-2:#f0a9ff;--ink:#f7f0ff;--ink-2:#ddcbf2;--dim:#93849f;--dim-2:#8f809b;--bg-hi:rgba(18,11,27,.985);--bg-lo:rgba(8,5,14,.995)}
 .panel[data-theme="rgb"]{
-  --nt-hue:0;
+  --nt-hue:0;--nt-hue-period:6s;
   --acc:hsl(var(--nt-hue) 88% 64%);--acc-2:hsl(calc(var(--nt-hue) + 46) 92% 72%);
   --ink:#f6f7ff;--ink-2:#d9dcf0;--dim:#8d90a6;--dim-2:#8a8da3;
   --bg-hi:rgba(11,11,19,.985);--bg-lo:rgba(5,5,10,.995);
-  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue 6s linear infinite;
+  animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue var(--nt-hue-period) linear infinite;
 }
+.panel[data-theme="rgb"][data-rgb-speed="fast"]{--nt-hue-period:3s}
+.panel[data-theme="rgb"][data-rgb-speed="slow"]{--nt-hue-period:12s}
 .panel[data-theme="rgb"]::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;border:1px solid hsl(var(--nt-hue) 92% 68%);z-index:6}
 .panel[data-theme="rgb"] .title{color:hsl(var(--nt-hue) 92% 72%)}
 @keyframes nt-rgb-hue{from{--nt-hue:0}to{--nt-hue:360}}
@@ -9442,6 +9462,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Theme</span><span class="card-s" data-el="themeName">Carbon</span></div>
           <div class="themes" data-el="themes">
             <button class="act theme-toggle" type="button" data-el="themeToggle" aria-pressed="false">light theme</button>
+            <button class="act theme-toggle" type="button" data-el="rgbSpeed" title="RGB skin cycle speed: normal 6 s, fast 3 s, slow 12 s">rgb: normal</button>
             <button class="theme th-paper" type="button" data-theme-btn="paper" aria-label="Paper"><i></i></button>
             <button class="theme th-carbon" type="button" data-theme-btn="carbon" aria-label="Carbon"><i></i></button>
             <button class="theme th-aurora" type="button" data-theme-btn="aurora" aria-label="Aurora"><i></i></button>
@@ -9811,6 +9832,7 @@ class WraithPanel {
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
     this.setTheme(cfg.theme || 'carbon');
+    this.setRgbSpeed(cfg.rgbSpeed);
     this.panel.dataset.collapsed = String(Boolean(cfg.panelCollapsed));
     this.#restorePosition();
     this.#restoreSize();
@@ -10984,6 +11006,14 @@ class WraithPanel {
       this.handlers.settingsApplied(this.cfg);
     });
 
+    // RGB cycle speed: normal (6 s) -> fast (3 s) -> slow (12 s). It only
+    // changes how fast the RGB skin turns its hue; fixed themes do not move.
+    on(this.el.rgbSpeed, 'click', () => {
+      this.cfg.rgbSpeed = rgbSpeedNext(this.cfg.rgbSpeed);
+      this.setRgbSpeed(this.cfg.rgbSpeed);
+      this.handlers.settingsApplied(this.cfg);
+    });
+
     for (const sw of this.panel.querySelectorAll('[data-toggle]')) {
       on(sw, 'click', () => {
         const key = sw.dataset.toggle;
@@ -11355,6 +11385,17 @@ class WraithPanel {
       btn.setAttribute('aria-pressed', String(btn.dataset.themeBtn === name));
     }
     this.#paintThemeToggle();
+  }
+
+  setRgbSpeed(value) {
+    const name = RGB_SPEEDS.includes(value) ? value : 'normal';
+    this.panel.dataset.rgbSpeed = name;
+    this.panel.style.setProperty('--nt-hue-period', rgbPeriod(name));
+    const button = this.el.rgbSpeed;
+    if (!button) return;
+    button.textContent = `rgb: ${name}`;
+    button.setAttribute('aria-pressed', String(name !== 'normal'));
+    button.title = `RGB skin cycle speed: ${name} (${rgbPeriod(name)} per turn). Click for the next speed.`;
   }
 
   #paintThemeToggle() {
