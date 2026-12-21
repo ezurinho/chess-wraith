@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.130.0 - 2026-12-21
+
+- **Average game length in the Session row** (Simple and Advanced): once a game has ended the Live Session row reads `3-1-0 · 75% · avg 4:01` — the session clock divided by the finished games, `avg 1h 05m` past an hour — instead of only the tally and win share. With no finished game or no clock yet the row stays as before, and a very short game reads `avg 0:01`, never `avg 0:00`. New pure helper `avgGameText` in `src/65-afk.js`; the title names the average per finished game.
+- `tests/unit/round130.test.js` covers the division and the hour format, empty and garbage input, and the row with and without a clock.
+
 ## 1.129.0 - 2026-12-21
 
 - **Next game countdown in the AFK line** (Simple and Advanced): while the next-game timer is armed the full auto line reads `full auto · next game in 12s · PGN auto-save on`, counting down in whole seconds on the two-second tick, instead of a static `next game now` / `next game retry N`. The line falls back to the plain ladder text when no timer is pending and never shows `0s`. New pure helper `nextInSeconds` in `src/65-afk.js`; `fullAutoView` reads `nextInMs`; `state.nextGameAt` in `src/90-boot.js` tracks the pending timer for the next-game wait, the retry ladder and the late-dialog look.

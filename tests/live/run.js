@@ -997,7 +997,7 @@ check('a won game is scored from a real result dialog, once', async (page) => {
   assert.equal(info.history, info.before + 1, 'one result, one report');
   assert.equal(info.result, 'win');
   assert.equal(info.moves, 4, 'the report carries the ply count');
-  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`), 'the panel shows the session score');
+  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?( · avg (?:[0-9]+h [0-9]{2}m|[0-9]+:[0-9]{2}))?$`), 'the panel shows the session score');
   assert.equal(info.reviewErrors, '1 · 0/0/1', 'the review card counts the blunder');
   assert.equal(info.reviewAccuracy, '35%', 'and shows the stored move accuracy');
   assert.equal(info.reviewPattern, 'opening · 180 cp', 'the costliest pattern is saved and painted');
@@ -2002,7 +2002,7 @@ check('a lost game is scored from a dialog that names the winner', async (page) 
   assert.equal(info.win, before.win);
   assert.equal(info.draw, before.draw);
   assert.equal(info.result, 'loss');
-  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`));
+  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?( · avg (?:[0-9]+h [0-9]{2}m|[0-9]+:[0-9]{2}))?$`));
 });
 
 check('a draw is scored from the dialog text', async (page) => {
@@ -2023,7 +2023,7 @@ check('a draw is scored from the dialog text', async (page) => {
   assert.equal(info.draw, before.draw + 1, 'a draw is a draw, whoever the account is');
   assert.equal(info.win, before.win);
   assert.equal(info.loss, before.loss);
-  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?$`));
+  assert.match(info.score, new RegExp(`^${info.win}-${info.loss}-${info.draw}( · [0-9]+%)?( · avg (?:[0-9]+h [0-9]{2}m|[0-9]+:[0-9]{2}))?$`));
 });
 
 check('a signed-out tab gets no verdict from a player name', async (page) => {

@@ -3434,11 +3434,12 @@ class WraithPanel {
     // Only after a game has ended: "0-0-0" next to the clock is noise. The
     // win share is the one number a night's score is really asking for.
     const winPct = played > 0 ? Math.round(((tally.win || 0) * 100) / played) : 0;
+    const avg = played > 0 ? avgGameText(v.sessionMs, played) : '';
     this.el.sessionScore.textContent = played > 0
-      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%`
+      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%${avg ? ` · ${avg}` : ''}`
       : '';
     this.el.sessionScore.title = played > 0
-      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
+      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)${avg ? `, ${avg} per finished game` : ''}`
       : '';
     if (this.el.sessionToday) {
       const today = String(v.today || 'today · no finished games yet');

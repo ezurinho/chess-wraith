@@ -350,6 +350,20 @@ function nextInSeconds(ms) {
   return Math.max(1, Math.ceil(n / 1000));
 }
 
+// Average time per finished game in the session: the session clock divided
+// by the games that ended. No finished game or a bad clock gives '', so the
+// Session row keeps its plain tally; a very short game still reads 0:01.
+function avgGameText(sessionMs, played) {
+  const games = Math.floor(Number(played));
+  const ms = Number(sessionMs);
+  if (!Number.isFinite(games) || games <= 0 || !Number.isFinite(ms) || ms <= 0) return '';
+  const total = Math.max(1, Math.round(ms / games / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const text = h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(total % 60).padStart(2, '0')}`;
+  return `avg ${text}`;
+}
+
 // Full auto in one line: the three gears of an unattended session are auto
 // play, the next-game ladder and the PGN auto-save. This reads them from the
 // live state and never claims a step that is off: a paused run says paused

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.129.0
+// @version      1.130.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.129.0';
+const VERSION = '1.130.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -174,7 +174,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.129.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.130.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -8241,6 +8241,20 @@ function nextInSeconds(ms) {
   return Math.max(1, Math.ceil(n / 1000));
 }
 
+// Average time per finished game in the session: the session clock divided
+// by the games that ended. No finished game or a bad clock gives '', so the
+// Session row keeps its plain tally; a very short game still reads 0:01.
+function avgGameText(sessionMs, played) {
+  const games = Math.floor(Number(played));
+  const ms = Number(sessionMs);
+  if (!Number.isFinite(games) || games <= 0 || !Number.isFinite(ms) || ms <= 0) return '';
+  const total = Math.max(1, Math.round(ms / games / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const text = h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(total % 60).padStart(2, '0')}`;
+  return `avg ${text}`;
+}
+
 // Full auto in one line: the three gears of an unattended session are auto
 // play, the next-game ladder and the PGN auto-save. This reads them from the
 // live state and never claims a step that is off: a paused run says paused
@@ -11935,11 +11949,12 @@ class WraithPanel {
     // Only after a game has ended: "0-0-0" next to the clock is noise. The
     // win share is the one number a night's score is really asking for.
     const winPct = played > 0 ? Math.round(((tally.win || 0) * 100) / played) : 0;
+    const avg = played > 0 ? avgGameText(v.sessionMs, played) : '';
     this.el.sessionScore.textContent = played > 0
-      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%`
+      ? `${tally.win || 0}-${tally.loss || 0}-${tally.draw || 0} · ${winPct}%${avg ? ` · ${avg}` : ''}`
       : '';
     this.el.sessionScore.title = played > 0
-      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)`
+      ? `Session: ${tally.win || 0}W ${tally.loss || 0}L ${tally.draw || 0}D (${winPct}% won)${avg ? `, ${avg} per finished game` : ''}`
       : '';
     if (this.el.sessionToday) {
       const today = String(v.today || 'today · no finished games yet');
