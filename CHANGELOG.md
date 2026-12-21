@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.132.0 - 2026-12-21
+
+- **Copy confirmations stay readable when the engine is offline**: the 1 s retry tick used to overwrite the footer line (`PGN copied`, `stats json copied (3)`, `day copied`) with `retry 20s` before the user could read it. `copyConfirmed` now keeps a 4 s notice (`state.copyNotice` / `copyNoticeUntil`) that `engine.onError` keeps while the engine keeps retrying; when it expires the normal offline line returns.
+- **Live harness back to 60/60**: the resize drag and the saved-size reload now run at a 1600x1680 viewport (the Tune card grew, so the `vh - 32` clamp at 1540 px left the drag only 3 px of room), and the round 72 stats-json check reads the confirmation instead of the retry text.
+- **Round 61 PGN test no longer races CI**: it polls the clipboard after each click instead of waiting one `setTimeout(0)`, so a loaded runner cannot read the first game's `BlackElo` on the second click.
+- `tests/unit/panel-round61.test.js` updated; 629 unit tests, 60/60 browser checks.
+
 ## 1.131.0 - 2026-12-21
 
 - **Copy day button in the Tune Session card** (Simple and Advanced): the new `copy day` button under the today line puts the day's finished games on the clipboard as one plain line — `chess-wraith day 2026-12-21 · 3 games · 2W 1L 0D · 67% won`. With no finished game yet it copies nothing and the footer says `no finished games today to copy`; a stored date that is not a plain YYYY-MM-DD is dropped, and a scoreless day copies only the count. New pure helper `dayCopyText` in `src/65-afk.js`; `copyDay` in `src/90-boot.js` goes through the shared `copyConfirmed` path.
