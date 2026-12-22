@@ -18,8 +18,8 @@ const OWNER_NAMES = new Set(['ezurinho', 'ezur']);
 const OWNER_EMAILS = new Set([
   '300234059+ezurinho@users.noreply.github.com',
   'ezurinho@users.noreply.github.com',
-  // GitHub signs the synthetic merge commit of a pull request with the
-  // account's public email; account id 300234059 is the same ezurinho.
+  // GitHub signs the merge commit of a pull request with the account
+  // email. Account id 300234059 is the same ezurinho.
   'olaesteban9@gmail.com'
 ]);
 const GITHUB_MERGE = 'github <noreply@github.com>';

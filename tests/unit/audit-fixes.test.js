@@ -1,6 +1,6 @@
-// Audit HOME-3 fixes: auto-play retries after swallowed clicks instead of
-// hanging on autoMovedFen, statusView hands the panel a defensive moveLog copy,
-// and probeOpeningMove never reuses a stale probe line for the same position.
+// Fixes from audit HOME-3: auto-play retries after swallowed clicks,
+// statusView gives the panel a copy of moveLog, and probeOpeningMove
+// does not reuse an old probe line.
 'use strict';
 
 const test = require('node:test');

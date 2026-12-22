@@ -1639,8 +1639,8 @@ function probeOpeningMove(probe, result) {
     })
     .catch(() => [])
     .finally(() => {
-      // A newer probe (or another account) owns the decision now: this answer
-      // is stale and must not count, merge or overwrite its spent time.
+      // A newer probe or another account owns the decision now. This answer
+      // is old: do not count it, merge it, or overwrite its spent time.
       if (state.probedKey !== probe.key) return;
       state.probeSpentMs = Date.now() - started;
       const probed = probedLine;
@@ -1700,8 +1700,8 @@ async function refineSearch(snap, result, plan) {
 
 function scheduleAutoMove(result) {
   clearAutoTimer();
-  // A retry owns the move until it lands or gives up: a late engine result or
-  // a focus event must not arm a second click beside it.
+  // A retry owns the move. A late engine result or a focus event must not
+  // arm a second click while the retry is pending.
   if (moveRetryTimer) return;
   const snap = state.snapshot;
   if (!snap || !state.boardEl || !result || !result.lines || result.lines.length === 0) return;
@@ -2204,8 +2204,8 @@ async function playMove(move, targetFen, choice) {
     refreshPanel();
     return false;
   } finally {
-    // A failed click did not move anything: keeping the FEN marked as played
-    // left scheduleAutoMove refusing to re-arm this position forever.
+    // A failed click did not move anything. Keeping the FEN marked as played
+    // stopped scheduleAutoMove from arming this position again.
     if (!landed) state.autoMovedFen = null;
   }
 }
