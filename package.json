@@ -6,7 +6,13 @@
     "glob": "^15.0.2",
     "minimatch": "^11.0.10"
   },
-  "description": "CHESS WRAITH — human-paced Chess.com userscript with local Stockfish",
+  "description": "CHESS WRAITH - human-paced Chess.com userscript with local Stockfish",
+  "license": "MIT",
+  "author": "ezurinho",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezurinho/chess-wraith.git"
+  },
   "scripts": {
     "build": "node tools/build.js",
     "build:check": "node tools/build.js --check",
