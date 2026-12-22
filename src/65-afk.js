@@ -389,6 +389,114 @@ function fullAutoView(v) {
   return { state: 'playing', text: `full auto · ${games}playing · next game armed · ${pgn}` };
 }
 
+// PGN archive in browser storage: every finished game lands here with no click
+// and no folder pick. Keeping the last games in localStorage is what makes the
+// full auto loop hands-off; the folder export stays an optional extra. Entries
+// are capped by games and by characters so the archive never crowds out the
+// history, reports or drills that share the same origin storage.
+const PGN_ARCHIVE_PREFIX = 'chess-wraith-pgn-archive-v1';
+const PGN_ARCHIVE_MAX_GAMES = 40;
+const PGN_ARCHIVE_MAX_CHARS = 600000;
+
+function pgnArchiveKey(account) {
+  const name = String(account == null ? '' : account).trim();
+  return `${PGN_ARCHIVE_PREFIX}:${name || 'guest'}`;
+}
+
+function pgnArchiveSizeText(chars) {
+  const n = Math.max(0, Math.round(Number(chars) || 0));
+  if (n < 1024) return `${n} B`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+// Newest first, first item that does not fit ends the tail: a corrupt or
+// oversized entry never pushes the rest of the archive out.
+function capPgnArchive(list) {
+  const out = [];
+  let chars = 0;
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item || typeof item !== 'object' || typeof item.text !== 'string' || !item.text.trim()) continue;
+    if (out.length >= PGN_ARCHIVE_MAX_GAMES) break;
+    if (chars + item.text.length > PGN_ARCHIVE_MAX_CHARS && out.length > 0) break;
+    out.push(item);
+    chars += item.text.length;
+  }
+  return out;
+}
+
+function parsePgnArchive(raw) {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const text = typeof item.text === 'string' ? item.text : '';
+    if (!text.trim()) continue;
+    const at = Number(item.at);
+    out.push({
+      name: String(item.name || 'game.pgn').slice(0, 120),
+      at: Number.isFinite(at) && at > 0 ? at : 0,
+      result: String(item.result || '').slice(0, 12),
+      text: text.slice(0, PGN_ARCHIVE_MAX_CHARS)
+    });
+  }
+  return capPgnArchive(out);
+}
+
+// A second save of the exact same game text replaces the old copy instead of
+// stacking a duplicate. The new game is always first.
+function addPgnArchive(list, item) {
+  const prev = capPgnArchive(list);
+  if (!item || typeof item !== 'object' || typeof item.text !== 'string' || !item.text.trim()) return prev;
+  const at = Number(item.at);
+  const entry = {
+    name: String(item.name || 'game.pgn').slice(0, 120),
+    at: Number.isFinite(at) && at > 0 ? at : 0,
+    result: String(item.result || '').slice(0, 12),
+    text: item.text.slice(0, PGN_ARCHIVE_MAX_CHARS)
+  };
+  return capPgnArchive([entry, ...prev.filter((old) => old.text !== entry.text)]);
+}
+
+// Two games finished inside the same minute would share the 12-digit stamp and
+// the second file would overwrite the first. The archive check makes the name
+// unique before either the archive or the folder sees it.
+function uniquePgnName(name, list) {
+  const base = String(name || 'game.pgn');
+  const taken = new Set((Array.isArray(list) ? list : []).map((item) => String((item && item.name) || '')));
+  if (!taken.has(base)) return base;
+  const stem = base.replace(/\.pgn$/, '');
+  for (let n = 2; n < 100; n += 1) {
+    const candidate = `${stem}-${n}.pgn`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return base;
+}
+
+function pgnArchiveSummary(list) {
+  const entries = Array.isArray(list) ? list : [];
+  const count = entries.length;
+  const bytes = entries.reduce((sum, item) => sum + (item && typeof item.text === 'string' ? item.text.length : 0), 0);
+  const text = count === 0
+    ? 'no games saved yet'
+    : `${count} game${count === 1 ? '' : 's'} · ${pgnArchiveSizeText(bytes)}`;
+  return { count, bytes, text };
+}
+
+function pgnArchiveText(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((item) => (item && typeof item.text === 'string' ? item.text.trim() : ''))
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 // Finished games today, per account: the session counter starts again on every
 // reload and on every new run, so "how much did I play today?" had no answer.
 // One record per account keyed by the local date: it rolls over by itself when

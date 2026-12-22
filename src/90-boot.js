@@ -954,6 +954,8 @@ function registerButler() {
     copyAnnotatedPgn,
     exportPgn,
     autoSavePgn,
+    copyArchive,
+    refresh: () => refreshPanel(),
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -1372,6 +1374,7 @@ function statusView() {
     restMs: Math.max(0, cfg.sessionMaxMs - (Date.now() - state.sessionStart)),
     games: state.gamesPlayed,
     pgnAuto: pgnAutoStatus(state.pgnAuto),
+    pgnArchive: pgnArchiveNow(),
     fullAuto: fullAutoView({
       autoPlay: state.autoPlay,
       gameOverSeen: state.gameOverSeen,
@@ -3020,11 +3023,37 @@ async function exportPgn() {
   });
 }
 
-// Full auto PGN: write the annotated game into the PGN folder the user picked
-// once with export PGN. Unlike exportPgn this never opens the folder picker and
-// never touches the clipboard or the download folder: with no remembered folder,
-// or a permission that is no longer granted, it does nothing and waits for the
-// next game. A prompt that needs a click belongs to the button, not to a scan.
+// Full auto PGN: every finished game goes into the browser archive keyed by
+// account, with no click, no picker and no permission prompt. When a PGN folder
+// was already granted with export PGN the same text is also written there; with
+// no folder the archive alone is a complete save, never a silent skip.
+function readPgnArchive() {
+  try {
+    return parsePgnArchive(localStorage.getItem(pgnArchiveKey(currentAccount())));
+  } catch (error) {
+    return [];
+  }
+}
+function writePgnArchive(entries) {
+  try {
+    localStorage.setItem(pgnArchiveKey(currentAccount()), JSON.stringify(capPgnArchive(entries)));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+function pgnArchiveNow() {
+  return pgnArchiveSummary(readPgnArchive());
+}
+async function copyArchive() {
+  const entries = readPgnArchive();
+  const count = entries.length;
+  await copyConfirmed(pgnArchiveText(entries), {
+    label: 'chess-wraith PGN archive',
+    done: `archive copied (${count} game${count === 1 ? '' : 's'})`,
+    empty: 'no archived games yet',
+  });
+}
 async function pgnStoredHandle() {
   const handle = await pgnDirLoad();
   if (!handle) return null;
@@ -3035,27 +3064,40 @@ async function pgnStoredHandle() {
 }
 function pgnAutoStatus(last) {
   if (last && last.name) return `auto-saved ${last.name}`;
-  return 'PGN auto-save on · export PGN picks the folder once';
+  return 'PGN auto-save on · saved in browser';
 }
 async function autoSavePgn() {
   if (cfg.autoSavePgn === false) return false;
   const text = pgnClipboardText(true);
   if (!text) return false;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const name = pgnFileName(stamp);
+  const entries = readPgnArchive();
+  // A repeated save of the same game text keeps the name it already has, so
+  // the archive never renames a game the folder already received.
+  const known = entries.find((old) => old.text === text);
+  const name = known ? known.name : uniquePgnName(pgnFileName(stamp), entries);
+  const at = Date.now();
+  const archived = writePgnArchive(addPgnArchive(entries, {
+    name,
+    at,
+    result: (state.lastReport && state.lastReport.result) || '',
+    text
+  }));
+  let savedFile = false;
   try {
     const dir = await pgnStoredHandle();
-    if (!dir) return false;
-    const file = await dir.getFileHandle(name, { create: true });
-    const writable = await file.createWritable();
-    await writable.write(text);
-    await writable.close();
-    state.pgnAuto = { name, at: Date.now() };
-    noteEvent(`pgn: auto-saved ${name}`);
-    return true;
-  } catch (error) {
-    return false;
-  }
+    if (dir) {
+      const file = await dir.getFileHandle(name, { create: true });
+      const writable = await file.createWritable();
+      await writable.write(text);
+      await writable.close();
+      savedFile = true;
+    }
+  } catch (error) { /* folder is optional; the archive already holds the game */ }
+  if (!archived && !savedFile) return false;
+  state.pgnAuto = { name, at, archived, savedFile };
+  noteEvent(`pgn: ${savedFile ? 'auto-saved' : 'archived'} ${name}`);
+  return true;
 }
 
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
@@ -3149,6 +3191,7 @@ const panel = new WraithPanel(cfg, {
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,
   exportPgn,
+  copyArchive,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -3160,7 +3203,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|day copied|backup copied|restored |restore failed|clipboard is empty|no saved data to copy yet|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|day copied|backup copied|archive copied|restored |restore failed|clipboard is empty|no saved data to copy yet|no archived games yet|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

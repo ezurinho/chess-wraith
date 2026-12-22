@@ -3918,6 +3918,80 @@ check('round 127: the AFK card shows auto-save PGN and the full auto line and fi
   await page.evaluate('(() => { ChessWraith.panel.setMode("advanced", false); return true; })()');
 });
 
+check('round 135: the PGN archive card fits three sizes and copies the archive', async (page) => {
+  await page.navigate();
+  const copied = await page.evaluate(`(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('info', false);
+    ChessWraith.state.lossStreak = 0;
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.warn = '';
+    ChessWraith.config.sessionStopped = false;
+    ChessWraith.config.sessionStopReason = '';
+    let captured = '';
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: (text) => { captured = String(text); return Promise.resolve(); } },
+        configurable: true
+      });
+    } catch (error) { captured = ''; }
+    localStorage.setItem('chess-wraith-pgn-archive-v1:tester', JSON.stringify([
+      { name: 'chess-wraith-1.135.0-202612221200.pgn', at: 1, result: 'win', text: '[Event "Chess Wraith"] 1. e4 e5 1-0' }
+    ]));
+    ChessWraith.refresh();
+    const count = p.el.pgnArchiveState.textContent;
+    const state = p.el.pgnArchiveState.dataset.state;
+    p.el.copyArchive.click();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return { count, state, captured, footer: p.el.warn.textContent };
+  })()`);
+  assert.match(copied.count, /^1 game · /, 'the archive card names the count');
+  assert.equal(copied.state, 'ok');
+  assert.match(copied.captured, /\[Event "Chess Wraith"\]/, 'copy archive puts the stored PGN on the clipboard');
+  assert.equal(copied.footer, 'archive copied (1 game)');
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    const card = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setMode('advanced', false);
+      p.setTab('info', false);
+      const views = p.el.verdict.closest('.views');
+      const stateEl = p.el.pgnArchiveState;
+      const box = stateEl.closest('.card');
+      views.scrollTop += box.getBoundingClientRect().top - views.getBoundingClientRect().top - 12;
+      return {
+        vw: window.innerWidth,
+        text: stateEl.textContent,
+        state: stateEl.dataset.state,
+        hasCopy: Boolean(box.querySelector('[data-el="copyArchive"]')),
+        overflow: views.scrollWidth - views.clientWidth,
+        cardRight: box.getBoundingClientRect().right,
+        panelRight: p.panel.getBoundingClientRect().right
+      };
+    })()`);
+    assert.equal(card.vw, w);
+    assert.match(card.text, /^1 game · /, `the archive card names the count at ${w}: ${card.text}`);
+    assert.equal(card.state, 'ok');
+    assert.equal(card.hasCopy, true, 'the archive card keeps copy archive');
+    assert.ok(card.overflow <= 1, `no horizontal overflow at ${w}: ${card.overflow}`);
+    assert.ok(card.cardRight <= card.panelRight + 0.5, 'the archive card stays inside the panel');
+  }
+  const simple = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('info', false);
+    const box = p.el.pgnArchiveState.closest('.card');
+    const visible = box && getComputedStyle(box).display !== 'none' && box.getBoundingClientRect().width > 0;
+    localStorage.removeItem('chess-wraith-pgn-archive-v1:tester');
+    return { mode: p.panel.dataset.mode, visible: Boolean(visible) };
+  })()`);
+  assert.equal(simple.mode, 'simple');
+  assert.equal(simple.visible, true, 'Simple also shows the archive card');
+  await page.resetViewport();
+  await page.evaluate('(() => { ChessWraith.panel.setMode("advanced", false); return true; })()');
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

@@ -76,9 +76,9 @@ function fakeFolder(permission = 'granted') {
 }
 
 test('full auto line names all three gears and never claims one that is off', () => {
-  const playing = api.fullAutoView({ autoPlay: true, gameOverSeen: false, autoSavePgn: true, pgnStatus: 'PGN auto-save on · export PGN picks the folder once', games: 3 });
+  const playing = api.fullAutoView({ autoPlay: true, gameOverSeen: false, autoSavePgn: true, pgnStatus: 'PGN auto-save on · saved in browser', games: 3 });
   assert.equal(playing.state, 'playing');
-  assert.equal(playing.text, 'full auto · game 3 · playing · next game armed · PGN auto-save on · export PGN picks the folder once');
+  assert.equal(playing.text, 'full auto · game 3 · playing · next game armed · PGN auto-save on · saved in browser');
   const next = api.fullAutoView({ autoPlay: true, gameOverSeen: true, rematchRounds: 2, pgnStatus: 'auto-saved chess-wraith-1.127.0-202612201800.pgn', games: 4 });
   assert.equal(next.state, 'next');
   assert.equal(next.text, 'full auto · game 4 · next game retry 2 · auto-saved chess-wraith-1.127.0-202612201800.pgn');
@@ -93,16 +93,20 @@ test('full auto line names all three gears and never claims one that is off', ()
   assert.equal(api.fullAutoView(null).state, 'paused');
 });
 
-test('auto-save is on by default and does nothing until a PGN folder is picked', async () => {
+test('auto-save is on by default and keeps the finished game in the browser archive', async () => {
   const { api: booted, stop } = boot();
   try {
     assert.equal(booted.cfg.autoSavePgn, true);
+    assert.equal(booted.statusView().pgnAuto, 'PGN auto-save on · saved in browser');
     booted.state.snapshot = { fen: START, turn: 'w', turnCertain: true, flipped: false, ply: 2, uciMoves: ['e2e4', 'e7e5'] };
-    assert.equal(await booted.autoSavePgn(), false, 'no folder handle: no write, no picker, no clipboard');
-    assert.equal(booted.state.pgnAuto, null);
+    assert.equal(await booted.autoSavePgn(), true, 'no folder needed: the archive takes the game');
+    assert.ok(booted.state.pgnAuto && booted.state.pgnAuto.name);
+    assert.equal(booted.state.pgnAuto.archived, true);
+    assert.equal(booted.state.pgnAuto.savedFile, false);
+    assert.equal(booted.statusView().pgnArchive.count, 1);
     const view = booted.statusView();
-    assert.equal(view.pgnAuto, 'PGN auto-save on · export PGN picks the folder once');
-    assert.match(view.fullAuto.text, /^full auto · .*next game armed · PGN auto-save on/);
+    assert.equal(view.pgnAuto, `auto-saved ${booted.state.pgnAuto.name}`);
+    assert.match(view.fullAuto.text, /^full auto · .*next game armed · auto-saved /);
   } finally {
     stop();
   }
@@ -155,9 +159,12 @@ test('a folder whose permission lapsed is skipped without a prompt', async () =>
   try {
     window.showDirectoryPicker = async () => { pickerAsked = true; return folder.dir; };
     booted.state.snapshot = { fen: START, turn: 'w', turnCertain: true, flipped: false, ply: 2, uciMoves: ['e2e4', 'e7e5'] };
-    assert.equal(await booted.autoSavePgn(), false);
+    assert.equal(await booted.autoSavePgn(), true, 'the browser archive still holds the game');
+    assert.equal(booted.state.pgnAuto.archived, true);
+    assert.equal(booted.state.pgnAuto.savedFile, false);
     assert.equal(folder.files.length, 0);
     assert.equal(pickerAsked, false, 'auto-save never opens a picker');
+    assert.equal(booted.statusView().pgnArchive.count, 1);
   } finally {
     stop();
   }

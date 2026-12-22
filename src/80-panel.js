@@ -826,7 +826,7 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
             <button class="act" type="button" data-el="exportPgn" title="Save the game as a .pgn file with the marked errors">export PGN</button>
           </div>
-          <div class="mlsum" data-el="pgnAuto" data-state="idle" role="status" aria-live="polite">PGN auto-save on · export PGN picks the folder once</div>
+          <div class="mlsum" data-el="pgnAuto" data-state="idle" role="status" aria-live="polite">PGN auto-save on · saved in browser</div>
         </div>
         <div class="card adv-card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -896,7 +896,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Next game<i>automatic when a game ends</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio, starts on the first click</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
-          <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game goes to your PGN folder</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
+          <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game is saved in this browser</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
           <div class="mlsum" data-el="fullAuto" data-state="playing" role="status" aria-live="polite">full auto · next game armed</div>
         </div>
         <div class="card">
@@ -949,6 +949,13 @@ const PANEL_HTML = `
           <div class="card-actions">
             <button class="act" type="button" data-el="copyBackup" title="Copy all saved chess-wraith data as JSON">copy backup</button>
             <button class="act" type="button" data-el="restoreBackup" title="Restore a chess-wraith backup from the clipboard without deleting existing keys">restore backup</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">PGN archive</span><span class="card-s" data-el="pgnArchiveState" role="status" aria-live="polite">no games saved yet</span></div>
+          <p class="upd-note" data-el="pgnArchiveHint" title="Every finished game is archived in this browser with no click. export PGN also writes a copy to a folder you pick once.">Every finished game is archived here with no click. Copy them all or add a folder copy with export PGN.</p>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyArchive" title="Copy every archived PGN on the clipboard">copy archive</button>
           </div>
         </div>
         <div class="card">
@@ -2450,6 +2457,9 @@ class WraithPanel {
     on(this.el.exportPgn, 'click', () => {
       if (this.handlers.exportPgn) this.handlers.exportPgn();
     });
+    on(this.el.copyArchive, 'click', () => {
+      if (this.handlers.copyArchive) this.handlers.copyArchive();
+    });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
     this.#wireTabs();
@@ -3394,7 +3404,7 @@ class WraithPanel {
     this.#paintMoveLog(v.moveLog);
     if (this.el.pgnAuto) {
       const auto = String(v.pgnAuto || '');
-      this.el.pgnAuto.textContent = auto || 'PGN auto-save on · export PGN picks the folder once';
+      this.el.pgnAuto.textContent = auto || 'PGN auto-save on · saved in browser';
       this.el.pgnAuto.dataset.state = /^auto-saved /.test(auto) ? 'saved' : 'idle';
       this.el.pgnAuto.title = auto;
     }
@@ -3641,6 +3651,12 @@ class WraithPanel {
     const backup = v.backup || { keys: 0, text: 'no saved data yet' };
     this.el.backupState.textContent = backup.text;
     this.el.backupState.dataset.state = backup.keys > 0 ? 'ok' : 'idle';
+    const archive = v.pgnArchive && typeof v.pgnArchive === 'object' ? v.pgnArchive : { count: 0, text: 'no games saved yet' };
+    if (this.el.pgnArchiveState) {
+      this.el.pgnArchiveState.textContent = String(archive.text || 'no games saved yet');
+      this.el.pgnArchiveState.dataset.state = archive.count > 0 ? 'ok' : 'idle';
+      this.el.pgnArchiveState.title = String(archive.text || '');
+    }
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,

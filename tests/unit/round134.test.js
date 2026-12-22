@@ -187,8 +187,8 @@ test('the shipped panel and boot wire the Backup card in Info', () => {
     'the engine handshake keeps the backup notice');
   assert.ok(boot.includes('copyBackup,\n    restoreBackup,') || boot.includes('copyBackup,\n  restoreBackup,'),
     'both handlers reach the panel');
-  assert.match(read('10-config.js'), /const VERSION = '1\.134\.0';/);
-  assert.match(read('00-header.js'), /\/\/ @version\s+1\.134\.0/);
+  assert.match(read('10-config.js'), /const VERSION = '1\.135\.0';/);
+  assert.match(read('00-header.js'), /\/\/ @version\s+1\.135\.0/);
 });
 
 test('copy backup and restore backup work through the Info card', async () => {
@@ -255,9 +255,9 @@ test('copy backup and restore backup work through the Info card', async () => {
   }
 });
 
-test('the built userscript carries 1.134.0 and the backup helpers', () => {
+test('the built userscript carries 1.135.0 and the backup helpers', () => {
   const bundle = fs.readFileSync(path.join(ROOT, 'chess-wraith.user.js'), 'utf8');
-  assert.match(bundle, /\/\/ @version\s+1\.134\.0/);
+  assert.match(bundle, /\/\/ @version\s+1\.135\.0/);
   assert.ok(bundle.includes("const BACKUP_SCHEMA = 'chess-wraith-backup-v1'"));
   assert.ok(bundle.includes('function backupPayload(storage, now = Date.now(), account = \'\')'));
   assert.ok(bundle.includes('function parseBackup(text)'));

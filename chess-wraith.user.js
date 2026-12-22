@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.134.0
+// @version      1.135.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.134.0';
+const VERSION = '1.135.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -8445,6 +8445,114 @@ function fullAutoView(v) {
   return { state: 'playing', text: `full auto · ${games}playing · next game armed · ${pgn}` };
 }
 
+// PGN archive in browser storage: every finished game lands here with no click
+// and no folder pick. Keeping the last games in localStorage is what makes the
+// full auto loop hands-off; the folder export stays an optional extra. Entries
+// are capped by games and by characters so the archive never crowds out the
+// history, reports or drills that share the same origin storage.
+const PGN_ARCHIVE_PREFIX = 'chess-wraith-pgn-archive-v1';
+const PGN_ARCHIVE_MAX_GAMES = 40;
+const PGN_ARCHIVE_MAX_CHARS = 600000;
+
+function pgnArchiveKey(account) {
+  const name = String(account == null ? '' : account).trim();
+  return `${PGN_ARCHIVE_PREFIX}:${name || 'guest'}`;
+}
+
+function pgnArchiveSizeText(chars) {
+  const n = Math.max(0, Math.round(Number(chars) || 0));
+  if (n < 1024) return `${n} B`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+// Newest first, first item that does not fit ends the tail: a corrupt or
+// oversized entry never pushes the rest of the archive out.
+function capPgnArchive(list) {
+  const out = [];
+  let chars = 0;
+  for (const item of Array.isArray(list) ? list : []) {
+    if (!item || typeof item !== 'object' || typeof item.text !== 'string' || !item.text.trim()) continue;
+    if (out.length >= PGN_ARCHIVE_MAX_GAMES) break;
+    if (chars + item.text.length > PGN_ARCHIVE_MAX_CHARS && out.length > 0) break;
+    out.push(item);
+    chars += item.text.length;
+  }
+  return out;
+}
+
+function parsePgnArchive(raw) {
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const text = typeof item.text === 'string' ? item.text : '';
+    if (!text.trim()) continue;
+    const at = Number(item.at);
+    out.push({
+      name: String(item.name || 'game.pgn').slice(0, 120),
+      at: Number.isFinite(at) && at > 0 ? at : 0,
+      result: String(item.result || '').slice(0, 12),
+      text: text.slice(0, PGN_ARCHIVE_MAX_CHARS)
+    });
+  }
+  return capPgnArchive(out);
+}
+
+// A second save of the exact same game text replaces the old copy instead of
+// stacking a duplicate. The new game is always first.
+function addPgnArchive(list, item) {
+  const prev = capPgnArchive(list);
+  if (!item || typeof item !== 'object' || typeof item.text !== 'string' || !item.text.trim()) return prev;
+  const at = Number(item.at);
+  const entry = {
+    name: String(item.name || 'game.pgn').slice(0, 120),
+    at: Number.isFinite(at) && at > 0 ? at : 0,
+    result: String(item.result || '').slice(0, 12),
+    text: item.text.slice(0, PGN_ARCHIVE_MAX_CHARS)
+  };
+  return capPgnArchive([entry, ...prev.filter((old) => old.text !== entry.text)]);
+}
+
+// Two games finished inside the same minute would share the 12-digit stamp and
+// the second file would overwrite the first. The archive check makes the name
+// unique before either the archive or the folder sees it.
+function uniquePgnName(name, list) {
+  const base = String(name || 'game.pgn');
+  const taken = new Set((Array.isArray(list) ? list : []).map((item) => String((item && item.name) || '')));
+  if (!taken.has(base)) return base;
+  const stem = base.replace(/\.pgn$/, '');
+  for (let n = 2; n < 100; n += 1) {
+    const candidate = `${stem}-${n}.pgn`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return base;
+}
+
+function pgnArchiveSummary(list) {
+  const entries = Array.isArray(list) ? list : [];
+  const count = entries.length;
+  const bytes = entries.reduce((sum, item) => sum + (item && typeof item.text === 'string' ? item.text.length : 0), 0);
+  const text = count === 0
+    ? 'no games saved yet'
+    : `${count} game${count === 1 ? '' : 's'} · ${pgnArchiveSizeText(bytes)}`;
+  return { count, bytes, text };
+}
+
+function pgnArchiveText(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((item) => (item && typeof item.text === 'string' ? item.text.trim() : ''))
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 // Finished games today, per account: the session counter starts again on every
 // reload and on every new run, so "how much did I play today?" had no answer.
 // One record per account keyed by the local date: it rolls over by itself when
@@ -9523,7 +9631,7 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
             <button class="act" type="button" data-el="exportPgn" title="Save the game as a .pgn file with the marked errors">export PGN</button>
           </div>
-          <div class="mlsum" data-el="pgnAuto" data-state="idle" role="status" aria-live="polite">PGN auto-save on · export PGN picks the folder once</div>
+          <div class="mlsum" data-el="pgnAuto" data-state="idle" role="status" aria-live="polite">PGN auto-save on · saved in browser</div>
         </div>
         <div class="card adv-card">
           <div class="card-h"><span class="card-t">Session</span><span class="card-s" data-el="turn">–</span></div>
@@ -9593,7 +9701,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Next game<i>automatic when a game ends</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio, starts on the first click</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
           <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
-          <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game goes to your PGN folder</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
+          <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game is saved in this browser</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
           <div class="mlsum" data-el="fullAuto" data-state="playing" role="status" aria-live="polite">full auto · next game armed</div>
         </div>
         <div class="card">
@@ -9646,6 +9754,13 @@ const PANEL_HTML = `
           <div class="card-actions">
             <button class="act" type="button" data-el="copyBackup" title="Copy all saved chess-wraith data as JSON">copy backup</button>
             <button class="act" type="button" data-el="restoreBackup" title="Restore a chess-wraith backup from the clipboard without deleting existing keys">restore backup</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">PGN archive</span><span class="card-s" data-el="pgnArchiveState" role="status" aria-live="polite">no games saved yet</span></div>
+          <p class="upd-note" data-el="pgnArchiveHint" title="Every finished game is archived in this browser with no click. export PGN also writes a copy to a folder you pick once.">Every finished game is archived here with no click. Copy them all or add a folder copy with export PGN.</p>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyArchive" title="Copy every archived PGN on the clipboard">copy archive</button>
           </div>
         </div>
         <div class="card">
@@ -11147,6 +11262,9 @@ class WraithPanel {
     on(this.el.exportPgn, 'click', () => {
       if (this.handlers.exportPgn) this.handlers.exportPgn();
     });
+    on(this.el.copyArchive, 'click', () => {
+      if (this.handlers.copyArchive) this.handlers.copyArchive();
+    });
     on(this.el.head, 'dblclick', () => this.toggleCollapsed());
 
     this.#wireTabs();
@@ -12091,7 +12209,7 @@ class WraithPanel {
     this.#paintMoveLog(v.moveLog);
     if (this.el.pgnAuto) {
       const auto = String(v.pgnAuto || '');
-      this.el.pgnAuto.textContent = auto || 'PGN auto-save on · export PGN picks the folder once';
+      this.el.pgnAuto.textContent = auto || 'PGN auto-save on · saved in browser';
       this.el.pgnAuto.dataset.state = /^auto-saved /.test(auto) ? 'saved' : 'idle';
       this.el.pgnAuto.title = auto;
     }
@@ -12338,6 +12456,12 @@ class WraithPanel {
     const backup = v.backup || { keys: 0, text: 'no saved data yet' };
     this.el.backupState.textContent = backup.text;
     this.el.backupState.dataset.state = backup.keys > 0 ? 'ok' : 'idle';
+    const archive = v.pgnArchive && typeof v.pgnArchive === 'object' ? v.pgnArchive : { count: 0, text: 'no games saved yet' };
+    if (this.el.pgnArchiveState) {
+      this.el.pgnArchiveState.textContent = String(archive.text || 'no games saved yet');
+      this.el.pgnArchiveState.dataset.state = archive.count > 0 ? 'ok' : 'idle';
+      this.el.pgnArchiveState.title = String(archive.text || '');
+    }
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,
@@ -13711,6 +13835,8 @@ function registerButler() {
     copyAnnotatedPgn,
     exportPgn,
     autoSavePgn,
+    copyArchive,
+    refresh: () => refreshPanel(),
     resumeAuto,
     unload() {
       clearAutoTimer();
@@ -14129,6 +14255,7 @@ function statusView() {
     restMs: Math.max(0, cfg.sessionMaxMs - (Date.now() - state.sessionStart)),
     games: state.gamesPlayed,
     pgnAuto: pgnAutoStatus(state.pgnAuto),
+    pgnArchive: pgnArchiveNow(),
     fullAuto: fullAutoView({
       autoPlay: state.autoPlay,
       gameOverSeen: state.gameOverSeen,
@@ -15777,11 +15904,37 @@ async function exportPgn() {
   });
 }
 
-// Full auto PGN: write the annotated game into the PGN folder the user picked
-// once with export PGN. Unlike exportPgn this never opens the folder picker and
-// never touches the clipboard or the download folder: with no remembered folder,
-// or a permission that is no longer granted, it does nothing and waits for the
-// next game. A prompt that needs a click belongs to the button, not to a scan.
+// Full auto PGN: every finished game goes into the browser archive keyed by
+// account, with no click, no picker and no permission prompt. When a PGN folder
+// was already granted with export PGN the same text is also written there; with
+// no folder the archive alone is a complete save, never a silent skip.
+function readPgnArchive() {
+  try {
+    return parsePgnArchive(localStorage.getItem(pgnArchiveKey(currentAccount())));
+  } catch (error) {
+    return [];
+  }
+}
+function writePgnArchive(entries) {
+  try {
+    localStorage.setItem(pgnArchiveKey(currentAccount()), JSON.stringify(capPgnArchive(entries)));
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+function pgnArchiveNow() {
+  return pgnArchiveSummary(readPgnArchive());
+}
+async function copyArchive() {
+  const entries = readPgnArchive();
+  const count = entries.length;
+  await copyConfirmed(pgnArchiveText(entries), {
+    label: 'chess-wraith PGN archive',
+    done: `archive copied (${count} game${count === 1 ? '' : 's'})`,
+    empty: 'no archived games yet',
+  });
+}
 async function pgnStoredHandle() {
   const handle = await pgnDirLoad();
   if (!handle) return null;
@@ -15792,27 +15945,40 @@ async function pgnStoredHandle() {
 }
 function pgnAutoStatus(last) {
   if (last && last.name) return `auto-saved ${last.name}`;
-  return 'PGN auto-save on · export PGN picks the folder once';
+  return 'PGN auto-save on · saved in browser';
 }
 async function autoSavePgn() {
   if (cfg.autoSavePgn === false) return false;
   const text = pgnClipboardText(true);
   if (!text) return false;
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-  const name = pgnFileName(stamp);
+  const entries = readPgnArchive();
+  // A repeated save of the same game text keeps the name it already has, so
+  // the archive never renames a game the folder already received.
+  const known = entries.find((old) => old.text === text);
+  const name = known ? known.name : uniquePgnName(pgnFileName(stamp), entries);
+  const at = Date.now();
+  const archived = writePgnArchive(addPgnArchive(entries, {
+    name,
+    at,
+    result: (state.lastReport && state.lastReport.result) || '',
+    text
+  }));
+  let savedFile = false;
   try {
     const dir = await pgnStoredHandle();
-    if (!dir) return false;
-    const file = await dir.getFileHandle(name, { create: true });
-    const writable = await file.createWritable();
-    await writable.write(text);
-    await writable.close();
-    state.pgnAuto = { name, at: Date.now() };
-    noteEvent(`pgn: auto-saved ${name}`);
-    return true;
-  } catch (error) {
-    return false;
-  }
+    if (dir) {
+      const file = await dir.getFileHandle(name, { create: true });
+      const writable = await file.createWritable();
+      await writable.write(text);
+      await writable.close();
+      savedFile = true;
+    }
+  } catch (error) { /* folder is optional; the archive already holds the game */ }
+  if (!archived && !savedFile) return false;
+  state.pgnAuto = { name, at, archived, savedFile };
+  noteEvent(`pgn: ${savedFile ? 'auto-saved' : 'archived'} ${name}`);
+  return true;
 }
 
 // The AUTO chip and Alt+Shift+A can only resume. There is no path that turns the
@@ -15906,6 +16072,7 @@ const panel = new WraithPanel(cfg, {
   copyPgn,
   copyAnnotated: copyAnnotatedPgn,
   exportPgn,
+  copyArchive,
   hide: () => panel.toggleHidden(),
   refresh: () => refreshPanel(),
   settingsChanged,
@@ -15917,7 +16084,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|day copied|backup copied|restored |restore failed|clipboard is empty|no saved data to copy yet|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|day copied|backup copied|archive copied|restored |restore failed|clipboard is empty|no saved data to copy yet|no archived games yet|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

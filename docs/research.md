@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 84 files | 638 tests in 84 files (most of them boot the whole script) |
+| Tests | 85 files | 643 tests in 85 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -999,3 +999,21 @@ Move. All of them lean on engine strength, delay ranges and overlays. None of th
 lets the player tune how fast the RGB skin turns its hue, so 1.133.0 adds that:
 `rgb: normal` cycles the RGB cycle normal (6 s) -> fast (3 s) -> slow (12 s) in the
 Theme card.
+
+## Hands-off PGN archive (2026-12-22)
+
+Compared the free and paid tools in the niche before 1.135.0 (full table and
+links in `docs/research/round-1.135.0.md`): A.C.A.S
+(<https://github.com/Psyyke/A.C.A.S>), ChessBot
+(<https://github.com/bariskisir/ChessBot>), chessbot.dev
+(<https://www.chessbot.dev/>), Chess Assist (Chrome Web Store), ChessSolve
+(<https://chesssolve.com/>), Chessify (<https://chessify.me/pricing>),
+ChessBase '27 (<https://cb27.chessbase.com/?lang=en>) and chess.com's own
+engines (<https://support.chess.com/en/articles/9462780-how-do-the-chess-engines-on-chess-com-work>).
+The auto-play extensions end the loop at the next game; none keeps a local
+archive of finished games with no folder setup. 1.135.0 closes that last manual
+step: every finished game is archived per account in browser storage
+(`chess-wraith-pgn-archive-v1:<account>`, 40 games / 600,000 characters cap,
+duplicates replaced, same-minute names suffixed `-2.pgn`), a previously granted
+PGN folder still receives a silent copy, and the Info **PGN archive** card shows
+`N games · K KB` with `copy archive`.
