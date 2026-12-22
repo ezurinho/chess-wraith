@@ -41,10 +41,13 @@ The release carries `chess-wraith.user.js`, `chess-wraith.meta.js`, `update.json
 
 ## Run from source
 
+Node.js 22 or newer is required (`engines` in `package.json`).
+
 ```bash
 npm ci
 npm run build
 npm run check
+npm run test:coverage   # unit tests with the coverage thresholds from package.json
 ```
 
 `npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English gate, the build check, lint, the unit tests, the README check, the browser harness and the release check. The browser harness needs a local Chrome or Chromium.
