@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 87 files | 653 tests in 87 files (most of them boot the whole script) |
+| Tests | 88 files | 673 tests in 88 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1031,3 +1031,18 @@ the score in the verdict header, a segmented tab rail with a sliding thumb,
 a Theme card with a tools row over seven swatches, 10-13.5 px type, tabular
 numbers, 2 px focus rings and a 4.5:1 dark palette. Motion stays on transform
 and opacity and stops under `prefers-reduced-motion`.
+
+## Verified auto-update (2026-12-22)
+
+Read the Tampermonkey header and changelog, the GitHub release asset digest
+notes and the auto-update security design before 1.137.0 (links in
+`docs/research/round-1.137.0.md`). The old updater read the release tag and
+`update.json`, but it never downloaded the userscript or hashed it: "verified"
+only meant the manifest version matched the tag, and the install link showed
+even when it did not. 1.137.0 makes the update fail closed: the highest version
+with a real tag manifest wins, the file is downloaded from the tag, and the
+size, SHA-256, GitHub asset digest and `@name` / `@version` header must all
+match before the pill and the install link appear. Tampermonkey still does the
+silent install from `@updateURL` / `@downloadURL`; the verified link is the
+fallback. `npm run build` now writes `SHA256SUMS.txt` from the same bytes, and
+`tools/ship.js` uploads it with the release.

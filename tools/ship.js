@@ -78,7 +78,7 @@ async function waitForCdn(v) {
   run('git', ['tag', '-a', `v${version}`, '-m', `chess-wraith ${version}`]);
   run('git', ['push', 'origin', 'main']);
   run('git', ['push', 'origin', `v${version}`]);
-  run('gh', ['release', 'create', `v${version}`, 'chess-wraith.user.js', 'chess-wraith.meta.js', 'update.json', '--title', title, '--notes-file', '.release-notes.md']);
+  run('gh', ['release', 'create', `v${version}`, '--verify-tag', 'chess-wraith.user.js', 'chess-wraith.meta.js', 'update.json', 'SHA256SUMS.txt', '--title', title, '--notes-file', '.release-notes.md']);
   const cdn = await waitForCdn(version);
   const url = `https://github.com/ezurinho/chess-wraith/releases/tag/v${version}`;
   console.log(`\nship: ${url}`);

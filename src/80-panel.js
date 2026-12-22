@@ -3948,23 +3948,25 @@ class WraithPanel {
     const latest = String(v.updateLatest || '');
     const installed = String(v.version || VERSION);
     const newer = versionNewer(latest, installed);
+    const verifyError = String(v.updateVerifyError || '');
+    const ready = newer && Boolean(v.updateVerified);
     const tag = newer ? latest : installed;
     const releaseBase = `https://github.com/${UPDATE_REPO}/releases`;
-    // The pill only shows when a newer release really exists. Up to date, a
-    // failed check or no answer yet leaves it hidden; the Info card keeps the
-    // manual check and the state line.
-    this.el.update.hidden = !newer;
-    this.el.update.querySelector('span').textContent = newer ? latest : 'updates';
-    this.el.update.title = newer
-      ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
+    // The pill and the install link only show when a newer release exists and
+    // its bytes were verified (size, SHA-256, GitHub digest and @version). A
+    // failed check or a failed verification leaves both hidden; the Info card
+    // keeps the state line and the manual check.
+    this.el.update.hidden = !ready;
+    this.el.update.querySelector('span').textContent = ready ? latest : 'updates';
+    this.el.update.title = ready
+      ? `Download v${latest} (SHA-256 verified)`
       : 'check for updates';
-    this.el.update.setAttribute('aria-label', newer ? `Update available: v${latest}` : 'check for updates');
-    this.el.update.dataset.newer = newer ? 'true' : 'false';
-    this.el.updateInstall.hidden = !newer;
+    this.el.update.setAttribute('aria-label', ready ? `Update available: v${latest}` : 'check for updates');
+    this.el.update.dataset.newer = ready ? 'true' : 'false';
+    this.el.updateInstall.hidden = !ready;
     this.el.updateInstall.textContent = `install v${latest}`;
-    // The release API names the asset it published; a release without the
-    // matching asset (or a cached notice from before) falls back to the
-    // latest/download path, which GitHub redirects to the tag.
+    // The release API names the asset it published; when the API was rate
+    // limited, the raw tag copy that was verified is the install link.
     this.el.updateInstall.href = String(v.updateUrl || '') || `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
     this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
     // The short changelog stays under the rows: one line, no modal.
@@ -3976,20 +3978,22 @@ class WraithPanel {
     this.el.updateVerified.textContent = v.updateVerified && manifest ? 'verified' : 'unverified';
     this.el.updateVerified.title = v.updateVerified && manifest
       ? `${manifest.file} · ${manifest.size} bytes · sha256 ${manifest.sha256.slice(0, 16)}…`
-      : 'No valid update.json for the latest release';
+      : 'No valid update.json for this release';
     this.el.checked.textContent = v.updateAt ? formatAge(Date.now() - v.updateAt) : 'never';
     this.el.updateState.textContent = v.updateChecking
       ? 'checking…'
       : v.updateError
         ? `failed · ${v.updateError}`
-        : newer
-          ? (v.updateVerified ? 'newer · verified' : 'newer · unverified')
-          : latest
-            ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
-            : 'not checked';
+        : verifyError
+          ? `verify failed · ${verifyError}`
+          : newer
+            ? (v.updateVerified ? 'newer · verified' : 'newer · unverified')
+            : latest
+              ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
+              : 'not checked';
     this.el.updateState.dataset.state = v.updateChecking
       ? 'checking'
-      : v.updateError
+      : v.updateError || verifyError
         ? 'bad'
         : newer
           ? 'warn'

@@ -18,6 +18,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'chess-wraith.user.js');
 const META = path.join(ROOT, 'chess-wraith.meta.js');
 const MANIFEST = path.join(ROOT, 'update.json');
+const SUMS = path.join(ROOT, 'SHA256SUMS.txt');
 // The launcher embeds this copy with go:embed. It must carry the same bytes as
 // the published userscript, or a direct `go build` ships the old script.
 const LAUNCHER = path.join(ROOT, 'launcher', 'assets', 'userscript.js');
@@ -74,14 +75,28 @@ function manifest(text) {
   }, null, 2)}\n`;
 }
 
+// The checksum file is generated from the exact bytes written above, so a
+// release cannot ship a stale SHA256SUMS.txt beside a new bundle.
+function sums(text, meta, update) {
+  const hash = (value) => crypto.createHash('sha256').update(Buffer.from(value, 'utf8')).digest('hex');
+  return [
+    `${hash(text)}  ${path.basename(SCRIPT)}`,
+    `${hash(meta)}  ${path.basename(META)}`,
+    `${hash(update)}  ${path.basename(MANIFEST)}`,
+    ''
+  ].join('\n');
+}
+
 function main() {
   const next = bundle();
   const meta = metaHeader(next);
   const update = manifest(next);
+  const checksums = sums(next, meta, update);
   const check = process.argv.includes('--check');
   const current = fs.existsSync(SCRIPT) ? normalize(fs.readFileSync(SCRIPT, 'utf8')) : '';
   const currentMeta = fs.existsSync(META) ? normalize(fs.readFileSync(META, 'utf8')) : '';
   const currentManifest = fs.existsSync(MANIFEST) ? normalize(fs.readFileSync(MANIFEST, 'utf8')) : '';
+  const currentSums = fs.existsSync(SUMS) ? normalize(fs.readFileSync(SUMS, 'utf8')) : '';
   const currentLauncher = fs.existsSync(LAUNCHER) ? normalize(fs.readFileSync(LAUNCHER, 'utf8')) : '';
 
   if (check) {
@@ -97,6 +112,10 @@ function main() {
       console.error('update.json is stale: run `npm run build`');
       process.exit(1);
     }
+    if (currentSums !== checksums) {
+      console.error('SHA256SUMS.txt is stale: run `npm run build`');
+      process.exit(1);
+    }
     // The copy is generated during the launcher build; a clean checkout has
     // none. When it is present, a mismatch is still a failed check.
     if (currentLauncher && currentLauncher !== next) {
@@ -110,6 +129,7 @@ function main() {
   fs.writeFileSync(SCRIPT, next);
   fs.writeFileSync(META, meta);
   fs.writeFileSync(MANIFEST, update);
+  fs.writeFileSync(SUMS, checksums);
   fs.mkdirSync(path.dirname(LAUNCHER), { recursive: true });
   fs.writeFileSync(LAUNCHER, next);
   console.log(`wrote chess-wraith.user.js (${Buffer.byteLength(next, 'utf8')} bytes)`);
