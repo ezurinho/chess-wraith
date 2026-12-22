@@ -1,16 +1,16 @@
 # Verify CHESS WRAITH
 
-1. Install 1.101.88 and open `https://www.chess.com/play/online`.
-2. Open the panel. It must open in **Paper**: warm off-white stock, dark ink and one deep green accent. The four view controls must say **Live**, **Tune**, **Info** and **Stats**. No view is a symbol alone.
-3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.101.88`.
+1. Install 1.136.0 and open `https://www.chess.com/play/online`.
+2. Open the panel. It must open in **Carbon** (dark): a dark green-black surface, one green accent, a state pill in the header (`playing`, `thinking`, `paused` or `offline`) and the four view controls **Live**, **Tune**, **Info** and **Stats** in a segmented rail with a thumb that slides to the active tab. No view is a symbol alone.
+3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.136.0`.
 4. Open Info, then **Check my setup**.
 5. The first line must show the version you installed.
 6. **Browser** must say `Connected` and a move count above zero.
 7. **Account** must show your name. If it says `Not signed in`, sign in on Chess.com.
 8. **Data needed** must say `Nothing.` If it asks for a board, open a game. If it reports the engine offline, reload the tab.
 9. **Last error** must say `None recorded`. Any other text is the error you should send. The ten rows must stay the same.
-10. Open Live. The **Position** strip must show one sentence, a white/black bar, the leading side and the exact score. With no score it must say `Open a game to read the position.` or `Reading`; it must not show `0.00`. With `+1.20` it must name White and `clearly better`. A mate must name the side and the count. If the engine is offline, the strip must say `Offline`.
-11. The **Eval** number must match the score in the strip. A missing score is `–`, not zero.
+10. Open Live. The **Position** card must show the leading side, the exact score, a white-on-black evaluation bar with `white` / `black` ends and one sentence. With no score it must say `Open a game to read the position.` or `Reading`; it must not show `0.00`. With `+1.20` it must name White and `clearly better`. A mate must name the side and the count. If the engine is offline, the card must say `Offline`. The explain line under the sentence hides when it would repeat the same words.
+11. The **Eval** number must match the score in the card. A missing score is `–`, not zero. A new score bumps the number for a moment.
 12. Open Stats. **Rating path** must show a line, the start, the peak and the current rating from the games you saved. A game with no rating is skipped; it never becomes a zero.
 13. The **Length** card must show three bars: under 20, 20–39 and 40+ full moves. Each bar shows the score in that band, and the line above names the best band and its score. A game with no move count is not a bar. Hover a bar to see its game count.
 14. The **Next study** band must name the opening with the highest loss per move that has at least two games. Press **Study this**: the Opening select shows that opening, the form chart and rating path keep only those games, and a **Filtered to** line appears. Press **clear filter** to return to all games. With no such opening, the band asks for two games and the button stays disabled.
@@ -28,7 +28,7 @@
 4. A draw is half a point. A game with no result or no saved time is not a game.
 5. With fewer than six sessions the bars fill from the right; an empty slot shows a dash.
 6. `node --test tests/unit/session-report.test.js` covers the gap, the draw, the last six bars, the empty archive and the doctor row.
-20. Set the browser width to 360 px. The four word tabs must stay on one row, the Position strip must wrap its score under the sentence, the verdict must not overlap the Eval hero, and no card may scroll sideways. The check `the panel and the verdict hold 360 px without overlap` writes `docs/screenshots/panel-360x800.png` and `docs/screenshots/stats-360x800.png` from a real Chromium viewport.
+20. Set the browser width to 360 px. The state pill hides, the chips stay on one row, Simple mode shows one full-width Live tab, the verdict must not overlap the Eval hero, and no card may scroll sideways. The check `the panel and the verdict hold 360 px without overlap` writes `docs/screenshots/panel-360x800.png` and `docs/screenshots/stats-360x800.png` from a real Chromium viewport.
 
 ## Blocks (1.101.86)
 
