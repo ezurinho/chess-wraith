@@ -4147,6 +4147,75 @@ check('round 140: the threat rings paint on the board and the Plan row shows', a
   await page.resetViewport();
 });
 
+check('round 141: the RGB speed sets the hue cycle and the chips fit 328 px', async (page) => {
+  await page.navigate();
+  const before = await page.evaluate('ChessWraith.config.theme');
+  const speed = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.cfg.theme = 'rgb';
+    p.setTheme('rgb');
+    const read = () => {
+      const cs = getComputedStyle(p.panel);
+      return {
+        speed: p.panel.dataset.rgbSpeed,
+        period: cs.getPropertyValue('--nt-hue-period').trim(),
+        duration: cs.animationDuration,
+        label: p.el.rgbSpeed.textContent
+      };
+    };
+    const normal = read();
+    p.el.rgbSpeed.click();
+    const fast = read();
+    p.el.rgbSpeed.click();
+    const slow = read();
+    p.el.rgbSpeed.click();
+    const back = read();
+    p.cfg.theme = ${JSON.stringify(before)};
+    p.setTheme(${JSON.stringify(before)});
+    return { normal, fast, slow, back };
+  })()`);
+  assert.equal(speed.normal.speed, 'normal');
+  assert.equal(speed.normal.period, '6s');
+  assert.match(speed.normal.duration, /6s/, `normal cycle: ${speed.normal.duration}`);
+  assert.equal(speed.fast.speed, 'fast');
+  assert.equal(speed.fast.period, '3s');
+  assert.match(speed.fast.duration, /3s/, `fast cycle: ${speed.fast.duration}`);
+  assert.equal(speed.slow.speed, 'slow');
+  assert.equal(speed.slow.period, '12s');
+  assert.match(speed.slow.duration, /12s/, `slow cycle: ${speed.slow.duration}`);
+  assert.equal(speed.back.speed, 'normal');
+  assert.equal(speed.back.label, 'rgb: normal');
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const chips = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const row = p.panel.querySelector('.chips');
+    const box = p.panel.getBoundingClientRect();
+    const pace = p.el.clock.getBoundingClientRect();
+    const last = p.el.mode.getBoundingClientRect();
+    return {
+      vw: window.innerWidth,
+      panelWidth: box.width,
+      panelRight: box.right,
+      paceRight: pace.right,
+      paceWidth: pace.width,
+      lastRight: last.right,
+      overflow: row.scrollWidth - row.clientWidth
+    };
+  })()`);
+  assert.equal(chips.vw, 360, 'the screen is really 360 px');
+  assert.equal(Math.round(chips.panelWidth), 328, 'the panel keeps the seeded width');
+  assert.ok(chips.overflow <= 1, `the chips row fits 328 px: ${chips.overflow}`);
+  assert.ok(chips.lastRight <= chips.panelRight, 'the view chip stays inside the panel');
+  assert.ok(chips.paceRight <= chips.panelRight - 8, 'the clock pill stays inside the panel');
+  assert.ok(chips.paceWidth >= 16, 'the clock pill keeps a visible size');
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

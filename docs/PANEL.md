@@ -6,19 +6,33 @@ jump to the first and last, and the last view is remembered across reloads.
 
 ## Look
 
-The panel is a small scoresheet HUD. The header has the knight mark, the
-engine and version line, a state pill (`playing`, `thinking`, `paused` or
-`offline`) and the Stop, Min and Hide buttons. Under it sits one row of chips:
-AUTO, AFK, LEGIT, VIEW and the clock. The four views live in a segmented rail
-with a thumb that slides to the active tab.
+The panel is a calm scoresheet HUD. It uses one accent, a four-step surface
+ladder (canvas, card, control, inset), hairline borders and no shadow. The
+header has the knight mark, the engine and version line, a state pill
+(`playing`, `thinking`, `paused` or `offline`) and the Stop, Min and Hide
+buttons. The state pill is neutral with a coloured dot; only the running state
+tints the pill. Under it sits one row of chips: AUTO, AFK, LEGIT, VIEW and the
+clock. AUTO is amber when paused, AFK and VIEW are accent tint when on, LEGIT
+is a quiet badge with a small green dot, and the clock sits in a small mono
+pill. At 380 px and below the chips shrink so the row still fits a 328 px
+panel. The four views live in a segmented rail with a thumb that slides to the
+active tab.
 
 The Live view starts with the move strip, then the verdict card: the side
 name, the score, a white-on-black evaluation bar with a centre tick and
-`white` / `black` ends, the plain sentence and the move line. The eval number
-bumps when the score changes. Cards are flat with a 1 px border and no accent
-spine. Body text is 12-13.5 px, labels are 10-11 px, and every number uses
-tabular figures. Focus rings are 2 px in the accent colour. All motion stops
-under `prefers-reduced-motion`.
+`white` / `black` ends, the plain sentence and the move line. The loading
+verdict shows a small spinner before its word. The eval number bumps when the
+score changes. Cards are flat with a 1 px border and no accent spine. Body
+text is 12-13.5 px, labels are 10-11 px, and every number uses tabular
+figures. Focus rings are 2 px in the accent colour. All motion stops under
+`prefers-reduced-motion`.
+
+The bottom dock holds the last two events on the inset surface with mono
+timestamps, then the status line and `made by ezur`. The footer leaves room
+for the resize handle, and a warning (for example a tilt stop) wraps to its
+own row only when it has text. The Next study band shows a spinner while the
+saved games are still being read. The RGB skin animates its hue with
+`--nt-hue-period`, so the `rgb: speed` button really sets 6 s, 3 s or 12 s.
 
 | View | What it shows |
 | --- | --- |
