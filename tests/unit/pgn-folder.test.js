@@ -5,10 +5,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { PANEL_FRAGMENTS, BOOT_FRAGMENTS, readSource } = require('./fragments.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const boot = fs.readFileSync(path.join(ROOT, 'src', '90-boot.js'), 'utf8');
-const panel = fs.readFileSync(path.join(ROOT, 'src', '80-panel.js'), 'utf8');
+const boot = readSource(BOOT_FRAGMENTS);
+const panel = readSource(PANEL_FRAGMENTS);
 
 test('export PGN asks once for a folder, remembers it and never uses a download link', () => {
   assert.equal(/a\.download\s*=/.test(boot), false, 'no anchor download attribute');

@@ -17,11 +17,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel));
 const pkg = JSON.parse(read('package.json').toString('utf8'));
 const NEXT = pkg.version.replace(/^(\d+)\.(\d+)\.(\d+)$/, (_, a, b, c) => `${a}.${b}.${Number(c) + 1}`);
 const AHEAD = NEXT.replace(/^(\d+)\.(\d+)\.(\d+)$/, (_, a, b, c) => `${a}.${b}.${Number(c) + 1}`);
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS } = require('./fragments.js');
 const SOURCE = FRAGMENTS.map((name) => read(path.join('src', name)).toString('utf8')).join('\n');
 const VENDOR = {
   'stockfish-19-lite-single.js': read('vendor/stockfish-19-lite-single.js'),

@@ -130,9 +130,11 @@ function versions() {
   // Package version
   var packageVersion = String(pkg.version || '');
 
-  // README badge and release link
+  // README badges and release link
   var badge = readme.match(/version-(\d+\.\d+\.\d+)-/);
   var readmeBadge = badge ? badge[1] : '';
+  var download = readme.match(/Download-v(\d+\.\d+\.\d+)-/);
+  var readmeDownload = download ? download[1] : '';
   var release = readme.match(/releases\/tag\/v(\d+\.\d+\.\d+)/);
   var readmeRelease = release ? release[1] : '';
 
@@ -147,6 +149,7 @@ function versions() {
     lockRoot: String((lock.packages && lock.packages[''] && lock.packages[''].version) || ''),
     manifest: String(manifest.version || ''),
     readmeBadge: readmeBadge,
+    readmeDownload: readmeDownload,
     readmeRelease: readmeRelease
   };
 }
@@ -227,6 +230,7 @@ function setVersion(next) {
   configSource = configSource.replace(/chess-wraith@v\d+\.\d+\.\d+\/vendor/, 'chess-wraith@v' + next + '/vendor');
   pkg = pkg.replace(/("version":\s*")[^"]+(")/, '$1' + next + '$2');
   readme = readme.replace(/version-\d+\.\d+\.\d+-/, 'version-' + next + '-');
+  readme = readme.replace(/Download-v\d+\.\d+\.\d+-/, 'Download-v' + next + '-');
   readme = readme.replace(/releases\/tag\/v\d+\.\d+\.\d+/g, 'releases/tag/v' + next);
 
   writeFile(FILES.headerSource, header);

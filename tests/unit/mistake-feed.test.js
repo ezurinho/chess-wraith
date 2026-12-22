@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadFragments } = require('./helpers');
+const { PANEL_FRAGMENTS, readSource } = require('./fragments.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
@@ -102,7 +103,7 @@ test('the mistake feed is empty without data and respects its cap', () => {
 });
 
 test('the panel paints the Time trouble row and the Mistakes to review card', () => {
-  const panel = read('80-panel.js');
+  const panel = readSource(PANEL_FRAGMENTS);
   assert.match(panel, /<span>Time trouble<\/span><b data-el="reviewTimeTrouble">–<\/b>/, 'the review card carries the Time trouble row');
   assert.match(panel, /<span class="card-t">Mistakes to review<\/span><span class="card-s">your moves<\/span>/, 'Stats carries the Mistakes to review card');
   assert.match(panel, /data-el="mistakeFeed" aria-label="No marked mistakes yet"/);

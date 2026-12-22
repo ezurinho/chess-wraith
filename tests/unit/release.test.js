@@ -126,7 +126,9 @@ function releaseFixture(t) {
     packages: { '': { name: 'chess-wraith', version: VERSION } }
   }, null, 2));
   write('update.json', JSON.stringify({ version: VERSION }, null, 2));
-  write('README.md', `[![version](https://img.shields.io/badge/version-${VERSION}-green.svg)]` +
+  write('README.md', `[![Download](https://img.shields.io/badge/Download-v${VERSION}-blue.svg)]` +
+    `(https://github.com/ezurinho/chess-wraith/releases/latest) · ` +
+    `[![version](https://img.shields.io/badge/version-${VERSION}-green.svg)]` +
     `(https://github.com/ezurinho/chess-wraith/releases/tag/v${VERSION})\n`);
   write('CHANGELOG.md', `# Changelog\n\n## ${VERSION} - 2026-01-01\n\n- First release.\n`);
   // The notes are untracked in the real repo, like they are here.
@@ -257,6 +259,10 @@ test('a changed script bumps and republishes the notes', (t) => {
     fs.readFileSync(fixture.changelog, 'utf8').includes('## 1.0.1 '),
     'a bump adds its changelog entry'
   );
+  const readme = fs.readFileSync(path.join(fixture.root, 'README.md'), 'utf8');
+  assert.ok(readme.includes('Download-v1.0.1-'), 'a bump rewrites the download badge');
+  assert.ok(readme.includes('version-1.0.1-'), 'a bump rewrites the version badge');
+  assert.ok(readme.includes('releases/tag/v1.0.1'), 'a bump rewrites the release link');
 });
 
 test('test commits stay out of the release notes', (t) => {

@@ -1,6 +1,6 @@
 # src/
 
-One IIFE, fifteen fragments, concatenated in this order by `tools/build.js`.
+One IIFE, twenty-five fragments, concatenated in this order by `tools/build.js`.
 
 | Fragment | Owns | Does not |
 | --- | --- | --- |
@@ -17,8 +17,18 @@ One IIFE, fifteen fragments, concatenated in this order by `tools/build.js`.
 | `62-report.js` | Per-account game report and the twenty-game history. | Decide moves. |
 | `65-afk.js` | Rematch choice, next-game delay, keep-alive audio. | Know the game state. |
 | `70-input.js` | Synthetic pointer input (click and drag) and the landed-move check. | Decide legal moves. |
-| `80-panel.js` | Closed Shadow DOM panel, CSS, views, settings handlers. | Read the board. |
-| `90-boot.js` | Orchestrator: scan → tracker → engine → delay → play → verify, AFK, hotkeys, account rating, debug API. | Contain business rules. |
+| `80-panel-css.js` | Panel styles: tokens, seven themes, layout, motion. | Read the board or hold state. |
+| `81-panel-html.js` | Panel icons and markup. | Read the board or hold state. |
+| `82-panel.js` | Closed Shadow DOM panel: views, paint, settings handlers, drag and resize. | Read the board. |
+| `90-boot.js` | Account settings, state, rating, openings, pace, opening helpers. | Read the board. |
+| `91-update.js` | Debug flag and update check (release, manifest, hash, digest). | Play moves. |
+| `92-rematch.js` | Debug API, timers, move retry, rematch, session limits, AFK, event history. | Choose moves. |
+| `93-status.js` | `statusView` and `refreshPanel`: the one view the panel paints. | Decide moves. |
+| `94-auto.js` | Losses, analyze, opening probe, refine, `scheduleAutoMove`. | Click the board. |
+| `95-play.js` | Improvised moves, `armAutoMove`, `playMove`, `playNow`. | Read the board. |
+| `96-scan.js` | Scan loop, page ticker, board observer, stop, hotkeys. | Choose moves. |
+| `97-copy.js` | Report, copy, backup and PGN helpers. | Choose moves. |
+| `98-boot.js` | Resume, settings handlers, panel wiring, tab lease, boot. | Contain business rules. |
 
 The rules engine is the only fragment with no DOM dependency and the only one
 with a `module.exports` guard, which is why the tests can `require` it directly.

@@ -15,11 +15,7 @@ const { bootSource } = require('./harness');
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
 const api = loadFragments(['65-afk.js'], '{ dayCopyText }');
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS, PANEL_FRAGMENTS, readSource } = require('./fragments.js');
 
 test('dayCopyText builds one line with the day, the games and the score', () => {
   assert.equal(
@@ -49,7 +45,7 @@ test('no finished game or a bad date never copies an invented line', () => {
 });
 
 test('the copy day button lives in the Session card and copies the live day', async () => {
-  const panel = read('80-panel.js');
+  const panel = readSource(PANEL_FRAGMENTS);
   const tune = panel.slice(panel.indexOf('<div class="view v-tune">'));
   const sessionCard = tune.slice(tune.indexOf('<span class="card-t">Session</span><span class="card-s">next game, never rematch</span>'));
   const card = sessionCard.slice(0, sessionCard.indexOf('</div>\r\n        <div class="card">') > 0 ? sessionCard.indexOf('</div>\r\n        <div class="card">') : sessionCard.indexOf('</div>\n        <div class="card">'));

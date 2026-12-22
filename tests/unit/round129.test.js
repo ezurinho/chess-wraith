@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadFragments } = require('./helpers');
+const { BOOT_FRAGMENTS, readSource } = require('./fragments.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
@@ -38,7 +39,7 @@ test('the AFK line counts down while a next-game timer is armed', () => {
 });
 
 test('the boot wires the timer timestamp into the view and repaints on the tick', () => {
-  const boot = read('90-boot.js');
+  const boot = readSource(BOOT_FRAGMENTS);
   assert.ok(boot.includes('nextGameAt: 0,'));
   assert.ok(boot.includes('nextInMs: state.nextGameAt ? state.nextGameAt - Date.now() : 0,'));
   assert.ok(boot.includes('state.nextGameAt = Date.now() + wait;'));

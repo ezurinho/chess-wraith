@@ -3,7 +3,7 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.136.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.138.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.138.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.138.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.138.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.138.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
@@ -94,6 +94,8 @@ npm run test:coverage   # unit tests with the coverage thresholds from package.j
 - It does not handle passwords or bypass chess.com rules.
 - It does not upload positions, games or telemetry. The engine and the board reader run locally. It reads public Chess.com data (your rating, your public game archive and the rival's public games) through the documented public API, one request at a time.
 - It does not promise a rating, a win or undetected play.
+
+Read [docs/LIMITS.md](docs/LIMITS.md) for the engine limits and the ban risk in plain words.
 
 Using automation on chess.com can get the account banned. Use an account you are willing to lose.
 Remove the script in Tampermonkey; site settings stay in local storage until you clear site data. MIT license.

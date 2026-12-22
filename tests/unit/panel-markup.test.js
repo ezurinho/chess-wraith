@@ -8,7 +8,7 @@ const path = require('node:path');
 // The panel binds `[data-el]` to `this.el[name]`, so two elements sharing a
 // name means one of them silently stops updating — exactly what happened to
 // the Build card when the Updates card was added.
-const source = fs.readFileSync(path.join(__dirname, '..', '..', 'src', '80-panel.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', '..', 'src', '81-panel-html.js'), 'utf8');
 
 test('every data-el name is bound exactly once', () => {
   const names = [...source.matchAll(/data-el="([^"]+)"/g)].map((m) => m[1]);

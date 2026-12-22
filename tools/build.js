@@ -37,8 +37,18 @@ const MODULES = [
   '62-report.js',
   '65-afk.js',
   '70-input.js',
-  '80-panel.js',
-  '90-boot.js'
+  '80-panel-css.js',
+  '81-panel-html.js',
+  '82-panel.js',
+  '90-boot.js',
+  '91-update.js',
+  '92-rematch.js',
+  '93-status.js',
+  '94-auto.js',
+  '95-play.js',
+  '96-scan.js',
+  '97-copy.js',
+  '98-boot.js'
 ];
 
 const normalize = (text) => text.replace(/\r\n?/g, '\n');

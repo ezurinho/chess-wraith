@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadFragments } = require('./helpers');
 const { bootSource } = require('./harness');
+const { ALL_FRAGMENTS } = require('./fragments.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const API = loadFragments(
@@ -170,11 +171,7 @@ test('the queue text is the due-first checklist and stays empty without drills',
 });
 
 test('the panel paints the forecast, saves the log and the copy button is wired', () => {
-  const fragments = [
-    '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-    '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-    '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-  ];
+  const fragments = ALL_FRAGMENTS;
   const { window, api, stop } = bootSource(fragments.map((name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8')).join('\n'));
   try {
     api.state.autoPlay = false;

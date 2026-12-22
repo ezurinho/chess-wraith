@@ -12,12 +12,7 @@ const { bootSource } = require('./harness');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js',
-  '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js', '65-afk.js', '70-input.js',
-  '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS, PANEL_FRAGMENTS, readSource } = require('./fragments.js');
 const KEY = 'chess-wraith-settings-v1:tester';
 
 function boot(seed) {
@@ -74,7 +69,7 @@ test('a stored advanced choice wins on boot and junk falls back to simple', () =
 });
 
 test('simple hides the other tabs and the advanced cards in the stylesheet', () => {
-  const source = read('80-panel.js');
+  const source = readSource(PANEL_FRAGMENTS);
   assert.match(source, /\.panel\[data-mode="simple"\] \.tab\[data-tab-btn="tune"\],/);
   assert.match(source, /\.panel\[data-mode="simple"\] \.tab\[data-tab-btn="stats"\]\{display:none\}/);
   assert.match(source, /\.panel\[data-mode="simple"\] \.adv-card\{display:none\}/);
