@@ -46,6 +46,11 @@ jobs:
       - run: npm run test:coverage
       - run: npm run test:browser
 
+      # The browser suite rewrites tracked documentation captures at the CI
+      # viewport, which leaves the tree dirty and makes the release guard
+      # refuse to run. Put the committed images back before the release step.
+      - name: Restore documentation images
+        run: git restore --source=HEAD -- docs/renders docs/screenshots
       - name: Prepare the version
         id: prepare
         run: |
