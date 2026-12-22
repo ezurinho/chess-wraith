@@ -189,7 +189,7 @@ function bootSource(source, options = {}) {
   // built bundle closes over its own IIFE and only leaves `ChessWraith` behind.
   const tail = options.export === false
     ? ''
-    : '\n;globalThis.__cw = { state, cfg, engine, panel, scanBoard, boardReport, isGameOverDom, adoptAccountSettings, resumeAuto, heartbeatTab, report: reportText, reportCsv, copyStats, openingShares, openingProbeTarget, statusView, autoSavePgn, selftest: ChessWraith.selftest, Chess, gradedMoveEntry, settleLandedMove, onNewGame, pushMyLoss, notePeakLead, bumpToday, readToday, todayKey, todayLine };';
+    : '\n;globalThis.__cw = { state, cfg, engine, panel, scanBoard, boardReport, isGameOverDom, adoptAccountSettings, resumeAuto, heartbeatTab, report: reportText, reportCsv, copyStats, openingShares, openingProbeTarget, statusView, autoSavePgn, selftest: ChessWraith.selftest, Chess, gradedMoveEntry, settleLandedMove, onNewGame, pushMyLoss, notePeakLead, bumpToday, readToday, todayKey, todayLine, probeOpeningMove, scheduleAutoMove, playNow, playMove, armMoveRetry, clearAutoTimer, clearMoveRetry };';
   vm.runInContext(`${source}\n${tail}`, context, {
     filename: options.filename || 'chess-wraith-boot.js'
   });
