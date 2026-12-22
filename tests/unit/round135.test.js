@@ -20,11 +20,7 @@ const api = loadFragments(['65-afk.js'], `{
   pgnArchiveKey, pgnArchiveSizeText, capPgnArchive, parsePgnArchive,
   addPgnArchive, uniquePgnName, pgnArchiveSummary, pgnArchiveText
 }`);
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS, PANEL_FRAGMENTS, BOOT_FRAGMENTS, readSource } = require('./fragments.js');
 
 test('archive helpers keep newest games, drop junk, dedupe text and cap size', () => {
   assert.equal(api.pgnArchiveKey(' Alice '), 'chess-wraith-pgn-archive-v1:Alice');
@@ -199,8 +195,8 @@ test('an empty archive says so instead of copying nothing', async () => {
 });
 
 test('the archive card, helpers and version ship in the panel and the bundle', () => {
-  const panel = read('80-panel.js');
-  const boot = read('90-boot.js');
+  const panel = readSource(PANEL_FRAGMENTS);
+  const boot = readSource(BOOT_FRAGMENTS);
   assert.ok(panel.includes('data-el="pgnArchiveState"'), 'Info card shows the archive count');
   assert.ok(panel.includes('data-el="copyArchive"'), 'Info card has copy archive');
   assert.ok(panel.includes("on(this.el.copyArchive, 'click'"), 'copy archive is wired');

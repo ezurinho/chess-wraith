@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 90 files | 687 tests in 90 files (most of them boot the whole script) |
+| Tests | 91 files | 689 tests in 91 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1068,3 +1068,37 @@ to 1.e4 and 1.d4, the weakest line with two or more games under 50%, recent
 form and the head-to-head. Archive reads now run one at a time because the
 PubAPI allows serial reads and may answer parallel ones with a 429; the scout
 is cached per account and rival for six hours.
+
+
+## Smaller source files, limits doc and the full auto-play cycle (2026-12-22)
+
+The HOME-3 audit asked for three things after the bug fixes: split the two
+large source files, add an integration test for the scan -> auto-move -> retry
+cycle, and write down the Stockfish WASM limits and the ban risk. 1.139.0 does
+all three.
+
+- **Split with no behavior change.** `src/80-panel.js` (4,535 lines) is now
+  `80-panel-css.js`, `81-panel-html.js` and `82-panel.js`. `src/90-boot.js`
+  (3,585 lines) is now nine fragments from `90-boot.js` to `98-boot.js`, one
+  per job: account and state, update check, rematch and retry, status view,
+  analysis and auto-move, play, scan and hotkeys, copy and PGN, boot wiring.
+  The fragments are joined in order by `tools/build.js`; the built userscript
+  was byte-identical after the split (814,096 bytes, checked with
+  `node tools/build.js --check` before any other edit). Tests now read the
+  fragment list from `tests/unit/fragments.js` instead of repeating it.
+- **Integration test.** `tests/unit/auto-cycle.test.js` boots the whole script
+  in jsdom and drives the real cycle: the boot scan reads the board, the fake
+  engine answers `e2e4`, the move is armed, the click is swallowed, the retry
+  ladder runs the first try plus three retries, gives up with
+  `the board is not taking moves; retrying`, clears `autoMovedFen`, and the
+  next tick arms the same position again. The old bug parked the session
+  forever on `autoMovedFen`; this test fails if that path regresses.
+- **Limits and ban risk.** `docs/LIMITS.md` says in plain words what the
+  engine can do (single-threaded Stockfish 19 Lite WASM NNUE, about 1.7 MB,
+  no `SharedArrayBuffer` on chess.com, measured ~776 kN/s, needs WebAssembly
+  and a pinned download) and what the account risk is (Chess.com Fair Play
+  Policy, 126,000 accounts closed in November 2025, pacing hides nothing).
+  README links it from "What it does not do".
+- **Release badge fix.** `tools/release.js` now checks and rewrites the
+  README `Download-vX.Y.Z` badge too, so it cannot drift from the version
+  badge again (it was stuck at 1.136.0 while the script was 1.138.0).

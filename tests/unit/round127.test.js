@@ -16,11 +16,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
 const api = loadFragments(['65-afk.js'], '{ fullAutoView }');
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS, PANEL_FRAGMENTS, BOOT_FRAGMENTS, readSource } = require('./fragments.js');
 
 function boot(globals) {
   return bootSource(FRAGMENTS.map(read).join('\n'), globals ? { globals } : {});
@@ -171,7 +167,7 @@ test('a folder whose permission lapsed is skipped without a prompt', async () =>
 });
 
 test('the AFK card carries the auto-save switch and the full auto line in both modes', () => {
-  const panel = read('80-panel.js');
+  const panel = readSource(PANEL_FRAGMENTS);
   const afkStart = panel.indexOf('<span class="card-t">AFK</span>');
   const afk = panel.slice(afkStart, panel.indexOf('</div>', panel.indexOf('data-el="fullAuto"', afkStart)));
   assert.ok(afk.includes('data-toggle="autoSavePgn"'), 'switch lives in the AFK card, visible in Simple and Advanced');
@@ -179,6 +175,6 @@ test('the AFK card carries the auto-save switch and the full auto line in both m
   assert.equal([...panel.matchAll(/data-toggle="autoSavePgn"/g)].length, 1, 'one switch only');
   assert.ok(panel.includes('data-el="pgnAuto"'), 'Moves card keeps the auto-save status line');
   assert.match(panel, /on\(this\.el\.pgnAuto\.dataset|this\.el\.pgnAuto\.dataset\.state/, 'pgn status paints the saved state');
-  assert.equal(/a\.download\s*=/.test(read('90-boot.js')), false, 'still never a browser download');
+  assert.equal(/a\.download\s*=/.test(readSource(BOOT_FRAGMENTS)), false, 'still never a browser download');
   assert.ok(read('20-utils.js').includes('merged.autoSavePgn = merged.autoSavePgn !== false'), 'stored false survives a reload, a missing value is on');
 });

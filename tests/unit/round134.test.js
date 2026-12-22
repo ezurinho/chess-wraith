@@ -19,11 +19,7 @@ const api = loadFragments(['20-utils.js'], `{
   BACKUP_SCHEMA, BACKUP_PREFIX, BACKUP_MAX_KEYS, backupBytes, backupSizeText,
   backupOverview, backupPayload, backupText, parseBackup, applyBackup
 }`);
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS, PANEL_FRAGMENTS, BOOT_FRAGMENTS, readSource } = require('./fragments.js');
 
 function fakeStorage(entries = {}) {
   const data = { ...entries };
@@ -168,8 +164,8 @@ test('applyBackup writes keys, keeps existing data and fails closed', () => {
 });
 
 test('the shipped panel and boot wire the Backup card in Info', () => {
-  const panel = read('80-panel.js');
-  const boot = read('90-boot.js');
+  const panel = readSource(PANEL_FRAGMENTS);
+  const boot = readSource(BOOT_FRAGMENTS);
   const info = panel.slice(panel.indexOf('<div class="view v-info">'));
   assert.ok(info.includes('<span class="card-t">Backup</span>'), 'Info has a Backup card');
   assert.ok(info.includes('data-el="backupState"'), 'card shows the saved-key line');

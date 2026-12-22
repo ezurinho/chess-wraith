@@ -22,7 +22,7 @@ const FORBIDDEN = [
 ];
 
 test('the panel and the built userscript carry no gradient or glow', () => {
-  for (const rel of ['src/80-panel.js', 'chess-wraith.user.js']) {
+  for (const rel of ['src/80-panel-css.js', 'chess-wraith.user.js']) {
     const source = read(rel);
     for (const token of FORBIDDEN) {
       assert.equal(source.includes(token), false, `${rel} still carries ${token}`);
@@ -31,7 +31,7 @@ test('the panel and the built userscript carry no gradient or glow', () => {
 });
 
 test('the RGB skin animates one registered hue and stops under reduced motion', () => {
-  for (const rel of ['src/80-panel.js', 'chess-wraith.user.js']) {
+  for (const rel of ['src/80-panel-css.js', 'chess-wraith.user.js']) {
     const source = read(rel);
     assert.match(source, /@property --nt-hue\{syntax:'<number>';inherits:true;initial-value:0\}/,
       `${rel} registers the hue as a number it can animate`);

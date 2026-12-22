@@ -11,11 +11,7 @@ const { bootSource } = require('./harness');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS } = require('./fragments.js');
 
 function boot(editSource = null) {
   let source = FRAGMENTS.map(read).join('\n');
@@ -43,7 +39,7 @@ test('statusView hands the panel a copy of moveLog, not the live array', () => {
     assert.deepEqual(view.moveLog, api.state.moveLog);
     view.moveLog.push({ ply: 2, side: 'b', san: 'e5', loss: 0 });
     assert.equal(api.state.moveLog.length, 1, 'mutating the view does not touch the game log');
-    const bootSourceText = read('90-boot.js');
+    const bootSourceText = read('93-status.js');
     const statusStart = bootSourceText.indexOf('function statusView()');
     const statusEnd = bootSourceText.indexOf('\nfunction refreshPanel()', statusStart);
     const body = bootSourceText.slice(statusStart, statusEnd);

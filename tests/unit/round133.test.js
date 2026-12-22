@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadFragments } = require('./helpers');
+const { PANEL_FRAGMENTS, readSource } = require('./fragments.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
@@ -35,7 +36,7 @@ test('rgbSpeedNext and rgbPeriod clamp junk to normal (6 s)', () => {
 });
 
 test('the RGB skin follows the chosen period and reduced motion still stops it', () => {
-  const panel = read('80-panel.js');
+  const panel = readSource(PANEL_FRAGMENTS);
   assert.ok(panel.includes('--nt-hue-period:6s'), 'rgb block defaults to 6 s');
   assert.match(panel, /nt-rgb-hue var\(--nt-hue-period\) linear infinite/, 'animation uses the period variable');
   assert.ok(panel.includes('.panel[data-theme="rgb"][data-rgb-speed="fast"]{--nt-hue-period:3s}'));
@@ -45,7 +46,7 @@ test('the RGB skin follows the chosen period and reduced motion still stops it',
 });
 
 test('the shipped panel wires the rgb speed button and stores the choice', () => {
-  const panel = read('80-panel.js');
+  const panel = readSource(PANEL_FRAGMENTS);
   const config = read('10-config.js');
   assert.ok(panel.includes('data-el="rgbSpeed"'), 'Theme card has the rgb speed button');
   assert.ok(panel.includes('on(this.el.rgbSpeed, \'click\''), 'button has a click handler');

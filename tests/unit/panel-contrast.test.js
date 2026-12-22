@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const css = fs.readFileSync(path.join(__dirname, '..', '..', 'src', '80-panel.js'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', '..', 'src', '80-panel-css.js'), 'utf8');
 const block = /\.panel\[data-theme="paper"\]\{([\s\S]*?)\n\}/.exec(css);
 if (!block) throw new Error('paper theme block not found');
 

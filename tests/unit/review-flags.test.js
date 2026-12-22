@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadFragments } = require('./helpers');
+const { PANEL_FRAGMENTS, BOOT_FRAGMENTS, readSource } = require('./fragments.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
@@ -118,8 +119,8 @@ test('readReview keeps the marked list and drops junk rows', () => {
 });
 
 test('the panel paints the flagged list and offers export PGN; boot wires it', () => {
-  const panel = read('80-panel.js');
-  const boot = read('90-boot.js');
+  const panel = readSource(PANEL_FRAGMENTS);
+  const boot = readSource(BOOT_FRAGMENTS);
   assert.match(panel, /data-el="reviewFlags"/);
   assert.match(panel, /data-el="exportPgn"/);
   assert.match(panel, /className = 'rfrow'/);

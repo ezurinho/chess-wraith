@@ -1,8 +1,8 @@
 # Verify CHESS WRAITH
 
-1. Install 1.137.0 and open `https://www.chess.com/play/online`.
+1. Install the latest release and open `https://www.chess.com/play/online`.
 2. Open the panel. It must open in **Carbon** (dark): a dark green-black surface, one green accent, a state pill in the header (`playing`, `thinking`, `paused` or `offline`) and the four view controls **Live**, **Tune**, **Info** and **Stats** in a segmented rail with a thumb that slides to the active tab. No view is a symbol alone.
-3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.137.0`.
+3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read the version you installed.
 4. Open Info, then **Check my setup**.
 5. The first line must show the version you installed.
 6. **Browser** must say `Connected` and a move count above zero.
@@ -62,7 +62,7 @@ No real Chess.com game, account or live board was used. The browser harness serv
 
 ## Update proof
 
-1. Install 1.137.0 and open Info. Wait four seconds.
+1. Install the latest release and open Info. Wait four seconds.
 2. **Latest** must read the newest release tag, **Manifest** must say `verified`, and the header pill must show that tag only after the downloaded file passes the size, SHA-256, GitHub digest and `@version` checks.
 3. Press **check now**. The state must show `checking…` with a small spinner, then the same answer. **Checked** must say `just now`.
 4. A failed check must show `failed · ...` in red. A bad hash, a bad digest, a missing tag manifest or a failed download must show `verify failed · ...` in red and hide the pill and the install link.

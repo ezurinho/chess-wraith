@@ -12,12 +12,7 @@ const { bootSource } = require('./harness');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js',
-  '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js', '65-afk.js', '70-input.js',
-  '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS } = require('./fragments.js');
 const KEY = 'chess-wraith-settings-v1:tester';
 
 function boot(seed) {
@@ -98,7 +93,7 @@ test('Alt+1..7 picks each skin by its place in the theme row', () => {
 });
 
 test('every label is lowercase and the motion is cheap', () => {
-  const css = read('80-panel.js');
+  const css = read('80-panel-css.js');
   assert.equal(/text-transform:\s*uppercase/i.test(css), false, 'no uppercase label rule');
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
   assert.match(css, /transition:[^;}]*transform/);

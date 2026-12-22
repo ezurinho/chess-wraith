@@ -13,11 +13,7 @@ const { bootSource } = require('./harness');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
-const FRAGMENTS = [
-  '10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '40-board.js',
-  '45-overlay.js', '50-engine.js', '55-pace.js', '60-analysis.js', '62-report.js',
-  '65-afk.js', '70-input.js', '80-panel.js', '90-boot.js'
-];
+const { ALL_FRAGMENTS: FRAGMENTS } = require('./fragments.js');
 const KEY = 'chess-wraith-settings-v1:tester';
 
 function boot(seed) {
@@ -40,7 +36,7 @@ function contrast(a, b) {
 }
 
 test('the dark carbon palette keeps text and the accent at 4.5:1', () => {
-  const source = read('80-panel.js');
+  const source = read('80-panel-css.js');
   const block = /\.panel,\.panel\[data-theme="carbon"\]\{\n  (--acc:#7fd48a;[\s\S]*?)\n\}/.exec(source);
   assert.ok(block, 'the carbon token block is missing');
   const token = (name) => {
@@ -61,7 +57,7 @@ test('the dark carbon palette keeps text and the accent at 4.5:1', () => {
 });
 
 test('the panel carries the new HUD pieces and keeps motion cheap', () => {
-  const source = read('80-panel.js');
+  const source = read('80-panel-css.js');
   const bundle = fs.readFileSync(path.join(ROOT, 'chess-wraith.user.js'), 'utf8');
   for (const piece of [
     '.state-pill{',
