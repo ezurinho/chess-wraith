@@ -60,6 +60,8 @@ test('the guard rejects a foreign author or committer', () => {
   assert.equal(authorship.checkIdentity('ezurinho', '300234059+ezurinho@users.noreply.github.com'), '');
   assert.equal(authorship.checkIdentity('ezurinho', 'ezurinho@users.noreply.github.com'), '', 'the old email is the same account');
   assert.equal(authorship.checkIdentity('ezur', '300234059+ezurinho@users.noreply.github.com'), '', 'the old display name is the same account');
+  assert.equal(authorship.checkIdentity('ezur', 'olaesteban9@gmail.com'), '', 'the GitHub merge commit email is the same account');
+  assert.match(authorship.checkIdentity('ezur', 'someone@example.com'), /identity/, 'another email is still foreign');
   const message = `fix: one move\n\nSigned-off-by: ${OWNER}`;
   assert.equal(authorship.checkMessage(message), '', 'the owner may sign off');
 });
