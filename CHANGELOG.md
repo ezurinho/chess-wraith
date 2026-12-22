@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.139.0 - 2026-12-22
+
+- **Smaller source files, same script**: `src/80-panel.js` (4,535 lines) is now `80-panel-css.js`, `81-panel-html.js` and `82-panel.js`; `src/90-boot.js` (3,585 lines) is now nine fragments from `90-boot.js` to `98-boot.js`, one per job (account and state, update check, rematch and retry, status view, analysis and auto-move, play, scan and hotkeys, copy and PGN, boot wiring). `tools/build.js` joins them in order. The built userscript was byte-identical after the split (814,096 bytes, `node tools/build.js --check` passed before any other edit). Tests read the fragment list from `tests/unit/fragments.js` instead of repeating it.
+- **Full auto-play cycle test**: `tests/unit/auto-cycle.test.js` boots the whole script and drives scan -> engine answer -> armed move -> swallowed click -> three retries -> give up -> next tick re-arms the same position. It fails if the old `autoMovedFen` hang comes back.
+- **Limits and ban risk doc**: `docs/LIMITS.md` says in plain words what the engine can do (single-threaded Stockfish 19 Lite WASM NNUE, about 1.7 MB, no `SharedArrayBuffer` on chess.com, measured ~776 kN/s, needs WebAssembly and a pinned download) and what the account risk is (Chess.com Fair Play Policy, 126,000 accounts closed in November 2025, pacing hides nothing). README links it from "What it does not do".
+- **Release badge fix**: `tools/release.js` now checks and rewrites the README `Download-vX.Y.Z` badge too, so it cannot drift from the version badge again (it was stuck at 1.136.0 while the script was 1.138.0).
+- **Docs**: `src/README.md` lists the new fragments, `docs/VERIFY.md` steps no longer name an old version, `docs/research.md` records the split, the test and the limits page.
+- **Tests**: full `npm test` 692/692 pass; `npm run test:browser` 62/62 pass in headless Chrome.
+
 ## 1.138.0 - 2026-12-22
 
 - **Pin-aware Threats card**: the Threats card now reads pins and exchanges, not only the cheapest attacker. A pinned piece cannot defend or attack off its pin line, a king cannot take a defended piece, and the loss is the net material of the best capture sequence, so a second attacker or an x-ray defender counts. A new `Pinned` row names your pinned pieces (`knight e2 (to king)`), and a hanging piece that is pinned says `pinned to the king` (or the piece behind it) in its title. Pure helpers `threatPins`, `threatAttackers`, `threatExchange`, `pinnedPieces` and `threatPinSummary` in `src/60-analysis.js`; the `Pinned` row and titles in `src/80-panel.js`; `pins` in `statusView()` in `src/90-boot.js`.
