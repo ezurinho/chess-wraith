@@ -9532,8 +9532,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .chip.afk.on{color:var(--acc-2);background:var(--acc-dim);border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
 .chip.warn{color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 10%,transparent);border-color:color-mix(in srgb,var(--warn) 28%,transparent)}
 .chip .k{color:color-mix(in srgb,currentColor 55%,transparent);margin-right:4px}
-.chip.mode{color:var(--acc-2);border-color:var(--line-strong)}
-.chip.mode[aria-pressed="true"]{color:var(--ink-on-acc);background:var(--acc);border-color:var(--acc)}
 /* Simple is the default view: the eval, the best move, the lines and the
    on/off chips. Advanced opens the other tabs and every card. */
 .panel[data-mode="simple"] .tab[data-tab-btn="tune"],
@@ -10205,8 +10203,8 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="rgb"]{--card:#141019;--surface-2:#1c1624;--surface-3:#0a070e;--track:#2a2136;--line:color-mix(in srgb,var(--acc) 22%,transparent);--line-strong:color-mix(in srgb,var(--acc) 40%,transparent);--ink:#f6f7ff;--ink-2:#d9dcf0;--dim:#a3a6bd;--dim-2:#9a9db4;--nt-hue-period:6s;animation:nt-boot .42s cubic-bezier(.2,.9,.25,1) both,nt-rgb-hue var(--nt-hue-period) linear infinite}
 
 /* Header: mark, name, state, then the three window buttons. */
-.head{padding:12px 14px 10px;gap:8px;align-items:center}
-.head::after{left:14px;right:14px;background:var(--line)}
+.head{padding:12px 14px 8px;gap:8px;align-items:center}
+.head::after{display:none}
 .mark{width:32px;height:32px;border-radius:10px;background:var(--acc-dim);border:1px solid color-mix(in srgb,var(--acc) 30%,transparent);color:var(--acc)}
 .mark svg{width:19px;height:19px}
 .mark .dot{width:8px;height:8px;right:-3px;top:-3px;outline:2px solid var(--bg-lo);background:var(--dim-2)}
@@ -10234,6 +10232,23 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .upd{height:24px;padding:0 8px;font-size:10px;border-radius:999px}
 .upd span{font-size:9.5px;letter-spacing:.03em}
 
+/* Mode bar: the Simple / Advanced switch sits in the header block. */
+.mode-bar{display:flex;align-items:center;gap:10px;padding:0 14px 10px;border-bottom:1px solid var(--line)}
+.mode-toggle{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px 0 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--dim);font:700 10.5px/1 var(--font-ui);letter-spacing:.02em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.mode-toggle:hover{color:var(--ink);border-color:var(--line-strong);background:color-mix(in srgb,var(--acc) 8%,var(--surface-2))}
+.mode-toggle:active{transform:scale(.97)}
+.mode-toggle .mode-k{color:color-mix(in srgb,currentColor 60%,transparent)}
+.mode-toggle .mode-v{color:var(--ink-2)}
+.mode-toggle[aria-pressed="true"]{color:var(--acc-2);background:var(--acc-dim);border-color:color-mix(in srgb,var(--acc) 36%,transparent)}
+.mode-toggle[aria-pressed="true"] .mode-v{color:var(--acc-2)}
+.mode-track{position:relative;flex:none;width:28px;height:16px;border-radius:999px;background:var(--track);border:1px solid var(--line);transition:background .2s,border-color .2s}
+.mode-track i{position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--dim-2);transition:transform .22s cubic-bezier(.34,1.4,.5,1),background .2s}
+.mode-toggle[aria-pressed="true"] .mode-track{background:color-mix(in srgb,var(--acc) 22%,var(--track));border-color:color-mix(in srgb,var(--acc) 50%,transparent)}
+.mode-toggle[aria-pressed="true"] .mode-track i{transform:translateX(12px);background:var(--acc)}
+.mode-hint{flex:1 1 auto;min-width:0;text-align:right;font:600 10px/1.2 var(--font-ui);letter-spacing:.01em;color:var(--dim-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel[data-mode="simple"] .mode-hint::after{content:'eval · best move · lines'}
+.panel[data-mode="advanced"] .mode-hint::after{content:'every card and setting'}
+
 /* Chips: one row of quiet pills. Only the primary action is a solid fill. */
 .chips{display:flex;align-items:center;gap:6px;padding:0 14px 10px;flex-wrap:nowrap}
 .chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--dim);font:700 10.5px/1 var(--font-ui);letter-spacing:.02em;text-transform:lowercase;transition:color .15s,background .15s,border-color .15s,transform .12s}
@@ -10245,8 +10260,6 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .chip.legit{cursor:default;color:var(--dim-2);border-style:solid;background:transparent}
 .chip.legit::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--acc);opacity:.75;flex:none}
 .chip.legit:hover{color:var(--dim-2);border-color:var(--line);background:transparent}
-.chip.mode{color:var(--dim);border-color:var(--line)}
-.chip.mode[aria-pressed="true"]{color:var(--acc-2);background:var(--acc-dim);border-color:color-mix(in srgb,var(--acc) 36%,transparent)}
 .chip.auto:not(.on){color:var(--ink-warn);border-color:color-mix(in srgb,var(--warn) 34%,transparent);background:color-mix(in srgb,var(--warn) 8%,var(--surface-2))}
 .chip-dot{width:6px;height:6px;border-radius:50%;background:var(--dim-2);flex:none}
 .chip.on .chip-dot{background:var(--acc)}
@@ -10364,7 +10377,7 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .info-row a{color:var(--acc-2);text-decoration:none;border-bottom:1px dotted color-mix(in srgb,var(--acc) 55%,transparent)}
 .info-row a:hover{color:var(--acc)}
 
-.set{padding:7px 0;gap:10px;border-bottom:1px solid color-mix(in srgb,var(--ink) 6%,transparent)}
+.set{padding:6px 0;gap:10px;border-bottom:1px solid color-mix(in srgb,var(--ink) 6%,transparent)}
 .set-lbl{font:500 12px/1.35 var(--font-ui);color:var(--ink-2)}
 .set-lbl i{font-size:10px;color:var(--dim-2);letter-spacing:.01em;margin-top:1px}
 .set-val{gap:8px}
@@ -10473,6 +10486,15 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .resize:hover,.resize:focus-visible{opacity:1;border-color:var(--acc)}
 
 /* Paper: the same layout on warm stock with dark ink. */
+.panel[data-theme="paper"] .mode-toggle{background:var(--surface-2);border-color:var(--line);color:var(--dim)}
+.panel[data-theme="paper"] .mode-toggle:hover{background:var(--acc-dim);color:var(--acc);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .mode-toggle[aria-pressed="true"]{background:var(--acc-dim);color:var(--acc);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .mode-toggle[aria-pressed="true"] .mode-v{color:var(--acc)}
+.panel[data-theme="paper"] .mode-track{background:var(--track);border-color:var(--line-strong)}
+.panel[data-theme="paper"] .mode-track i{background:#8f998f}
+.panel[data-theme="paper"] .mode-toggle[aria-pressed="true"] .mode-track{background:var(--acc-dim);border-color:var(--acc)}
+.panel[data-theme="paper"] .mode-toggle[aria-pressed="true"] .mode-track i{background:var(--acc)}
+.panel[data-theme="paper"] .mode-hint{color:var(--dim)}
 .panel[data-theme="paper"] .state-pill{background:var(--surface-2);border-color:var(--line);color:var(--ink-2)}
 .panel[data-theme="paper"] .state-pill[data-state="running"]{color:var(--acc);background:var(--acc-dim);border-color:var(--line-strong)}
 .panel[data-theme="paper"] .state-pill[data-state="paused"]{color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface-2));border-color:color-mix(in srgb,var(--warn) 34%,var(--line))}
@@ -10486,7 +10508,6 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .chip.afk.on{color:var(--acc);background:var(--acc-dim);border-color:var(--line-strong)}
 .panel[data-theme="paper"] .chip.legit{background:transparent;color:var(--dim-2);border-color:var(--line)}
 .panel[data-theme="paper"] .chip.legit::before{background:var(--acc)}
-.panel[data-theme="paper"] .chip.mode[aria-pressed="true"]{color:var(--acc);background:var(--acc-dim);border-color:var(--line-strong)}
 .panel[data-theme="paper"] .chip.auto:not(.on){color:var(--ink-warn);background:color-mix(in srgb,var(--warn) 8%,var(--surface-2));border-color:color-mix(in srgb,var(--warn) 40%,var(--line))}
 .panel[data-theme="paper"] .pace{background:var(--surface-2);border-color:var(--line);color:var(--dim)}
 .panel[data-theme="paper"] .tabs{background:var(--surface-3);border-color:var(--line)}
@@ -10521,7 +10542,8 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
   .state-pill{display:none}
-  .head{padding:12px 12px 10px;gap:7px}
+  .head{padding:12px 12px 8px;gap:7px}
+  .mode-bar{padding:0 12px 10px}
   .chips{padding:0 12px 10px;gap:4px}
   .chip{height:25px;padding:0 8px;font-size:10px;gap:4px}
   .pace{padding:3px 5px;font-size:9.5px;min-width:22px}
@@ -10538,9 +10560,15 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
   .mark{width:28px;height:28px}
   .title{font-size:13px}
   .txtbtn{height:26px;padding:0 7px;font-size:10px}
-  .chips{padding:0 10px 8px;gap:3px}
-  .chip{height:24px;padding:0 6px;font-size:9.5px;gap:4px}
-  .pace{padding:2px 4px;font-size:9px;min-width:18px}
+  .mode-bar{padding:0 10px 8px;gap:8px}
+  .mode-toggle{height:26px;padding:0 8px 0 6px;font-size:10px;gap:6px}
+  .mode-track{width:26px;height:15px}
+  .mode-track i{width:9px;height:9px}
+  .mode-toggle[aria-pressed="true"] .mode-track i{transform:translateX(11px)}
+  .mode-hint{font-size:9.5px}
+  .chips{padding:0 10px 8px;gap:4px}
+  .chip{height:24px;padding:0 8px;font-size:10px;gap:4px}
+  .pace{padding:3px 5px;font-size:9.5px;min-width:22px}
   .tabs{margin:0 10px 10px}
   .views{padding:0 10px 12px}
   .card{padding:11px 10px 12px}
@@ -10583,11 +10611,14 @@ const PANEL_HTML = `
   <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
 </div>
 <div class="body">
+  <div class="mode-bar">
+    <button class="mode-toggle" type="button" data-el="mode" aria-pressed="false" title="Simple shows the eval, best move, lines and on/off. Advanced shows every control and stat."><span class="mode-track" aria-hidden="true"><i></i></span><span class="mode-k">view</span><span class="mode-v" data-el="modeTxt">SIMPLE</span></button>
+    <span class="mode-hint" aria-hidden="true"></span>
+  </div>
   <div class="chips">
     <button class="chip auto" type="button" data-el="auto" aria-pressed="true" title="AUTO is always on; click to resume if stopped"><i class="chip-dot" aria-hidden="true"></i><span class="k">AUTO</span><span data-el="autoTxt">ON</span></button>
     <button class="chip afk" type="button" data-el="afk" aria-pressed="false"><span class="k">AFK</span><span data-el="afkTxt">OFF</span></button>
     <span class="chip legit" data-el="styleChip" style="cursor:default" title="One way to play: never the engine's raw best, always inside a human band">LEGIT</span>
-    <button class="chip mode" type="button" data-el="mode" aria-pressed="false" title="Simple shows the eval, best move, lines and on/off. Advanced shows every control and stat."><span class="k">VIEW</span><span data-el="modeTxt">SIMPLE</span></button>
     <span class="pace" data-el="clock">—</span>
   </div>
   <div class="race-line" aria-hidden="true"><i data-el="fill"></i></div>

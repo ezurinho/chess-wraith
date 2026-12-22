@@ -542,10 +542,10 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
   // to grow in both directions without touching the screen edge. The Tune
-  // card grew with the Session controls and the threat marks switch, so the
-  // window grows with it: the panel auto height is about 1640 px and the drag
-  // adds 80 px, which needs a viewport taller than 1720 (it clamped at vh - 32
-  // and only moved 4 px).
+  // card grew with the Session controls, the threat marks switch and the
+  // header mode bar, so the window grows with it: the panel auto height is
+  // about 1680 px and the drag adds 80 px, which needs a viewport taller than
+  // 1760 (it clamped at vh - 32 and only moved 8 px).
   await page.viewport(1600, 1760);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
@@ -4193,10 +4193,14 @@ check('round 141: the RGB speed sets the hue cycle and the chips fit 328 px', as
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
   const chips = await page.evaluate(`(() => {
     const p = ChessWraith.panel;
+    p.setMode('simple', false);
     const row = p.panel.querySelector('.chips');
+    const bar = p.panel.querySelector('.mode-bar');
     const box = p.panel.getBoundingClientRect();
     const pace = p.el.clock.getBoundingClientRect();
-    const last = p.el.mode.getBoundingClientRect();
+    const last = p.el.styleChip.getBoundingClientRect();
+    const mode = p.el.mode.getBoundingClientRect();
+    const hint = getComputedStyle(p.panel.querySelector('.mode-hint'), '::after').content;
     return {
       vw: window.innerWidth,
       panelWidth: box.width,
@@ -4204,15 +4208,50 @@ check('round 141: the RGB speed sets the hue cycle and the chips fit 328 px', as
       paceRight: pace.right,
       paceWidth: pace.width,
       lastRight: last.right,
-      overflow: row.scrollWidth - row.clientWidth
+      modeRight: mode.right,
+      modeWidth: mode.width,
+      modeBottom: mode.bottom,
+      barBottom: bar.getBoundingClientRect().bottom,
+      chipsTop: row.getBoundingClientRect().top,
+      hint,
+      overflow: row.scrollWidth - row.clientWidth,
+      mode: p.panel.dataset.mode
     };
   })()`);
   assert.equal(chips.vw, 360, 'the screen is really 360 px');
   assert.equal(Math.round(chips.panelWidth), 328, 'the panel keeps the seeded width');
   assert.ok(chips.overflow <= 1, `the chips row fits 328 px: ${chips.overflow}`);
-  assert.ok(chips.lastRight <= chips.panelRight, 'the view chip stays inside the panel');
+  assert.ok(chips.lastRight <= chips.panelRight, 'the last chip stays inside the panel');
   assert.ok(chips.paceRight <= chips.panelRight - 8, 'the clock pill stays inside the panel');
   assert.ok(chips.paceWidth >= 16, 'the clock pill keeps a visible size');
+  assert.equal(chips.mode, 'simple');
+  assert.ok(chips.modeWidth > 0, 'the mode toggle has a box');
+  assert.ok(chips.modeRight <= chips.panelRight, 'the mode toggle stays inside the panel');
+  assert.ok(chips.barBottom <= chips.chipsTop + 0.5, 'the mode bar sits above the chips row');
+  assert.ok(chips.modeBottom <= chips.chipsTop + 0.5, 'the toggle sits in the header block');
+  assert.match(chips.hint, /eval/, 'the simple hint names the basic view');
+  const toggled = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.el.mode.click();
+    const advanced = {
+      mode: p.panel.dataset.mode,
+      pressed: p.el.mode.getAttribute('aria-pressed'),
+      hint: getComputedStyle(p.panel.querySelector('.mode-hint'), '::after').content,
+      saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:tester') || '{}').panelMode
+    };
+    p.el.mode.click();
+    const simple = {
+      mode: p.panel.dataset.mode,
+      saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:tester') || '{}').panelMode
+    };
+    return { advanced, simple };
+  })()`);
+  assert.equal(toggled.advanced.mode, 'advanced', 'the header toggle opens advanced');
+  assert.equal(toggled.advanced.pressed, 'true');
+  assert.match(toggled.advanced.hint, /every card and setting/, 'the advanced hint names the full view');
+  assert.equal(toggled.advanced.saved, 'advanced', 'the choice is saved');
+  assert.equal(toggled.simple.mode, 'simple', 'the second click returns to simple');
+  assert.equal(toggled.simple.saved, 'simple', 'and saves it again');
   await page.resetViewport();
 });
 

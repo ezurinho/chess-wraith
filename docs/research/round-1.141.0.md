@@ -60,6 +60,10 @@ Missed:
   always turned in 8 seconds.
 - **Paper and dark tabs disagreed.** A paper-only rule made the tabs taller
   than the dark ones.
+- **The Simple / Advanced switch was a chip, not a header control.** It sat in
+  the chips row between LEGIT and the clock, so the most important view choice
+  looked like one more toggle. The Captain asked for a visible Simple /
+  Advanced toggle in the header on every panel, with the choice saved.
 
 ## Design choices for 1.141.0
 
@@ -86,5 +90,14 @@ Missed:
   `var(--nt-hue-period)`, so the speed button really sets 6 s, 3 s or 12 s.
 - **Paper keeps its contrast.** The paper tokens are unchanged; the new
   chips, clock, `on` pill, history strip and footer get paper overrides.
-- **No logic change.** Only `src/80-panel-css.js` changed in the script; the
-  markup and the render code are the same.
+- **The mode switch moved to the header.** A mode bar sits under the header
+  row: a small switch with a sliding knob, `view` and the current mode, plus a
+  one-line hint that changes with the mode (`eval · best move · lines` or
+  `every card and setting`). Simple stays the default and keeps the eval, the
+  best move, the lines and the copy buttons; Advanced shows every tab, card
+  and setting. The existing `setMode` code and the saved `panelMode` setting
+  are unchanged, so the choice still comes back on reload. The chips row is
+  now AUTO, AFK, LEGIT and the clock, with room to breathe at 328 px.
+- **No logic change.** The render code is the same; the markup only moves the
+  existing mode button into the new mode bar and adds a decorative track and
+  hint.

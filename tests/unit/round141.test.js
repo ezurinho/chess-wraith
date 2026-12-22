@@ -79,7 +79,12 @@ test('the panel carries the new HUD pieces in the source and the bundle', () => 
     '.foot .warnline{flex:1 1 100%;order:3',
     '.foot .warnline:empty{display:none}',
     '.history{padding:5px 14px 4px;border-top:1px solid var(--line);background:var(--surface-3)',
-    '.th-carbon i{background:#7fd48a}'
+    '.th-carbon i{background:#7fd48a}',
+    '.mode-bar{display:flex;align-items:center;gap:10px;padding:0 14px 10px;border-bottom:1px solid var(--line)}',
+    '.mode-toggle{display:inline-flex;align-items:center;gap:7px;height:28px',
+    '.mode-track{position:relative;flex:none;width:28px;height:16px',
+    '.panel[data-mode="simple"] .mode-hint::after{content:\'eval · best move · lines\'}',
+    '.panel[data-mode="advanced"] .mode-hint::after{content:\'every card and setting\'}'
   ]) {
     assert.ok(source.includes(piece), `panel source is missing ${piece}`);
     assert.ok(bundle.includes(piece), `bundle is missing ${piece}`);
@@ -164,9 +169,11 @@ test('the chips row and the dock fit a 328 px panel', () => {
   const blocks = [...source.matchAll(/@media \(max-width:380px\)\{([\s\S]*?)\n\}/g)].map((m) => m[1]);
   const narrow = blocks.find((body) => body.includes('.state-pill{display:none}'));
   assert.ok(narrow, 'the narrow screen block is missing');
-  assert.match(narrow, /\.chips\{padding:0 10px 8px;gap:3px\}/);
-  assert.match(narrow, /\.chip\{height:24px;padding:0 6px;font-size:9\.5px;gap:4px\}/);
-  assert.match(narrow, /\.pace\{padding:2px 4px;font-size:9px;min-width:18px\}/);
+  assert.match(narrow, /\.mode-bar\{padding:0 10px 8px;gap:8px\}/);
+  assert.match(narrow, /\.mode-toggle\{height:26px;padding:0 8px 0 6px;font-size:10px;gap:6px\}/);
+  assert.match(narrow, /\.chips\{padding:0 10px 8px;gap:4px\}/);
+  assert.match(narrow, /\.chip\{height:24px;padding:0 8px;font-size:10px;gap:4px\}/);
+  assert.match(narrow, /\.pace\{padding:3px 5px;font-size:9\.5px;min-width:22px\}/);
   assert.match(narrow, /\.foot\{padding:8px 20px 8px 10px\}/);
   assert.match(narrow, /\.state-pill\{display:none\}/);
   const compact = [...source.matchAll(/@media \(max-width:440px\)\{([\s\S]*?)\n\}/g)]
@@ -175,4 +182,37 @@ test('the chips row and the dock fit a 328 px panel', () => {
   assert.ok(compact, 'the 440 px block is missing');
   assert.match(compact, /\.chip\{height:25px;padding:0 8px;font-size:10px;gap:4px\}/);
   assert.match(compact, /\.pace\{padding:3px 5px;font-size:9\.5px;min-width:22px\}/);
+});
+
+test('the Simple / Advanced toggle sits in the header block and keeps its saved choice', () => {
+  const markup = read('81-panel-html.js');
+  const modeBar = /<div class="mode-bar">([\s\S]*?)<\/div>/.exec(markup);
+  assert.ok(modeBar, 'the mode bar is missing');
+  assert.match(modeBar[1], /data-el="mode"/, 'the toggle lives in the mode bar');
+  assert.match(modeBar[1], /data-el="modeTxt"/, 'and names the current mode');
+  assert.match(modeBar[1], /class="mode-track"/, 'with a switch track');
+  const chips = /<div class="chips">([\s\S]*?)<\/div>/.exec(markup);
+  assert.ok(chips, 'the chips row is missing');
+  assert.equal(chips[1].includes('data-el="mode"'), false, 'the chips row no longer carries the mode toggle');
+  assert.ok(markup.indexOf('class="mode-bar"') < markup.indexOf('class="chips"'), 'the mode bar sits above the chips');
+  assert.ok(markup.indexOf('class="mode-bar"') > markup.indexOf('class="head"'), 'and below the header row');
+  const { window, api, stop } = boot((store) => store.setItem(KEY, '{}'));
+  try {
+    const mode = api.panel.el.mode;
+    assert.ok(mode.closest('.mode-bar'), 'the toggle is in the mode bar');
+    assert.equal(mode.closest('.chips'), null, 'and not in the chips row');
+    assert.equal(mode.closest('.head'), null, 'the mode bar is not inside the drag area');
+    assert.equal(api.panel.el.modeTxt.textContent, 'SIMPLE');
+    assert.equal(mode.getAttribute('aria-pressed'), 'false');
+    mode.dispatchEvent(new window.Event('click', { bubbles: true }));
+    assert.equal(api.panel.panel.dataset.mode, 'advanced');
+    assert.equal(api.panel.el.modeTxt.textContent, 'ADVANCED');
+    assert.equal(mode.getAttribute('aria-pressed'), 'true');
+    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).panelMode, 'advanced', 'the choice is saved');
+    mode.dispatchEvent(new window.Event('click', { bubbles: true }));
+    assert.equal(api.panel.panel.dataset.mode, 'simple');
+    assert.equal(JSON.parse(window.localStorage.getItem(KEY)).panelMode, 'simple');
+  } finally {
+    stop();
+  }
 });

@@ -32,7 +32,9 @@ status, the warning and `made by ezur` on one line, and the resize handle
 covered the end of the credit. The header had two red things (the state pill
 and Stop). Loading had no shape. The RGB speed button wrote
 `--nt-hue-period`, but a later rule hard-coded an 8 s cycle, so the speed
-never changed. Paper tabs were taller than dark tabs.
+never changed. Paper tabs were taller than dark tabs. The Simple / Advanced
+switch was a chip in the chips row, not a header control, and the Captain
+asked for a visible mode toggle in the header with the choice saved.
 
 ## 3. What shipped
 
@@ -54,13 +56,21 @@ never changed. Paper tabs were taller than dark tabs.
    and before the loading Next study kicker; the checking spinner stays.
 6. **The RGB speed works**: the rgb block animates `nt-rgb-hue` with
    `var(--nt-hue-period)`, so the button really sets 6 s, 3 s or 12 s.
-7. **Docs**: `docs/PANEL.md`, `docs/research.md` and
+7. **The mode switch moved to the header**: a mode bar under the header row
+   holds a small switch with a sliding knob, `view` and the current mode, plus
+   a one-line hint that follows the mode (`eval · best move · lines` or
+   `every card and setting`). Simple stays the default and keeps the eval, the
+   best move, the lines and the copy buttons; Advanced shows every tab, card
+   and setting; the saved `panelMode` choice still comes back on reload. The
+   chips row is now AUTO, AFK, LEGIT and the clock.
+8. **Docs**: `docs/PANEL.md`, `docs/research.md` and
    `docs/research/round-1.141.0.md` record the sources and the design.
 
 ## 4. Limits
 
-- Only `src/80-panel-css.js` changed in the script; the markup and the render
-  code are the same, so no behaviour changed.
+- The render code is the same; the markup only moves the existing mode button
+  into the new mode bar and adds a decorative track and hint, so no behaviour
+  changed.
 - The panel still has no shadow and no gradient by design (the flat UI test
   forbids them).
 - No live chess.com game was played; the boot tests and the headless Chrome
