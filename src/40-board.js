@@ -420,6 +420,72 @@ function readMyRating(mySide, flipped) {
   return myRatingFrom(readBoardRatings(), mySide, flipped);
 }
 
+// The rival's username in the player row. Chess.com has used three node shapes
+// for the name (`cc-user-username-component`, `user-username-component`, the
+// compact tagline) plus a plain member link, so the reader tries all of them
+// inside the row its own band class names. No name, a placeholder or the
+// signed-in account's own name is null, never a guess.
+const USERNAME_SELECTOR = [
+  '.cc-user-username-component',
+  '.user-username-component',
+  '.user-tagline-compact-username',
+  '[data-test-element="user-tagline-username"]',
+  '[data-username]',
+  'a[href*="/member/"]'
+].join(',');
+
+function usernameFromNode(node) {
+  if (!node) return '';
+  const attr = typeof node.getAttribute === 'function' ? node.getAttribute('data-username') : '';
+  if (attr) return normalizeAccountName(attr);
+  const href = typeof node.getAttribute === 'function' ? node.getAttribute('href') : '';
+  if (href) {
+    const match = /\/member\/([^/?#]+)/i.exec(href);
+    if (match) {
+      try {
+        return normalizeAccountName(decodeURIComponent(match[1]));
+      } catch {
+        return normalizeAccountName(match[1]);
+      }
+    }
+  }
+  const text = typeof node.textContent === 'string' ? node.textContent.trim().split(/\s+/)[0] : '';
+  return normalizeAccountName(text);
+}
+
+function readOpponentName(mySide, flipped) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+  const own = typeof currentAccount === 'function' ? currentAccount() : 'anonymous';
+  const rows = { top: [], bottom: [], other: [] };
+  const seen = new Set();
+  for (const node of doc.querySelectorAll(USERNAME_SELECTOR)) {
+    if (seen.has(node)) continue;
+    seen.add(node);
+    const name = usernameFromNode(node);
+    if (!name || name === 'anonymous' || name === 'guest' || name === 'opponent' || name === 'you') continue;
+    const band = ratingBand(node);
+    if (band === 'top' || band === 'bottom') rows[band].push(name);
+    else if (typeof node.closest === 'function' && node.closest(PLAYER_BLOCK_SELECTOR)) rows.other.push(name);
+  }
+  const pick = (list) => list.find((name) => name && name !== own) || '';
+  let top = pick(rows.top);
+  let bottom = pick(rows.bottom);
+  if (!top && !bottom && rows.other.length) {
+    // No row class at all: chess.com paints the opponent row first.
+    const names = [...new Set(rows.other)];
+    if (names.length === 2) {
+      top = names[0];
+      bottom = names[1];
+    }
+  }
+  const bottomColor = flipped ? 'b' : 'w';
+  const oppIsTop = !mySide || mySide === bottomColor;
+  const name = oppIsTop ? top : bottom;
+  if (!name || name === own) return null;
+  return name;
+}
+
 // Measured on a real finished game page (chess.com, August 2026): the dialog is
 // `.game-over-modal-shell-container` > `.board-modal-component` >
 // `.game-over-modal-header-component`, whose title names the winner ("Black
@@ -496,6 +562,7 @@ function scanBoard(mySide) {
     clockSeconds: readClockSeconds(mySide, flipped),
     opponentRating: readOpponentRating(mySide, flipped),
     myRating: readMyRating(mySide, flipped),
+    opponentName: readOpponentName(mySide, flipped),
     gameOver: isGameOverDom()
   };
 }
