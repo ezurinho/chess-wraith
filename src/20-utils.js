@@ -1215,3 +1215,150 @@ function rgbPeriod(value) {
   if (value === 'slow') return '12s';
   return '6s';
 }
+
+// Backup of the saved chess-wraith keys. `copy backup` puts settings, history,
+// reports and drills on the clipboard as one JSON object; `restore backup`
+// reads a valid backup back and writes only chess-wraith keys, never deleting
+// what is already stored. The schema and the prefix keep foreign keys out of
+// both directions, and the caps keep a huge archive from building a clipboard
+// string the browser refuses.
+const BACKUP_SCHEMA = 'chess-wraith-backup-v1';
+const BACKUP_PREFIX = 'chess-wraith-';
+const BACKUP_MAX_KEYS = 200;
+const BACKUP_MAX_CHARS = 2_000_000;
+
+function backupBytes(text) {
+  const value = String(text == null ? '' : text);
+  if (typeof TextEncoder === 'function') {
+    try { return new TextEncoder().encode(value).length; } catch { /* count chars instead */ }
+  }
+  return value.length;
+}
+
+function backupSizeText(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  if (n < 1024) return `${Math.round(n)} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function backupStorageKeys(storage) {
+  const keys = [];
+  if (!storage || typeof storage.length !== 'number' || typeof storage.key !== 'function') return keys;
+  let total = 0;
+  try { total = storage.length; } catch { return keys; }
+  for (let i = 0; i < total; i += 1) {
+    let key = null;
+    try { key = storage.key(i); } catch { key = null; }
+    if (typeof key === 'string' && key.startsWith(BACKUP_PREFIX) && key !== 'chess-wraith-probe') keys.push(key);
+  }
+  return keys.sort();
+}
+
+// Cheap summary for the Info card: key count and stored size, no payload built.
+function backupOverview(storage) {
+  const keys = backupStorageKeys(storage);
+  let bytes = 0;
+  if (keys.length) {
+    const wanted = new Set(keys);
+    try {
+      for (let i = 0; i < storage.length; i += 1) {
+        const key = storage.key(i);
+        if (!wanted.has(key)) continue;
+        const value = storage.getItem(key);
+        if (typeof value === 'string') bytes += backupBytes(key) + backupBytes(value);
+      }
+    } catch { /* blocked reads count as empty */ }
+  }
+  if (!keys.length) return { keys: 0, bytes: 0, text: 'no saved data yet' };
+  return {
+    keys: keys.length,
+    bytes,
+    text: `${keys.length} key${keys.length === 1 ? '' : 's'} · ${backupSizeText(bytes)}`
+  };
+}
+
+function backupPayload(storage, now = Date.now(), account = '') {
+  const keys = {};
+  let chars = 0;
+  let skipped = 0;
+  for (const key of backupStorageKeys(storage)) {
+    if (Object.keys(keys).length >= BACKUP_MAX_KEYS || chars > BACKUP_MAX_CHARS) { skipped += 1; continue; }
+    let value = null;
+    try { value = storage.getItem(key); } catch { value = null; }
+    if (typeof value !== 'string' || chars + value.length > BACKUP_MAX_CHARS) { skipped += 1; continue; }
+    keys[key] = value;
+    chars += value.length;
+  }
+  return {
+    schema: BACKUP_SCHEMA,
+    at: Number.isFinite(now) ? new Date(now).toISOString() : '',
+    account: String(account == null ? '' : account).trim().slice(0, 40),
+    keys,
+    skipped
+  };
+}
+
+function backupText(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return '';
+  return JSON.stringify(payload);
+}
+
+function parseBackup(text) {
+  if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'empty backup' };
+  let data = null;
+  try { data = JSON.parse(text); } catch { return { ok: false, error: 'not valid JSON' }; }
+  if (!data || typeof data !== 'object' || Array.isArray(data) || data.schema !== BACKUP_SCHEMA) {
+    return { ok: false, error: 'not a chess-wraith backup' };
+  }
+  const source = data.keys;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return { ok: false, error: 'backup has no keys' };
+  const keys = {};
+  let chars = 0;
+  let ignored = 0;
+  for (const key of Object.keys(source).sort()) {
+    const value = source[key];
+    if (!key.startsWith(BACKUP_PREFIX) || key === 'chess-wraith-probe' || typeof value !== 'string') {
+      ignored += 1;
+      continue;
+    }
+    if (Object.keys(keys).length >= BACKUP_MAX_KEYS || chars + value.length > BACKUP_MAX_CHARS) {
+      ignored += 1;
+      continue;
+    }
+    keys[key] = value;
+    chars += value.length;
+  }
+  const count = Object.keys(keys).length;
+  if (!count) return { ok: false, error: 'backup has no chess-wraith keys' };
+  return {
+    ok: true,
+    keys,
+    count,
+    ignored,
+    at: typeof data.at === 'string' ? data.at : '',
+    account: typeof data.account === 'string' ? data.account.slice(0, 40) : ''
+  };
+}
+
+function applyBackup(storage, text) {
+  const parsed = parseBackup(text);
+  if (!parsed.ok) return { ok: false, restored: 0, failed: 0, error: parsed.error };
+  let restored = 0;
+  let failed = 0;
+  for (const key of Object.keys(parsed.keys)) {
+    try {
+      storage.setItem(key, parsed.keys[key]);
+      restored += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  return {
+    ok: restored > 0,
+    restored,
+    failed,
+    error: restored > 0 ? '' : 'storage blocked'
+  };
+}

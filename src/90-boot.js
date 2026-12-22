@@ -943,6 +943,8 @@ function registerButler() {
     playNow,
     copyReport,
     copyDay,
+    copyBackup,
+    restoreBackup,
     copyStats,
     copyReviews,
     copyDrills,
@@ -1357,6 +1359,7 @@ function statusView() {
     throttled: state.throttled,
     results: state.results,
     today: todayLine(state.today),
+    backup: backupNow(),
     report: state.lastReport,
     reportHistory: state.reportHistory,
     moveLog: state.moveLog,
@@ -2723,6 +2726,77 @@ async function copyDay() {
   });
 }
 
+// The Info card reads its line from storage on every paint; blocked storage
+// reads as empty instead of throwing inside the paint.
+function backupNow() {
+  try {
+    return backupOverview(localStorage);
+  } catch {
+    return { keys: 0, bytes: 0, text: 'no saved data yet' };
+  }
+}
+
+// Every saved key as one JSON object on the clipboard. Restore takes a backup
+// back from the clipboard (a prompt when the page denies the read), writes its
+// keys and never deletes what is already stored.
+async function copyBackup() {
+  let payload = null;
+  try {
+    payload = backupPayload(localStorage, Date.now(), currentAccount());
+  } catch {
+    payload = null;
+  }
+  const text = payload ? backupText(payload) : '';
+  const count = payload ? Object.keys(payload.keys).length : 0;
+  await copyConfirmed(text, {
+    label: 'chess-wraith backup',
+    done: `backup copied (${count} key${count === 1 ? '' : 's'})`,
+    empty: 'no saved data to copy yet',
+  });
+}
+
+function backupNotice(text) {
+  state.warn = text;
+  state.copyNotice = text;
+  state.copyNoticeUntil = Date.now() + 4000;
+  refreshPanel();
+}
+
+async function readBackupClipboard() {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      const text = await navigator.clipboard.readText();
+      if (typeof text === 'string' && text.trim()) return text;
+    }
+  } catch {
+    /* permission denied falls through to the prompt */
+  }
+  if (typeof prompt === 'function') {
+    const pasted = prompt('Paste the chess-wraith backup JSON', '');
+    return pasted == null ? '' : String(pasted);
+  }
+  return '';
+}
+
+async function restoreBackup() {
+  const text = await readBackupClipboard();
+  if (!text) {
+    backupNotice('clipboard is empty or blocked');
+    return;
+  }
+  let result = null;
+  try {
+    result = applyBackup(localStorage, text);
+  } catch {
+    result = null;
+  }
+  if (!result || !result.ok) {
+    backupNotice(`restore failed: ${(result && result.error) || 'storage blocked'}`);
+    return;
+  }
+  backupNotice(`restored ${result.restored} key${result.restored === 1 ? '' : 's'}; reload the page to apply`);
+}
+
 async function copyStats() {
   const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
   const count = `${list.length} ${list.length === 1 ? 'game' : 'games'}`;
@@ -3065,6 +3139,8 @@ const panel = new WraithPanel(cfg, {
   },
   copyReport,
   copyDay,
+  copyBackup,
+  restoreBackup,
   copyStats,
   copyReviews,
   copyDrills,
@@ -3084,7 +3160,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|day copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|day copied|backup copied|restored |restore failed|clipboard is empty|no saved data to copy yet|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };

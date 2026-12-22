@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.134.0 - 2026-12-21
+
+- **Backup card in Info** (Simple and Advanced): `copy backup` puts every saved `chess-wraith-*` key (settings, history, reports, drills, pace, today, guard, openings) on the clipboard as one JSON object `chess-wraith-backup-v1` with the time and the account; `restore backup` reads a backup back from the clipboard (a prompt when the page denies the read), writes its keys and never deletes anything already stored, then says `restored N keys; reload the page to apply`. Foreign keys, the probe key and non-string values never cross in either direction, caps hold at 200 keys and 2,000,000 characters, and a rejected backup leaves storage untouched. The card line reads `6 keys · 412 KB` or `no saved data yet`. Pure helpers `backupPayload`, `backupOverview`, `backupText`, `parseBackup` and `applyBackup` in `src/20-utils.js`; card, paint and wiring in `src/80-panel.js`; `copyBackup`, `restoreBackup` and `backup` in `statusView()` in `src/90-boot.js`; the engine handshake keeps the backup confirmation in the footer like the other copy notices. Nothing leaves the browser.
+- Tests: `tests/unit/round134.test.js` (7 checks: payload selection, overview text and sizes, parser validation and caps, restore semantics and blocked storage, shipped wiring, boot-level copy/restore/refusal with the engine handshake, built bundle).
+
 ## 1.133.0 - 2026-12-21
 
 - RGB cycle speed: the Theme card has a second small button next to the light/dark switch, `rgb: normal`, that cycles the RGB skin hue speed normal (6 s) -> fast (3 s) -> slow (12 s) and stores the choice as `rgbSpeed` in settings. The panel writes `data-rgb-speed` and `--nt-hue-period`, and the rgb animation runs `nt-rgb-hue var(--nt-hue-period) linear infinite`; fixed themes do not move, and reduced motion still turns the RGB animation off. Pure helpers `rgbSpeedNext` and `rgbPeriod` in `src/20-utils.js`; wiring in `src/80-panel.js` (`setRgbSpeed`, button in the Theme card); default `rgbSpeed: 'normal'` in `src/10-config.js`.

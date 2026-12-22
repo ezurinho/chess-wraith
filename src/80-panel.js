@@ -944,6 +944,14 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Backup</span><span class="card-s" data-el="backupState" role="status" aria-live="polite">reading…</span></div>
+          <p class="upd-note" data-el="backupHint" title="Every saved chess-wraith key as one JSON object. Restore adds the keys of a valid backup and never deletes what is already stored.">Copy or restore every saved key as JSON. Restore keeps what is already stored; reload the tab to apply.</p>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyBackup" title="Copy all saved chess-wraith data as JSON">copy backup</button>
+            <button class="act" type="button" data-el="restoreBackup" title="Restore a chess-wraith backup from the clipboard without deleting existing keys">restore backup</button>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Last game</span><span class="card-s" data-el="reportAt">none yet</span></div>
           <div class="rows">
             <div class="row"><span>Result</span><b data-el="reportResult">–</b></div>
@@ -2402,6 +2410,12 @@ class WraithPanel {
     on(this.el.copyDay, 'click', () => {
       if (this.handlers.copyDay) this.handlers.copyDay();
     });
+    on(this.el.copyBackup, 'click', () => {
+      if (this.handlers.copyBackup) this.handlers.copyBackup();
+    });
+    on(this.el.restoreBackup, 'click', () => {
+      if (this.handlers.restoreBackup) this.handlers.restoreBackup();
+    });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
     });
@@ -3624,6 +3638,9 @@ class WraithPanel {
             ? 'ok'
             : 'idle';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
+    const backup = v.backup || { keys: 0, text: 'no saved data yet' };
+    this.el.backupState.textContent = backup.text;
+    this.el.backupState.dataset.state = backup.keys > 0 ? 'ok' : 'idle';
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,

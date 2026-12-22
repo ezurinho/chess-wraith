@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.133.0
+// @version      1.134.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.133.0';
+const VERSION = '1.134.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -1412,6 +1412,153 @@ function rgbPeriod(value) {
   if (value === 'fast') return '3s';
   if (value === 'slow') return '12s';
   return '6s';
+}
+
+// Backup of the saved chess-wraith keys. `copy backup` puts settings, history,
+// reports and drills on the clipboard as one JSON object; `restore backup`
+// reads a valid backup back and writes only chess-wraith keys, never deleting
+// what is already stored. The schema and the prefix keep foreign keys out of
+// both directions, and the caps keep a huge archive from building a clipboard
+// string the browser refuses.
+const BACKUP_SCHEMA = 'chess-wraith-backup-v1';
+const BACKUP_PREFIX = 'chess-wraith-';
+const BACKUP_MAX_KEYS = 200;
+const BACKUP_MAX_CHARS = 2_000_000;
+
+function backupBytes(text) {
+  const value = String(text == null ? '' : text);
+  if (typeof TextEncoder === 'function') {
+    try { return new TextEncoder().encode(value).length; } catch { /* count chars instead */ }
+  }
+  return value.length;
+}
+
+function backupSizeText(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '0 B';
+  if (n < 1024) return `${Math.round(n)} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function backupStorageKeys(storage) {
+  const keys = [];
+  if (!storage || typeof storage.length !== 'number' || typeof storage.key !== 'function') return keys;
+  let total = 0;
+  try { total = storage.length; } catch { return keys; }
+  for (let i = 0; i < total; i += 1) {
+    let key = null;
+    try { key = storage.key(i); } catch { key = null; }
+    if (typeof key === 'string' && key.startsWith(BACKUP_PREFIX) && key !== 'chess-wraith-probe') keys.push(key);
+  }
+  return keys.sort();
+}
+
+// Cheap summary for the Info card: key count and stored size, no payload built.
+function backupOverview(storage) {
+  const keys = backupStorageKeys(storage);
+  let bytes = 0;
+  if (keys.length) {
+    const wanted = new Set(keys);
+    try {
+      for (let i = 0; i < storage.length; i += 1) {
+        const key = storage.key(i);
+        if (!wanted.has(key)) continue;
+        const value = storage.getItem(key);
+        if (typeof value === 'string') bytes += backupBytes(key) + backupBytes(value);
+      }
+    } catch { /* blocked reads count as empty */ }
+  }
+  if (!keys.length) return { keys: 0, bytes: 0, text: 'no saved data yet' };
+  return {
+    keys: keys.length,
+    bytes,
+    text: `${keys.length} key${keys.length === 1 ? '' : 's'} · ${backupSizeText(bytes)}`
+  };
+}
+
+function backupPayload(storage, now = Date.now(), account = '') {
+  const keys = {};
+  let chars = 0;
+  let skipped = 0;
+  for (const key of backupStorageKeys(storage)) {
+    if (Object.keys(keys).length >= BACKUP_MAX_KEYS || chars > BACKUP_MAX_CHARS) { skipped += 1; continue; }
+    let value = null;
+    try { value = storage.getItem(key); } catch { value = null; }
+    if (typeof value !== 'string' || chars + value.length > BACKUP_MAX_CHARS) { skipped += 1; continue; }
+    keys[key] = value;
+    chars += value.length;
+  }
+  return {
+    schema: BACKUP_SCHEMA,
+    at: Number.isFinite(now) ? new Date(now).toISOString() : '',
+    account: String(account == null ? '' : account).trim().slice(0, 40),
+    keys,
+    skipped
+  };
+}
+
+function backupText(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return '';
+  return JSON.stringify(payload);
+}
+
+function parseBackup(text) {
+  if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'empty backup' };
+  let data = null;
+  try { data = JSON.parse(text); } catch { return { ok: false, error: 'not valid JSON' }; }
+  if (!data || typeof data !== 'object' || Array.isArray(data) || data.schema !== BACKUP_SCHEMA) {
+    return { ok: false, error: 'not a chess-wraith backup' };
+  }
+  const source = data.keys;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return { ok: false, error: 'backup has no keys' };
+  const keys = {};
+  let chars = 0;
+  let ignored = 0;
+  for (const key of Object.keys(source).sort()) {
+    const value = source[key];
+    if (!key.startsWith(BACKUP_PREFIX) || key === 'chess-wraith-probe' || typeof value !== 'string') {
+      ignored += 1;
+      continue;
+    }
+    if (Object.keys(keys).length >= BACKUP_MAX_KEYS || chars + value.length > BACKUP_MAX_CHARS) {
+      ignored += 1;
+      continue;
+    }
+    keys[key] = value;
+    chars += value.length;
+  }
+  const count = Object.keys(keys).length;
+  if (!count) return { ok: false, error: 'backup has no chess-wraith keys' };
+  return {
+    ok: true,
+    keys,
+    count,
+    ignored,
+    at: typeof data.at === 'string' ? data.at : '',
+    account: typeof data.account === 'string' ? data.account.slice(0, 40) : ''
+  };
+}
+
+function applyBackup(storage, text) {
+  const parsed = parseBackup(text);
+  if (!parsed.ok) return { ok: false, restored: 0, failed: 0, error: parsed.error };
+  let restored = 0;
+  let failed = 0;
+  for (const key of Object.keys(parsed.keys)) {
+    try {
+      storage.setItem(key, parsed.keys[key]);
+      restored += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  return {
+    ok: restored > 0,
+    restored,
+    failed,
+    error: restored > 0 ? '' : 'storage blocked'
+  };
 }
 
 (function initChessBenchLogic(root) {
@@ -9494,6 +9641,14 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Backup</span><span class="card-s" data-el="backupState" role="status" aria-live="polite">reading…</span></div>
+          <p class="upd-note" data-el="backupHint" title="Every saved chess-wraith key as one JSON object. Restore adds the keys of a valid backup and never deletes what is already stored.">Copy or restore every saved key as JSON. Restore keeps what is already stored; reload the tab to apply.</p>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="copyBackup" title="Copy all saved chess-wraith data as JSON">copy backup</button>
+            <button class="act" type="button" data-el="restoreBackup" title="Restore a chess-wraith backup from the clipboard without deleting existing keys">restore backup</button>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Last game</span><span class="card-s" data-el="reportAt">none yet</span></div>
           <div class="rows">
             <div class="row"><span>Result</span><b data-el="reportResult">–</b></div>
@@ -10952,6 +11107,12 @@ class WraithPanel {
     on(this.el.copyDay, 'click', () => {
       if (this.handlers.copyDay) this.handlers.copyDay();
     });
+    on(this.el.copyBackup, 'click', () => {
+      if (this.handlers.copyBackup) this.handlers.copyBackup();
+    });
+    on(this.el.restoreBackup, 'click', () => {
+      if (this.handlers.restoreBackup) this.handlers.restoreBackup();
+    });
     on(this.el.copyStats, 'click', () => {
       if (this.handlers.copyStats) this.handlers.copyStats();
     });
@@ -12174,6 +12335,9 @@ class WraithPanel {
             ? 'ok'
             : 'idle';
     this.el.kaInfo.textContent = v.keepAlive || 'off';
+    const backup = v.backup || { keys: 0, text: 'no saved data yet' };
+    this.el.backupState.textContent = backup.text;
+    this.el.backupState.dataset.state = backup.keys > 0 ? 'ok' : 'idle';
     if (this.el.openingInfo) this.el.openingInfo.textContent = v.opening || 'none yet';
     if (this.el.fairPlayInfo) this.el.fairPlayInfo.textContent = v.fairPlay || 'none yet';
     // The card after the last game. `lastReport` is null until one finished,
@@ -13536,6 +13700,8 @@ function registerButler() {
     playNow,
     copyReport,
     copyDay,
+    copyBackup,
+    restoreBackup,
     copyStats,
     copyReviews,
     copyDrills,
@@ -13950,6 +14116,7 @@ function statusView() {
     throttled: state.throttled,
     results: state.results,
     today: todayLine(state.today),
+    backup: backupNow(),
     report: state.lastReport,
     reportHistory: state.reportHistory,
     moveLog: state.moveLog,
@@ -15316,6 +15483,77 @@ async function copyDay() {
   });
 }
 
+// The Info card reads its line from storage on every paint; blocked storage
+// reads as empty instead of throwing inside the paint.
+function backupNow() {
+  try {
+    return backupOverview(localStorage);
+  } catch {
+    return { keys: 0, bytes: 0, text: 'no saved data yet' };
+  }
+}
+
+// Every saved key as one JSON object on the clipboard. Restore takes a backup
+// back from the clipboard (a prompt when the page denies the read), writes its
+// keys and never deletes what is already stored.
+async function copyBackup() {
+  let payload = null;
+  try {
+    payload = backupPayload(localStorage, Date.now(), currentAccount());
+  } catch {
+    payload = null;
+  }
+  const text = payload ? backupText(payload) : '';
+  const count = payload ? Object.keys(payload.keys).length : 0;
+  await copyConfirmed(text, {
+    label: 'chess-wraith backup',
+    done: `backup copied (${count} key${count === 1 ? '' : 's'})`,
+    empty: 'no saved data to copy yet',
+  });
+}
+
+function backupNotice(text) {
+  state.warn = text;
+  state.copyNotice = text;
+  state.copyNoticeUntil = Date.now() + 4000;
+  refreshPanel();
+}
+
+async function readBackupClipboard() {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+      const text = await navigator.clipboard.readText();
+      if (typeof text === 'string' && text.trim()) return text;
+    }
+  } catch {
+    /* permission denied falls through to the prompt */
+  }
+  if (typeof prompt === 'function') {
+    const pasted = prompt('Paste the chess-wraith backup JSON', '');
+    return pasted == null ? '' : String(pasted);
+  }
+  return '';
+}
+
+async function restoreBackup() {
+  const text = await readBackupClipboard();
+  if (!text) {
+    backupNotice('clipboard is empty or blocked');
+    return;
+  }
+  let result = null;
+  try {
+    result = applyBackup(localStorage, text);
+  } catch {
+    result = null;
+  }
+  if (!result || !result.ok) {
+    backupNotice(`restore failed: ${(result && result.error) || 'storage blocked'}`);
+    return;
+  }
+  backupNotice(`restored ${result.restored} key${result.restored === 1 ? '' : 's'}; reload the page to apply`);
+}
+
 async function copyStats() {
   const list = Array.isArray(state.reportHistory) ? state.reportHistory : [];
   const count = `${list.length} ${list.length === 1 ? 'game' : 'games'}`;
@@ -15658,6 +15896,8 @@ const panel = new WraithPanel(cfg, {
   },
   copyReport,
   copyDay,
+  copyBackup,
+  restoreBackup,
   copyStats,
   copyReviews,
   copyDrills,
@@ -15677,7 +15917,7 @@ engine.onReady = (mode) => {
   // coming up must not wipe the reason auto-play is off.
   // The engine can settle just after the user copies; that must not erase the
   // confirmation or the copy-blocked message that explains what to do next.
-  const keep = /^(paused|another tab|report copied|day copied|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
+  const keep = /^(paused|another tab|report copied|day copied|backup copied|restored |restore failed|clipboard is empty|no saved data to copy yet|stats copied|review csv copied|drill plan copied|copy blocked|no games to copy yet|no finished games today to copy|no reviewed games to copy yet|no drills to copy yet|no move list to copy yet|no position to copy yet|FEN copied|PGN copied|annotated PGN copied)/;
   if (!state.passiveTab && !keep.test(state.warn)) state.warn = '';
   panel.render({ ...statusView(), engine: mode });
 };
