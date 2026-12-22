@@ -150,7 +150,13 @@ test('a finished game is archived in the browser with no click and no folder', a
     booted.state.moveLog = [{ ply: 1, side: 'w', san: 'd4', loss: 1 }];
     assert.equal(await booted.autoSavePgn(), true);
     const second = booted.state.pgnAuto.name;
-    assert.equal(second, name.replace(/\.pgn$/, '-2.pgn'));
+    // Inside one minute the name gets a -2 suffix; if the wall clock crossed a
+    // minute between the two saves, the second game keeps a fresh minute stamp.
+    assert.notEqual(second, name);
+    assert.ok(
+      second === name.replace(/\.pgn$/, '-2.pgn') || /^chess-wraith-\d+\.\d+\.\d+-\d{12}\.pgn$/.test(second),
+      'a different game in the same minute gets -2, or its own minute stamp after a minute rollover'
+    );
     const two = JSON.parse(window.localStorage.getItem('chess-wraith-pgn-archive-v1:tester'));
     assert.equal(two.length, 2);
     assert.equal(two[0].name, second);
