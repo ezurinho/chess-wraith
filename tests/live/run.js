@@ -3992,6 +3992,88 @@ check('round 135: the PGN archive card fits three sizes and copies the archive',
   await page.evaluate('(() => { ChessWraith.panel.setMode("advanced", false); return true; })()');
 });
 
+check('round 138: the Pinned row and the Scout card paint and fit', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    const loose = [{ square: 'e2', piece: 'n', name: 'knight', value: 3, loss: 3, defended: false, attacker: 'pawn', pinned: 'king' }];
+    const pins = [{ square: 'e2', piece: 'n', name: 'knight', by: 'rook', target: 'king', absolute: true }];
+    p.render(Object.assign({}, p.lastView, { threats: { you: loose, them: [], pins: pins } }));
+    const el = p.el;
+    const threats = {
+      mine: el.threatMine.textContent,
+      title: el.threatMine.title,
+      pins: el.threatPins.textContent,
+      pinTitle: el.threatPins.title
+    };
+    const scout = {
+      rival: 'rival', pending: false, error: '',
+      data: {
+        rival: 'rival', games: 6, wins: 4, draws: 1, losses: 1, score: 75,
+        white: { games: 4, top: { san: 'e4', games: 3, share: 75, score: 83 } },
+        black: { games: 2, answers: [{ to: 'e4', uci: 'e2e4', games: 2, moves: [{ san: 'c5', games: 2, share: 100, score: 100 }] }] },
+        weak: null, recent: ['W', 'L', 'W', 'W', 'D'],
+        h2h: { games: 1, wins: 0, draws: 0, losses: 1, last: 'loss', score: 0 }
+      }
+    };
+    p.render(Object.assign({}, p.lastView, { scout }));
+    const card = {
+      state: el.scoutState.textContent,
+      rival: el.scoutRival.textContent,
+      record: el.scoutRecord.textContent,
+      white: el.scoutWhite.textContent,
+      black: el.scoutBlack.textContent,
+      weak: el.scoutWeak.textContent,
+      h2h: el.scoutH2h.textContent,
+      title: el.scoutRecord.title
+    };
+    p.render(Object.assign({}, p.lastView, { scout: { rival: '', pending: false, error: '', data: null } }));
+    const empty = { state: el.scoutState.textContent, cardState: el.scoutCard.dataset.state };
+    return { threats, card, empty, fits: el.scoutCard.scrollWidth <= el.scoutCard.clientWidth + 1 };
+  })()`);
+  assert.equal(wide.threats.mine, 'knight e2 (3)');
+  assert.match(wide.threats.title, /pinned to the king/);
+  assert.equal(wide.threats.pins, 'knight e2 (to king)');
+  assert.match(wide.threats.pinTitle, /knight e2 to the king \(rook\)/);
+  assert.equal(wide.card.state, '6 public games');
+  assert.equal(wide.card.rival, 'rival');
+  assert.equal(wide.card.record, '6 · 4W 1D 1L · 75%');
+  assert.equal(wide.card.white, 'e4 75% · 83%');
+  assert.equal(wide.card.black, 'vs e4: c5 100% · 100%');
+  assert.equal(wide.card.weak, 'none yet');
+  assert.equal(wide.card.h2h, '0W 0D 1L · 0%');
+  assert.match(wide.card.title, /rival: 6 public games/);
+  assert.equal(wide.empty.state, 'no rival');
+  assert.equal(wide.empty.cardState, 'none');
+  assert.equal(wide.fits, true, 'the Scout card fits the panel at 1366');
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setMode('advanced', false);
+      p.setTab('live', false);
+      const views = p.el.verdict.closest('.views');
+      const box = p.el.scoutCard;
+      views.scrollTop += box.getBoundingClientRect().top - views.getBoundingClientRect().top - 12;
+      return {
+        vw: window.innerWidth,
+        inside: box.scrollWidth <= box.clientWidth + 1,
+        overflow: views.scrollWidth - views.clientWidth,
+        cardRight: box.getBoundingClientRect().right,
+        panelRight: p.panel.getBoundingClientRect().right
+      };
+    })()`);
+    assert.equal(fit.vw, w);
+    assert.equal(fit.inside, true, `the Scout card holds ${w} px`);
+    assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
+    assert.ok(fit.cardRight <= fit.panelRight + 0.5, 'the Scout card stays inside the panel');
+  }
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

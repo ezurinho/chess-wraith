@@ -51,6 +51,11 @@ function adoptAccountSettings(user) {
   state.probes = 0;
   state.probeLine = null;
   state.probedKey = '';
+  // A scout belongs to the account it was cached for; the next scan reads the
+  // rival again under the new account's key.
+  state.scout = null;
+  state.scoutFor = '';
+  state.scoutError = '';
   resumeSessionState();
   // The day record is per account as well: a different login starts its own.
   state.today = readToday();
@@ -250,6 +255,12 @@ const state = {
   warn: cfg.sessionStopped ? (cfg.sessionStopReason || 'stopped: session limit') : '',
   clockSeconds: null,
   opponentRating: null,
+  // The rival's username from the player row and the public games read for it.
+  opponentName: null,
+  scout: null,
+  scoutFor: '',
+  scoutPending: false,
+  scoutError: '',
   boardRating: null,
   gameOverSeen: false,
   gameOverTries: 0,
@@ -1437,12 +1448,24 @@ function statusView() {
       : '',
     openingBook: snap ? openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES)) : '',
     // Hanging pieces on the current board: ours first (what the opponent can
-    // take), then theirs (loose material we can take). Null when there is no
-    // readable board, so the panel says no board instead of none loose.
+    // take), then theirs (loose material we can take) and our pinned pieces.
+    // Null when there is no readable board, so the panel says no board instead
+    // of none loose.
     threats: snap && snap.fen
       ? {
         you: hangingPieces(snap.fen, side),
-        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w')
+        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w'),
+        pins: pinnedPieces(snap.fen, side)
+      }
+      : null,
+    // The rival's public games for the Scout card. A read for another name is
+    // not shown under this one.
+    scout: state.opponentName
+      ? {
+        rival: state.opponentName,
+        pending: Boolean(state.scoutPending),
+        error: state.scoutError || '',
+        data: state.scout && state.scout.rival === state.opponentName ? state.scout : null
       }
       : null,
     moveLog: state.moveLog.slice(),
@@ -2445,6 +2468,19 @@ function runScan() {
     state.opponentRating = scanned.opponentRating;
     if (scanned.opponentRating) resolveElo();
   }
+  // The rival's public games: one read per rival, cached for six hours. A new
+  // name clears the old card before the new read starts.
+  const rival = scanned.opponentName || null;
+  if (rival !== state.opponentName) {
+    state.opponentName = rival;
+    state.scout = null;
+    state.scoutFor = '';
+    state.scoutError = '';
+  }
+  if (rival && rival !== currentAccount() && state.scoutFor !== rival) {
+    state.scoutFor = rival;
+    syncScout(rival).catch(() => {});
+  }
   // Same for the signed-in player: the panel used to say "anonymous" while the
   // row under the board said (133), and the engine anchored to 1500.
   if (scanned.myRating !== state.boardRating) {
@@ -2801,6 +2837,9 @@ function reportText() {
     `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (pace && pace.medianMs ? 'acct' : 'learned') : 'default'}${pace && pace.session && pace.session.peakHour != null ? ` · usual hour ${pace.session.peakHour}` : ''}${pace && pace.at ? ` · read ${paceAgeText(pace.at, Date.now())}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} ${opening.games === 1 ? 'game' : 'games'})${state.probes ? ` · probe ${state.probes}` : ''}`
+      : '',
+    state.opponentName
+      ? `scout ${state.opponentName}: ${state.scout && state.scout.rival === state.opponentName ? scoutText(state.scout) : state.scoutError ? 'error ' + state.scoutError : 'pending'}`
       : '',
     `settings depth ${cfg.maxDepth}${depthForAccount(cfg.maxDepth, state.effectiveElo) > cfg.maxDepth ? `->${depthForAccount(cfg.maxDepth, state.effectiveElo)}` : ''} · ${cfg.moveTimeMs} ms · slack ${cfg.humanSlackCp}${state.slackBoost ? `+${state.slackBoost}` : ''} cp · auto ${state.autoPlay ? 'on' : 'paused'} · afk ${cfg.afkKeepAlive || !cfg.pauseWhenHidden ? 'on' : 'off'} · theme ${cfg.theme}`,
     state.lastReport

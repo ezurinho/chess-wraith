@@ -1183,8 +1183,20 @@ const PANEL_HTML = `
         <div class="card adv-card" data-el="threatCard">
           <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>
           <div class="rows">
-            <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper">–</b></div>
-            <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper">–</b></div>
+            <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper, by the best capture sequence">–</b></div>
+            <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper, by the best capture sequence">–</b></div>
+            <div class="row"><span>Pinned</span><b data-el="threatPins" title="Your pieces pinned to the king or a more valuable piece">–</b></div>
+          </div>
+        </div>
+        <div class="card adv-card" data-el="scoutCard">
+          <div class="card-h"><span class="card-t">Scout</span><span class="card-s" data-el="scoutState">no rival</span></div>
+          <div class="rows">
+            <div class="row"><span>Rival</span><b data-el="scoutRival">–</b></div>
+            <div class="row"><span>Public games</span><b data-el="scoutRecord">–</b></div>
+            <div class="row"><span>As white</span><b data-el="scoutWhite">–</b></div>
+            <div class="row"><span>As black</span><b data-el="scoutBlack">–</b></div>
+            <div class="row"><span>Weak spot</span><b data-el="scoutWeak">–</b></div>
+            <div class="row"><span>Head to head</span><b data-el="scoutH2h">–</b></div>
           </div>
         </div>
         <div class="card adv-card">
@@ -2093,12 +2105,13 @@ class WraithPanel {
   }
 
   // Loose pieces on the current board: what the opponent can take from us and
-  // what we can take from them. No readable board reads as no board, never as
-  // a clean position.
+  // what we can take from them, plus our pinned pieces. No readable board reads
+  // as no board, never as a clean position.
   paintThreats(data) {
     const has = Boolean(data && (Array.isArray(data.you) || Array.isArray(data.them)));
     const you = has && Array.isArray(data.you) ? data.you : [];
     const them = has && Array.isArray(data.them) ? data.them : [];
+    const pins = has && Array.isArray(data.pins) ? data.pins : [];
     if (this.el.threatCard) this.el.threatCard.dataset.state = has ? (you.length ? 'watch' : 'ok') : 'none';
     if (this.el.threatState) {
       this.el.threatState.textContent = has
@@ -2106,7 +2119,7 @@ class WraithPanel {
         : 'no board';
     }
     const detail = (rows) => rows
-      .map((row) => `${row.name} ${row.square} (${row.loss} for a ${row.attacker}, ${row.defended ? 'defended' : 'undefended'})`)
+      .map((row) => `${row.name} ${row.square} (${row.loss} for a ${row.attacker}, ${row.defended ? 'defended' : 'undefended'}${row.pinned ? `, pinned to the ${row.pinned}` : ''})`)
       .join('; ');
     if (this.el.threatMine) {
       this.el.threatMine.textContent = has ? threatSummary(you) : '–';
@@ -2126,6 +2139,99 @@ class WraithPanel {
           ? `Loose on their side: ${detail(them)}.`
           : 'No loose piece on their side of the board.';
     }
+    if (this.el.threatPins) {
+      this.el.threatPins.textContent = has ? threatPinSummary(pins) : '–';
+      this.el.threatPins.className = has ? (pins.length ? 'warn' : 'good') : '';
+      this.el.threatPins.title = !has
+        ? 'Open a game to read the threats.'
+        : pins.length
+          ? `Pinned: ${pins.map((row) => `${row.name} ${row.square} to the ${row.target} (${row.by})`).join('; ')}.`
+          : 'No pinned piece on your side of the board.';
+    }
+  }
+
+  // The rival's public games: what they open with, where they score worst and
+  // the record against this account. A missing name or a failed read is said in
+  // words, never filled with a guess.
+  paintScout(view) {
+    const card = this.el.scoutCard;
+    if (!card) return;
+    const rival = view && view.rival ? String(view.rival) : '';
+    const data = view && view.data ? view.data : null;
+    const pending = Boolean(view && view.pending);
+    const error = view && view.error ? String(view.error) : '';
+    card.dataset.state = !rival ? 'none' : data ? 'ready' : error ? 'error' : 'loading';
+    if (this.el.scoutState) {
+      this.el.scoutState.textContent = !rival
+        ? 'no rival'
+        : data
+          ? `${data.games} public games`
+          : pending
+            ? 'reading…'
+            : error
+              ? 'no public games'
+              : 'waiting';
+    }
+    if (this.el.scoutRival) this.el.scoutRival.textContent = rival || '–';
+    const blank = (el, text, title) => {
+      if (!el) return;
+      el.textContent = text;
+      el.className = '';
+      el.title = title;
+    };
+    if (!data) {
+      const why = !rival
+        ? 'Open a game to read the rival.'
+        : pending
+          ? 'Reading the rival public games from the Chess.com public API.'
+          : error
+            ? `No public games read for this rival (${error}).`
+            : 'Waiting for the rival public games.';
+      blank(this.el.scoutRecord, '–', why);
+      blank(this.el.scoutWhite, '–', why);
+      blank(this.el.scoutBlack, '–', why);
+      blank(this.el.scoutWeak, '–', why);
+      blank(this.el.scoutH2h, '–', why);
+      return;
+    }
+    const pct = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(value))}%` : '–');
+    const line = (row) => (row ? `${row.san} ${pct(row.share)} · ${pct(row.score)}` : '–');
+    const record = `${data.games} · ${data.wins}W ${data.draws}D ${data.losses}L · ${pct(data.score)}`;
+    const white = data.white && data.white.top ? line(data.white.top) : '–';
+    const answer = data.black && Array.isArray(data.black.answers) && data.black.answers[0]
+      ? data.black.answers[0]
+      : null;
+    const black = answer && answer.moves && answer.moves[0]
+      ? `vs ${answer.to}: ${line(answer.moves[0])}`
+      : data.black && data.black.top
+        ? line(data.black.top)
+        : '–';
+    const weak = data.weak ? `${data.weak.label} · ${pct(data.weak.score)} · ${data.weak.games}g` : 'none yet';
+    const h2h = data.h2h
+      ? `${data.h2h.wins}W ${data.h2h.draws}D ${data.h2h.losses}L · ${pct(data.h2h.score)}`
+      : 'first meeting';
+    const full = typeof scoutText === 'function' ? scoutText(data) : '';
+    const set = (el, text, title, tone) => {
+      if (!el) return;
+      el.textContent = text;
+      el.className = tone || '';
+      el.title = title;
+    };
+    set(this.el.scoutRecord, record, `${data.games} public games: ${data.wins} wins, ${data.draws} draws, ${data.losses} losses. ${full}`, data.score >= 50 ? 'good' : 'warn');
+    set(this.el.scoutWhite, white, data.white && data.white.top
+      ? `As white: ${data.white.top.san} in ${pct(data.white.top.share)} of games, ${pct(data.white.top.score)} score over ${data.white.top.games} games.`
+      : 'No white game read for this rival.', '');
+    set(this.el.scoutBlack, black, answer && answer.moves && answer.moves[0]
+      ? `As black against ${answer.to}: ${answer.moves[0].san} in ${pct(answer.moves[0].share)} of games, ${pct(answer.moves[0].score)} score over ${answer.moves[0].games} games.`
+      : data.black && data.black.top
+        ? `As black: ${data.black.top.san} in ${pct(data.black.top.share)} of games, ${pct(data.black.top.score)} score.`
+        : 'No black game read for this rival.', '');
+    set(this.el.scoutWeak, weak, data.weak
+      ? `Lowest score with two or more games: ${data.weak.label}, ${pct(data.weak.score)} over ${data.weak.games} games.`
+      : 'No line with two or more games scores under 50% yet.', data.weak ? 'good' : '');
+    set(this.el.scoutH2h, h2h, data.h2h
+      ? `Games against this account: ${data.h2h.wins} wins, ${data.h2h.draws} draws, ${data.h2h.losses} losses.`
+      : 'No game against this account in the public archive.', '');
   }
 
   // Accuracy across the reviewed games in the filter. The trend compares the
@@ -3919,6 +4025,7 @@ class WraithPanel {
     this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
     this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
     this.paintThreats(v.threats);
+    this.paintScout(v.scout);
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
     this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
     this.el.warn.title = warn;

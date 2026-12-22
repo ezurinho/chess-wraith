@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 88 files | 673 tests in 88 files (most of them boot the whole script) |
+| Tests | 90 files | 687 tests in 90 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1046,3 +1046,25 @@ match before the pill and the install link appear. Tampermonkey still does the
 silent install from `@updateURL` / `@downloadURL`; the verified link is the
 fallback. `npm run build` now writes `SHA256SUMS.txt` from the same bytes, and
 `tools/ship.js` uploads it with the release.
+
+## Pins, exchanges and the rival scout (2026-12-22)
+
+Read the Lichess analysis aids PR #19037 and its `boardAnalysis.ts` source,
+the Chess.com PubAPI help page and Published-Data API announcement, three
+opponent scouting tools and open-source Chess.com username readers before
+1.138.0 (links in `docs/research/round-1.138.0.md`). Lichess merged pinned,
+undefended and checkable-king aids in January 2026 using absolute and
+significant relative pins plus a static exchange search. The old Threats card
+here counted every attacker and defender: a pinned bishop still held a knight,
+a pinned bishop still attacked one, and a king "attacked" a defended pawn. The
+loss was one subtraction, not an exchange. 1.138.0 adds `threatPins`,
+`threatAttackers`, `threatExchange`, `pinnedPieces` and `threatPinSummary`;
+the Threats card gains a `Pinned` row and a hanging piece that is pinned says
+so in its title. The rival scout reads the username from the player row
+(`cc-user-username-component`, `user-username-component`, compact tagline,
+`data-username` or `/member/` links) and builds `scoutFromGames` from the
+same public archive as the repertoire: openings as white and black, the reply
+to 1.e4 and 1.d4, the weakest line with two or more games under 50%, recent
+form and the head-to-head. Archive reads now run one at a time because the
+PubAPI allows serial reads and may answer parallel ones with a 429; the scout
+is cached per account and rival for six hours.

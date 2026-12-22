@@ -449,6 +449,9 @@ function monthPath(offset) {
 // chess.com answers with a 429. The promise is cached per month, so both models
 // await the same read; a failed read is dropped so the next scan can retry.
 const archiveReads = new Map();
+// Chess.com's public API allows serial reads and may answer parallel ones with
+// a 429, so every new archive request waits for the one before it.
+let archiveQueue = Promise.resolve();
 // A long session must not keep opening moves from the hour it booted: the cache
 // lives one pacing refresh, then the archive is read again.
 const ARCHIVE_TTL_MS = 15 * 60 * 1000;
@@ -456,7 +459,7 @@ function archiveGames(user, offset, force) {
   const key = `${String(user).toLowerCase()}|${monthPath(offset)}`;
   const hit = archiveReads.get(key);
   if (hit && !force && Date.now() - hit.at < ARCHIVE_TTL_MS) return hit.promise;
-  const pending = (async () => {
+  const pending = archiveQueue.then(async () => {
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
     try {
@@ -472,7 +475,8 @@ function archiveGames(user, offset, force) {
     } finally {
       if (timer) clearTimeout(timer);
     }
-  })();
+  });
+  archiveQueue = pending.catch(() => {});
   archiveReads.set(key, { promise: pending, at: Date.now() });
   pending.catch(() => {
     const cur = archiveReads.get(key);
@@ -593,4 +597,245 @@ async function syncRepertoire(force) {
   }
   refreshPanel();
   return state.repertoire || null;
+}
+
+// ---------------------------------------------------------------------------
+// Rival scout: the opponent's public games, read from the same archive.
+//
+// Before a game the useful question is what the rival plays and where they
+// score worst. The public archive already carries the PGNs, so the scout is
+// built from the same read as the account's own repertoire: first moves as
+// white and black, the reply to 1.e4 and 1.d4, the weakest line with two or
+// more games, recent form and the head-to-head against this account. One
+// request per month, serial, cached per account and rival for six hours.
+const SCOUT_TTL_MS = 6 * 60 * 60 * 1000;
+const SCOUT_RETRY_MS = 20 * 60 * 1000;
+const SCOUT_MIN_GAMES = 2;
+const SCOUT_MAX_GAMES = 80;
+
+function pgnResult(pgn) {
+  if (typeof pgn !== 'string') return '';
+  const match = /\[Result\s+"([^"]*)"\]/i.exec(pgn);
+  const value = match ? match[1].trim() : '';
+  return value === '1-0' || value === '0-1' || value === '1/2-1/2' ? value : '';
+}
+
+function resultForSide(result, side) {
+  if (result === '1/2-1/2') return 'draw';
+  if (result === '1-0') return side === 'w' ? 'win' : side === 'b' ? 'loss' : null;
+  if (result === '0-1') return side === 'b' ? 'win' : side === 'w' ? 'loss' : null;
+  return null;
+}
+
+function scoutFromGames(games, rival, me) {
+  const name = normalizeAccountName(rival);
+  const mine = normalizeAccountName(me);
+  const list = Array.isArray(games) ? games : [];
+  const out = {
+    rival: name, games: 0, wins: 0, draws: 0, losses: 0, score: null,
+    white: { games: 0, moves: [], top: null },
+    black: { games: 0, moves: [], answers: [], top: null },
+    weak: null, recent: [], h2h: null
+  };
+  if (!name) return out;
+  const whiteMoves = new Map();
+  const blackMoves = new Map();
+  const answers = new Map();
+  const h2h = { games: 0, wins: 0, draws: 0, losses: 0, last: '' };
+  const recent = [];
+  let used = 0;
+  let whiteGames = 0;
+  let blackGames = 0;
+  const add = (map, key, outcome) => {
+    if (!key) return;
+    const row = map.get(key) || { san: key, games: 0, points: 0 };
+    row.games += 1;
+    row.points += outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
+    map.set(key, row);
+  };
+  // The archive is oldest-first: the newest games are read first and the last
+  // five results are kept in play order.
+  for (let i = list.length - 1; i >= 0 && used < SCOUT_MAX_GAMES; i--) {
+    const game = list[i];
+    if (!game || game.rules !== 'chess' || !game.pgn) continue;
+    const side = pgnPlayerSide(game.pgn, name);
+    if (!side) continue;
+    const result = pgnResult(game.pgn);
+    const outcome = resultForSide(result, side);
+    if (!outcome) continue;
+    used += 1;
+    if (outcome === 'win') out.wins += 1;
+    else if (outcome === 'loss') out.losses += 1;
+    else out.draws += 1;
+    recent.push(outcome === 'win' ? 'W' : outcome === 'loss' ? 'L' : 'D');
+    if (!pgnHasFen(game.pgn)) {
+      const firstW = sanKey(firstMoveOf(game.pgn, 'w'));
+      const firstB = sanKey(firstMoveOf(game.pgn, 'b'));
+      if (side === 'w') {
+        whiteGames += 1;
+        add(whiteMoves, firstW, outcome);
+      } else {
+        blackGames += 1;
+        add(blackMoves, firstB, outcome);
+        const answer = firstMoveUci(firstMoveOf(game.pgn, 'w'));
+        if (answer) {
+          if (!answers.has(answer)) answers.set(answer, { to: firstW, uci: answer, moves: new Map(), games: 0 });
+          const bucket = answers.get(answer);
+          bucket.games += 1;
+          add(bucket.moves, firstB, outcome);
+        }
+      }
+    }
+    if (mine && mine !== name) {
+      const mySide = pgnPlayerSide(game.pgn, mine);
+      if (mySide) {
+        h2h.games += 1;
+        const mineOutcome = resultForSide(result, mySide);
+        if (mineOutcome === 'win') h2h.wins += 1;
+        else if (mineOutcome === 'loss') h2h.losses += 1;
+        else h2h.draws += 1;
+        h2h.last = mineOutcome;
+      }
+    }
+  }
+  out.games = used;
+  out.score = used ? Math.round(((out.wins + out.draws * 0.5) / used) * 100) : null;
+  out.recent = recent.slice(0, 5).reverse();
+  const rows = (map, total) => [...map.values()].map((row) => ({
+    san: row.san,
+    games: row.games,
+    share: total ? Math.round((row.games / total) * 100) : 0,
+    score: Math.round((row.points / row.games) * 100)
+  })).sort((a, b) => b.games - a.games || b.score - a.score || a.san.localeCompare(b.san));
+  out.white.games = whiteGames;
+  out.white.moves = rows(whiteMoves, whiteGames);
+  out.white.top = out.white.moves[0] || null;
+  out.black.games = blackGames;
+  out.black.moves = rows(blackMoves, blackGames);
+  out.black.top = out.black.moves[0] || null;
+  out.black.answers = [...answers.values()].map((bucket) => ({
+    to: bucket.to,
+    uci: bucket.uci,
+    games: bucket.games,
+    moves: rows(bucket.moves, bucket.games)
+  })).filter((bucket) => bucket.moves.length > 0)
+    .sort((a, b) => b.games - a.games || a.to.localeCompare(b.to));
+  const leaks = [];
+  for (const row of out.white.moves) {
+    if (row.games >= SCOUT_MIN_GAMES) leaks.push({ label: `white ${row.san}`, games: row.games, score: row.score });
+  }
+  for (const bucket of out.black.answers) {
+    const top = bucket.moves[0];
+    if (top && top.games >= SCOUT_MIN_GAMES) leaks.push({ label: `vs ${bucket.to}: ${top.san}`, games: top.games, score: top.score });
+  }
+  leaks.sort((a, b) => a.score - b.score || b.games - a.games || a.label.localeCompare(b.label));
+  out.weak = leaks.length && leaks[0].score < 50 ? leaks[0] : null;
+  out.h2h = h2h.games
+    ? { ...h2h, score: Math.round(((h2h.wins + h2h.draws * 0.5) / h2h.games) * 100) }
+    : null;
+  return out;
+}
+
+function scoutText(scout) {
+  if (!scout || !scout.games) return 'no public games';
+  const parts = [`${scout.rival}: ${scout.games} public games, ${scout.wins}W ${scout.draws}D ${scout.losses}L (${scout.score}%)`];
+  if (scout.white && scout.white.top) {
+    parts.push(`as white ${scout.white.top.san} ${scout.white.top.share}% (${scout.white.top.score}% score)`);
+  }
+  const answer = scout.black && Array.isArray(scout.black.answers) ? scout.black.answers[0] : null;
+  if (answer && answer.moves && answer.moves[0]) {
+    parts.push(`vs ${answer.to} plays ${answer.moves[0].san} ${answer.moves[0].share}% (${answer.moves[0].score}% score)`);
+  } else if (scout.black && scout.black.top) {
+    parts.push(`as black ${scout.black.top.san} ${scout.black.top.share}% (${scout.black.top.score}% score)`);
+  }
+  if (scout.weak) parts.push(`weak spot ${scout.weak.label} ${scout.weak.score}% in ${scout.weak.games} games`);
+  if (scout.h2h) parts.push(`head to head ${scout.h2h.wins}W ${scout.h2h.draws}D ${scout.h2h.losses}L`);
+  if (Array.isArray(scout.recent) && scout.recent.length) parts.push(`recent ${scout.recent.join('')}`);
+  return parts.join(' · ');
+}
+
+function scoutKey(rival) {
+  return `chess-wraith-scout-v1:${currentAccount()}:${normalizeAccountName(rival) || 'none'}`;
+}
+
+function readScout(rival) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(scoutKey(rival)) || 'null');
+    if (!cached) return null;
+    const now = Date.now();
+    if (Number(cached.retryAt) > 0) return cached.retryAt > now ? cached : null;
+    if (!(Number(cached.at) > 0)) return null;
+    if (now - Number(cached.at) > SCOUT_TTL_MS) return null;
+    return cached;
+  } catch {
+    return null;
+  }
+}
+
+function saveScout(rival, value) {
+  try {
+    localStorage.setItem(scoutKey(rival), JSON.stringify(value));
+  } catch {
+    /* private mode: the session keeps the value */
+  }
+}
+
+let scoutPendingFor = '';
+let scoutPendingPromise = null;
+
+async function syncScout(rival, force) {
+  const name = normalizeAccountName(rival);
+  const me = currentAccount();
+  if (!name || name === 'anonymous' || name === me) return null;
+  if (state.scoutPending) {
+    if (scoutPendingFor === name) return state.scout || null;
+    if (scoutPendingPromise) await scoutPendingPromise.catch(() => null);
+  }
+  const cached = readScout(name);
+  if (cached && !force) {
+    if (cached.retryAt) {
+      state.scoutError = String(cached.error || 'throttled');
+      return null;
+    }
+    if (cached.scout) {
+      state.scout = cached.scout;
+      state.scoutError = '';
+      return cached.scout;
+    }
+    return null;
+  }
+  state.scoutPending = true;
+  state.scoutError = '';
+  scoutPendingFor = name;
+  const run = (async () => {
+    try {
+      if (force) forgetArchive(name);
+      const current = await archiveGames(name, 0, force);
+      let scout = scoutFromGames(current, name, me);
+      if (scout.games < 5) {
+        const older = await archiveGames(name, 1, force);
+        const more = scoutFromGames(older.concat(current), name, me);
+        if (more.games > scout.games) scout = more;
+      }
+      if (!scout.games) throw new Error('no games');
+      scout.at = Date.now();
+      state.scout = scout;
+      saveScout(name, { scout, at: scout.at });
+      return scout;
+    } catch (error) {
+      state.scoutError = String((error && error.message) || error).slice(0, 40);
+      saveScout(name, { retryAt: Date.now() + SCOUT_RETRY_MS, error: state.scoutError });
+      return null;
+    } finally {
+      state.scoutPending = false;
+      scoutPendingFor = '';
+      if (typeof refreshPanel === 'function') refreshPanel();
+    }
+  })();
+  scoutPendingPromise = run;
+  try {
+    return await run;
+  } finally {
+    if (scoutPendingPromise === run) scoutPendingPromise = null;
+  }
 }

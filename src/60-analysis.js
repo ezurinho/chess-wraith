@@ -844,12 +844,15 @@ function openingAfterMove(sanMoves) {
 
 // Hanging pieces are the single most common way a won game turns: a piece left
 // where it can be taken for nothing or for less than it is worth. Attackers are
-// read straight from the board grid the rules engine already parsed. A piece is
-// loose when the other side attacks it and either nothing defends it or the
-// cheapest attacker is worth less than it is. Pins and x-ray defenders are not
-// modelled, so a pinned defender can hide a loose piece; the line names the
-// material at stake, not the engine's verdict.
+// read straight from the board grid the rules engine already parsed. Pins and
+// exchanges are part of the read: a pinned piece cannot defend or attack off its
+// pin line, a king cannot take a defended piece, and the loss is the net
+// material of the best capture sequence, so x-ray attackers and defenders are
+// counted. The line names the material at stake, not the engine's verdict.
 const THREAT_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+// A pin is about what stands behind the piece, so the king is worth more than
+// any other piece here, not zero.
+const PIN_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const THREAT_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const THREAT_FILES = 'abcdefgh';
 const KNIGHT_DELTAS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
@@ -858,23 +861,34 @@ const SLIDE_RAYS = [
   [1, 1, 'b'], [1, -1, 'b'], [-1, 1, 'b'], [-1, -1, 'b']
 ];
 
-// Every piece of `byColor` that attacks the target square, cheapest first. The
-// same board grid the move generator uses, so a threat cannot disagree with a
-// legal move about what stands where.
-function squareAttackers(grid, toFile, toRank, byColor) {
+function threatColor(piece) {
+  return piece === piece.toUpperCase() ? 'w' : 'b';
+}
+
+function threatSquare(file, rank) {
+  return `${THREAT_FILES[file]}${rank + 1}`;
+}
+
+// Every piece of `byColor` that attacks the target square, with its square.
+// No pin or king filter here: this is the raw geometry the other helpers use.
+function threatRawAttackers(grid, toFile, toRank, byColor) {
   if (!grid || toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) return [];
   const at = (file, rank) => (file >= 0 && file < 8 && rank >= 0 && rank < 8 ? grid[rank][file] : null);
-  const is = (piece, kind) => Boolean(piece)
-    && (piece === piece.toUpperCase() ? 'w' : 'b') === byColor
-    && piece.toLowerCase() === kind;
   const found = [];
+  const add = (file, rank, kind) => {
+    found.push({ file, rank, kind, value: THREAT_VALUE[kind], piece: grid[rank][file] });
+  };
   // A white pawn sits one rank below the square it attacks; a black pawn one above.
   const pawnRank = toRank + (byColor === 'w' ? -1 : 1);
   for (const file of [toFile - 1, toFile + 1]) {
-    if (is(at(file, pawnRank), 'p')) found.push('p');
+    const piece = at(file, pawnRank);
+    if (piece && threatColor(piece) === byColor && piece.toLowerCase() === 'p') add(file, pawnRank, 'p');
   }
   for (const [df, dr] of KNIGHT_DELTAS) {
-    if (is(at(toFile + df, toRank + dr), 'n')) { found.push('n'); break; }
+    const file = toFile + df;
+    const rank = toRank + dr;
+    const piece = at(file, rank);
+    if (piece && threatColor(piece) === byColor && piece.toLowerCase() === 'n') { add(file, rank, 'n'); break; }
   }
   for (const [df, dr] of SLIDE_RAYS) {
     const diagonal = df !== 0 && dr !== 0;
@@ -884,8 +898,7 @@ function squareAttackers(grid, toFile, toRank, byColor) {
       const piece = grid[rank][file];
       if (piece) {
         const kind = piece.toLowerCase();
-        const mine = (piece === piece.toUpperCase() ? 'w' : 'b') === byColor;
-        if (mine && (kind === (diagonal ? 'b' : 'r') || kind === 'q')) found.push(kind);
+        if (threatColor(piece) === byColor && (kind === (diagonal ? 'b' : 'r') || kind === 'q')) add(file, rank, kind);
         break;
       }
       file += df;
@@ -893,14 +906,118 @@ function squareAttackers(grid, toFile, toRank, byColor) {
     }
   }
   let king = false;
-  for (let df = -1; df <= 1; df++) {
+  for (let df = -1; df <= 1 && !king; df++) {
     for (let dr = -1; dr <= 1; dr++) {
       if (!df && !dr) continue;
-      if (is(at(toFile + df, toRank + dr), 'k')) king = true;
+      const file = toFile + df;
+      const rank = toRank + dr;
+      const piece = at(file, rank);
+      if (piece && threatColor(piece) === byColor && piece.toLowerCase() === 'k') { add(file, rank, 'k'); king = true; break; }
     }
   }
-  if (king) found.push('k');
-  return found.sort((a, b) => THREAT_VALUE[a] - THREAT_VALUE[b]);
+  return found.sort((a, b) => a.value - b.value || a.file - b.file || a.rank - b.rank);
+}
+
+// Is (file, rank) strictly between a and b on a rank, file or diagonal?
+function threatBetween(a, b, file, rank) {
+  const df = Math.sign(b.file - a.file);
+  const dr = Math.sign(b.rank - a.rank);
+  if (!df && !dr) return false;
+  const dx = file - a.file;
+  const dy = rank - a.rank;
+  if (df === 0) return dx === 0 && dy * dr > 0 && Math.abs(dy) < Math.abs(b.rank - a.rank);
+  if (dr === 0) return dy === 0 && dx * df > 0 && Math.abs(dx) < Math.abs(b.file - a.file);
+  return Math.abs(dx) === Math.abs(dy) && dx * df > 0 && dy * dr > 0 && Math.abs(dx) < Math.abs(b.file - a.file);
+}
+
+// Pins on the grid: absolute pins to the king and relative pins to a piece worth
+// more than the pinned one. A pinned piece cannot move off the pin line, so it
+// cannot defend or attack there. One pin per pinned square; an absolute pin wins.
+function threatPins(grid) {
+  const pins = new Map();
+  if (!grid) return [];
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const piece = grid[rank][file];
+      if (!piece) continue;
+      const kind = piece.toLowerCase();
+      if (kind !== 'b' && kind !== 'r' && kind !== 'q') continue;
+      const color = threatColor(piece);
+      for (const [df, dr, rayKind] of SLIDE_RAYS) {
+        if (kind !== 'q' && kind !== rayKind) continue;
+        let f = file + df;
+        let r = rank + dr;
+        while (f >= 0 && f < 8 && r >= 0 && r < 8 && !grid[r][f]) { f += df; r += dr; }
+        if (f < 0 || f > 7 || r < 0 || r > 7) continue;
+        const front = grid[r][f];
+        if (threatColor(front) === color) continue;
+        let f2 = f + df;
+        let r2 = r + dr;
+        while (f2 >= 0 && f2 < 8 && r2 >= 0 && r2 < 8 && !grid[r2][f2]) { f2 += df; r2 += dr; }
+        if (f2 < 0 || f2 > 7 || r2 < 0 || r2 > 7) continue;
+        const back = grid[r2][f2];
+        if (threatColor(back) === color) continue;
+        const backKind = back.toLowerCase();
+        const absolute = backKind === 'k';
+        if (!absolute) {
+          const frontKind = front.toLowerCase();
+          const defended = threatRawAttackers(grid, f2, r2, threatColor(back)).length > 0;
+          if (!(PIN_VALUE[backKind] > PIN_VALUE[frontKind] && (!defended || PIN_VALUE[backKind] > PIN_VALUE[kind]))) continue;
+        }
+        const key = `${f},${r}`;
+        const prev = pins.get(key);
+        if (!prev || (absolute && !prev.absolute)) {
+          pins.set(key, {
+            pinned: { file: f, rank: r },
+            pinner: { file, rank },
+            target: { file: f2, rank: r2 },
+            absolute
+          });
+        }
+      }
+    }
+  }
+  return [...pins.values()];
+}
+
+// Attackers that can really take on the target square: a pinned piece only along
+// its pin line, and a king only when the square is not defended.
+function threatAttackers(grid, toFile, toRank, byColor, pins) {
+  const pinMap = new Map();
+  for (const pin of pins || []) pinMap.set(`${pin.pinned.file},${pin.pinned.rank}`, pin);
+  const out = [];
+  for (const attacker of threatRawAttackers(grid, toFile, toRank, byColor)) {
+    const pin = pinMap.get(`${attacker.file},${attacker.rank}`);
+    if (pin) {
+      const onPinner = attacker.file === pin.pinner.file && attacker.rank === pin.pinner.rank;
+      if (!onPinner && !threatBetween(pin.pinner, pin.target, toFile, toRank)) continue;
+    }
+    if (attacker.kind === 'k') {
+      const defenders = threatRawAttackers(grid, toFile, toRank, byColor === 'w' ? 'b' : 'w');
+      if (defenders.length) continue;
+    }
+    out.push(attacker);
+  }
+  return out;
+}
+
+// The best net material the side to move can win on this square, by trying each
+// capture and the best answer to it. The board gets smaller every ply, so the
+// search ends by itself; the depth cap is only a guard.
+function threatExchange(grid, toFile, toRank, targetKind, byColor, pins, depth) {
+  if (depth <= 0) return { balance: 0, first: null };
+  const attackers = threatAttackers(grid, toFile, toRank, byColor, pins);
+  if (!attackers.length) return { balance: 0, first: null };
+  let best = { balance: 0, first: null };
+  for (const attacker of attackers) {
+    const next = grid.map((row) => row.slice());
+    next[toRank][toFile] = attacker.piece;
+    next[attacker.rank][attacker.file] = null;
+    const recapture = threatExchange(next, toFile, toRank, attacker.kind, byColor === 'w' ? 'b' : 'w', threatPins(next), depth - 1);
+    const balance = THREAT_VALUE[targetKind] - recapture.balance;
+    if (balance > best.balance) best = { balance, first: attacker };
+  }
+  return best;
 }
 
 function hangingPieces(fen, side, limit = 6) {
@@ -908,31 +1025,33 @@ function hangingPieces(fen, side, limit = 6) {
   if (!state || !state.grid) return [];
   const mine = side === 'b' ? 'b' : 'w';
   const theirs = mine === 'w' ? 'b' : 'w';
+  const pins = threatPins(state.grid);
+  const pinMap = new Map(pins.map((pin) => [`${pin.pinned.file},${pin.pinned.rank}`, pin]));
   const rows = [];
   for (let rank = 0; rank < 8; rank++) {
     for (let file = 0; file < 8; file++) {
       const piece = state.grid[rank][file];
       if (!piece) continue;
-      const color = piece === piece.toUpperCase() ? 'w' : 'b';
-      if (color !== mine) continue;
+      if (threatColor(piece) !== mine) continue;
       const kind = piece.toLowerCase();
       if (kind === 'k') continue;
-      const attackers = squareAttackers(state.grid, file, rank, theirs);
+      const attackers = threatAttackers(state.grid, file, rank, theirs, pins);
       if (!attackers.length) continue;
-      const defenders = squareAttackers(state.grid, file, rank, mine);
-      const value = THREAT_VALUE[kind];
-      // A defended piece attacked by something cheaper still loses the difference.
-      const loss = defenders.length ? Math.max(0, value - THREAT_VALUE[attackers[0]]) : value;
-      if (loss <= 0) continue;
-      rows.push({
-        square: `${THREAT_FILES[file]}${rank + 1}`,
+      const exchange = threatExchange(state.grid, file, rank, kind, theirs, pins, 8);
+      if (exchange.balance <= 0) continue;
+      const defenders = threatAttackers(state.grid, file, rank, mine, pins);
+      const row = {
+        square: threatSquare(file, rank),
         piece: kind,
         name: THREAT_NAME[kind],
-        value,
-        loss,
+        value: THREAT_VALUE[kind],
+        loss: exchange.balance,
         defended: defenders.length > 0,
-        attacker: THREAT_NAME[attackers[0]]
-      });
+        attacker: THREAT_NAME[(exchange.first || attackers[0]).kind]
+      };
+      const pin = pinMap.get(`${file},${rank}`);
+      if (pin) row.pinned = pin.absolute ? 'king' : THREAT_NAME[state.grid[pin.target.rank][pin.target.file].toLowerCase()];
+      rows.push(row);
     }
   }
   rows.sort((a, b) => b.loss - a.loss || b.value - a.value || a.square.localeCompare(b.square));
@@ -940,9 +1059,43 @@ function hangingPieces(fen, side, limit = 6) {
   return rows.slice(0, cap);
 }
 
+// Your pieces that are pinned: they cannot move off the line without losing the
+// piece behind them. Absolute pins (to the king) come first.
+function pinnedPieces(fen, side, limit = 3) {
+  const state = typeof Chess === 'undefined' || !Chess.parseFen ? null : Chess.parseFen(String(fen || ''));
+  if (!state || !state.grid) return [];
+  const mine = side === 'b' ? 'b' : 'w';
+  const rows = [];
+  for (const pin of threatPins(state.grid)) {
+    const piece = state.grid[pin.pinned.rank][pin.pinned.file];
+    if (!piece || threatColor(piece) !== mine) continue;
+    const kind = piece.toLowerCase();
+    const pinner = state.grid[pin.pinner.rank][pin.pinner.file];
+    const target = state.grid[pin.target.rank][pin.target.file];
+    rows.push({
+      square: threatSquare(pin.pinned.file, pin.pinned.rank),
+      piece: kind,
+      name: THREAT_NAME[kind],
+      by: THREAT_NAME[pinner.toLowerCase()],
+      target: THREAT_NAME[target.toLowerCase()],
+      absolute: pin.absolute
+    });
+  }
+  rows.sort((a, b) => Number(b.absolute) - Number(a.absolute) || THREAT_VALUE[b.piece] - THREAT_VALUE[a.piece] || a.square.localeCompare(b.square));
+  const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 3;
+  return rows.slice(0, cap);
+}
+
 function threatSummary(rows) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return 'none';
   const shown = list.slice(0, 2).map((row) => `${row.name} ${row.square} (${row.loss})`);
+  return list.length > 2 ? `${shown.join(', ')} +${list.length - 2}` : shown.join(', ');
+}
+
+function threatPinSummary(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return 'none';
+  const shown = list.slice(0, 2).map((row) => `${row.name} ${row.square} (to ${row.target})`);
   return list.length > 2 ? `${shown.join(', ')} +${list.length - 2}` : shown.join(', ');
 }

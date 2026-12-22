@@ -3205,6 +3205,72 @@ function readMyRating(mySide, flipped) {
   return myRatingFrom(readBoardRatings(), mySide, flipped);
 }
 
+// The rival's username in the player row. Chess.com has used three node shapes
+// for the name (`cc-user-username-component`, `user-username-component`, the
+// compact tagline) plus a plain member link, so the reader tries all of them
+// inside the row its own band class names. No name, a placeholder or the
+// signed-in account's own name is null, never a guess.
+const USERNAME_SELECTOR = [
+  '.cc-user-username-component',
+  '.user-username-component',
+  '.user-tagline-compact-username',
+  '[data-test-element="user-tagline-username"]',
+  '[data-username]',
+  'a[href*="/member/"]'
+].join(',');
+
+function usernameFromNode(node) {
+  if (!node) return '';
+  const attr = typeof node.getAttribute === 'function' ? node.getAttribute('data-username') : '';
+  if (attr) return normalizeAccountName(attr);
+  const href = typeof node.getAttribute === 'function' ? node.getAttribute('href') : '';
+  if (href) {
+    const match = /\/member\/([^/?#]+)/i.exec(href);
+    if (match) {
+      try {
+        return normalizeAccountName(decodeURIComponent(match[1]));
+      } catch {
+        return normalizeAccountName(match[1]);
+      }
+    }
+  }
+  const text = typeof node.textContent === 'string' ? node.textContent.trim().split(/\s+/)[0] : '';
+  return normalizeAccountName(text);
+}
+
+function readOpponentName(mySide, flipped) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || typeof doc.querySelectorAll !== 'function') return null;
+  const own = typeof currentAccount === 'function' ? currentAccount() : 'anonymous';
+  const rows = { top: [], bottom: [], other: [] };
+  const seen = new Set();
+  for (const node of doc.querySelectorAll(USERNAME_SELECTOR)) {
+    if (seen.has(node)) continue;
+    seen.add(node);
+    const name = usernameFromNode(node);
+    if (!name || name === 'anonymous' || name === 'guest' || name === 'opponent' || name === 'you') continue;
+    const band = ratingBand(node);
+    if (band === 'top' || band === 'bottom') rows[band].push(name);
+    else if (typeof node.closest === 'function' && node.closest(PLAYER_BLOCK_SELECTOR)) rows.other.push(name);
+  }
+  const pick = (list) => list.find((name) => name && name !== own) || '';
+  let top = pick(rows.top);
+  let bottom = pick(rows.bottom);
+  if (!top && !bottom && rows.other.length) {
+    // No row class at all: chess.com paints the opponent row first.
+    const names = [...new Set(rows.other)];
+    if (names.length === 2) {
+      top = names[0];
+      bottom = names[1];
+    }
+  }
+  const bottomColor = flipped ? 'b' : 'w';
+  const oppIsTop = !mySide || mySide === bottomColor;
+  const name = oppIsTop ? top : bottom;
+  if (!name || name === own) return null;
+  return name;
+}
+
 // Measured on a real finished game page (chess.com, August 2026): the dialog is
 // `.game-over-modal-shell-container` > `.board-modal-component` >
 // `.game-over-modal-header-component`, whose title names the winner ("Black
@@ -3281,6 +3347,7 @@ function scanBoard(mySide) {
     clockSeconds: readClockSeconds(mySide, flipped),
     opponentRating: readOpponentRating(mySide, flipped),
     myRating: readMyRating(mySide, flipped),
+    opponentName: readOpponentName(mySide, flipped),
     gameOver: isGameOverDom()
   };
 }
@@ -4522,6 +4589,9 @@ function monthPath(offset) {
 // chess.com answers with a 429. The promise is cached per month, so both models
 // await the same read; a failed read is dropped so the next scan can retry.
 const archiveReads = new Map();
+// Chess.com's public API allows serial reads and may answer parallel ones with
+// a 429, so every new archive request waits for the one before it.
+let archiveQueue = Promise.resolve();
 // A long session must not keep opening moves from the hour it booted: the cache
 // lives one pacing refresh, then the archive is read again.
 const ARCHIVE_TTL_MS = 15 * 60 * 1000;
@@ -4529,7 +4599,7 @@ function archiveGames(user, offset, force) {
   const key = `${String(user).toLowerCase()}|${monthPath(offset)}`;
   const hit = archiveReads.get(key);
   if (hit && !force && Date.now() - hit.at < ARCHIVE_TTL_MS) return hit.promise;
-  const pending = (async () => {
+  const pending = archiveQueue.then(async () => {
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
     try {
@@ -4545,7 +4615,8 @@ function archiveGames(user, offset, force) {
     } finally {
       if (timer) clearTimeout(timer);
     }
-  })();
+  });
+  archiveQueue = pending.catch(() => {});
   archiveReads.set(key, { promise: pending, at: Date.now() });
   pending.catch(() => {
     const cur = archiveReads.get(key);
@@ -4666,6 +4737,247 @@ async function syncRepertoire(force) {
   }
   refreshPanel();
   return state.repertoire || null;
+}
+
+// ---------------------------------------------------------------------------
+// Rival scout: the opponent's public games, read from the same archive.
+//
+// Before a game the useful question is what the rival plays and where they
+// score worst. The public archive already carries the PGNs, so the scout is
+// built from the same read as the account's own repertoire: first moves as
+// white and black, the reply to 1.e4 and 1.d4, the weakest line with two or
+// more games, recent form and the head-to-head against this account. One
+// request per month, serial, cached per account and rival for six hours.
+const SCOUT_TTL_MS = 6 * 60 * 60 * 1000;
+const SCOUT_RETRY_MS = 20 * 60 * 1000;
+const SCOUT_MIN_GAMES = 2;
+const SCOUT_MAX_GAMES = 80;
+
+function pgnResult(pgn) {
+  if (typeof pgn !== 'string') return '';
+  const match = /\[Result\s+"([^"]*)"\]/i.exec(pgn);
+  const value = match ? match[1].trim() : '';
+  return value === '1-0' || value === '0-1' || value === '1/2-1/2' ? value : '';
+}
+
+function resultForSide(result, side) {
+  if (result === '1/2-1/2') return 'draw';
+  if (result === '1-0') return side === 'w' ? 'win' : side === 'b' ? 'loss' : null;
+  if (result === '0-1') return side === 'b' ? 'win' : side === 'w' ? 'loss' : null;
+  return null;
+}
+
+function scoutFromGames(games, rival, me) {
+  const name = normalizeAccountName(rival);
+  const mine = normalizeAccountName(me);
+  const list = Array.isArray(games) ? games : [];
+  const out = {
+    rival: name, games: 0, wins: 0, draws: 0, losses: 0, score: null,
+    white: { games: 0, moves: [], top: null },
+    black: { games: 0, moves: [], answers: [], top: null },
+    weak: null, recent: [], h2h: null
+  };
+  if (!name) return out;
+  const whiteMoves = new Map();
+  const blackMoves = new Map();
+  const answers = new Map();
+  const h2h = { games: 0, wins: 0, draws: 0, losses: 0, last: '' };
+  const recent = [];
+  let used = 0;
+  let whiteGames = 0;
+  let blackGames = 0;
+  const add = (map, key, outcome) => {
+    if (!key) return;
+    const row = map.get(key) || { san: key, games: 0, points: 0 };
+    row.games += 1;
+    row.points += outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
+    map.set(key, row);
+  };
+  // The archive is oldest-first: the newest games are read first and the last
+  // five results are kept in play order.
+  for (let i = list.length - 1; i >= 0 && used < SCOUT_MAX_GAMES; i--) {
+    const game = list[i];
+    if (!game || game.rules !== 'chess' || !game.pgn) continue;
+    const side = pgnPlayerSide(game.pgn, name);
+    if (!side) continue;
+    const result = pgnResult(game.pgn);
+    const outcome = resultForSide(result, side);
+    if (!outcome) continue;
+    used += 1;
+    if (outcome === 'win') out.wins += 1;
+    else if (outcome === 'loss') out.losses += 1;
+    else out.draws += 1;
+    recent.push(outcome === 'win' ? 'W' : outcome === 'loss' ? 'L' : 'D');
+    if (!pgnHasFen(game.pgn)) {
+      const firstW = sanKey(firstMoveOf(game.pgn, 'w'));
+      const firstB = sanKey(firstMoveOf(game.pgn, 'b'));
+      if (side === 'w') {
+        whiteGames += 1;
+        add(whiteMoves, firstW, outcome);
+      } else {
+        blackGames += 1;
+        add(blackMoves, firstB, outcome);
+        const answer = firstMoveUci(firstMoveOf(game.pgn, 'w'));
+        if (answer) {
+          if (!answers.has(answer)) answers.set(answer, { to: firstW, uci: answer, moves: new Map(), games: 0 });
+          const bucket = answers.get(answer);
+          bucket.games += 1;
+          add(bucket.moves, firstB, outcome);
+        }
+      }
+    }
+    if (mine && mine !== name) {
+      const mySide = pgnPlayerSide(game.pgn, mine);
+      if (mySide) {
+        h2h.games += 1;
+        const mineOutcome = resultForSide(result, mySide);
+        if (mineOutcome === 'win') h2h.wins += 1;
+        else if (mineOutcome === 'loss') h2h.losses += 1;
+        else h2h.draws += 1;
+        h2h.last = mineOutcome;
+      }
+    }
+  }
+  out.games = used;
+  out.score = used ? Math.round(((out.wins + out.draws * 0.5) / used) * 100) : null;
+  out.recent = recent.slice(0, 5).reverse();
+  const rows = (map, total) => [...map.values()].map((row) => ({
+    san: row.san,
+    games: row.games,
+    share: total ? Math.round((row.games / total) * 100) : 0,
+    score: Math.round((row.points / row.games) * 100)
+  })).sort((a, b) => b.games - a.games || b.score - a.score || a.san.localeCompare(b.san));
+  out.white.games = whiteGames;
+  out.white.moves = rows(whiteMoves, whiteGames);
+  out.white.top = out.white.moves[0] || null;
+  out.black.games = blackGames;
+  out.black.moves = rows(blackMoves, blackGames);
+  out.black.top = out.black.moves[0] || null;
+  out.black.answers = [...answers.values()].map((bucket) => ({
+    to: bucket.to,
+    uci: bucket.uci,
+    games: bucket.games,
+    moves: rows(bucket.moves, bucket.games)
+  })).filter((bucket) => bucket.moves.length > 0)
+    .sort((a, b) => b.games - a.games || a.to.localeCompare(b.to));
+  const leaks = [];
+  for (const row of out.white.moves) {
+    if (row.games >= SCOUT_MIN_GAMES) leaks.push({ label: `white ${row.san}`, games: row.games, score: row.score });
+  }
+  for (const bucket of out.black.answers) {
+    const top = bucket.moves[0];
+    if (top && top.games >= SCOUT_MIN_GAMES) leaks.push({ label: `vs ${bucket.to}: ${top.san}`, games: top.games, score: top.score });
+  }
+  leaks.sort((a, b) => a.score - b.score || b.games - a.games || a.label.localeCompare(b.label));
+  out.weak = leaks.length && leaks[0].score < 50 ? leaks[0] : null;
+  out.h2h = h2h.games
+    ? { ...h2h, score: Math.round(((h2h.wins + h2h.draws * 0.5) / h2h.games) * 100) }
+    : null;
+  return out;
+}
+
+function scoutText(scout) {
+  if (!scout || !scout.games) return 'no public games';
+  const parts = [`${scout.rival}: ${scout.games} public games, ${scout.wins}W ${scout.draws}D ${scout.losses}L (${scout.score}%)`];
+  if (scout.white && scout.white.top) {
+    parts.push(`as white ${scout.white.top.san} ${scout.white.top.share}% (${scout.white.top.score}% score)`);
+  }
+  const answer = scout.black && Array.isArray(scout.black.answers) ? scout.black.answers[0] : null;
+  if (answer && answer.moves && answer.moves[0]) {
+    parts.push(`vs ${answer.to} plays ${answer.moves[0].san} ${answer.moves[0].share}% (${answer.moves[0].score}% score)`);
+  } else if (scout.black && scout.black.top) {
+    parts.push(`as black ${scout.black.top.san} ${scout.black.top.share}% (${scout.black.top.score}% score)`);
+  }
+  if (scout.weak) parts.push(`weak spot ${scout.weak.label} ${scout.weak.score}% in ${scout.weak.games} games`);
+  if (scout.h2h) parts.push(`head to head ${scout.h2h.wins}W ${scout.h2h.draws}D ${scout.h2h.losses}L`);
+  if (Array.isArray(scout.recent) && scout.recent.length) parts.push(`recent ${scout.recent.join('')}`);
+  return parts.join(' · ');
+}
+
+function scoutKey(rival) {
+  return `chess-wraith-scout-v1:${currentAccount()}:${normalizeAccountName(rival) || 'none'}`;
+}
+
+function readScout(rival) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(scoutKey(rival)) || 'null');
+    if (!cached) return null;
+    const now = Date.now();
+    if (Number(cached.retryAt) > 0) return cached.retryAt > now ? cached : null;
+    if (!(Number(cached.at) > 0)) return null;
+    if (now - Number(cached.at) > SCOUT_TTL_MS) return null;
+    return cached;
+  } catch {
+    return null;
+  }
+}
+
+function saveScout(rival, value) {
+  try {
+    localStorage.setItem(scoutKey(rival), JSON.stringify(value));
+  } catch {
+    /* private mode: the session keeps the value */
+  }
+}
+
+let scoutPendingFor = '';
+let scoutPendingPromise = null;
+
+async function syncScout(rival, force) {
+  const name = normalizeAccountName(rival);
+  const me = currentAccount();
+  if (!name || name === 'anonymous' || name === me) return null;
+  if (state.scoutPending) {
+    if (scoutPendingFor === name) return state.scout || null;
+    if (scoutPendingPromise) await scoutPendingPromise.catch(() => null);
+  }
+  const cached = readScout(name);
+  if (cached && !force) {
+    if (cached.retryAt) {
+      state.scoutError = String(cached.error || 'throttled');
+      return null;
+    }
+    if (cached.scout) {
+      state.scout = cached.scout;
+      state.scoutError = '';
+      return cached.scout;
+    }
+    return null;
+  }
+  state.scoutPending = true;
+  state.scoutError = '';
+  scoutPendingFor = name;
+  const run = (async () => {
+    try {
+      if (force) forgetArchive(name);
+      const current = await archiveGames(name, 0, force);
+      let scout = scoutFromGames(current, name, me);
+      if (scout.games < 5) {
+        const older = await archiveGames(name, 1, force);
+        const more = scoutFromGames(older.concat(current), name, me);
+        if (more.games > scout.games) scout = more;
+      }
+      if (!scout.games) throw new Error('no games');
+      scout.at = Date.now();
+      state.scout = scout;
+      saveScout(name, { scout, at: scout.at });
+      return scout;
+    } catch (error) {
+      state.scoutError = String((error && error.message) || error).slice(0, 40);
+      saveScout(name, { retryAt: Date.now() + SCOUT_RETRY_MS, error: state.scoutError });
+      return null;
+    } finally {
+      state.scoutPending = false;
+      scoutPendingFor = '';
+      if (typeof refreshPanel === 'function') refreshPanel();
+    }
+  })();
+  scoutPendingPromise = run;
+  try {
+    return await run;
+  } finally {
+    if (scoutPendingPromise === run) scoutPendingPromise = null;
+  }
 }
 // Move selection and pacing. The engine is not asked to play its raw #1 every
 // time: on a fixed style it may take a near-equal alternative, in adaptive mode
@@ -5513,12 +5825,15 @@ function openingAfterMove(sanMoves) {
 
 // Hanging pieces are the single most common way a won game turns: a piece left
 // where it can be taken for nothing or for less than it is worth. Attackers are
-// read straight from the board grid the rules engine already parsed. A piece is
-// loose when the other side attacks it and either nothing defends it or the
-// cheapest attacker is worth less than it is. Pins and x-ray defenders are not
-// modelled, so a pinned defender can hide a loose piece; the line names the
-// material at stake, not the engine's verdict.
+// read straight from the board grid the rules engine already parsed. Pins and
+// exchanges are part of the read: a pinned piece cannot defend or attack off its
+// pin line, a king cannot take a defended piece, and the loss is the net
+// material of the best capture sequence, so x-ray attackers and defenders are
+// counted. The line names the material at stake, not the engine's verdict.
 const THREAT_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+// A pin is about what stands behind the piece, so the king is worth more than
+// any other piece here, not zero.
+const PIN_VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 const THREAT_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const THREAT_FILES = 'abcdefgh';
 const KNIGHT_DELTAS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
@@ -5527,23 +5842,34 @@ const SLIDE_RAYS = [
   [1, 1, 'b'], [1, -1, 'b'], [-1, 1, 'b'], [-1, -1, 'b']
 ];
 
-// Every piece of `byColor` that attacks the target square, cheapest first. The
-// same board grid the move generator uses, so a threat cannot disagree with a
-// legal move about what stands where.
-function squareAttackers(grid, toFile, toRank, byColor) {
+function threatColor(piece) {
+  return piece === piece.toUpperCase() ? 'w' : 'b';
+}
+
+function threatSquare(file, rank) {
+  return `${THREAT_FILES[file]}${rank + 1}`;
+}
+
+// Every piece of `byColor` that attacks the target square, with its square.
+// No pin or king filter here: this is the raw geometry the other helpers use.
+function threatRawAttackers(grid, toFile, toRank, byColor) {
   if (!grid || toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) return [];
   const at = (file, rank) => (file >= 0 && file < 8 && rank >= 0 && rank < 8 ? grid[rank][file] : null);
-  const is = (piece, kind) => Boolean(piece)
-    && (piece === piece.toUpperCase() ? 'w' : 'b') === byColor
-    && piece.toLowerCase() === kind;
   const found = [];
+  const add = (file, rank, kind) => {
+    found.push({ file, rank, kind, value: THREAT_VALUE[kind], piece: grid[rank][file] });
+  };
   // A white pawn sits one rank below the square it attacks; a black pawn one above.
   const pawnRank = toRank + (byColor === 'w' ? -1 : 1);
   for (const file of [toFile - 1, toFile + 1]) {
-    if (is(at(file, pawnRank), 'p')) found.push('p');
+    const piece = at(file, pawnRank);
+    if (piece && threatColor(piece) === byColor && piece.toLowerCase() === 'p') add(file, pawnRank, 'p');
   }
   for (const [df, dr] of KNIGHT_DELTAS) {
-    if (is(at(toFile + df, toRank + dr), 'n')) { found.push('n'); break; }
+    const file = toFile + df;
+    const rank = toRank + dr;
+    const piece = at(file, rank);
+    if (piece && threatColor(piece) === byColor && piece.toLowerCase() === 'n') { add(file, rank, 'n'); break; }
   }
   for (const [df, dr] of SLIDE_RAYS) {
     const diagonal = df !== 0 && dr !== 0;
@@ -5553,8 +5879,7 @@ function squareAttackers(grid, toFile, toRank, byColor) {
       const piece = grid[rank][file];
       if (piece) {
         const kind = piece.toLowerCase();
-        const mine = (piece === piece.toUpperCase() ? 'w' : 'b') === byColor;
-        if (mine && (kind === (diagonal ? 'b' : 'r') || kind === 'q')) found.push(kind);
+        if (threatColor(piece) === byColor && (kind === (diagonal ? 'b' : 'r') || kind === 'q')) add(file, rank, kind);
         break;
       }
       file += df;
@@ -5562,14 +5887,118 @@ function squareAttackers(grid, toFile, toRank, byColor) {
     }
   }
   let king = false;
-  for (let df = -1; df <= 1; df++) {
+  for (let df = -1; df <= 1 && !king; df++) {
     for (let dr = -1; dr <= 1; dr++) {
       if (!df && !dr) continue;
-      if (is(at(toFile + df, toRank + dr), 'k')) king = true;
+      const file = toFile + df;
+      const rank = toRank + dr;
+      const piece = at(file, rank);
+      if (piece && threatColor(piece) === byColor && piece.toLowerCase() === 'k') { add(file, rank, 'k'); king = true; break; }
     }
   }
-  if (king) found.push('k');
-  return found.sort((a, b) => THREAT_VALUE[a] - THREAT_VALUE[b]);
+  return found.sort((a, b) => a.value - b.value || a.file - b.file || a.rank - b.rank);
+}
+
+// Is (file, rank) strictly between a and b on a rank, file or diagonal?
+function threatBetween(a, b, file, rank) {
+  const df = Math.sign(b.file - a.file);
+  const dr = Math.sign(b.rank - a.rank);
+  if (!df && !dr) return false;
+  const dx = file - a.file;
+  const dy = rank - a.rank;
+  if (df === 0) return dx === 0 && dy * dr > 0 && Math.abs(dy) < Math.abs(b.rank - a.rank);
+  if (dr === 0) return dy === 0 && dx * df > 0 && Math.abs(dx) < Math.abs(b.file - a.file);
+  return Math.abs(dx) === Math.abs(dy) && dx * df > 0 && dy * dr > 0 && Math.abs(dx) < Math.abs(b.file - a.file);
+}
+
+// Pins on the grid: absolute pins to the king and relative pins to a piece worth
+// more than the pinned one. A pinned piece cannot move off the pin line, so it
+// cannot defend or attack there. One pin per pinned square; an absolute pin wins.
+function threatPins(grid) {
+  const pins = new Map();
+  if (!grid) return [];
+  for (let rank = 0; rank < 8; rank++) {
+    for (let file = 0; file < 8; file++) {
+      const piece = grid[rank][file];
+      if (!piece) continue;
+      const kind = piece.toLowerCase();
+      if (kind !== 'b' && kind !== 'r' && kind !== 'q') continue;
+      const color = threatColor(piece);
+      for (const [df, dr, rayKind] of SLIDE_RAYS) {
+        if (kind !== 'q' && kind !== rayKind) continue;
+        let f = file + df;
+        let r = rank + dr;
+        while (f >= 0 && f < 8 && r >= 0 && r < 8 && !grid[r][f]) { f += df; r += dr; }
+        if (f < 0 || f > 7 || r < 0 || r > 7) continue;
+        const front = grid[r][f];
+        if (threatColor(front) === color) continue;
+        let f2 = f + df;
+        let r2 = r + dr;
+        while (f2 >= 0 && f2 < 8 && r2 >= 0 && r2 < 8 && !grid[r2][f2]) { f2 += df; r2 += dr; }
+        if (f2 < 0 || f2 > 7 || r2 < 0 || r2 > 7) continue;
+        const back = grid[r2][f2];
+        if (threatColor(back) === color) continue;
+        const backKind = back.toLowerCase();
+        const absolute = backKind === 'k';
+        if (!absolute) {
+          const frontKind = front.toLowerCase();
+          const defended = threatRawAttackers(grid, f2, r2, threatColor(back)).length > 0;
+          if (!(PIN_VALUE[backKind] > PIN_VALUE[frontKind] && (!defended || PIN_VALUE[backKind] > PIN_VALUE[kind]))) continue;
+        }
+        const key = `${f},${r}`;
+        const prev = pins.get(key);
+        if (!prev || (absolute && !prev.absolute)) {
+          pins.set(key, {
+            pinned: { file: f, rank: r },
+            pinner: { file, rank },
+            target: { file: f2, rank: r2 },
+            absolute
+          });
+        }
+      }
+    }
+  }
+  return [...pins.values()];
+}
+
+// Attackers that can really take on the target square: a pinned piece only along
+// its pin line, and a king only when the square is not defended.
+function threatAttackers(grid, toFile, toRank, byColor, pins) {
+  const pinMap = new Map();
+  for (const pin of pins || []) pinMap.set(`${pin.pinned.file},${pin.pinned.rank}`, pin);
+  const out = [];
+  for (const attacker of threatRawAttackers(grid, toFile, toRank, byColor)) {
+    const pin = pinMap.get(`${attacker.file},${attacker.rank}`);
+    if (pin) {
+      const onPinner = attacker.file === pin.pinner.file && attacker.rank === pin.pinner.rank;
+      if (!onPinner && !threatBetween(pin.pinner, pin.target, toFile, toRank)) continue;
+    }
+    if (attacker.kind === 'k') {
+      const defenders = threatRawAttackers(grid, toFile, toRank, byColor === 'w' ? 'b' : 'w');
+      if (defenders.length) continue;
+    }
+    out.push(attacker);
+  }
+  return out;
+}
+
+// The best net material the side to move can win on this square, by trying each
+// capture and the best answer to it. The board gets smaller every ply, so the
+// search ends by itself; the depth cap is only a guard.
+function threatExchange(grid, toFile, toRank, targetKind, byColor, pins, depth) {
+  if (depth <= 0) return { balance: 0, first: null };
+  const attackers = threatAttackers(grid, toFile, toRank, byColor, pins);
+  if (!attackers.length) return { balance: 0, first: null };
+  let best = { balance: 0, first: null };
+  for (const attacker of attackers) {
+    const next = grid.map((row) => row.slice());
+    next[toRank][toFile] = attacker.piece;
+    next[attacker.rank][attacker.file] = null;
+    const recapture = threatExchange(next, toFile, toRank, attacker.kind, byColor === 'w' ? 'b' : 'w', threatPins(next), depth - 1);
+    const balance = THREAT_VALUE[targetKind] - recapture.balance;
+    if (balance > best.balance) best = { balance, first: attacker };
+  }
+  return best;
 }
 
 function hangingPieces(fen, side, limit = 6) {
@@ -5577,31 +6006,33 @@ function hangingPieces(fen, side, limit = 6) {
   if (!state || !state.grid) return [];
   const mine = side === 'b' ? 'b' : 'w';
   const theirs = mine === 'w' ? 'b' : 'w';
+  const pins = threatPins(state.grid);
+  const pinMap = new Map(pins.map((pin) => [`${pin.pinned.file},${pin.pinned.rank}`, pin]));
   const rows = [];
   for (let rank = 0; rank < 8; rank++) {
     for (let file = 0; file < 8; file++) {
       const piece = state.grid[rank][file];
       if (!piece) continue;
-      const color = piece === piece.toUpperCase() ? 'w' : 'b';
-      if (color !== mine) continue;
+      if (threatColor(piece) !== mine) continue;
       const kind = piece.toLowerCase();
       if (kind === 'k') continue;
-      const attackers = squareAttackers(state.grid, file, rank, theirs);
+      const attackers = threatAttackers(state.grid, file, rank, theirs, pins);
       if (!attackers.length) continue;
-      const defenders = squareAttackers(state.grid, file, rank, mine);
-      const value = THREAT_VALUE[kind];
-      // A defended piece attacked by something cheaper still loses the difference.
-      const loss = defenders.length ? Math.max(0, value - THREAT_VALUE[attackers[0]]) : value;
-      if (loss <= 0) continue;
-      rows.push({
-        square: `${THREAT_FILES[file]}${rank + 1}`,
+      const exchange = threatExchange(state.grid, file, rank, kind, theirs, pins, 8);
+      if (exchange.balance <= 0) continue;
+      const defenders = threatAttackers(state.grid, file, rank, mine, pins);
+      const row = {
+        square: threatSquare(file, rank),
         piece: kind,
         name: THREAT_NAME[kind],
-        value,
-        loss,
+        value: THREAT_VALUE[kind],
+        loss: exchange.balance,
         defended: defenders.length > 0,
-        attacker: THREAT_NAME[attackers[0]]
-      });
+        attacker: THREAT_NAME[(exchange.first || attackers[0]).kind]
+      };
+      const pin = pinMap.get(`${file},${rank}`);
+      if (pin) row.pinned = pin.absolute ? 'king' : THREAT_NAME[state.grid[pin.target.rank][pin.target.file].toLowerCase()];
+      rows.push(row);
     }
   }
   rows.sort((a, b) => b.loss - a.loss || b.value - a.value || a.square.localeCompare(b.square));
@@ -5609,10 +6040,44 @@ function hangingPieces(fen, side, limit = 6) {
   return rows.slice(0, cap);
 }
 
+// Your pieces that are pinned: they cannot move off the line without losing the
+// piece behind them. Absolute pins (to the king) come first.
+function pinnedPieces(fen, side, limit = 3) {
+  const state = typeof Chess === 'undefined' || !Chess.parseFen ? null : Chess.parseFen(String(fen || ''));
+  if (!state || !state.grid) return [];
+  const mine = side === 'b' ? 'b' : 'w';
+  const rows = [];
+  for (const pin of threatPins(state.grid)) {
+    const piece = state.grid[pin.pinned.rank][pin.pinned.file];
+    if (!piece || threatColor(piece) !== mine) continue;
+    const kind = piece.toLowerCase();
+    const pinner = state.grid[pin.pinner.rank][pin.pinner.file];
+    const target = state.grid[pin.target.rank][pin.target.file];
+    rows.push({
+      square: threatSquare(pin.pinned.file, pin.pinned.rank),
+      piece: kind,
+      name: THREAT_NAME[kind],
+      by: THREAT_NAME[pinner.toLowerCase()],
+      target: THREAT_NAME[target.toLowerCase()],
+      absolute: pin.absolute
+    });
+  }
+  rows.sort((a, b) => Number(b.absolute) - Number(a.absolute) || THREAT_VALUE[b.piece] - THREAT_VALUE[a.piece] || a.square.localeCompare(b.square));
+  const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 3;
+  return rows.slice(0, cap);
+}
+
 function threatSummary(rows) {
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) return 'none';
   const shown = list.slice(0, 2).map((row) => `${row.name} ${row.square} (${row.loss})`);
+  return list.length > 2 ? `${shown.join(', ')} +${list.length - 2}` : shown.join(', ');
+}
+
+function threatPinSummary(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return 'none';
+  const shown = list.slice(0, 2).map((row) => `${row.name} ${row.square} (to ${row.target})`);
   return list.length > 2 ? `${shown.join(', ')} +${list.length - 2}` : shown.join(', ');
 }
 
@@ -10085,8 +10550,20 @@ const PANEL_HTML = `
         <div class="card adv-card" data-el="threatCard">
           <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>
           <div class="rows">
-            <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper">–</b></div>
-            <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper">–</b></div>
+            <div class="row"><span>Hanging</span><b data-el="threatMine" title="Your pieces attacked and not defended, or attacked by something cheaper, by the best capture sequence">–</b></div>
+            <div class="row"><span>Their loose</span><b data-el="threatTheirs" title="Their pieces attacked and not defended, or attacked by something cheaper, by the best capture sequence">–</b></div>
+            <div class="row"><span>Pinned</span><b data-el="threatPins" title="Your pieces pinned to the king or a more valuable piece">–</b></div>
+          </div>
+        </div>
+        <div class="card adv-card" data-el="scoutCard">
+          <div class="card-h"><span class="card-t">Scout</span><span class="card-s" data-el="scoutState">no rival</span></div>
+          <div class="rows">
+            <div class="row"><span>Rival</span><b data-el="scoutRival">–</b></div>
+            <div class="row"><span>Public games</span><b data-el="scoutRecord">–</b></div>
+            <div class="row"><span>As white</span><b data-el="scoutWhite">–</b></div>
+            <div class="row"><span>As black</span><b data-el="scoutBlack">–</b></div>
+            <div class="row"><span>Weak spot</span><b data-el="scoutWeak">–</b></div>
+            <div class="row"><span>Head to head</span><b data-el="scoutH2h">–</b></div>
           </div>
         </div>
         <div class="card adv-card">
@@ -10995,12 +11472,13 @@ class WraithPanel {
   }
 
   // Loose pieces on the current board: what the opponent can take from us and
-  // what we can take from them. No readable board reads as no board, never as
-  // a clean position.
+  // what we can take from them, plus our pinned pieces. No readable board reads
+  // as no board, never as a clean position.
   paintThreats(data) {
     const has = Boolean(data && (Array.isArray(data.you) || Array.isArray(data.them)));
     const you = has && Array.isArray(data.you) ? data.you : [];
     const them = has && Array.isArray(data.them) ? data.them : [];
+    const pins = has && Array.isArray(data.pins) ? data.pins : [];
     if (this.el.threatCard) this.el.threatCard.dataset.state = has ? (you.length ? 'watch' : 'ok') : 'none';
     if (this.el.threatState) {
       this.el.threatState.textContent = has
@@ -11008,7 +11486,7 @@ class WraithPanel {
         : 'no board';
     }
     const detail = (rows) => rows
-      .map((row) => `${row.name} ${row.square} (${row.loss} for a ${row.attacker}, ${row.defended ? 'defended' : 'undefended'})`)
+      .map((row) => `${row.name} ${row.square} (${row.loss} for a ${row.attacker}, ${row.defended ? 'defended' : 'undefended'}${row.pinned ? `, pinned to the ${row.pinned}` : ''})`)
       .join('; ');
     if (this.el.threatMine) {
       this.el.threatMine.textContent = has ? threatSummary(you) : '–';
@@ -11028,6 +11506,99 @@ class WraithPanel {
           ? `Loose on their side: ${detail(them)}.`
           : 'No loose piece on their side of the board.';
     }
+    if (this.el.threatPins) {
+      this.el.threatPins.textContent = has ? threatPinSummary(pins) : '–';
+      this.el.threatPins.className = has ? (pins.length ? 'warn' : 'good') : '';
+      this.el.threatPins.title = !has
+        ? 'Open a game to read the threats.'
+        : pins.length
+          ? `Pinned: ${pins.map((row) => `${row.name} ${row.square} to the ${row.target} (${row.by})`).join('; ')}.`
+          : 'No pinned piece on your side of the board.';
+    }
+  }
+
+  // The rival's public games: what they open with, where they score worst and
+  // the record against this account. A missing name or a failed read is said in
+  // words, never filled with a guess.
+  paintScout(view) {
+    const card = this.el.scoutCard;
+    if (!card) return;
+    const rival = view && view.rival ? String(view.rival) : '';
+    const data = view && view.data ? view.data : null;
+    const pending = Boolean(view && view.pending);
+    const error = view && view.error ? String(view.error) : '';
+    card.dataset.state = !rival ? 'none' : data ? 'ready' : error ? 'error' : 'loading';
+    if (this.el.scoutState) {
+      this.el.scoutState.textContent = !rival
+        ? 'no rival'
+        : data
+          ? `${data.games} public games`
+          : pending
+            ? 'reading…'
+            : error
+              ? 'no public games'
+              : 'waiting';
+    }
+    if (this.el.scoutRival) this.el.scoutRival.textContent = rival || '–';
+    const blank = (el, text, title) => {
+      if (!el) return;
+      el.textContent = text;
+      el.className = '';
+      el.title = title;
+    };
+    if (!data) {
+      const why = !rival
+        ? 'Open a game to read the rival.'
+        : pending
+          ? 'Reading the rival public games from the Chess.com public API.'
+          : error
+            ? `No public games read for this rival (${error}).`
+            : 'Waiting for the rival public games.';
+      blank(this.el.scoutRecord, '–', why);
+      blank(this.el.scoutWhite, '–', why);
+      blank(this.el.scoutBlack, '–', why);
+      blank(this.el.scoutWeak, '–', why);
+      blank(this.el.scoutH2h, '–', why);
+      return;
+    }
+    const pct = (value) => (Number.isFinite(Number(value)) ? `${Math.round(Number(value))}%` : '–');
+    const line = (row) => (row ? `${row.san} ${pct(row.share)} · ${pct(row.score)}` : '–');
+    const record = `${data.games} · ${data.wins}W ${data.draws}D ${data.losses}L · ${pct(data.score)}`;
+    const white = data.white && data.white.top ? line(data.white.top) : '–';
+    const answer = data.black && Array.isArray(data.black.answers) && data.black.answers[0]
+      ? data.black.answers[0]
+      : null;
+    const black = answer && answer.moves && answer.moves[0]
+      ? `vs ${answer.to}: ${line(answer.moves[0])}`
+      : data.black && data.black.top
+        ? line(data.black.top)
+        : '–';
+    const weak = data.weak ? `${data.weak.label} · ${pct(data.weak.score)} · ${data.weak.games}g` : 'none yet';
+    const h2h = data.h2h
+      ? `${data.h2h.wins}W ${data.h2h.draws}D ${data.h2h.losses}L · ${pct(data.h2h.score)}`
+      : 'first meeting';
+    const full = typeof scoutText === 'function' ? scoutText(data) : '';
+    const set = (el, text, title, tone) => {
+      if (!el) return;
+      el.textContent = text;
+      el.className = tone || '';
+      el.title = title;
+    };
+    set(this.el.scoutRecord, record, `${data.games} public games: ${data.wins} wins, ${data.draws} draws, ${data.losses} losses. ${full}`, data.score >= 50 ? 'good' : 'warn');
+    set(this.el.scoutWhite, white, data.white && data.white.top
+      ? `As white: ${data.white.top.san} in ${pct(data.white.top.share)} of games, ${pct(data.white.top.score)} score over ${data.white.top.games} games.`
+      : 'No white game read for this rival.', '');
+    set(this.el.scoutBlack, black, answer && answer.moves && answer.moves[0]
+      ? `As black against ${answer.to}: ${answer.moves[0].san} in ${pct(answer.moves[0].share)} of games, ${pct(answer.moves[0].score)} score over ${answer.moves[0].games} games.`
+      : data.black && data.black.top
+        ? `As black: ${data.black.top.san} in ${pct(data.black.top.share)} of games, ${pct(data.black.top.score)} score.`
+        : 'No black game read for this rival.', '');
+    set(this.el.scoutWeak, weak, data.weak
+      ? `Lowest score with two or more games: ${data.weak.label}, ${pct(data.weak.score)} over ${data.weak.games} games.`
+      : 'No line with two or more games scores under 50% yet.', data.weak ? 'good' : '');
+    set(this.el.scoutH2h, h2h, data.h2h
+      ? `Games against this account: ${data.h2h.wins} wins, ${data.h2h.draws} draws, ${data.h2h.losses} losses.`
+      : 'No game against this account in the public archive.', '');
   }
 
   // Accuracy across the reviewed games in the filter. The trend compares the
@@ -12821,6 +13392,7 @@ class WraithPanel {
     this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
     this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
     this.paintThreats(v.threats);
+    this.paintScout(v.scout);
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
     this.el.warn.textContent = engineOffline ? (retry ? `retry ${retry[1]}s` : 'retrying') : warn;
     this.el.warn.title = warn;
@@ -13382,6 +13954,11 @@ function adoptAccountSettings(user) {
   state.probes = 0;
   state.probeLine = null;
   state.probedKey = '';
+  // A scout belongs to the account it was cached for; the next scan reads the
+  // rival again under the new account's key.
+  state.scout = null;
+  state.scoutFor = '';
+  state.scoutError = '';
   resumeSessionState();
   // The day record is per account as well: a different login starts its own.
   state.today = readToday();
@@ -13581,6 +14158,12 @@ const state = {
   warn: cfg.sessionStopped ? (cfg.sessionStopReason || 'stopped: session limit') : '',
   clockSeconds: null,
   opponentRating: null,
+  // The rival's username from the player row and the public games read for it.
+  opponentName: null,
+  scout: null,
+  scoutFor: '',
+  scoutPending: false,
+  scoutError: '',
   boardRating: null,
   gameOverSeen: false,
   gameOverTries: 0,
@@ -14768,12 +15351,24 @@ function statusView() {
       : '',
     openingBook: snap ? openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES)) : '',
     // Hanging pieces on the current board: ours first (what the opponent can
-    // take), then theirs (loose material we can take). Null when there is no
-    // readable board, so the panel says no board instead of none loose.
+    // take), then theirs (loose material we can take) and our pinned pieces.
+    // Null when there is no readable board, so the panel says no board instead
+    // of none loose.
     threats: snap && snap.fen
       ? {
         you: hangingPieces(snap.fen, side),
-        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w')
+        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w'),
+        pins: pinnedPieces(snap.fen, side)
+      }
+      : null,
+    // The rival's public games for the Scout card. A read for another name is
+    // not shown under this one.
+    scout: state.opponentName
+      ? {
+        rival: state.opponentName,
+        pending: Boolean(state.scoutPending),
+        error: state.scoutError || '',
+        data: state.scout && state.scout.rival === state.opponentName ? state.scout : null
       }
       : null,
     moveLog: state.moveLog.slice(),
@@ -15776,6 +16371,19 @@ function runScan() {
     state.opponentRating = scanned.opponentRating;
     if (scanned.opponentRating) resolveElo();
   }
+  // The rival's public games: one read per rival, cached for six hours. A new
+  // name clears the old card before the new read starts.
+  const rival = scanned.opponentName || null;
+  if (rival !== state.opponentName) {
+    state.opponentName = rival;
+    state.scout = null;
+    state.scoutFor = '';
+    state.scoutError = '';
+  }
+  if (rival && rival !== currentAccount() && state.scoutFor !== rival) {
+    state.scoutFor = rival;
+    syncScout(rival).catch(() => {});
+  }
   // Same for the signed-in player: the panel used to say "anonymous" while the
   // row under the board said (133), and the engine anchored to 1500.
   if (scanned.myRating !== state.boardRating) {
@@ -16132,6 +16740,9 @@ function reportText() {
     `pace ${paceBaseline() ? Math.round(paceBaseline() / 1000) + 's · ' + (pace && pace.medianMs ? 'acct' : 'learned') : 'default'}${pace && pace.session && pace.session.peakHour != null ? ` · usual hour ${pace.session.peakHour}` : ''}${pace && pace.at ? ` · read ${paceAgeText(pace.at, Date.now())}` : ''}${state.paceError ? ' · ' + state.paceError : ''}`,
     opening
       ? `repertoire w ${openingTop(opening.white)} · b vs ${openingByFirstTop(opening)} (${opening.games} ${opening.games === 1 ? 'game' : 'games'})${state.probes ? ` · probe ${state.probes}` : ''}`
+      : '',
+    state.opponentName
+      ? `scout ${state.opponentName}: ${state.scout && state.scout.rival === state.opponentName ? scoutText(state.scout) : state.scoutError ? 'error ' + state.scoutError : 'pending'}`
       : '',
     `settings depth ${cfg.maxDepth}${depthForAccount(cfg.maxDepth, state.effectiveElo) > cfg.maxDepth ? `->${depthForAccount(cfg.maxDepth, state.effectiveElo)}` : ''} · ${cfg.moveTimeMs} ms · slack ${cfg.humanSlackCp}${state.slackBoost ? `+${state.slackBoost}` : ''} cp · auto ${state.autoPlay ? 'on' : 'paused'} · afk ${cfg.afkKeepAlive || !cfg.pauseWhenHidden ? 'on' : 'off'} · theme ${cfg.theme}`,
     state.lastReport
