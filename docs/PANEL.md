@@ -6,19 +6,36 @@ jump to the first and last, and the last view is remembered across reloads.
 
 ## Look
 
-The panel is a small scoresheet HUD. The header has the knight mark, the
-engine and version line, a state pill (`playing`, `thinking`, `paused` or
-`offline`) and the Stop, Min and Hide buttons. Under it sits one row of chips:
-AUTO, AFK, LEGIT, VIEW and the clock. The four views live in a segmented rail
+The panel is a calm scoresheet HUD. It uses one accent, a four-step surface
+ladder (canvas, card, control, inset), hairline borders and no shadow. The
+header has the knight mark, the engine and version line, a state pill
+(`playing`, `thinking`, `paused` or `offline`) and the Stop, Min and Hide
+buttons. The state pill is neutral with a coloured dot; only the running state
+tints the pill. Under the header row sits the mode bar: a small switch with
+`view` and the current mode (`simple` or `advanced`) on the left and a short
+hint on the right (`eval · best move · lines` or `every card and setting`).
+Under it sits one row of chips: AUTO, AFK, LEGIT and the clock. AUTO is amber
+when paused, AFK is accent tint when on, LEGIT is a quiet badge with a small
+green dot, and the clock sits in a small mono pill. At 440 px and below the
+state pill hides and the chips shrink; at 380 px and below they shrink again,
+so the row still fits a 328 px panel. The four views live in a segmented rail
 with a thumb that slides to the active tab.
 
 The Live view starts with the move strip, then the verdict card: the side
 name, the score, a white-on-black evaluation bar with a centre tick and
-`white` / `black` ends, the plain sentence and the move line. The eval number
-bumps when the score changes. Cards are flat with a 1 px border and no accent
-spine. Body text is 12-13.5 px, labels are 10-11 px, and every number uses
-tabular figures. Focus rings are 2 px in the accent colour. All motion stops
-under `prefers-reduced-motion`.
+`white` / `black` ends, the plain sentence and the move line. The loading
+verdict shows a small spinner before its word. The eval number bumps when the
+score changes. Cards are flat with a 1 px border and no accent spine. Body
+text is 12-13.5 px, labels are 10-11 px, and every number uses tabular
+figures. Focus rings are 2 px in the accent colour. All motion stops under
+`prefers-reduced-motion`.
+
+The bottom dock holds the last two events on the inset surface with mono
+timestamps, then the status line and `made by ezur`. The footer leaves room
+for the resize handle, and a warning (for example a tilt stop) wraps to its
+own row only when it has text. The Next study band shows a spinner while the
+saved games are still being read. The RGB skin animates its hue with
+`--nt-hue-period`, so the `rgb: speed` button really sets 6 s, 3 s or 12 s.
 
 | View | What it shows |
 | --- | --- |
@@ -26,6 +43,17 @@ under `prefers-reduced-motion`.
 | Tune | Target Elo, depth, think time, delay window, slack and line count, board arrows, reply arrow and threat marks switches, plus the Theme card: a tools row (`light theme`, `rgb: speed`) over a row of seven swatches. There is no auto-rematch switch; auto next is fixed on. The Session card holds the two stop numbers: the tilt guard (`stopAfterLosses`, 0 disables it) and the game cap (`sessionMaxGames`, 0 disables it). |
 | Info | Build and engine, keep-alive, openings, the last game, the Game review card (errors, accuracy, rival accuracy, opening line, costliest pattern, worst move, peak lead, the evaluation graph, the opening tip and the last-eight error strip), update state and the key map. The setup check opens with a one-line summary of ready, warning and blocked rows. |
 | Stats | A summary strip, a Next study band, then Form (including Costly pattern), Spread, Length, Rating, Openings and Opening leaks cards for the last 20 games. The Opening leaks card ranks openings with two or more games and at least one loss by losses, then loss rate, each with a short action; a row filters Stats by that opening. A **Conversion** card counts the games where the engine read a winning lead (three pawns or more on your own turn): converted, blown (drawn or lost) and the biggest lead given away. A **Phases** card adds up the opening, middle game and endgame rows of every reviewed game in the filter: centipawns lost, errors and share of the total loss. A **Pieces** card adds up the piece rows of every reviewed game in the filter (pawn through king: centipawns lost, errors and share) and names the costliest piece; a review stored before the piece rows existed is not a sample. An **Accuracy** card shows the mean per-game accuracy of the reviewed games in the filter, the last five against the five before them (ten games fill a trend), and the best and worst reviewed game with its result; the CSV copy carries an `accuracy` column. A **Time trouble** card adds the saved time-pressure buckets across reviewed games: graded moves under 30 s and under 15 s with their accuracy, errors and blunders (old reviews without a clock sample are skipped, never zero), plus a `copy reviews` button that copies only reviewed games as CSV with the error split, worst move, pattern and time columns. A **Worst games** card lists the reviewed games in the filter by error count, then accuracy, then newest, with opening, result, accuracy, errors and pattern; clicking a known opening filters Stats by it. A **Study plan** card ranks next actions from the filtered games' own leaks (an opening leak, a repeated costly pattern, a weak phase, time trouble) and needs a real sample; a **Clean games** card shows the blunder-free streak and the best reviewed games; `copy json` exports the active Stats view as `chess-wraith-stats` JSON. A **Time controls** card splits the filtered saved games by their stored clock class (bullet, blitz, rapid, daily): score, game count, accuracy and ACPL, and names the best class by score then sample; a game stored before the field existed stays out instead of being guessed. A **Records** card shows the longest win streak, longest unbeaten streak, cleanest ACPL game, best accuracy and the local day with the most wins, skipping missing values. The study band names the worst opening with two or more games; its button filters the form chart, the rating path and the record. A filtered line clears the filter. The form chart, the spread, the rating pace and the record follow the Side and Opening filters; an opening row is also a filter button. The Form card rows include Blunders: the moves that lost more than 100 cp and the average per game over the games that recorded a count. A CSV copy button sits under the table. The Level check card puts the account rating in the centre and the Rivals card splits the record by opponent strength: stronger (+100 or more), even (within 99) and weaker (-100 or less), each as a score bar and a draw counted as half. A game needs both ratings to be a band. |
+
+## Modes
+
+The mode bar in the header switches between **Simple** and **Advanced**. Simple
+is the default: it keeps the move strip, the verdict card, the eval and best
+move hero and the Lines card with the copy buttons, and hides the Tune, Info
+and Stats tabs and every advanced card. Advanced shows all four tabs and every
+card and setting. The switch is a real toggle with a sliding knob; the choice
+is saved with the rest of the settings (`panelMode`) and comes back on reload.
+A simple view never sits on a hidden tab: switching back to Simple returns to
+Live.
 
 ## Themes
 

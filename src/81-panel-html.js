@@ -23,11 +23,14 @@ const PANEL_HTML = `
   <button class="txtbtn" type="button" data-el="hide" title="Hide (Alt+Shift+H)" aria-label="Hide panel">Hide</button>
 </div>
 <div class="body">
+  <div class="mode-bar">
+    <button class="mode-toggle" type="button" data-el="mode" aria-pressed="false" title="Simple shows the eval, best move, lines and on/off. Advanced shows every control and stat."><span class="mode-track" aria-hidden="true"><i></i></span><span class="mode-k">view</span><span class="mode-v" data-el="modeTxt">SIMPLE</span></button>
+    <span class="mode-hint" aria-hidden="true"></span>
+  </div>
   <div class="chips">
     <button class="chip auto" type="button" data-el="auto" aria-pressed="true" title="AUTO is always on; click to resume if stopped"><i class="chip-dot" aria-hidden="true"></i><span class="k">AUTO</span><span data-el="autoTxt">ON</span></button>
     <button class="chip afk" type="button" data-el="afk" aria-pressed="false"><span class="k">AFK</span><span data-el="afkTxt">OFF</span></button>
     <span class="chip legit" data-el="styleChip" style="cursor:default" title="One way to play: never the engine's raw best, always inside a human band">LEGIT</span>
-    <button class="chip mode" type="button" data-el="mode" aria-pressed="false" title="Simple shows the eval, best move, lines and on/off. Advanced shows every control and stat."><span class="k">VIEW</span><span data-el="modeTxt">SIMPLE</span></button>
     <span class="pace" data-el="clock">—</span>
   </div>
   <div class="race-line" aria-hidden="true"><i data-el="fill"></i></div>

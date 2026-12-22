@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 92 files | 696 tests in 92 files (most of them boot the whole script) |
+| Tests | 93 files | 703 tests in 93 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1131,3 +1131,35 @@ and move list for the opening line, the source object for opening variety, the
 raw text for the archive summary and the learned pace samples), and engine
 progress repaints at most once per 150 ms while the final result repaints at
 once.
+
+## A calmer panel UI pass (2026-12-22)
+
+Read the Raycast design system, the Raycast-like style notes, Mobbin dark
+mode screens, Dribbble chess analysis shots, the Chess.com game review
+critique and the Lichess analysis board before 1.141.0 (links in
+`docs/research/round-1.141.0.md`). The common thread is restraint: a dark
+canvas with a lighter card, hairline borders, one accent for the active
+control and one solid primary action.
+
+The old panel had the right pieces but the wrong volume. `afk on` was a
+solid green fill while `auto paused` was a quiet outline, so the eye went to
+a secondary toggle. The history strip read an undefined token and printed in
+the panel's ink colour. The footer put the status, the warning and the credit
+on one line, and the resize handle covered the end of `made by ezur`. The
+RGB speed button wrote `--nt-hue-period` but a later rule hard-coded an 8 s
+cycle, so the speed never changed.
+
+1.141.0 keeps the render code and changes `src/80-panel-css.js` plus the
+panel markup: a four-step surface ladder (canvas, card, control, inset), one
+accent and one solid primary action, quiet chips with a dot for `legit` and a
+mono pill for the clock, a bottom dock where the warning wraps to its own row
+only when it has text, a spinner on the loading verdict and the loading Next
+study band, and an RGB block that animates with `var(--nt-hue-period)`. The
+Simple / Advanced switch moves out of the chips row into a mode bar in the
+header block: a small switch with a sliding knob, `view` and the current
+mode, plus a one-line hint that follows the mode. Simple stays the default
+and keeps the eval, the best move, the lines and the copy buttons; Advanced
+shows every tab, card and setting; the saved `panelMode` choice still comes
+back on reload. At 440 px and below the state pill hides and the chips shrink;
+at 380 px and below they shrink again so the row fits a 328 px panel. The
+paper tokens are unchanged and the new pieces get paper overrides.
