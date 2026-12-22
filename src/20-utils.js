@@ -1131,6 +1131,7 @@ function loadSettings(user) {
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
     merged.arrows = merged.arrows !== false;
     merged.replyArrow = merged.replyArrow !== false;
+    merged.threatMarks = merged.threatMarks !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     // Auto-next is always on; auto-rematch is gone. Old stored switches are
     // dropped on load, never read back.

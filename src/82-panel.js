@@ -2324,6 +2324,20 @@ class WraithPanel {
     this.el.lastMove.textContent = lastMove.length >= 4
       ? `${lastMove.slice(0, 2)}-${lastMove.slice(2, 4)}${lastMove[4] ? `=${lastMove[4].toUpperCase()}` : ''}`
       : '–';
+    // What AUTO is about to play, and how long until it plays. The arrow shows
+    // the engine's best move; the chooser can pick another move inside the
+    // human band, so this row is the one place that names the real move.
+    if (this.el.plan) {
+      const plan = v.plan && typeof v.plan.san === 'string' && v.plan.san ? v.plan : null;
+      if (plan) {
+        const secs = Math.max(0, Math.ceil((Number(plan.inMs) || 0) / 1000));
+        this.el.plan.textContent = secs > 0 ? `${plan.san} · in ${secs}s` : `${plan.san} · now`;
+        this.el.plan.title = `AUTO will play ${plan.san}${secs > 0 ? ` in about ${secs} second${secs === 1 ? '' : 's'}` : ' now'}.`;
+      } else {
+        this.el.plan.textContent = '–';
+        this.el.plan.title = 'The move AUTO will play and how long until it plays.';
+      }
+    }
     const last = v.lastLoss;
     const quality = moveQuality(last);
     if (quality) {

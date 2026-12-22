@@ -424,8 +424,21 @@ function writePgnArchive(entries) {
     return false;
   }
 }
+// The Info card reads the archive on every paint, and the archive can hold
+// 600,000 characters. Keep the summary by the raw text it came from, so a
+// repaint with no new game does not parse the whole archive again.
+let pgnArchiveCache = { raw: null, summary: null };
 function pgnArchiveNow() {
-  return pgnArchiveSummary(readPgnArchive());
+  let raw = null;
+  try {
+    raw = localStorage.getItem(pgnArchiveKey(currentAccount()));
+  } catch (error) {
+    raw = null;
+  }
+  if (pgnArchiveCache.raw === raw && pgnArchiveCache.summary) return pgnArchiveCache.summary;
+  const summary = pgnArchiveSummary(parsePgnArchive(raw));
+  pgnArchiveCache = { raw, summary };
+  return summary;
 }
 async function copyArchive() {
   const entries = readPgnArchive();

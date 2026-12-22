@@ -225,6 +225,9 @@ const state = {
   analyzedFen: null,
   autoMovedFen: null,
   autoTimer: null,
+  // The move the armed timer will play: { uci, san, fen, at }. Null when no
+  // move is armed. The panel's Plan row reads it.
+  armedMove: null,
   top1Streak: 0,
   oppCpLosses: [],
   oppEloEstimate: null,
@@ -543,11 +546,18 @@ function recordOpening(uci, ply) {
 }
 
 // This account's usual think time, learned from its own moves. Null until there
-// is enough history to mean something.
+// is enough history to mean something. The panel reads it on every paint, so
+// the parsed list is kept by the raw text it came from.
+let paceSamplesCache = { raw: null, list: [] };
+
 function readPaceSamples() {
   try {
-    const raw = JSON.parse(localStorage.getItem(paceKey()) || '[]');
-    return Array.isArray(raw) ? raw.filter((n) => Number.isFinite(n) && n > 0) : [];
+    const raw = localStorage.getItem(paceKey());
+    if (raw === paceSamplesCache.raw) return paceSamplesCache.list;
+    const parsed = JSON.parse(raw || '[]');
+    const list = Array.isArray(parsed) ? parsed.filter((n) => Number.isFinite(n) && n > 0) : [];
+    paceSamplesCache = { raw, list };
+    return list;
   } catch {
     return [];
   }

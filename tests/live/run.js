@@ -542,10 +542,11 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
   // to grow in both directions without touching the screen edge. The Tune
-  // card grew with the Session controls, so the window grows with it: the
-  // panel auto height is about 1505 px and the drag adds 80 px, which needs a
-  // viewport taller than 1540 (it clamped at vh - 32 and only moved 3 px).
-  await page.viewport(1600, 1680);
+  // card grew with the Session controls and the threat marks switch, so the
+  // window grows with it: the panel auto height is about 1640 px and the drag
+  // adds 80 px, which needs a viewport taller than 1720 (it clamped at vh - 32
+  // and only moved 4 px).
+  await page.viewport(1600, 1760);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
@@ -583,7 +584,7 @@ check('the saved size comes back on reload and double-click fits it again', asyn
   // The saved height only fits a screen of the same size: reload at the tall
   // viewport the drag used, or the boot clamp correctly shrinks it to the
   // headless window and the style no longer matches the saved number.
-  await page.viewport(1600, 1680);
+  await page.viewport(1600, 1760);
   const savedBefore = await page.saved();
   assert.equal(Number.isInteger(savedBefore.panelW), true, 'the width was saved to restore');
   assert.equal(Number.isInteger(savedBefore.panelH), true, 'and the height');
@@ -4070,6 +4071,78 @@ check('round 138: the Pinned row and the Scout card paint and fit', async (page)
     assert.equal(fit.inside, true, `the Scout card holds ${w} px`);
     assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
     assert.ok(fit.cardRight <= fit.panelRight + 0.5, 'the Scout card stays inside the panel');
+  }
+  await page.resetViewport();
+});
+
+check('round 140: the threat rings paint on the board and the Plan row shows', async (page) => {
+  await page.navigate();
+  const wide = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const fen = '4r2k/8/8/1p6/2N5/8/4B3/4K3 w - - 0 1';
+    ChessWraith.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 4, uciMoves: ['e2e4', 'e7e5'] };
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = null;
+    ChessWraith.refresh();
+    const svg = board.querySelector('svg[data-cw-overlay]');
+    const rings = {
+      you: svg ? svg.querySelectorAll('[data-cw-mark="you"]').length : 0,
+      pin: svg ? svg.querySelectorAll('[data-cw-mark="pin"]').length : 0,
+      youCx: svg && svg.querySelector('[data-cw-mark="you"]') ? svg.querySelector('[data-cw-mark="you"]').getAttribute('cx') : '',
+      pinDash: svg && svg.querySelector('[data-cw-mark="pin"]') ? svg.querySelector('[data-cw-mark="pin"]').getAttribute('stroke-dasharray') : ''
+    };
+    const sw = p.panel.querySelector('[data-toggle="threatMarks"]');
+    const swOn = sw ? sw.getAttribute('aria-checked') : null;
+    const plan = p.el.plan;
+    const planRow = { exists: Boolean(plan), before: plan ? plan.textContent : '' };
+    ChessWraith.state.armedMove = { uci: 'g1f3', san: 'Nf3', fen, at: Date.now() + 4000 };
+    ChessWraith.state.autoTimer = 1;
+    ChessWraith.refresh();
+    planRow.after = plan ? plan.textContent : '';
+    planRow.title = plan ? plan.title : '';
+    ChessWraith.state.autoTimer = null;
+    ChessWraith.state.armedMove = null;
+    ChessWraith.refresh();
+    planRow.cleared = plan ? plan.textContent : '';
+    return { rings, swOn, planRow, fits: plan ? plan.scrollWidth <= plan.clientWidth + 1 : false };
+  })()`);
+  assert.equal(wide.rings.you, 1, 'the loose knight c4 gets a red ring');
+  assert.equal(wide.rings.pin, 1, 'the pinned bishop e2 gets a blue ring');
+  assert.equal(wide.rings.youCx, '2.5');
+  assert.equal(wide.rings.pinDash, '0.16 0.1');
+  assert.equal(wide.swOn, 'true');
+  assert.equal(wide.planRow.exists, true);
+  assert.equal(wide.planRow.before, '–');
+  assert.match(wide.planRow.after, /^Nf3 · in \d+s$/);
+  assert.match(wide.planRow.title, /AUTO will play Nf3/);
+  assert.equal(wide.planRow.cleared, '–');
+  assert.equal(wide.fits, true);
+  for (const [w, h] of [[1920, 1080], [1440, 900], [390, 844]]) {
+    await page.viewport(w, h);
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setMode('advanced', false);
+      p.setTab('live', false);
+      const views = p.el.verdict.closest('.views');
+      const row = p.el.plan.closest('.row');
+      views.scrollTop += row.getBoundingClientRect().top - views.getBoundingClientRect().top - 12;
+      return {
+        vw: window.innerWidth,
+        inside: row.scrollWidth <= row.clientWidth + 1,
+        overflow: views.scrollWidth - views.clientWidth,
+        rowRight: row.getBoundingClientRect().right,
+        panelRight: p.panel.getBoundingClientRect().right
+      };
+    })()`);
+    assert.equal(fit.vw, w);
+    assert.equal(fit.inside, true, `the Plan row holds ${w} px`);
+    assert.ok(fit.overflow <= 1, `no horizontal overflow at ${w}: ${fit.overflow}`);
+    assert.ok(fit.rowRight <= fit.panelRight + 0.5, 'the Plan row stays inside the panel');
   }
   await page.resetViewport();
 });

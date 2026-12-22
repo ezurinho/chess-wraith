@@ -4,6 +4,12 @@
 const OVERLAY_ATTR = 'data-cw-overlay';
 const OVERLAY_OURS = '#5cf2a0';
 const OVERLAY_THREAT = '#ff6f6f';
+// Ring colours for the threat marks: red is your loose piece, gold is theirs,
+// blue dashed is your pinned piece. They match the panel's bad, warn and info
+// colours, so the board and the Threats card say the same thing.
+const OVERLAY_MARK_YOU = '#ff6f6f';
+const OVERLAY_MARK_THEM = '#ffd166';
+const OVERLAY_MARK_PIN = '#63c8ff';
 const OVERLAY_NS = 'http://www.w3.org/2000/svg';
 
 function overlayCell(square, flipped) {
@@ -92,17 +98,78 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
   svg.appendChild(poly);
 }
 
+// The centre of a square in the overlay grid, for a ring around the piece.
+function overlayRing(square, flipped) {
+  const cell = overlayCell(square, flipped);
+  if (!cell) return null;
+  return { cx: cell.x + 0.5, cy: cell.y + 0.5 };
+}
+
+// The rings for the Threats card, in the same order the card lists them: your
+// loose pieces first, then theirs, then your pinned pieces. A square that is
+// already red does not get a second ring: the loose piece is the one to look
+// at first. Junk rows are skipped, never drawn as a guess.
+function overlayMarks(threats, flipped, enabled = true) {
+  if (!enabled || !threats || typeof threats !== 'object') return [];
+  const rows = [];
+  const seen = new Set();
+  const add = (list, kind, color, dashed) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      const square = item && typeof item.square === 'string' ? item.square : '';
+      if (!square || seen.has(square)) continue;
+      const ring = overlayRing(square, flipped);
+      if (!ring) continue;
+      seen.add(square);
+      rows.push({ square, kind, color, dashed, cx: ring.cx, cy: ring.cy });
+    }
+  };
+  add(threats.you, 'you', OVERLAY_MARK_YOU, false);
+  add(threats.them, 'them', OVERLAY_MARK_THEM, false);
+  add(threats.pins, 'pin', OVERLAY_MARK_PIN, true);
+  return rows;
+}
+
+// A dark halo under the colour keeps the ring readable on a light board and on
+// a dark one, the same way the arrows carry their own colour.
+function drawOverlayRing(svg, ring) {
+  if (!svg || !ring) return;
+  const halo = document.createElementNS(OVERLAY_NS, 'circle');
+  halo.setAttribute('cx', String(ring.cx));
+  halo.setAttribute('cy', String(ring.cy));
+  halo.setAttribute('r', '0.34');
+  halo.setAttribute('fill', 'none');
+  halo.setAttribute('stroke', '#000000');
+  halo.setAttribute('stroke-width', '0.115');
+  halo.setAttribute('opacity', '0.35');
+  halo.setAttribute('data-cw-mark', `${ring.kind}-halo`);
+  const circle = document.createElementNS(OVERLAY_NS, 'circle');
+  circle.setAttribute('cx', String(ring.cx));
+  circle.setAttribute('cy', String(ring.cy));
+  circle.setAttribute('r', '0.34');
+  circle.setAttribute('fill', 'none');
+  circle.setAttribute('stroke', ring.color);
+  circle.setAttribute('stroke-width', '0.07');
+  circle.setAttribute('opacity', '0.92');
+  if (ring.dashed) circle.setAttribute('stroke-dasharray', '0.16 0.1');
+  circle.setAttribute('data-cw-mark', ring.kind);
+  svg.appendChild(halo);
+  svg.appendChild(circle);
+}
+
 // lines is the engine's formatted MultiPV list. The top line is our move; its
 // second ply is the opponent's best answer, drawn thinner and red so the two
-// cannot be confused when they cross.
-function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true) {
+// cannot be confused when they cross. threats adds the rings from the Threats
+// card; they stay on the board when the arrows are switched off.
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
   const first = enabled && Array.isArray(lines) ? lines[0] : null;
   const best = first && typeof first.bestUci === 'string' ? first.bestUci : '';
   // The reply arrow has its own switch: some players want only their move.
   const reply = replyEnabled !== false && best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
-  if (!best) {
+  const marks = overlayMarks(threats, flipped, marksEnabled);
+  if (!best && marks.length === 0) {
     if (svg) {
       svg.textContent = '';
       svg.removeAttribute('data-sig');
@@ -110,7 +177,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     return;
   }
   const target = overlaySvg(boardEl);
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}`;
+  const marksSig = marks.map((mark) => `${mark.kind}:${mark.square}`).join(',');
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${marksSig ? `|${marksSig}` : ''}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -118,4 +186,5 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
   const ours = overlayArrow(best, flipped);
   if (theirs) drawOverlayArrow(target, theirs, OVERLAY_THREAT, 0.07, 0.55);
   if (ours) drawOverlayArrow(target, ours, OVERLAY_OURS, 0.095, 0.9);
+  for (const ring of marks) drawOverlayRing(target, ring);
 }

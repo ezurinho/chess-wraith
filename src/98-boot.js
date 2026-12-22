@@ -126,14 +126,43 @@ engine.onError = (message) => {
   refreshPanel();
 };
 
+// The engine sends an info line many times a second while it searches. The
+// state follows every line, but repainting the whole panel on each one is
+// wasted work: one paint per 150 ms looks the same and costs a fraction.
+const PROGRESS_PAINT_MS = 150;
+let progressPaintAt = 0;
+let progressPaintTimer = null;
+
+function paintProgress() {
+  progressPaintTimer = null;
+  progressPaintAt = Date.now();
+  refreshPanel();
+}
+
 engine.onProgress = (result) => {
   if (!state.snapshot || result.fen !== state.snapshot.fen) return;
   state.analysis = result;
   notePeakLead(result);
-  refreshPanel();
+  const wait = PROGRESS_PAINT_MS - (Date.now() - progressPaintAt);
+  if (wait <= 0) {
+    if (progressPaintTimer) {
+      clearTimeout(progressPaintTimer);
+      progressPaintTimer = null;
+    }
+    paintProgress();
+    return;
+  }
+  if (!progressPaintTimer) progressPaintTimer = setTimeout(paintProgress, wait);
 };
 
-engine.onFinal = onFinal;
+engine.onFinal = (result) => {
+  if (progressPaintTimer) {
+    clearTimeout(progressPaintTimer);
+    progressPaintTimer = null;
+  }
+  progressPaintAt = Date.now();
+  onFinal(result);
+};
 
 function heartbeatTab() {
   let entry = null;
@@ -260,6 +289,8 @@ function boot() {
     // The next-game countdown in the AFK line ticks in whole seconds: repaint
     // while a next-game timer is armed so the number moves without a scan.
     if (state.nextGameAt && state.gameOverSeen) refreshPanel();
+    // The Plan row countdown ticks in whole seconds the same way.
+    else if (state.armedMove) refreshPanel();
     if (!state.boardEl || !state.boardEl.isConnected) {
       scheduleScan(0);
       return;

@@ -1,8 +1,64 @@
+// statusView() runs on every engine info line, so the reads that cost real work
+// are kept by the input that produced them: the same FEN does not need the
+// threat search again, and the same move list does not need the book walk.
+const statusMemo = {
+  threatsKey: '',
+  threats: null,
+  openingKey: '',
+  openingBook: '',
+  // Undefined, not null: openingFor() returns null when there is no repertoire,
+  // and the first call must still fill the cache.
+  openingSrc: undefined,
+  opening: null
+};
+
+function statusThreats(snap, side) {
+  const fen = snap && snap.fen ? String(snap.fen) : '';
+  if (!fen) return null;
+  const key = `${fen}|${side}`;
+  if (key !== statusMemo.threatsKey) {
+    statusMemo.threatsKey = key;
+    statusMemo.threats = {
+      you: hangingPieces(fen, side),
+      them: hangingPieces(fen, side === 'w' ? 'b' : 'w'),
+      pins: pinnedPieces(fen, side)
+    };
+  }
+  return statusMemo.threats;
+}
+
+function statusOpeningBook(snap) {
+  if (!snap) return '';
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves.join(' ') : '';
+  const key = `${snap.fen || ''}|${moves}`;
+  if (key !== statusMemo.openingKey) {
+    statusMemo.openingKey = key;
+    statusMemo.openingBook = openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES));
+  }
+  return statusMemo.openingBook;
+}
+
+function statusOpeningVariety() {
+  const src = openingFor();
+  if (src !== statusMemo.openingSrc) {
+    statusMemo.openingSrc = src;
+    statusMemo.opening = openingVariety(src);
+  }
+  return statusMemo.opening;
+}
+
 function statusView() {
   const snap = state.snapshot;
   const side = mySide(snap ? snap.flipped : false);
   const paceProfile = paceProfileFor(state.paceProfile,
     timeClassFromSeconds(state.clockPeak || state.clockSeconds));
+  const pace = paceAnchor();
+  // The move AUTO is about to play, while its timer is armed for this board.
+  // The arrow shows the engine's best move; the chooser can pick another move
+  // inside the human band, so this is the one place that names the real move.
+  const plan = state.autoTimer && state.armedMove && snap && state.armedMove.fen === snap.fen
+    ? { san: state.armedMove.san, inMs: Math.max(0, state.armedMove.at - Date.now()) }
+    : null;
   return {
     engine: engine.mode,
     engineReady: Boolean(engine.ready),
@@ -39,18 +95,12 @@ function statusView() {
       ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
         { mateIn: state.analysis.lines[0].mateIn })
       : '',
-    openingBook: snap ? openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES)) : '',
+    openingBook: statusOpeningBook(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
     // Null when there is no readable board, so the panel says no board instead
     // of none loose.
-    threats: snap && snap.fen
-      ? {
-        you: hangingPieces(snap.fen, side),
-        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w'),
-        pins: pinnedPieces(snap.fen, side)
-      }
-      : null,
+    threats: statusThreats(snap, side),
     // The rival's public games for the Scout card. A read for another name is
     // not shown under this one.
     scout: state.opponentName
@@ -75,17 +125,18 @@ function statusView() {
     lastMove: snap && Array.isArray(snap.uciMoves) && snap.uciMoves.length
       ? snap.uciMoves[snap.uciMoves.length - 1]
       : '',
+    plan,
     turnSource: snap ? snap.turnSource : '',
     moves: snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : null,
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
-    opening: openingVariety(openingFor()).label,
+    opening: statusOpeningVariety().label,
     fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
     storage: storageProbe(),
-    pace: paceAnchor().ms,
+    pace: pace.ms,
     paceSamples: paceProfile ? paceProfile.samples || 0 : readPaceSamples().length,
-    paceSource: paceAnchor().source,
+    paceSource: pace.source,
     paceAge: paceAgeText(paceProfile && paceProfile.at, Date.now()),
     paceError: state.paceError,
     tempo: median(state.tempoSamples),
@@ -135,13 +186,22 @@ function statusView() {
 }
 
 function refreshPanel() {
-  panel.render(statusView());
+  const view = statusView();
+  panel.render(view);
   // The board overlay follows the same state as the panel, including the
-  // toggle, so one place keeps it from going stale after a setting change.
+  // toggles, so one place keeps it from going stale after a setting change.
   if (state.snapshot) {
     // boardEl lives on `state`, not on the snapshot: the first version of this
     // line read `snapshot.boardEl`, always undefined, and the arrows never drew
     // on a real page. `refreshPanel` is the only place that paints them.
-    paintBoardOverlay(state.boardEl, state.analysis && state.analysis.lines, state.snapshot.flipped, cfg.arrows, cfg.replyArrow !== false);
+    paintBoardOverlay(
+      state.boardEl,
+      state.analysis && state.analysis.lines,
+      state.snapshot.flipped,
+      cfg.arrows,
+      cfg.replyArrow !== false,
+      view.threats,
+      cfg.threatMarks !== false
+    );
   }
 }
