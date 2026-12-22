@@ -110,6 +110,9 @@ function clearAutoTimer() {
     clearTimeout(state.autoTimer);
     state.autoTimer = null;
   }
+  // A cleared timer is no plan: the row must not keep naming a move that will
+  // not be played.
+  state.armedMove = null;
 }
 
 let moveRetryTimer = null;
@@ -328,6 +331,7 @@ function onNewGame() {
   // rematch as already tried, which would silently end the session later.
   resetRematchState();
   clearMoveRetry();
+  state.armedMove = null;
   state.moveMisses = 0;
   state.foreignHits = 0;
   state.foreignFen = null;

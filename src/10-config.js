@@ -124,6 +124,9 @@ const CONFIG = {
   arrows: true,
   // Draw the opponent's best answer too, in red and thinner than our move.
   replyArrow: true,
+  // Ring the loose and pinned pieces on the board: red for your loose piece,
+  // gold for theirs and a dashed blue ring for your pinned piece.
+  threatMarks: true,
   // Below the engine floor, aim the chooser at the account's own loss rate.
   levelPlay: true
 };

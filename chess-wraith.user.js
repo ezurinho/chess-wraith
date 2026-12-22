@@ -169,6 +169,9 @@ const CONFIG = {
   arrows: true,
   // Draw the opponent's best answer too, in red and thinner than our move.
   replyArrow: true,
+  // Ring the loose and pinned pieces on the board: red for your loose piece,
+  // gold for theirs and a dashed blue ring for your pinned piece.
+  threatMarks: true,
   // Below the engine floor, aim the chooser at the account's own loss rate.
   levelPlay: true
 };
@@ -1334,6 +1337,7 @@ function loadSettings(user) {
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
     merged.arrows = merged.arrows !== false;
     merged.replyArrow = merged.replyArrow !== false;
+    merged.threatMarks = merged.threatMarks !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     // Auto-next is always on; auto-rematch is gone. Old stored switches are
     // dropped on load, never read back.
@@ -3358,6 +3362,12 @@ function scanBoard(mySide) {
 const OVERLAY_ATTR = 'data-cw-overlay';
 const OVERLAY_OURS = '#5cf2a0';
 const OVERLAY_THREAT = '#ff6f6f';
+// Ring colours for the threat marks: red is your loose piece, gold is theirs,
+// blue dashed is your pinned piece. They match the panel's bad, warn and info
+// colours, so the board and the Threats card say the same thing.
+const OVERLAY_MARK_YOU = '#ff6f6f';
+const OVERLAY_MARK_THEM = '#ffd166';
+const OVERLAY_MARK_PIN = '#63c8ff';
 const OVERLAY_NS = 'http://www.w3.org/2000/svg';
 
 function overlayCell(square, flipped) {
@@ -3446,17 +3456,78 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
   svg.appendChild(poly);
 }
 
+// The centre of a square in the overlay grid, for a ring around the piece.
+function overlayRing(square, flipped) {
+  const cell = overlayCell(square, flipped);
+  if (!cell) return null;
+  return { cx: cell.x + 0.5, cy: cell.y + 0.5 };
+}
+
+// The rings for the Threats card, in the same order the card lists them: your
+// loose pieces first, then theirs, then your pinned pieces. A square that is
+// already red does not get a second ring: the loose piece is the one to look
+// at first. Junk rows are skipped, never drawn as a guess.
+function overlayMarks(threats, flipped, enabled = true) {
+  if (!enabled || !threats || typeof threats !== 'object') return [];
+  const rows = [];
+  const seen = new Set();
+  const add = (list, kind, color, dashed) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      const square = item && typeof item.square === 'string' ? item.square : '';
+      if (!square || seen.has(square)) continue;
+      const ring = overlayRing(square, flipped);
+      if (!ring) continue;
+      seen.add(square);
+      rows.push({ square, kind, color, dashed, cx: ring.cx, cy: ring.cy });
+    }
+  };
+  add(threats.you, 'you', OVERLAY_MARK_YOU, false);
+  add(threats.them, 'them', OVERLAY_MARK_THEM, false);
+  add(threats.pins, 'pin', OVERLAY_MARK_PIN, true);
+  return rows;
+}
+
+// A dark halo under the colour keeps the ring readable on a light board and on
+// a dark one, the same way the arrows carry their own colour.
+function drawOverlayRing(svg, ring) {
+  if (!svg || !ring) return;
+  const halo = document.createElementNS(OVERLAY_NS, 'circle');
+  halo.setAttribute('cx', String(ring.cx));
+  halo.setAttribute('cy', String(ring.cy));
+  halo.setAttribute('r', '0.34');
+  halo.setAttribute('fill', 'none');
+  halo.setAttribute('stroke', '#000000');
+  halo.setAttribute('stroke-width', '0.115');
+  halo.setAttribute('opacity', '0.35');
+  halo.setAttribute('data-cw-mark', `${ring.kind}-halo`);
+  const circle = document.createElementNS(OVERLAY_NS, 'circle');
+  circle.setAttribute('cx', String(ring.cx));
+  circle.setAttribute('cy', String(ring.cy));
+  circle.setAttribute('r', '0.34');
+  circle.setAttribute('fill', 'none');
+  circle.setAttribute('stroke', ring.color);
+  circle.setAttribute('stroke-width', '0.07');
+  circle.setAttribute('opacity', '0.92');
+  if (ring.dashed) circle.setAttribute('stroke-dasharray', '0.16 0.1');
+  circle.setAttribute('data-cw-mark', ring.kind);
+  svg.appendChild(halo);
+  svg.appendChild(circle);
+}
+
 // lines is the engine's formatted MultiPV list. The top line is our move; its
 // second ply is the opponent's best answer, drawn thinner and red so the two
-// cannot be confused when they cross.
-function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true) {
+// cannot be confused when they cross. threats adds the rings from the Threats
+// card; they stay on the board when the arrows are switched off.
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
   const first = enabled && Array.isArray(lines) ? lines[0] : null;
   const best = first && typeof first.bestUci === 'string' ? first.bestUci : '';
   // The reply arrow has its own switch: some players want only their move.
   const reply = replyEnabled !== false && best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
-  if (!best) {
+  const marks = overlayMarks(threats, flipped, marksEnabled);
+  if (!best && marks.length === 0) {
     if (svg) {
       svg.textContent = '';
       svg.removeAttribute('data-sig');
@@ -3464,7 +3535,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     return;
   }
   const target = overlaySvg(boardEl);
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}`;
+  const marksSig = marks.map((mark) => `${mark.kind}:${mark.square}`).join(',');
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${marksSig ? `|${marksSig}` : ''}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -3472,6 +3544,7 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
   const ours = overlayArrow(best, flipped);
   if (theirs) drawOverlayArrow(target, theirs, OVERLAY_THREAT, 0.07, 0.55);
   if (ours) drawOverlayArrow(target, ours, OVERLAY_OURS, 0.095, 0.9);
+  for (const ring of marks) drawOverlayRing(target, ring);
 }
 
 // Local Stockfish 19 NNUE. The engine ships as a classic worker script plus a
@@ -10533,6 +10606,7 @@ const PANEL_HTML = `
             <div class="row"><span>Their tempo</span><b data-el="tempoRow">–</b></div>
             <div class="row"><span>Your last</span><b data-el="lastQuality" title="Centipawns lost on your last move">–</b></div>
             <div class="row"><span>Last move</span><b data-el="lastMove" title="The last move on the board, in coordinates">–</b></div>
+            <div class="row"><span>Plan</span><b data-el="plan" title="The move AUTO will play and how long until it plays">–</b></div>
             <div class="row"><span>Fair play</span><b data-el="fairPlayInfo">–</b></div>
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
@@ -10595,6 +10669,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Board</span><span class="card-s">drawn on the page</span></div>
           <div class="set"><span class="set-lbl">Board arrows<i>best move and the reply, on the squares</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrows" aria-checked="true" aria-label="Board arrows"></button></span></div>
           <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
+          <div class="set"><span class="set-lbl">Threat marks<i>red: your loose piece · gold: theirs · blue: your pin</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="threatMarks" aria-checked="true" aria-label="Threat marks"></button></span></div>
           <div class="set"><span class="set-lbl">Blunder shield<i>no loose move that throws the result</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="blunderShield" aria-checked="true" aria-label="Blunder shield"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
         </div>
@@ -13284,6 +13359,20 @@ class WraithPanel {
     this.el.lastMove.textContent = lastMove.length >= 4
       ? `${lastMove.slice(0, 2)}-${lastMove.slice(2, 4)}${lastMove[4] ? `=${lastMove[4].toUpperCase()}` : ''}`
       : '–';
+    // What AUTO is about to play, and how long until it plays. The arrow shows
+    // the engine's best move; the chooser can pick another move inside the
+    // human band, so this row is the one place that names the real move.
+    if (this.el.plan) {
+      const plan = v.plan && typeof v.plan.san === 'string' && v.plan.san ? v.plan : null;
+      if (plan) {
+        const secs = Math.max(0, Math.ceil((Number(plan.inMs) || 0) / 1000));
+        this.el.plan.textContent = secs > 0 ? `${plan.san} · in ${secs}s` : `${plan.san} · now`;
+        this.el.plan.title = `AUTO will play ${plan.san}${secs > 0 ? ` in about ${secs} second${secs === 1 ? '' : 's'}` : ' now'}.`;
+      } else {
+        this.el.plan.textContent = '–';
+        this.el.plan.title = 'The move AUTO will play and how long until it plays.';
+      }
+    }
     const last = v.lastLoss;
     const quality = moveQuality(last);
     if (quality) {
@@ -14128,6 +14217,9 @@ const state = {
   analyzedFen: null,
   autoMovedFen: null,
   autoTimer: null,
+  // The move the armed timer will play: { uci, san, fen, at }. Null when no
+  // move is armed. The panel's Plan row reads it.
+  armedMove: null,
   top1Streak: 0,
   oppCpLosses: [],
   oppEloEstimate: null,
@@ -14446,11 +14538,18 @@ function recordOpening(uci, ply) {
 }
 
 // This account's usual think time, learned from its own moves. Null until there
-// is enough history to mean something.
+// is enough history to mean something. The panel reads it on every paint, so
+// the parsed list is kept by the raw text it came from.
+let paceSamplesCache = { raw: null, list: [] };
+
 function readPaceSamples() {
   try {
-    const raw = JSON.parse(localStorage.getItem(paceKey()) || '[]');
-    return Array.isArray(raw) ? raw.filter((n) => Number.isFinite(n) && n > 0) : [];
+    const raw = localStorage.getItem(paceKey());
+    if (raw === paceSamplesCache.raw) return paceSamplesCache.list;
+    const parsed = JSON.parse(raw || '[]');
+    const list = Array.isArray(parsed) ? parsed.filter((n) => Number.isFinite(n) && n > 0) : [];
+    paceSamplesCache = { raw, list };
+    return list;
   } catch {
     return [];
   }
@@ -15025,6 +15124,9 @@ function clearAutoTimer() {
     clearTimeout(state.autoTimer);
     state.autoTimer = null;
   }
+  // A cleared timer is no plan: the row must not keep naming a move that will
+  // not be played.
+  state.armedMove = null;
 }
 
 let moveRetryTimer = null;
@@ -15243,6 +15345,7 @@ function onNewGame() {
   // rematch as already tried, which would silently end the session later.
   resetRematchState();
   clearMoveRetry();
+  state.armedMove = null;
   state.moveMisses = 0;
   state.foreignHits = 0;
   state.foreignFen = null;
@@ -15308,11 +15411,67 @@ function noteEvent(text) {
   refreshPanel();
 }
 
+// statusView() runs on every engine info line, so the reads that cost real work
+// are kept by the input that produced them: the same FEN does not need the
+// threat search again, and the same move list does not need the book walk.
+const statusMemo = {
+  threatsKey: '',
+  threats: null,
+  openingKey: '',
+  openingBook: '',
+  // Undefined, not null: openingFor() returns null when there is no repertoire,
+  // and the first call must still fill the cache.
+  openingSrc: undefined,
+  opening: null
+};
+
+function statusThreats(snap, side) {
+  const fen = snap && snap.fen ? String(snap.fen) : '';
+  if (!fen) return null;
+  const key = `${fen}|${side}`;
+  if (key !== statusMemo.threatsKey) {
+    statusMemo.threatsKey = key;
+    statusMemo.threats = {
+      you: hangingPieces(fen, side),
+      them: hangingPieces(fen, side === 'w' ? 'b' : 'w'),
+      pins: pinnedPieces(fen, side)
+    };
+  }
+  return statusMemo.threats;
+}
+
+function statusOpeningBook(snap) {
+  if (!snap) return '';
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves.join(' ') : '';
+  const key = `${snap.fen || ''}|${moves}`;
+  if (key !== statusMemo.openingKey) {
+    statusMemo.openingKey = key;
+    statusMemo.openingBook = openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES));
+  }
+  return statusMemo.openingBook;
+}
+
+function statusOpeningVariety() {
+  const src = openingFor();
+  if (src !== statusMemo.openingSrc) {
+    statusMemo.openingSrc = src;
+    statusMemo.opening = openingVariety(src);
+  }
+  return statusMemo.opening;
+}
+
 function statusView() {
   const snap = state.snapshot;
   const side = mySide(snap ? snap.flipped : false);
   const paceProfile = paceProfileFor(state.paceProfile,
     timeClassFromSeconds(state.clockPeak || state.clockSeconds));
+  const pace = paceAnchor();
+  // The move AUTO is about to play, while its timer is armed for this board.
+  // The arrow shows the engine's best move; the chooser can pick another move
+  // inside the human band, so this is the one place that names the real move.
+  const plan = state.autoTimer && state.armedMove && snap && state.armedMove.fen === snap.fen
+    ? { san: state.armedMove.san, inMs: Math.max(0, state.armedMove.at - Date.now()) }
+    : null;
   return {
     engine: engine.mode,
     engineReady: Boolean(engine.ready),
@@ -15349,18 +15508,12 @@ function statusView() {
       ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
         { mateIn: state.analysis.lines[0].mateIn })
       : '',
-    openingBook: snap ? openingTrackLabel(openingPrefix(snap, OPENING_TRACK_PLIES)) : '',
+    openingBook: statusOpeningBook(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
     // Null when there is no readable board, so the panel says no board instead
     // of none loose.
-    threats: snap && snap.fen
-      ? {
-        you: hangingPieces(snap.fen, side),
-        them: hangingPieces(snap.fen, side === 'w' ? 'b' : 'w'),
-        pins: pinnedPieces(snap.fen, side)
-      }
-      : null,
+    threats: statusThreats(snap, side),
     // The rival's public games for the Scout card. A read for another name is
     // not shown under this one.
     scout: state.opponentName
@@ -15385,17 +15538,18 @@ function statusView() {
     lastMove: snap && Array.isArray(snap.uciMoves) && snap.uciMoves.length
       ? snap.uciMoves[snap.uciMoves.length - 1]
       : '',
+    plan,
     turnSource: snap ? snap.turnSource : '',
     moves: snap && Array.isArray(snap.uciMoves) ? snap.uciMoves.length : null,
     styleLabel: LEGIT.label,
     keepAlive: cfg.afkKeepAlive ? keepAliveStatus() : 'off',
-    opening: openingVariety(openingFor()).label,
+    opening: statusOpeningVariety().label,
     fairPlay: fairPlayReport(state.delayHistory).label,
     account: currentAccount(),
     storage: storageProbe(),
-    pace: paceAnchor().ms,
+    pace: pace.ms,
     paceSamples: paceProfile ? paceProfile.samples || 0 : readPaceSamples().length,
-    paceSource: paceAnchor().source,
+    paceSource: pace.source,
     paceAge: paceAgeText(paceProfile && paceProfile.at, Date.now()),
     paceError: state.paceError,
     tempo: median(state.tempoSamples),
@@ -15445,14 +15599,23 @@ function statusView() {
 }
 
 function refreshPanel() {
-  panel.render(statusView());
+  const view = statusView();
+  panel.render(view);
   // The board overlay follows the same state as the panel, including the
-  // toggle, so one place keeps it from going stale after a setting change.
+  // toggles, so one place keeps it from going stale after a setting change.
   if (state.snapshot) {
     // boardEl lives on `state`, not on the snapshot: the first version of this
     // line read `snapshot.boardEl`, always undefined, and the arrows never drew
     // on a real page. `refreshPanel` is the only place that paints them.
-    paintBoardOverlay(state.boardEl, state.analysis && state.analysis.lines, state.snapshot.flipped, cfg.arrows, cfg.replyArrow !== false);
+    paintBoardOverlay(
+      state.boardEl,
+      state.analysis && state.analysis.lines,
+      state.snapshot.flipped,
+      cfg.arrows,
+      cfg.replyArrow !== false,
+      view.threats,
+      cfg.threatMarks !== false
+    );
   }
 }
 
@@ -16055,6 +16218,25 @@ async function improveImprovised(snap, result, legal, choice) {
 }
 
 function armAutoMove(move, targetFen, choice, delay, result) {
+  // The panel names the move AUTO is about to play, not only the engine's best
+  // move: the chooser can pick another move inside the human band. The SAN is
+  // read from the board the move belongs to, so a late repaint cannot rename it.
+  let san = '';
+  try {
+    const snap = state.snapshot;
+    if (snap && snap.fen === targetFen && typeof Chess !== 'undefined' && Chess.pvToSan) {
+      san = (Chess.pvToSan(snap.fen, [move]) || [])[0] || '';
+    }
+  } catch {
+    /* the row falls back to the raw move */
+  }
+  if (!san) san = (choice && choice.line && choice.line.bestSan) || String(move || '');
+  state.armedMove = {
+    uci: String(move || ''),
+    san: String(san).slice(0, 12),
+    fen: targetFen,
+    at: Date.now() + Math.max(0, Number(delay) || 0)
+  };
   state.autoTimer = setTimeout(async () => {
     state.autoTimer = null;
     if (!state.autoPlay || !state.snapshot || state.snapshot.fen !== targetFen) return;
@@ -17133,8 +17315,21 @@ function writePgnArchive(entries) {
     return false;
   }
 }
+// The Info card reads the archive on every paint, and the archive can hold
+// 600,000 characters. Keep the summary by the raw text it came from, so a
+// repaint with no new game does not parse the whole archive again.
+let pgnArchiveCache = { raw: null, summary: null };
 function pgnArchiveNow() {
-  return pgnArchiveSummary(readPgnArchive());
+  let raw = null;
+  try {
+    raw = localStorage.getItem(pgnArchiveKey(currentAccount()));
+  } catch (error) {
+    raw = null;
+  }
+  if (pgnArchiveCache.raw === raw && pgnArchiveCache.summary) return pgnArchiveCache.summary;
+  const summary = pgnArchiveSummary(parsePgnArchive(raw));
+  pgnArchiveCache = { raw, summary };
+  return summary;
 }
 async function copyArchive() {
   const entries = readPgnArchive();
@@ -17319,14 +17514,43 @@ engine.onError = (message) => {
   refreshPanel();
 };
 
+// The engine sends an info line many times a second while it searches. The
+// state follows every line, but repainting the whole panel on each one is
+// wasted work: one paint per 150 ms looks the same and costs a fraction.
+const PROGRESS_PAINT_MS = 150;
+let progressPaintAt = 0;
+let progressPaintTimer = null;
+
+function paintProgress() {
+  progressPaintTimer = null;
+  progressPaintAt = Date.now();
+  refreshPanel();
+}
+
 engine.onProgress = (result) => {
   if (!state.snapshot || result.fen !== state.snapshot.fen) return;
   state.analysis = result;
   notePeakLead(result);
-  refreshPanel();
+  const wait = PROGRESS_PAINT_MS - (Date.now() - progressPaintAt);
+  if (wait <= 0) {
+    if (progressPaintTimer) {
+      clearTimeout(progressPaintTimer);
+      progressPaintTimer = null;
+    }
+    paintProgress();
+    return;
+  }
+  if (!progressPaintTimer) progressPaintTimer = setTimeout(paintProgress, wait);
 };
 
-engine.onFinal = onFinal;
+engine.onFinal = (result) => {
+  if (progressPaintTimer) {
+    clearTimeout(progressPaintTimer);
+    progressPaintTimer = null;
+  }
+  progressPaintAt = Date.now();
+  onFinal(result);
+};
 
 function heartbeatTab() {
   let entry = null;
@@ -17453,6 +17677,8 @@ function boot() {
     // The next-game countdown in the AFK line ticks in whole seconds: repaint
     // while a next-game timer is armed so the number moves without a scan.
     if (state.nextGameAt && state.gameOverSeen) refreshPanel();
+    // The Plan row countdown ticks in whole seconds the same way.
+    else if (state.armedMove) refreshPanel();
     if (!state.boardEl || !state.boardEl.isConnected) {
       scheduleScan(0);
       return;

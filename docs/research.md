@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 91 files | 689 tests in 91 files (most of them boot the whole script) |
+| Tests | 92 files | 696 tests in 92 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1102,3 +1102,32 @@ all three.
 - **Release badge fix.** `tools/release.js` now checks and rewrites the
   README `Download-vX.Y.Z` badge too, so it cannot drift from the version
   badge again (it was stuck at 1.136.0 while the script was 1.138.0).
+
+## Threat rings, the Plan row and cheaper repaints (2026-12-22)
+
+Read Chesshook, the Chess.com Smart Assistant script, the Chess.com Highlighter
+extension, the Lichess analysis aids and MDN's `requestAnimationFrame` page
+before 1.140.0 (links in `docs/research/round-1.140.0.md`). Chesshook and the
+Smart Assistant both draw the loose and pinned pieces on the board as rings or
+marks, and the Highlighter sells the same idea as a beginner aid. The old
+Threats card here was text only: the player had to read `knight c4 (3)` and
+find c4 on the board. 1.140.0 adds `overlayRing`, `overlayMarks` and
+`drawOverlayRing` in `src/45-overlay.js`: red for your loose piece, gold for
+theirs and a dashed blue ring for your pinned piece, with a dark halo under the
+colour and a `Threat marks` switch in Tune (on by default). The rings read the
+same `threats` object as the card, so the two cannot disagree, and they stay on
+the board when the arrows are off.
+
+The arrow shows the engine's best move, but the chooser can pick another move
+inside the human band. The new **Plan** row in the Live Session card names the
+move AUTO will really play and how long until it plays (`Nf3 · in 4s`), read
+from `state.armedMove` while the timer is armed for the current FEN.
+
+`statusView()` runs on every engine info line. It used to run the threat
+exchange search, the opening book walk and a full `JSON.parse` of the PGN
+archive on every one of them, and the panel repainted the whole DOM each time.
+The expensive reads are now kept by their input (FEN and side for threats, FEN
+and move list for the opening line, the source object for opening variety, the
+raw text for the archive summary and the learned pace samples), and engine
+progress repaints at most once per 150 ms while the final result repaints at
+once.

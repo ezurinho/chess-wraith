@@ -176,6 +176,25 @@ async function improveImprovised(snap, result, legal, choice) {
 }
 
 function armAutoMove(move, targetFen, choice, delay, result) {
+  // The panel names the move AUTO is about to play, not only the engine's best
+  // move: the chooser can pick another move inside the human band. The SAN is
+  // read from the board the move belongs to, so a late repaint cannot rename it.
+  let san = '';
+  try {
+    const snap = state.snapshot;
+    if (snap && snap.fen === targetFen && typeof Chess !== 'undefined' && Chess.pvToSan) {
+      san = (Chess.pvToSan(snap.fen, [move]) || [])[0] || '';
+    }
+  } catch {
+    /* the row falls back to the raw move */
+  }
+  if (!san) san = (choice && choice.line && choice.line.bestSan) || String(move || '');
+  state.armedMove = {
+    uci: String(move || ''),
+    san: String(san).slice(0, 12),
+    fen: targetFen,
+    at: Date.now() + Math.max(0, Number(delay) || 0)
+  };
   state.autoTimer = setTimeout(async () => {
     state.autoTimer = null;
     if (!state.autoPlay || !state.snapshot || state.snapshot.fen !== targetFen) return;
