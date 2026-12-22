@@ -14,6 +14,7 @@ const { bootSource } = require('./harness');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const api = loadFragments(['20-utils.js'], `{
   BACKUP_SCHEMA, BACKUP_PREFIX, BACKUP_MAX_KEYS, backupBytes, backupSizeText,
   backupOverview, backupPayload, backupText, parseBackup, applyBackup
@@ -255,9 +256,9 @@ test('copy backup and restore backup work through the Info card', async () => {
   }
 });
 
-test('the built userscript carries 1.136.0 and the backup helpers', () => {
+test('the built userscript carries the package version and the backup helpers', () => {
   const bundle = fs.readFileSync(path.join(ROOT, 'chess-wraith.user.js'), 'utf8');
-  assert.match(bundle, /\/\/ @version\s+1\.136\.0/);
+  assert.match(bundle, new RegExp(`// @version\\s+${VERSION.replace(/\./g, '\\.')}`));
   assert.ok(bundle.includes("const BACKUP_SCHEMA = 'chess-wraith-backup-v1'"));
   assert.ok(bundle.includes('function backupPayload(storage, now = Date.now(), account = \'\')'));
   assert.ok(bundle.includes('function parseBackup(text)'));

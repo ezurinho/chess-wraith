@@ -13,6 +13,8 @@ const { loadFragments } = require('./helpers');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const read = (name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8');
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+const versionRe = (prefix, suffix = '') => new RegExp(prefix + VERSION.replace(/\./g, '\\.') + suffix);
 const api = loadFragments(['20-utils.js'], '{ rgbSpeedNext, rgbPeriod, RGB_SPEEDS }');
 
 test('rgbSpeedNext cycles normal -> fast -> slow -> normal', () => {
@@ -51,13 +53,13 @@ test('the shipped panel wires the rgb speed button and stores the choice', () =>
   assert.ok(panel.includes('this.setRgbSpeed(cfg.rgbSpeed);'), 'the saved speed is applied at open');
   assert.ok(panel.includes('setRgbSpeed(value) {'), 'setRgbSpeed exists');
   assert.ok(config.includes("rgbSpeed: 'normal'"), 'config carries the default');
-  assert.match(read('10-config.js'), /const VERSION = '1\.136\.0';/);
-  assert.match(read('00-header.js'), /\/\/ @version\s+1\.136\.0/);
+  assert.match(read('10-config.js'), versionRe("const VERSION = '", "';"));
+  assert.match(read('00-header.js'), versionRe('\\/\\/ @version\\s+'));
 });
 
-test('the built userscript carries 1.136.0 and the rgb speed code', () => {
+test('the built userscript carries the package version and the rgb speed code', () => {
   const bundle = fs.readFileSync(path.join(ROOT, 'chess-wraith.user.js'), 'utf8');
-  assert.match(bundle, /\/\/ @version\s+1\.136\.0/);
+  assert.match(bundle, versionRe('\\/\\/ @version\\s+'));
   assert.ok(bundle.includes('function rgbSpeedNext(value)'));
   assert.ok(bundle.includes('function setRgbSpeed(value)') || bundle.includes('setRgbSpeed(value) {'));
   assert.ok(bundle.includes('data-el="rgbSpeed"'));
