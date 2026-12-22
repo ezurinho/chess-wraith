@@ -192,6 +192,96 @@ function releaseAssetUrl(payload, repo, assetName) {
   return url.startsWith(prefix) ? url : '';
 }
 
+// GitHub computes a SHA-256 digest for every release asset at upload time and
+// returns it as "sha256:<hex>". Only that exact shape counts as proof.
+function parseAssetDigest(value) {
+  const raw = String(value == null ? '' : value).trim().toLowerCase();
+  const match = /^sha256:([a-f0-9]{64})$/.exec(raw);
+  return match ? match[1] : '';
+}
+
+// The digest of the userscript asset in a release API answer. A missing or
+// malformed digest is empty, never a guess.
+function releaseAssetDigest(payload, assetName) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { return ''; }
+  }
+  const assets = data && Array.isArray(data.assets) ? data.assets : [];
+  const wanted = String(assetName || '');
+  const hit = assets.find((a) => a && typeof a === 'object' && a.name === wanted)
+    || assets.find((a) => a && typeof a === 'object' && typeof a.name === 'string' && a.name.endsWith('.user.js'));
+  return hit ? parseAssetDigest(hit.digest) : '';
+}
+
+// One SHA256SUMS line for a file name: "<64 hex>  name" or "<64 hex> *name".
+function parseSha256Sums(text, name) {
+  const wanted = String(name || '');
+  for (const line of String(text == null ? '' : text).split(/\r?\n/)) {
+    const match = /^([a-f0-9]{64})\s+\*?(.+?)\s*$/i.exec(line.trim());
+    if (match && match[2] === wanted) return match[1].toLowerCase();
+  }
+  return '';
+}
+
+// The first bytes of a userscript as text, enough for the @name and @version
+// header lines.
+function decodeHead(bytes, max) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const slice = data.slice(0, Math.min(data.length, max || 1024));
+  if (typeof TextDecoder === 'function') return new TextDecoder('utf-8').decode(slice);
+  let out = '';
+  for (let i = 0; i < slice.length; i += 1) out += String.fromCharCode(slice[i]);
+  return out;
+}
+
+// SHA-256 as lowercase hex. WebCrypto is the only implementation: a browser
+// without it gets an empty string and the update is refused (fail closed).
+async function sha256Hex(bytes) {
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return '';
+  try {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return '';
+  }
+}
+
+// Proof of the bytes before anything is installed: size, SHA-256 from the
+// release manifest, the GitHub asset digest when the API gave one, and the
+// @name / @version header inside the file. Any failed check returns ok:false
+// and the caller must not offer or open the install link.
+async function verifyUpdateArtifact(bytes, manifest, options) {
+  const opts = options || {};
+  const expected = parseUpdateManifest(manifest);
+  if (!expected) return { ok: false, error: 'bad manifest' };
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  if (!data.length) return { ok: false, error: 'empty file' };
+  if (data.length !== expected.size) return { ok: false, error: 'size mismatch' };
+  const head = decodeHead(data, 1024);
+  const name = /^\/\/\s*@name\s+(.+?)\s*$/m.exec(head);
+  if (!name || name[1] !== 'CHESS WRAITH') return { ok: false, error: 'bad name' };
+  const version = /^\/\/\s*@version\s+([0-9]+\.[0-9]+\.[0-9]+)\s*$/m.exec(head);
+  if (!version || version[1] !== expected.version) return { ok: false, error: 'version mismatch' };
+  const actual = await sha256Hex(data);
+  if (!actual) return { ok: false, error: 'no sha256' };
+  if (actual !== expected.sha256) return { ok: false, error: 'sha256 mismatch' };
+  if (opts.digest) {
+    const raw = String(opts.digest).trim().toLowerCase();
+    const digest = parseAssetDigest(raw) || (/^[a-f0-9]{64}$/.test(raw) ? raw : '');
+    if (!digest) return { ok: false, error: 'bad digest' };
+    if (digest !== actual) return { ok: false, error: 'digest mismatch' };
+  }
+  if (opts.sums) {
+    const raw = String(opts.sums).trim();
+    const sums = /^[a-f0-9]{64}$/i.test(raw) ? raw.toLowerCase() : parseSha256Sums(raw, 'chess-wraith.user.js');
+    if (!sums) return { ok: false, error: 'bad sums' };
+    if (sums !== actual) return { ok: false, error: 'sums mismatch' };
+  }
+  return { ok: true, sha256: actual, size: data.length, version: expected.version };
+}
+
 // A short changelog line for the announced version, read from CHANGELOG.md on
 // raw GitHub when the release API is rate limited and has no body for us.
 // Only the section that names this exact version counts; an unknown version

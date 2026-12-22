@@ -13,6 +13,11 @@ const UPDATE_MANIFEST_FALLBACK_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}
 const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 const UPDATE_DOWNLOAD_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/chess-wraith.user.js`;
 const UPDATE_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
+// A release tag never changes. Raw GitHub at the tag sends CORS, so the page
+// can download the exact release files and hash them before an install link is
+// shown. jsDelivr at the same tag is the fallback when raw GitHub is blocked.
+const UPDATE_RAW_TAG_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/v`;
+const UPDATE_CDN_TAG_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@v`;
 const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 // The six hour timer is what browsers freeze in a background tab; the shortest
 // gap between two opportunistic checks (focus, visibility, reconnect) is this.

@@ -77,3 +77,20 @@ test('a failed check hides the pill and the changelog', () => {
     stop();
   }
 });
+
+test('a failed verification hides the pill and the install action', () => {
+  const { api, stop } = boot();
+  try {
+    api.panel.render({
+      version: '1.101.84', updateLatest: '1.101.85', updateAt: Date.now(),
+      updateVerified: false, updateVerifyError: 'sha256 mismatch', updateNotes: 'A short note'
+    });
+    assert.equal(api.panel.el.updateState.textContent, 'verify failed · sha256 mismatch');
+    assert.equal(api.panel.el.updateState.dataset.state, 'bad');
+    assert.equal(api.panel.el.update.hidden, true, 'no pill on a bad hash');
+    assert.equal(api.panel.el.updateInstall.hidden, true, 'no install action on a bad hash');
+    assert.equal(api.panel.el.updateVerified.textContent, 'unverified');
+  } finally {
+    stop();
+  }
+});

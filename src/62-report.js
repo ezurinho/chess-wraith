@@ -1829,6 +1829,8 @@ function doctorRows(v = {}, now = Date.now()) {
   const account = String(v.account || '').trim();
   const warn = String(v.warn || '').trim();
   const updateError = String(v.updateError || '').trim();
+  const updateVerifyError = String(v.updateVerifyError || '').trim();
+  const updateVerified = v.updateVerified !== false;
   const ratingError = String(v.ratingError || '').trim();
   // A number here means the reader found our clock on this layout. Missing is
   // not 0:00, and a value from the opponent is worse than no value at all.
@@ -1849,11 +1851,11 @@ function doctorRows(v = {}, now = Date.now()) {
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
   else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
-  const lastError = warn || updateError || ratingError;
+  const lastError = warn || updateError || updateVerifyError || ratingError;
   const sessions = v.sessions && Array.isArray(v.sessions.sessions) ? v.sessions : null;
   const rows = [
     { label: 'Installed', value: version, state: 'ok' },
-    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
+    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}${updateVerified ? '' : ' · not verified'}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
     { label: 'Engine', value: engine, state: engine === 'Offline' ? 'bad' : engine === 'Starting' ? 'warn' : 'ok' },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board', state: board ? 'ok' : 'warn' },
     { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves), state: v.turnSource === 'moves' || v.turnSource === 'start' ? 'ok' : 'warn' },

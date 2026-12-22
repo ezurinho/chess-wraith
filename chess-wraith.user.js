@@ -58,6 +58,11 @@ const UPDATE_MANIFEST_FALLBACK_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}
 const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 const UPDATE_DOWNLOAD_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/chess-wraith.user.js`;
 const UPDATE_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
+// A release tag never changes. Raw GitHub at the tag sends CORS, so the page
+// can download the exact release files and hash them before an install link is
+// shown. jsDelivr at the same tag is the fallback when raw GitHub is blocked.
+const UPDATE_RAW_TAG_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/v`;
+const UPDATE_CDN_TAG_URL = `https://cdn.jsdelivr.net/gh/${UPDATE_REPO}@v`;
 const UPDATE_CHECK_MS = 6 * 60 * 60 * 1000;
 // The six hour timer is what browsers freeze in a background tab; the shortest
 // gap between two opportunistic checks (focus, visibility, reconnect) is this.
@@ -388,6 +393,96 @@ function releaseAssetUrl(payload, repo, assetName) {
   const url = hit && typeof hit.browser_download_url === 'string' ? hit.browser_download_url.trim() : '';
   const prefix = `https://github.com/${repo}/releases/download/`;
   return url.startsWith(prefix) ? url : '';
+}
+
+// GitHub computes a SHA-256 digest for every release asset at upload time and
+// returns it as "sha256:<hex>". Only that exact shape counts as proof.
+function parseAssetDigest(value) {
+  const raw = String(value == null ? '' : value).trim().toLowerCase();
+  const match = /^sha256:([a-f0-9]{64})$/.exec(raw);
+  return match ? match[1] : '';
+}
+
+// The digest of the userscript asset in a release API answer. A missing or
+// malformed digest is empty, never a guess.
+function releaseAssetDigest(payload, assetName) {
+  let data = payload;
+  if (typeof payload === 'string') {
+    try { data = JSON.parse(payload); } catch { return ''; }
+  }
+  const assets = data && Array.isArray(data.assets) ? data.assets : [];
+  const wanted = String(assetName || '');
+  const hit = assets.find((a) => a && typeof a === 'object' && a.name === wanted)
+    || assets.find((a) => a && typeof a === 'object' && typeof a.name === 'string' && a.name.endsWith('.user.js'));
+  return hit ? parseAssetDigest(hit.digest) : '';
+}
+
+// One SHA256SUMS line for a file name: "<64 hex>  name" or "<64 hex> *name".
+function parseSha256Sums(text, name) {
+  const wanted = String(name || '');
+  for (const line of String(text == null ? '' : text).split(/\r?\n/)) {
+    const match = /^([a-f0-9]{64})\s+\*?(.+?)\s*$/i.exec(line.trim());
+    if (match && match[2] === wanted) return match[1].toLowerCase();
+  }
+  return '';
+}
+
+// The first bytes of a userscript as text, enough for the @name and @version
+// header lines.
+function decodeHead(bytes, max) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const slice = data.slice(0, Math.min(data.length, max || 1024));
+  if (typeof TextDecoder === 'function') return new TextDecoder('utf-8').decode(slice);
+  let out = '';
+  for (let i = 0; i < slice.length; i += 1) out += String.fromCharCode(slice[i]);
+  return out;
+}
+
+// SHA-256 as lowercase hex. WebCrypto is the only implementation: a browser
+// without it gets an empty string and the update is refused (fail closed).
+async function sha256Hex(bytes) {
+  if (typeof crypto === 'undefined' || !crypto.subtle || typeof crypto.subtle.digest !== 'function') return '';
+  try {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return '';
+  }
+}
+
+// Proof of the bytes before anything is installed: size, SHA-256 from the
+// release manifest, the GitHub asset digest when the API gave one, and the
+// @name / @version header inside the file. Any failed check returns ok:false
+// and the caller must not offer or open the install link.
+async function verifyUpdateArtifact(bytes, manifest, options) {
+  const opts = options || {};
+  const expected = parseUpdateManifest(manifest);
+  if (!expected) return { ok: false, error: 'bad manifest' };
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  if (!data.length) return { ok: false, error: 'empty file' };
+  if (data.length !== expected.size) return { ok: false, error: 'size mismatch' };
+  const head = decodeHead(data, 1024);
+  const name = /^\/\/\s*@name\s+(.+?)\s*$/m.exec(head);
+  if (!name || name[1] !== 'CHESS WRAITH') return { ok: false, error: 'bad name' };
+  const version = /^\/\/\s*@version\s+([0-9]+\.[0-9]+\.[0-9]+)\s*$/m.exec(head);
+  if (!version || version[1] !== expected.version) return { ok: false, error: 'version mismatch' };
+  const actual = await sha256Hex(data);
+  if (!actual) return { ok: false, error: 'no sha256' };
+  if (actual !== expected.sha256) return { ok: false, error: 'sha256 mismatch' };
+  if (opts.digest) {
+    const raw = String(opts.digest).trim().toLowerCase();
+    const digest = parseAssetDigest(raw) || (/^[a-f0-9]{64}$/.test(raw) ? raw : '');
+    if (!digest) return { ok: false, error: 'bad digest' };
+    if (digest !== actual) return { ok: false, error: 'digest mismatch' };
+  }
+  if (opts.sums) {
+    const raw = String(opts.sums).trim();
+    const sums = /^[a-f0-9]{64}$/i.test(raw) ? raw.toLowerCase() : parseSha256Sums(raw, 'chess-wraith.user.js');
+    if (!sums) return { ok: false, error: 'bad sums' };
+    if (sums !== actual) return { ok: false, error: 'sums mismatch' };
+  }
+  return { ok: true, sha256: actual, size: data.length, version: expected.version };
 }
 
 // A short changelog line for the announced version, read from CHANGELOG.md on
@@ -7352,6 +7447,8 @@ function doctorRows(v = {}, now = Date.now()) {
   const account = String(v.account || '').trim();
   const warn = String(v.warn || '').trim();
   const updateError = String(v.updateError || '').trim();
+  const updateVerifyError = String(v.updateVerifyError || '').trim();
+  const updateVerified = v.updateVerified !== false;
   const ratingError = String(v.ratingError || '').trim();
   // A number here means the reader found our clock on this layout. Missing is
   // not 0:00, and a value from the opponent is worse than no value at all.
@@ -7372,11 +7469,11 @@ function doctorRows(v = {}, now = Date.now()) {
   if (!board) missing = 'Open a Chess.com game. The panel cannot see a board.';
   else if (!account) missing = 'Sign in to Chess.com to use your own rating. A public board still works.';
   else if (/^engine offline/i.test(warn)) missing = 'The engine is offline. Check that the local Stockfish file can load.';
-  const lastError = warn || updateError || ratingError;
+  const lastError = warn || updateError || updateVerifyError || ratingError;
   const sessions = v.sessions && Array.isArray(v.sessions.sessions) ? v.sessions : null;
   const rows = [
     { label: 'Installed', value: version, state: 'ok' },
-    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
+    { label: 'Newer release', value: !latest ? 'Not checked' : newer ? `Yes · ${latest}${updateVerified ? '' : ' · not verified'}` : `No · ${latest} is the latest`, state: !latest || newer ? 'warn' : 'ok' },
     { label: 'Engine', value: engine, state: engine === 'Offline' ? 'bad' : engine === 'Starting' ? 'warn' : 'ok' },
     { label: 'Browser', value: board ? `Connected · ${Number(v.ply)} moves read` : 'Not connected · no board', state: board ? 'ok' : 'warn' },
     { label: 'Move list', value: doctorMoveList(v.turnSource, v.moves), state: v.turnSource === 'moves' || v.turnSource === 'start' ? 'ok' : 'warn' },
@@ -12753,23 +12850,25 @@ class WraithPanel {
     const latest = String(v.updateLatest || '');
     const installed = String(v.version || VERSION);
     const newer = versionNewer(latest, installed);
+    const verifyError = String(v.updateVerifyError || '');
+    const ready = newer && Boolean(v.updateVerified);
     const tag = newer ? latest : installed;
     const releaseBase = `https://github.com/${UPDATE_REPO}/releases`;
-    // The pill only shows when a newer release really exists. Up to date, a
-    // failed check or no answer yet leaves it hidden; the Info card keeps the
-    // manual check and the state line.
-    this.el.update.hidden = !newer;
-    this.el.update.querySelector('span').textContent = newer ? latest : 'updates';
-    this.el.update.title = newer
-      ? (v.updateVerified ? `Download v${latest} (manifest verified)` : `Download v${latest} from GitHub (manifest unverified)`)
+    // The pill and the install link only show when a newer release exists and
+    // its bytes were verified (size, SHA-256, GitHub digest and @version). A
+    // failed check or a failed verification leaves both hidden; the Info card
+    // keeps the state line and the manual check.
+    this.el.update.hidden = !ready;
+    this.el.update.querySelector('span').textContent = ready ? latest : 'updates';
+    this.el.update.title = ready
+      ? `Download v${latest} (SHA-256 verified)`
       : 'check for updates';
-    this.el.update.setAttribute('aria-label', newer ? `Update available: v${latest}` : 'check for updates');
-    this.el.update.dataset.newer = newer ? 'true' : 'false';
-    this.el.updateInstall.hidden = !newer;
+    this.el.update.setAttribute('aria-label', ready ? `Update available: v${latest}` : 'check for updates');
+    this.el.update.dataset.newer = ready ? 'true' : 'false';
+    this.el.updateInstall.hidden = !ready;
     this.el.updateInstall.textContent = `install v${latest}`;
-    // The release API names the asset it published; a release without the
-    // matching asset (or a cached notice from before) falls back to the
-    // latest/download path, which GitHub redirects to the tag.
+    // The release API names the asset it published; when the API was rate
+    // limited, the raw tag copy that was verified is the install link.
     this.el.updateInstall.href = String(v.updateUrl || '') || `${releaseBase}/download/v${latest}/chess-wraith.user.js`;
     this.el.updateNotes.href = `${releaseBase}/tag/v${tag}`;
     // The short changelog stays under the rows: one line, no modal.
@@ -12781,20 +12880,22 @@ class WraithPanel {
     this.el.updateVerified.textContent = v.updateVerified && manifest ? 'verified' : 'unverified';
     this.el.updateVerified.title = v.updateVerified && manifest
       ? `${manifest.file} · ${manifest.size} bytes · sha256 ${manifest.sha256.slice(0, 16)}…`
-      : 'No valid update.json for the latest release';
+      : 'No valid update.json for this release';
     this.el.checked.textContent = v.updateAt ? formatAge(Date.now() - v.updateAt) : 'never';
     this.el.updateState.textContent = v.updateChecking
       ? 'checking…'
       : v.updateError
         ? `failed · ${v.updateError}`
-        : newer
-          ? (v.updateVerified ? 'newer · verified' : 'newer · unverified')
-          : latest
-            ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
-            : 'not checked';
+        : verifyError
+          ? `verify failed · ${verifyError}`
+          : newer
+            ? (v.updateVerified ? 'newer · verified' : 'newer · unverified')
+            : latest
+              ? (v.updateVerified ? 'up to date · verified' : 'up to date · unverified')
+              : 'not checked';
     this.el.updateState.dataset.state = v.updateChecking
       ? 'checking'
-      : v.updateError
+      : v.updateError || verifyError
         ? 'bad'
         : newer
           ? 'warn'
@@ -13564,9 +13665,11 @@ const state = {
   updateLatest: '',
   updateManifest: null,
   updateVerified: false,
+  updateDigest: '',
   updateUrl: '',
   updateAt: 0,
   updateError: '',
+  updateVerifyError: '',
   updateNotes: '',
   updateChecking: false
 };
@@ -13921,38 +14024,48 @@ async function readRelease() {
   const version = parseReleaseTag(text);
   if (!version) throw new Error('release tag missing');
   let notes = '';
-  let url = '';
+  let digest = '';
   try {
     const parsed = JSON.parse(text);
     notes = shortenReleaseNote(parsed.body);
+    digest = releaseAssetDigest(parsed, 'chess-wraith.user.js');
   } catch {
     // A body that does not parse is no note; the tag already answered.
   }
   // The download link is the asset GitHub actually published for this release.
   // A release with no matching asset keeps url empty and the caller falls back
-  // to the latest/download path.
-  url = releaseAssetUrl(text, UPDATE_REPO, 'chess-wraith.user.js');
-  return { version, notes, url };
+  // to the raw tag path.
+  const url = releaseAssetUrl(text, UPDATE_REPO, 'chess-wraith.user.js');
+  return { version, notes, url, digest };
 }
 
 // When the API is rate limited (60 requests an hour per IP without a token) the
 // manifest still names the version, but the release body is gone. CHANGELOG.md
-// on raw GitHub gives the same one-line note with no rate limit.
+// at the release tag gives the same one-line note with no rate limit; main is
+// the fallback for a tag that has no changelog file.
 const UPDATE_CHANGELOG_URL = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/CHANGELOG.md`;
 async function readChangelogNote(version) {
-  try {
-    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-    const response = await fetch(`${UPDATE_CHANGELOG_URL}?t=${Date.now()}`, {
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      signal
-    });
-    if (!response || !response.ok) return '';
-    return changelogNoteFor(await response.text(), version);
-  } catch {
-    return '';
+  const urls = [
+    `${UPDATE_RAW_TAG_URL}${version}/CHANGELOG.md`,
+    `${UPDATE_CHANGELOG_URL}?t=${Date.now()}`
+  ];
+  for (const url of urls) {
+    try {
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+      const response = await fetch(url, {
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal
+      });
+      if (!response || !response.ok) continue;
+      const note = changelogNoteFor(await response.text(), version);
+      if (note) return note;
+    } catch {
+      /* try the next source */
+    }
   }
+  return '';
 }
 
 // The manifest carries the artifact's size and SHA-256 as well as its version.
@@ -13972,18 +14085,88 @@ async function readManifestAt(url) {
   return manifest;
 }
 
-async function readUpdateManifest() {
+// The manifest at the release tag is the proof for that exact tag. Main can be
+// one commit ahead of the latest release, and a CDN alias can lag behind it;
+// raw GitHub at the tag is immutable and sends CORS. A tag with no matching
+// manifest is not a release, so the caller skips that version.
+async function readTagManifest(version) {
+  const raw = `${UPDATE_RAW_TAG_URL}${version}/update.json`;
   try {
-    // The timestamp skips the five minute raw cache, so a new release is seen
-    // on the next check instead of up to five minutes later.
-    return await readManifestAt(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`);
-  } catch (first) {
+    const manifest = await readManifestAt(`${raw}?t=${Date.now()}`);
+    if (manifest.version === version) return manifest;
+  } catch {
+    /* try the CDN tag */
+  }
+  const manifest = await readManifestAt(`${UPDATE_CDN_TAG_URL}${version}/update.json`);
+  if (manifest.version !== version) throw new Error('tag manifest mismatch');
+  return manifest;
+}
+
+// SHA256SUMS.txt at the tag is a second copy of the hash. When it is present
+// the download must match it too; a missing file leaves update.json and the
+// GitHub digest as the proof.
+async function readTagSums(version) {
+  const urls = [
+    `${UPDATE_RAW_TAG_URL}${version}/SHA256SUMS.txt`,
+    `${UPDATE_CDN_TAG_URL}${version}/SHA256SUMS.txt`
+  ];
+  for (const url of urls) {
     try {
-      return await readManifestAt(UPDATE_MANIFEST_FALLBACK_URL);
+      const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+      const response = await fetch(url, {
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal
+      });
+      if (!response || !response.ok) continue;
+      const hash = parseSha256Sums(await response.text(), 'chess-wraith.user.js');
+      if (hash) return hash;
     } catch {
-      throw first;
+      /* try the next source */
     }
   }
+  return '';
+}
+
+// One download of the release userscript. The caller hashes the bytes before
+// it trusts them, so a 200 with the wrong body is still a failed update.
+async function downloadUpdateBytes(url) {
+  const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined;
+  const response = await fetch(url, {
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal
+  });
+  if (!response || !response.ok) throw new Error(`HTTP ${response ? response.status : 0}`);
+  const buffer = await response.arrayBuffer();
+  return new Uint8Array(buffer);
+}
+
+// Try the tag files in order: raw GitHub at the tag, jsDelivr at the same tag,
+// then the release asset GitHub published. The first copy that matches the
+// manifest, the GitHub digest and its own @version header wins. Any other copy
+// is discarded and the whole update fails closed.
+async function downloadVerifiedUpdate(version, manifest, digest, assetUrl) {
+  const sources = [
+    `${UPDATE_RAW_TAG_URL}${version}/chess-wraith.user.js`,
+    `${UPDATE_CDN_TAG_URL}${version}/chess-wraith.user.js`
+  ];
+  if (assetUrl && !sources.includes(assetUrl)) sources.push(assetUrl);
+  const sums = await readTagSums(version);
+  let lastError = 'download failed';
+  for (const url of sources) {
+    try {
+      const bytes = await downloadUpdateBytes(url);
+      const result = await verifyUpdateArtifact(bytes, manifest, { digest, sums });
+      if (result.ok) return { ok: true, url, sha256: result.sha256, size: result.size };
+      lastError = result.error || 'verify failed';
+    } catch (error) {
+      lastError = String((error && error.message) || error).slice(0, 60);
+    }
+  }
+  return { ok: false, error: lastError };
 }
 
 const UPDATE_CACHE_KEY = 'chess-wraith-update-v1';
@@ -13999,9 +14182,17 @@ function readUpdateCache() {
   }
 }
 
-function writeUpdateCache(latest, manifest, notes, url) {
+function writeUpdateCache(latest, manifest, notes, url, digest, verified) {
   try {
-    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({ latest, manifest: manifest || null, notes: notes || '', url: url || '', at: Date.now() }));
+    localStorage.setItem(UPDATE_CACHE_KEY, JSON.stringify({
+      latest,
+      manifest: manifest || null,
+      notes: notes || '',
+      url: url || '',
+      digest: digest || '',
+      verified: verified === true,
+      at: Date.now()
+    }));
   } catch {
     /* private mode: the in-memory value is still correct */
   }
@@ -14013,66 +14204,103 @@ function restoreUpdateCache() {
   state.updateAt = Number(cached.at) || 0;
   state.updateNotes = typeof cached.notes === 'string' ? cached.notes : '';
   state.updateUrl = typeof cached.url === 'string' ? cached.url : '';
-  if (versionNewer(cached.latest, VERSION)) state.updateLatest = cached.latest;
+  state.updateDigest = typeof cached.digest === 'string' ? cached.digest : '';
+  state.updateLatest = cached.latest;
   const manifest = parseUpdateManifest(cached.manifest);
-  if (manifest && manifest.version === cached.latest) {
-    state.updateManifest = manifest;
-    state.updateVerified = true;
-  }
+  const verified = cached.verified === true && manifest && manifest.version === cached.latest;
+  state.updateManifest = verified ? manifest : null;
+  state.updateVerified = Boolean(verified);
 }
 
 async function checkUpdate(force) {
   if (state.updateChecking) return false;
   if (!force && !updateCheckDue(Date.now(), state.updateAt, UPDATE_RECHECK_MS)) return false;
   state.updateChecking = true;
+  state.updateError = '';
+  state.updateVerifyError = '';
   refreshPanel();
-  const previousUrl = state.updateUrl || '';
   try {
-    const [release, manifest] = await Promise.all([
+    const [release, mainManifest, cdnManifest] = await Promise.all([
       readRelease().catch(() => null),
-      readUpdateManifest().catch(() => null)
+      readManifestAt(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`).catch(() => null),
+      readManifestAt(UPDATE_MANIFEST_FALLBACK_URL).catch(() => null)
     ]);
-    // The release tag is the live answer. The manifest only proves the bytes for
-    // the version it names; main can be one commit ahead while a release is
-    // being published, so a manifest alone never announces a version.
-    const tag = release ? release.version : '';
-    const latest = versionParts(tag) ? tag : (manifest ? manifest.version : '');
-    if (!latest) throw new Error('no version');
-    // A manifest is trustworthy for the exact version it names. If the release
-    // API already knows a newer tag the CDN has not caught up with, the answer
-    // is still useful but the panel must not print "verified".
-    const verified = Boolean(manifest && manifest.version === latest);
+    // Every source is a candidate. The highest version with a real tag manifest
+    // wins: main can be one commit ahead of the latest release, and a CDN alias
+    // can serve the previous tag for hours.
+    const candidates = [];
+    const addCandidate = (value) => {
+      const version = String(value || '').trim().replace(/^v/i, '');
+      if (versionParts(version) && !candidates.includes(version)) candidates.push(version);
+    };
+    if (release) addCandidate(release.version);
+    if (mainManifest) addCandidate(mainManifest.version);
+    if (cdnManifest) addCandidate(cdnManifest.version);
+    if (!candidates.length) throw new Error('no version');
+    candidates.sort((a, b) => (versionNewer(a, b) ? -1 : versionNewer(b, a) ? 1 : 0));
+    let latest = '';
+    let manifest = null;
+    for (const candidate of candidates) {
+      try {
+        manifest = await readTagManifest(candidate);
+        latest = candidate;
+        break;
+      } catch {
+        manifest = null;
+      }
+    }
+    if (!latest || !manifest) throw new Error('no release manifest');
+    const newer = versionNewer(latest, VERSION);
+    let verified = true;
+    let digest = '';
+    let url = '';
+    let verifyError = '';
+    if (newer) {
+      const assetUrl = release && release.version === latest && release.url ? release.url : '';
+      const expectedDigest = release && release.version === latest ? release.digest : '';
+      const result = await downloadVerifiedUpdate(latest, manifest, expectedDigest, assetUrl);
+      if (result.ok) {
+        verified = true;
+        digest = result.sha256;
+        url = assetUrl || result.url;
+      } else {
+        verified = false;
+        verifyError = result.error || 'verify failed';
+      }
+    }
     const notes = release && release.version === latest && release.notes
       ? release.notes
       : await readChangelogNote(latest).catch(() => '');
-    const url = release && release.version === latest && release.url
-      ? release.url
-      : (previousUrl && state.updateLatest === latest ? previousUrl : '');
     state.updateLatest = latest;
-    state.updateManifest = verified ? manifest : null;
+    state.updateManifest = manifest;
     state.updateVerified = verified;
+    state.updateDigest = digest;
     state.updateUrl = url;
     state.updateError = '';
+    state.updateVerifyError = verifyError;
     state.updateNotes = notes || '';
-    writeUpdateCache(latest, state.updateManifest, state.updateNotes, state.updateUrl);
+    writeUpdateCache(latest, manifest, state.updateNotes, state.updateUrl, digest, verified);
   } catch (error) {
     // A failed check is not proof that no update exists: a newer version
-    // already seen stays on the pill, and the Info card still says the check
-    // failed. Losing a real notice to one rate-limited request is the bug the
-    // rate limit was supposed to never cause.
-    const kept = state.updateLatest && versionNewer(state.updateLatest, VERSION) ? state.updateLatest : '';
+    // already verified stays on the pill, and the Info card still says the
+    // check failed. An unverified version is dropped, never kept.
+    const kept = state.updateLatest && versionNewer(state.updateLatest, VERSION)
+      ? (state.updateVerified ? state.updateLatest : '')
+      : '';
     state.updateLatest = kept;
     state.updateManifest = kept ? state.updateManifest : null;
-    state.updateVerified = kept ? state.updateVerified : false;
+    state.updateVerified = Boolean(kept && state.updateVerified);
+    state.updateDigest = kept ? state.updateDigest : '';
     state.updateUrl = kept ? state.updateUrl : '';
     state.updateNotes = kept ? state.updateNotes : '';
+    state.updateVerifyError = '';
     state.updateError = String((error && error.message) || error).slice(0, 60);
   } finally {
     state.updateChecking = false;
     state.updateAt = Date.now();
     refreshPanel();
   }
-  return !state.updateError;
+  return !state.updateError && !state.updateVerifyError;
 }
 
 function startUpdateCheck() {
@@ -14158,7 +14386,7 @@ function registerButler() {
       const storage = storageProbe();
       add('storage', storage === 'writable', storage);
       add('rating', state.eloSource !== 'default' || !state.accountRatings, state.accountRatings ? `${accountRatingNow() || '?'} ${state.ratingClass}` : state.ratingError || 'no account');
-      add('update', !state.updateLatest || !versionNewer(state.updateLatest, VERSION), state.updateLatest || 'not checked');
+      add('update', !state.updateLatest || !versionNewer(state.updateLatest, VERSION) || state.updateVerified, state.updateLatest || 'not checked');
       // The pace and the pace parser are the part of the script that cannot be
       // checked by looking at the page: if the parser breaks on a chess.com
       // format change, the delay silently falls back to a fixed window.
@@ -14585,9 +14813,12 @@ function statusView() {
     updateLatest: state.updateLatest,
     updateManifest: state.updateManifest,
     updateVerified: state.updateVerified,
+    updateDigest: state.updateDigest,
     updateUrl: state.updateUrl,
     updateAt: state.updateAt,
     updateError: state.updateError,
+    updateVerifyError: state.updateVerifyError,
+    updateNotes: state.updateNotes,
     updateChecking: state.updateChecking,
     throttled: state.throttled,
     results: state.results,
@@ -16422,7 +16653,7 @@ const panel = new WraithPanel(cfg, {
   checkUpdate: () => checkUpdate(true),
   openUpdate: () => {
     const latest = String(state.updateLatest || '');
-    if (versionNewer(latest, VERSION)) {
+    if (versionNewer(latest, VERSION) && state.updateVerified) {
       window.open(state.updateUrl || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
     } else {
       checkUpdate(true);

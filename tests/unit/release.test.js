@@ -65,6 +65,12 @@ test('release check passes on the current tree', () => {
   assert.equal(run.status, 0, run.stderr || run.stdout);
 });
 
+test('the ship helper verifies the tag and uploads the checksum file', () => {
+  const ship = fs.readFileSync(path.join(ROOT, 'tools', 'ship.js'), 'utf8');
+  assert.match(ship, /run\('gh', \['release', 'create', `v\$\{version\}`, '--verify-tag'/);
+  assert.match(ship, /'SHA256SUMS\.txt'/);
+});
+
 // `prepare` decides what the next green main run publishes. When the script
 // did not change since the tag, skip must leave the notes byte-identical
 // instead of republishing them as "Maintenance release."; when it did change,

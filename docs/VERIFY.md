@@ -1,8 +1,8 @@
 # Verify CHESS WRAITH
 
-1. Install 1.136.0 and open `https://www.chess.com/play/online`.
+1. Install 1.137.0 and open `https://www.chess.com/play/online`.
 2. Open the panel. It must open in **Carbon** (dark): a dark green-black surface, one green accent, a state pill in the header (`playing`, `thinking`, `paused` or `offline`) and the four view controls **Live**, **Tune**, **Info** and **Stats** in a segmented rail with a thumb that slides to the active tab. No view is a symbol alone.
-3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.136.0`.
+3. The header controls must say **Stop**, **Min** and **Hide**. The version beside the engine must read `1.137.0`.
 4. Open Info, then **Check my setup**.
 5. The first line must show the version you installed.
 6. **Browser** must say `Connected` and a move count above zero.
@@ -44,12 +44,11 @@ The only step with your real account is to open one online game and make one mov
 
 ## Not tested in this round
 
-No real Chess.com game, account or live board was used. The browser harness serves a Chess.com-shaped fixture and the script reads it. The update check reads the public GitHub release and raw `update.json`; it does not install a new script. The 360 px check uses a real Chromium viewport. A real engine download and a real game stay manual checks. The live update failure state is not forced in CI; the parser has unit tests and the manual step above covers the red state.
+No real Chess.com game, account or live board was used. The browser harness serves a Chess.com-shaped fixture and the script reads it. The update flow runs against a fake network in `tests/unit/update-flow.test.js`: release API, raw tag files, CDN tag files and the release asset. It does not install a new script; Tampermonkey does that from `@updateURL` / `@downloadURL`. The 360 px check uses a real Chromium viewport. A real engine download and a real game stay manual checks.
 
 ## Open from round 54
 
 - The 1320 rating rung still has no live measurement. The engine download and a real opponent stay manual.
-- The live update failure state has no forced network test. The parser and the red copy have unit coverage; the network failure stays a manual check.
 - The new Position strip has unit coverage for level, pawn, mate, unknown and empty scores. Its offline and reading states are checked in the markup and the browser harness, not against a real engine failure.
 
 ## Speed check
@@ -63,12 +62,13 @@ No real Chess.com game, account or live board was used. The browser harness serv
 
 ## Update proof
 
-1. Install 1.101.84 and open Info. Wait four seconds.
-2. **Latest** must read `1.101.85` after the release exists, **Manifest** must say `verified`, and the header pill must show `1.101.85`.
+1. Install 1.137.0 and open Info. Wait four seconds.
+2. **Latest** must read the newest release tag, **Manifest** must say `verified`, and the header pill must show that tag only after the downloaded file passes the size, SHA-256, GitHub digest and `@version` checks.
 3. Press **check now**. The state must show `checking…` with a small spinner, then the same answer. **Checked** must say `just now`.
-4. A failed check must show `failed · ...` in red. No test forces a network failure; this state is a manual check.
+4. A failed check must show `failed · ...` in red. A bad hash, a bad digest, a missing tag manifest or a failed download must show `verify failed · ...` in red and hide the pill and the install link.
 5. A release note that quotes `// @version 1.101.84` must not win over the release tag. `node --test tests/unit/update.test.js` covers that case, an older tag, an equal tag and bad JSON.
-6. The live check uses the GitHub release API for the tag and raw `update.json` for the proof. jsDelivr is the fallback. The test does not install a new script; Tampermonkey does that from `@updateURL`.
+6. `node --test tests/unit/update-flow.test.js` runs the whole check against a fake network: a good release, a tampered file, a wrong GitHub digest, a manifest ahead of the release, a rate-limited API, a missing tag manifest, a failed download and the cache restore. No real GitHub request is made.
+7. The live check uses the GitHub release API for the tag and digest, the tag `update.json` for the manifest, and the tag userscript for the bytes. Raw GitHub at the tag is first, jsDelivr at the tag is second, and the release asset is last. The test does not install a new script; Tampermonkey does that from `@updateURL` / `@downloadURL`.
 
 If the panel does not appear, check that Tampermonkey allows scripts on `chess.com`. If the version is old, open the Info card and press **check now**.
 

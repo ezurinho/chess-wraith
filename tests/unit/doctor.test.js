@@ -94,6 +94,16 @@ test('the setup check says when the installed build is current', () => {
   assert.equal(value, 'No · 1.101.77 is the latest');
 });
 
+test('the setup check names a failed update verification', () => {
+  const rows = api.doctorRows({
+    version: '1.101.77', updateLatest: '1.101.78', updateVerified: false,
+    updateVerifyError: 'sha256 mismatch', updateAt: Date.now()
+  });
+  const value = (label) => rows.find((row) => row.label === label).value;
+  assert.equal(value('Newer release'), 'Yes · 1.101.78 · not verified');
+  assert.equal(value('Last error'), 'sha256 mismatch');
+});
+
 test('the setup check names the clock it could read, not a zero', () => {
   const value = (input) => api.doctorRows(input).find((row) => row.label === 'Clock').value;
   assert.equal(value({ clock: 452 }), '7:32');

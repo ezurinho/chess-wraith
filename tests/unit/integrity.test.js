@@ -40,3 +40,13 @@ test('update.json describes the committed userscript exactly', () => {
   assert.equal(manifest.size, bundle.length);
   assert.equal(manifest.sha256, hash(bundle));
 });
+
+test('SHA256SUMS.txt lists the hash of every release file', () => {
+  const lines = read('SHA256SUMS.txt').toString('utf8').trim().split(/\r?\n/);
+  assert.equal(lines.length, 3);
+  for (const file of ['chess-wraith.user.js', 'chess-wraith.meta.js', 'update.json']) {
+    const line = lines.find((entry) => entry.endsWith('  ' + file));
+    assert.ok(line, `missing SHA256SUMS line for ${file}`);
+    assert.equal(line.slice(0, 64), hash(read(file)), `${file} hash drifted`);
+  }
+});

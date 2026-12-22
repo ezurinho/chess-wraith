@@ -29,6 +29,10 @@ that author is `github-actions[bot]`.
    npm run release:check
    ```
 
+   `npm run build` writes `chess-wraith.user.js`, `chess-wraith.meta.js`,
+   `update.json` and `SHA256SUMS.txt` from the same bytes. `npm run build:check`
+   fails when any of the four is stale.
+
 3. Commit and tag with the project identity:
 
    ```bash
@@ -44,7 +48,7 @@ that author is `github-actions[bot]`.
 4. Create the release locally as `ezurinho`:
 
    ```bash
-   sha256sum chess-wraith.user.js chess-wraith.meta.js update.json > SHA256SUMS.txt
+   sha256sum -c SHA256SUMS.txt
    gh release create v1.101.71 --verify-tag \
      --title "CHESS WRAITH — 1.101.71" \
      --notes-file .release-notes.md \
@@ -54,6 +58,9 @@ that author is `github-actions[bot]`.
    The same command from a machine signed in as `ezurinho` makes `ezurinho`
    the release author. The `gh release create` reference is at
    https://cli.github.com/manual/gh_release_create
+
+   `npm run ship -- 1.101.71` runs the same steps and uploads all four files.
+   It verifies the tag with `--verify-tag` before the release is created.
 
 5. Optional: run the manual workflow to repeat the full gates and refresh the
    assets on that existing release:
