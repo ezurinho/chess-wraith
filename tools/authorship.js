@@ -4,11 +4,12 @@
 /*
  * Authorship guard for CHESS WRAITH.
  *
- * Only the owner may appear in the history: `ezurinho`, with the two addresses
- * the history already carries. A foreign author, a foreign co-author trailer or
- * an AI-attribution footer must fail the release check before a tag is created.
- * GitHub itself is allowed as the committer of a web commit and as the author
- * of a merged pull request; it is never a contributor.
+ * Only the owner may appear in the history: `ezurinho`, with the addresses the
+ * history and GitHub's pull-request merge commits carry. A foreign author, a
+ * foreign co-author trailer or an AI-attribution footer must fail the release
+ * check before a tag is created. GitHub itself is allowed as the committer of a
+ * web commit and as the author of a merged pull request; it is never a
+ * contributor.
  */
 
 const { execFileSync } = require('node:child_process');
@@ -16,7 +17,10 @@ const { execFileSync } = require('node:child_process');
 const OWNER_NAMES = new Set(['ezurinho', 'ezur']);
 const OWNER_EMAILS = new Set([
   '300234059+ezurinho@users.noreply.github.com',
-  'ezurinho@users.noreply.github.com'
+  'ezurinho@users.noreply.github.com',
+  // GitHub signs the merge commit of a pull request with the account
+  // email. Account id 300234059 is the same ezurinho.
+  'olaesteban9@gmail.com'
 ]);
 const GITHUB_MERGE = 'github <noreply@github.com>';
 // Built from fragments so this file does not match itself when a tracked file

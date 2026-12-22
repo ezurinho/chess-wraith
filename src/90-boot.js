@@ -1005,6 +1005,7 @@ function armMoveRetry() {
     state.warn = 'the board is not taking moves; retrying';
     noteEvent('board not taking moves; retry');
     state.moveMisses = 0;
+    state.autoMovedFen = null;
     clearMoveRetry();
     refreshPanel();
     scheduleScan(4000);
@@ -1364,7 +1365,6 @@ function statusView() {
     backup: backupNow(),
     report: state.lastReport,
     reportHistory: state.reportHistory,
-    moveLog: state.moveLog,
     liveEval: state.analysis && state.snapshot && state.analysis.fen === state.snapshot.fen
       && state.analysis.lines && state.analysis.lines[0] && Number.isFinite(state.analysis.lines[0].whiteCp)
       ? state.analysis.lines[0].whiteCp : null,
@@ -1622,25 +1622,32 @@ function openingUci(snap, san) {
 // as a normal candidate, flagged so only the opening slack treats it specially.
 function probeOpeningMove(probe, result) {
   state.probedKey = probe.key;
+  state.probeLine = null;
   const started = Date.now();
   // A fixed 400 ms is a rapid budget: on 1+0 the probe would spend most of the
   // move's search on a move the account plays without thinking.
   const request = probeRequest(probe.fen, probe.uciMoves, probe.uci);
-  engine
+  let probedLine = null;
+  return engine
     .analyze(request)
     .then((lines) => {
       const line = lines && lines[0];
       if (!line || line.bestUci !== probe.uci) return;
-      state.probeLine = { ...line, opening: true, fen: probe.fen };
+      if (state.probedKey !== probe.key) return;
+      probedLine = { ...line, opening: true, fen: probe.fen };
+      state.probeLine = probedLine;
     })
     .catch(() => [])
     .finally(() => {
+      // A newer probe or another account owns the decision now. This answer
+      // is old: do not count it, merge it, or overwrite its spent time.
+      if (state.probedKey !== probe.key) return;
       state.probeSpentMs = Date.now() - started;
-      const probed = state.probeLine;
+      const probed = probedLine;
       const known = (result.lines || []).some((line) => line.bestUci === (probed && probed.bestUci));
       // Only a probe that reaches the decision counts: one whose position moved on,
       // or whose move the search had already found, judged nothing.
-      const used = Boolean(probed) && probed.fen === result.fen && !known;
+      const used = Boolean(probed) && probed.fen === probe.fen && probed.fen === result.fen && !known;
       if (used) state.probes += 1;
       const merged = used ? { ...result, lines: [...result.lines, probed] } : result;
       scheduleAutoMove(merged);
@@ -1693,6 +1700,9 @@ async function refineSearch(snap, result, plan) {
 
 function scheduleAutoMove(result) {
   clearAutoTimer();
+  // A retry owns the move. A late engine result or a focus event must not
+  // arm a second click while the retry is pending.
+  if (moveRetryTimer) return;
   const snap = state.snapshot;
   if (!snap || !state.boardEl || !result || !result.lines || result.lines.length === 0) return;
   if (snap.gameOver) return;
@@ -2123,72 +2133,81 @@ async function playMove(move, targetFen, choice) {
   const snap = state.snapshot;
   if (!snap || !state.boardEl) return false;
   state.autoMovedFen = targetFen;
-  const firstMode = Math.random() < 0.65 ? 'drag' : 'click';
-  const ok = await executeMoveOnBoard(state.boardEl, move, snap.flipped, snap.turn, {
-    inputMode: firstMode,
-    clockSeconds: state.clockSeconds
-  });
-  if (!ok) return false;
-
-  // The click can be swallowed by an ad overlay, a promotion dialog or a slow
-  // board. Look at the board before assuming the move landed, and look twice:
-  // a board that paints 400 ms late is a landed move, not a failed one.
-  let after = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await sleep(attempt === 0 ? cfg.verifyMoveMs : Math.max(160, Math.round(cfg.verifyMoveMs * 0.7)));
-    after = scanBoard(mySide(state.snapshot ? state.snapshot.flipped : false));
-    if (after && after.valid && after.grid && !Chess.gridsEqual(snap.grid, after.grid)) break;
-  }
-  // "The board changed" is not "the move I asked for landed": a click that
-  // selects the wrong piece moves that piece and the grid still changes. The
-  // expected position is computed from the rules, not from the eye.
-  let expected = null;
+  let landed = false;
   try {
-    const wanted = Chess.generateLegalMoves(snap).find((m) => Chess.moveToUci(m) === move);
-    expected = wanted ? wanted.nextState.grid : null;
-  } catch {
-    expected = null;
-  }
-  const verdict = Chess.moveLanded(snap.grid, after && after.valid ? after.grid : null, expected);
-  if (verdict === 'wrong') {
-    state.warn = 'the board played a different move';
-    state.moveMisses = (state.moveMisses || 0) + 1;
-    refreshPanel();
-  }
-  if (verdict === 'landed') {
-    state.warn = '';
-    settleLandedMove(after.grid, snap, choice, move);
-    return true;
-  }
+    const firstMode = Math.random() < 0.65 ? 'drag' : 'click';
+    const ok = await executeMoveOnBoard(state.boardEl, move, snap.flipped, snap.turn, {
+      inputMode: firstMode,
+      clockSeconds: state.clockSeconds
+    });
+    if (!ok) return false;
 
-  if (cfg.retryMoveOnce) {
-    const fallback = retryInputMode(firstMode);
-    state.warn = `move not registered, retrying with ${fallback}`;
-    refreshPanel();
-    await sleep(450);
-    await executeMoveOnBoard(state.boardEl, move, snap.flipped, snap.turn, { inputMode: fallback, clockSeconds: state.clockSeconds });
-    await sleep(cfg.verifyMoveMs);
-    const second = scanBoard(mySide(snap.flipped));
-    // The same rule as the first attempt: the fallback input mode is allowed to
-    // land the move, not to change the position into something else.
-    const again = Chess.moveLanded(snap.grid, second && second.valid ? second.grid : null, expected);
-    if (again === 'landed') {
-      state.warn = '';
-      settleLandedMove(second.grid, snap, choice, move);
-      return true;
+    // The click can be swallowed by an ad overlay, a promotion dialog or a slow
+    // board. Look at the board before assuming the move landed, and look twice:
+    // a board that paints 400 ms late is a landed move, not a failed one.
+    let after = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await sleep(attempt === 0 ? cfg.verifyMoveMs : Math.max(160, Math.round(cfg.verifyMoveMs * 0.7)));
+      after = scanBoard(mySide(state.snapshot ? state.snapshot.flipped : false));
+      if (after && after.valid && after.grid && !Chess.gridsEqual(snap.grid, after.grid)) break;
     }
-    if (again === 'wrong') {
+    // "The board changed" is not "the move I asked for landed": a click that
+    // selects the wrong piece moves that piece and the grid still changes. The
+    // expected position is computed from the rules, not from the eye.
+    let expected = null;
+    try {
+      const wanted = Chess.generateLegalMoves(snap).find((m) => Chess.moveToUci(m) === move);
+      expected = wanted ? wanted.nextState.grid : null;
+    } catch {
+      expected = null;
+    }
+    const verdict = Chess.moveLanded(snap.grid, after && after.valid ? after.grid : null, expected);
+    if (verdict === 'wrong') {
       state.warn = 'the board played a different move';
       state.moveMisses = (state.moveMisses || 0) + 1;
       refreshPanel();
-      return false;
     }
+    if (verdict === 'landed') {
+      state.warn = '';
+      settleLandedMove(after.grid, snap, choice, move);
+      landed = true;
+      return true;
+    }
+
+    if (cfg.retryMoveOnce) {
+      const fallback = retryInputMode(firstMode);
+      state.warn = `move not registered, retrying with ${fallback}`;
+      refreshPanel();
+      await sleep(450);
+      await executeMoveOnBoard(state.boardEl, move, snap.flipped, snap.turn, { inputMode: fallback, clockSeconds: state.clockSeconds });
+      await sleep(cfg.verifyMoveMs);
+      const second = scanBoard(mySide(snap.flipped));
+      // The same rule as the first attempt: the fallback input mode is allowed to
+      // land the move, not to change the position into something else.
+      const again = Chess.moveLanded(snap.grid, second && second.valid ? second.grid : null, expected);
+      if (again === 'landed') {
+        state.warn = '';
+        settleLandedMove(second.grid, snap, choice, move);
+        landed = true;
+        return true;
+      }
+      if (again === 'wrong') {
+        state.warn = 'the board played a different move';
+        state.moveMisses = (state.moveMisses || 0) + 1;
+        refreshPanel();
+        return false;
+      }
+    }
+    // Not a pause: the caller re-arms from here, and only three misses in a row
+    // stop the session. A board that painted late is the common case, not a bug.
+    state.warn = 'chess.com did not register the move';
+    refreshPanel();
+    return false;
+  } finally {
+    // A failed click did not move anything. Keeping the FEN marked as played
+    // stopped scheduleAutoMove from arming this position again.
+    if (!landed) state.autoMovedFen = null;
   }
-  // Not a pause: the caller re-arms from here, and only three misses in a row
-  // stop the session. A board that painted late is the common case, not a bug.
-  state.warn = 'chess.com did not register the move';
-  refreshPanel();
-  return false;
 }
 
 async function playNow() {
@@ -2213,7 +2232,7 @@ async function playNow() {
     const started = Date.now();
     // Same shape and budget the timer uses: a hand on the button thinks what the clock allows.
     const lines = await engine.analyze(probeRequest(snap.fen, result.uciMoves, probe));
-    state.probeSpentMs = Date.now() - started;
+    if (state.probedKey === probeKey) state.probeSpentMs = Date.now() - started;
     if (!state.snapshot || state.snapshot.fen !== snap.fen) return false;
     const probed = lines && lines[0];
     if (probed && probed.bestUci === probe) {
