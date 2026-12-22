@@ -188,8 +188,9 @@ test('the shipped panel and boot wire the Backup card in Info', () => {
     'the engine handshake keeps the backup notice');
   assert.ok(boot.includes('copyBackup,\n    restoreBackup,') || boot.includes('copyBackup,\n  restoreBackup,'),
     'both handlers reach the panel');
-  assert.match(read('10-config.js'), /const VERSION = '1\.136\.0';/);
-  assert.match(read('00-header.js'), /\/\/ @version\s+1\.136\.0/);
+  const versionText = VERSION.replace(/\./g, '\\.');
+  assert.match(read('10-config.js'), new RegExp(`const VERSION = '${versionText}';`));
+  assert.match(read('00-header.js'), new RegExp(`// @version\\s+${versionText}`));
 });
 
 test('copy backup and restore backup work through the Info card', async () => {
