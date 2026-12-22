@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 86 files | 648 tests in 86 files (most of them boot the whole script) |
+| Tests | 87 files | 653 tests in 87 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1017,3 +1017,17 @@ step: every finished game is archived per account in browser storage
 duplicates replaced, same-minute names suffixed `-2.pgn`), a previously granted
 PGN folder still receives a silent copy, and the Info **PGN archive** card shows
 `N games · K KB` with `copy archive`.
+
+## Panel UI pass (2026-12-22)
+
+Read the Vercel Web Interface Guidelines, Lichess and Chess.com analysis board
+notes, Chess Compass game review, dark mode contrast guides and dense dashboard
+type notes before 1.136.0 (links in `docs/research/round-1.136.0.md`). The old
+panel was flat and honest but small: 8-9 px labels, an accent spine on every
+card, a thin verdict bar and no single word for the panel state. 1.136.0 turns
+it into a scoresheet HUD: a state pill in the header (`playing`, `thinking`,
+`paused`, `offline`), a white-on-black eval bar with `white` / `black` ends and
+the score in the verdict header, a segmented tab rail with a sliding thumb,
+a Theme card with a tools row over seven swatches, 10-13.5 px type, tabular
+numbers, 2 px focus rings and a 4.5:1 dark palette. Motion stays on transform
+and opacity and stops under `prefers-reduced-motion`.

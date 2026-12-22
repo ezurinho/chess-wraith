@@ -207,10 +207,10 @@ test('the archive card, helpers and version ship in the panel and the bundle', (
   assert.ok(boot.includes('pgnArchive: pgnArchiveNow(),'), 'statusView carries the archive');
   assert.ok(boot.includes('copyArchive,\n    resumeAuto,') || boot.includes('copyArchive,\n  hide:'), 'handler reaches the panel');
   assert.equal(/a\.download\s*=/.test(boot), false, 'still never a browser download');
-  assert.match(read('10-config.js'), /const VERSION = '1\.135\.0';/);
-  assert.match(read('00-header.js'), /\/\/ @version\s+1\.135\.0/);
+  assert.match(read('10-config.js'), /const VERSION = '1\.136\.0';/);
+  assert.match(read('00-header.js'), /\/\/ @version\s+1\.136\.0/);
   const bundle = fs.readFileSync(path.join(ROOT, 'chess-wraith.user.js'), 'utf8');
-  assert.match(bundle, /\/\/ @version\s+1\.135\.0/);
+  assert.match(bundle, /\/\/ @version\s+1\.136\.0/);
   assert.ok(bundle.includes("const PGN_ARCHIVE_PREFIX = 'chess-wraith-pgn-archive-v1'"));
   assert.ok(bundle.includes('function addPgnArchive(list, item)'));
   assert.ok(bundle.includes('async function copyArchive()'));

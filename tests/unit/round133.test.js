@@ -51,13 +51,13 @@ test('the shipped panel wires the rgb speed button and stores the choice', () =>
   assert.ok(panel.includes('this.setRgbSpeed(cfg.rgbSpeed);'), 'the saved speed is applied at open');
   assert.ok(panel.includes('setRgbSpeed(value) {'), 'setRgbSpeed exists');
   assert.ok(config.includes("rgbSpeed: 'normal'"), 'config carries the default');
-  assert.match(read('10-config.js'), /const VERSION = '1\.135\.0';/);
-  assert.match(read('00-header.js'), /\/\/ @version\s+1\.135\.0/);
+  assert.match(read('10-config.js'), /const VERSION = '1\.136\.0';/);
+  assert.match(read('00-header.js'), /\/\/ @version\s+1\.136\.0/);
 });
 
-test('the built userscript carries 1.135.0 and the rgb speed code', () => {
+test('the built userscript carries 1.136.0 and the rgb speed code', () => {
   const bundle = fs.readFileSync(path.join(ROOT, 'chess-wraith.user.js'), 'utf8');
-  assert.match(bundle, /\/\/ @version\s+1\.135\.0/);
+  assert.match(bundle, /\/\/ @version\s+1\.136\.0/);
   assert.ok(bundle.includes('function rgbSpeedNext(value)'));
   assert.ok(bundle.includes('function setRgbSpeed(value)') || bundle.includes('setRgbSpeed(value) {'));
   assert.ok(bundle.includes('data-el="rgbSpeed"'));
