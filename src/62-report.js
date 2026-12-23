@@ -88,7 +88,7 @@ function gameReport(input) {
   // The post-game review is built from the graded move log before a new game
   // clears it. A report built without a log keeps no review instead of zeroes.
   const review = Array.isArray(o.moveLog)
-    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine })
+    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine, color: o.color })
     : null;
   return {
     result: reportResult(o.result),
@@ -786,6 +786,17 @@ function readReview(value) {
       if (flagged.length >= 12) break;
     }
   }
+  // Castling from storage: short, long or none, with the ply of the move.
+  // A review stored before this read existed has none, never "did not castle".
+  let castle = null;
+  if (value.castle && typeof value.castle === 'object' && !Array.isArray(value.castle)) {
+    if (value.castle.side === 'short' || value.castle.side === 'long') {
+      const ply = reportPositive(value.castle.ply, 0);
+      if (ply > 0) castle = { side: value.castle.side, ply };
+    } else if (value.castle.side === 'none') {
+      castle = { side: 'none', ply: 0 };
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -807,7 +818,8 @@ function readReview(value) {
     phases,
     pieces,
     timePressure,
-    pattern
+    pattern,
+    castle
   };
 }
 
@@ -1656,6 +1668,146 @@ function reportAccuracy(list) {
         ? ` ${ACCURACY_WINDOW * 2} reviewed games are needed for a trend.`
         : ` Last ${ACCURACY_WINDOW} averaged ${recent}%, the ${ACCURACY_WINDOW} before ${prior}%.`);
   return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
+}
+
+// Period report: the last N games against the N before them, the way a coach
+// reads a month against the month before. The archive keeps twenty games, so
+// the default split is ten against ten; with fewer games both halves shrink
+// together and the oldest extra game stays out. A metric with no sample on
+// either side reads null, never zero.
+const PERIOD_SIZE = 10;
+
+function periodStats(rows) {
+  const games = rows.length;
+  const wins = rows.filter((item) => item.result === 'win').length;
+  const draws = rows.filter((item) => item.result === 'draw').length;
+  const pick = (read) => rows.map(read).filter((value) => typeof value === 'number' && Number.isFinite(value));
+  const mean = (values) => (values.length ? meanOf(values) : null);
+  const round1 = (value) => (value === null ? null : Math.round(value * 10) / 10);
+  const accuracy = pick((item) => item.review && item.review.accuracy);
+  const acpl = pick((item) => item.myAcpl);
+  const blunders = pick((item) => item.blunders);
+  const errors = pick((item) => item.review && item.review.errors);
+  return {
+    games,
+    wins,
+    draws,
+    losses: games - wins - draws,
+    score: Math.round(((wins + draws * 0.5) / games) * 100),
+    accuracy: round1(mean(accuracy)),
+    acpl: mean(acpl) === null ? null : Math.round(mean(acpl)),
+    blunders: round1(mean(blunders)),
+    errors: round1(mean(errors))
+  };
+}
+
+function reportPeriod(list, size = PERIOD_SIZE) {
+  const games = reportGames(list);
+  const want = Number.isFinite(Number(size)) && Number(size) >= 1 ? Math.trunc(Number(size)) : PERIOD_SIZE;
+  const span = Math.min(want, Math.floor(games.length / 2));
+  if (span < 1) {
+    return {
+      games: games.length,
+      size: 0,
+      current: null,
+      previous: null,
+      deltas: null,
+      verdict: '',
+      label: 'no period yet',
+      detail: 'Play two games to compare a period with the one before.'
+    };
+  }
+  const current = periodStats(games.slice(-span));
+  const previous = periodStats(games.slice(-span * 2, -span));
+  const diff = (key, digits = 0) => {
+    if (current[key] === null || previous[key] === null) return null;
+    const factor = 10 ** digits;
+    return Math.round((current[key] - previous[key]) * factor) / factor;
+  };
+  const deltas = {
+    score: diff('score'),
+    accuracy: diff('accuracy', 1),
+    acpl: diff('acpl'),
+    blunders: diff('blunders', 1),
+    errors: diff('errors', 1)
+  };
+  let up = 0;
+  let down = 0;
+  const mark = (value, limit) => {
+    if (value === null) return;
+    if (value >= limit) up += 1;
+    else if (value <= -limit) down += 1;
+  };
+  mark(deltas.score, 5);
+  mark(deltas.accuracy, 1);
+  mark(deltas.acpl === null ? null : -deltas.acpl, 5);
+  mark(deltas.blunders === null ? null : -deltas.blunders, 0.2);
+  mark(deltas.errors === null ? null : -deltas.errors, 0.2);
+  const verdict = up > down ? 'better' : down > up ? 'worse' : (up || down) ? 'even' : '';
+  const parts = [`Score ${current.score}% vs ${previous.score}%`];
+  if (current.accuracy !== null && previous.accuracy !== null) parts.push(`accuracy ${current.accuracy}% vs ${previous.accuracy}%`);
+  if (current.acpl !== null && previous.acpl !== null) parts.push(`loss per move ${current.acpl} vs ${previous.acpl} cp`);
+  if (current.blunders !== null && previous.blunders !== null) parts.push(`blunders per game ${current.blunders} vs ${previous.blunders}`);
+  if (current.errors !== null && previous.errors !== null) parts.push(`errors per game ${current.errors} vs ${previous.errors}`);
+  const detail = (span === 1
+    ? 'Last game against the one before.'
+    : `Last ${span} games against the ${span} before.`) + ` ${parts.join(', ')}.`;
+  return {
+    games: games.length,
+    size: span,
+    current,
+    previous,
+    deltas,
+    verdict,
+    label: `last ${span} vs ${span} before`,
+    detail
+  };
+}
+
+// Castling habits from the reviewed games in the filter: how often you
+// castle, how your games go when you do and when you do not, short or long,
+// and the average move number. Only reviews that stored the castling read
+// count; an older review stays out instead of reading as "did not castle".
+function reportCastling(list) {
+  let total = 0;
+  let castled = 0;
+  let short = 0;
+  let long = 0;
+  let none = 0;
+  let castleWins = 0;
+  let castleDraws = 0;
+  let noneWins = 0;
+  let noneDraws = 0;
+  let moveSum = 0;
+  for (const item of reportGames(list)) {
+    const castle = item.review && item.review.castle;
+    if (!castle || typeof castle !== 'object') continue;
+    if (castle.side !== 'short' && castle.side !== 'long' && castle.side !== 'none') continue;
+    total += 1;
+    if (castle.side === 'none') {
+      none += 1;
+      if (item.result === 'win') noneWins += 1;
+      else if (item.result === 'draw') noneDraws += 1;
+      continue;
+    }
+    castled += 1;
+    if (castle.side === 'short') short += 1;
+    else long += 1;
+    if (item.result === 'win') castleWins += 1;
+    else if (item.result === 'draw') castleDraws += 1;
+    const ply = reportPositive(castle.ply, 0);
+    moveSum += Math.max(1, Math.ceil(ply / 2));
+  }
+  const score = (wins, draws, games) => (games ? Math.round(((wins + draws * 0.5) / games) * 100) : null);
+  const castledScore = score(castleWins, castleDraws, castled);
+  const noneScore = score(noneWins, noneDraws, none);
+  const share = total ? Math.round((castled / total) * 100) : null;
+  const avgMove = castled ? Math.round((moveSum / castled) * 10) / 10 : null;
+  const label = total ? `${share}% castled` : 'no castling data yet';
+  const detail = total
+    ? `${castled} of ${total} reviewed game${total === 1 ? '' : 's'} castled (${short} short, ${long} long). Score ${castledScore === null ? '–' : `${castledScore}%`} when castled vs ${noneScore === null ? '–' : `${noneScore}%`} when not.`
+    : 'Finish a reviewed game to see your castling.';
+  return { total, castled, short, long, none, share, castledScore, noneScore, avgMove, label, detail };
 }
 
 // Moves played with little time on the clock. The per-game review stores the

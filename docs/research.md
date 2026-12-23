@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 100 files | 750 tests in 100 files (most of them boot the whole script) |
+| Tests | 101 files | 755 tests in 101 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1439,3 +1439,47 @@ read calls the rules engine.
   that calls the rules engine. The drill queue gets the memoized ten-item
   study plan instead of building a second one. A new game array or a filter
   change starts a new pass.
+
+## Period report and castling habits (2026-12-23)
+
+Read Audit Chess, Chesslord Insights, Zeitnot, Shahmat, Chess.com Insights,
+Aimchess and ChessPivot before 1.149.0 (links in
+`docs/research/round-1.149.0.md`). Audit Chess lists "Period reports — today,
+this week, this month or your last 40 / 100 games against the period before";
+Chesslord, Zeitnot and Shahmat all show how your games go when you castle and
+when you do not ("Castling: when you castle, and how your games go when you
+don't", "your king catches a cold in the center 29% of your games without
+castling"). chess-wraith had single-window stats and a five-against-five
+accuracy trend, but no period report and no castling read, while the move log
+already held our own moves with the SAN the board would show.
+
+1.149.0 adds:
+
+- `reportPeriod(list, size = 10)` and `periodStats(rows)` in
+  `src/62-report.js`: the last N games against the N before them. The archive
+  keeps twenty games, so the default split is ten against ten; with fewer
+  games both halves shrink together and the oldest extra game stays out. Each
+  period carries games, wins, draws, losses, score, accuracy, loss per move,
+  blunders per game and errors per game; a metric with no sample on either
+  side reads null, never zero. Deltas compare the two periods, and a verdict
+  word (`better`, `worse`, `even` or empty) counts the metrics that moved past
+  their threshold (score 5, accuracy 1, loss per move 5, blunders and errors
+  0.2). The label is `last 10 vs 10 before` and the detail names both values
+  for every metric that has them.
+- The **Period report** card in Stats, right after Form: `last 10 vs 10
+  before`, the verdict word colored good, bad or even, and one row per metric
+  like `75% vs 0% · +75%`, `50 cp vs 90 cp · -40 cp` or `0 vs 2 · -2`. With
+  fewer than two games the card says `two periods` and `–`.
+- `castleFromLog(entries, color)` in `src/20-utils.js`: reads our castling
+  move from the move log (`O-O` or `O-O-O`, with a check or mate suffix when
+  it gives one). A game with no castling move counts as `none` only after ten
+  of our graded moves; a shorter game is not a sample and returns null.
+  `gameReview` stores `castle` on the review, `gameReport` passes the colour,
+  and `readReview` keeps a valid castling read from storage while an older
+  review stays null instead of reading as "did not castle".
+- `reportCastling(list)` in `src/62-report.js`: how many reviewed games
+  castled, short or long, the score when castled and when not, the share and
+  the average move number. The **Castling** card in Stats, right after Phases:
+  `N reviewed`, `X% castled`, `Castled` (`2 of 4`), `Score castled` (`75%`),
+  `Score not castled` (`0%`), `Short / long` (`1 / 1`) and `Average move`
+  (`move 6`). With no castling data the card says `reviewed games` and `–`.

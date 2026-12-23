@@ -519,6 +519,80 @@ class WraithPanel {
     }
   }
 
+  // Period report: the last N games against the N before them. Each row shows
+  // the current value, the previous value and the change, colored by whether
+  // the change is good for that metric (more score and accuracy is good,
+  // fewer centipawns, blunders and errors is good).
+  paintPeriod(data) {
+    const d = data || reportPeriod([]);
+    const el = this.el;
+    if (el.periodSamples) el.periodSamples.textContent = d.size ? d.label : 'two periods';
+    if (el.periodVerdict) {
+      el.periodVerdict.textContent = d.verdict || '–';
+      el.periodVerdict.className = d.verdict === 'better' ? 'good' : d.verdict === 'worse' ? 'bad' : d.verdict === 'even' ? 'even' : '';
+      el.periodVerdict.title = d.detail;
+    }
+    const row = (node, key, show, unit, high, limit) => {
+      if (!node) return;
+      const cur = d.current ? d.current[key] : null;
+      const prev = d.previous ? d.previous[key] : null;
+      const delta = d.deltas ? d.deltas[key] : null;
+      if (cur === null || prev === null || delta === null) {
+        node.textContent = '–';
+        node.className = '';
+        node.title = d.detail;
+        return;
+      }
+      const sign = delta > 0 ? '+' : '';
+      node.textContent = `${show(cur)} vs ${show(prev)} · ${sign}${delta}${unit}`;
+      const good = high ? delta >= limit : delta <= -limit;
+      const bad = high ? delta <= -limit : delta >= limit;
+      node.className = good ? 'good' : bad ? 'bad' : '';
+      node.title = d.detail;
+    };
+    row(el.periodScore, 'score', (v) => `${v}%`, '%', true, 5);
+    row(el.periodAccuracy, 'accuracy', (v) => `${v}%`, '%', true, 1);
+    row(el.periodAcpl, 'acpl', (v) => `${v} cp`, ' cp', false, 5);
+    row(el.periodBlunders, 'blunders', (v) => String(v), '', false, 0.2);
+    row(el.periodErrors, 'errors', (v) => String(v), '', false, 0.2);
+  }
+
+  // Castling habits across the reviewed games in the filter: how often you
+  // castle, the score with and without it, short or long, and the average
+  // move number. An older review without the castling read stays out.
+  paintCastling(data) {
+    const d = data || reportCastling([]);
+    const el = this.el;
+    if (el.castleSamples) el.castleSamples.textContent = d.total ? `${d.total} reviewed` : 'reviewed games';
+    if (el.castleSummary) {
+      el.castleSummary.textContent = d.total ? `${d.share}% castled` : '–';
+      el.castleSummary.title = d.detail;
+    }
+    if (el.castleCastled) {
+      el.castleCastled.textContent = d.total ? `${d.castled} of ${d.total}` : '–';
+      el.castleCastled.title = d.detail;
+    }
+    const compare = (mine, other) => (mine === null || other === null ? '' : mine > other ? 'good' : mine < other ? 'bad' : '');
+    if (el.castleScore) {
+      el.castleScore.textContent = d.castledScore === null ? '–' : `${d.castledScore}%`;
+      el.castleScore.className = compare(d.castledScore, d.noneScore);
+      el.castleScore.title = 'Score in games where you castled.';
+    }
+    if (el.castleNoneScore) {
+      el.castleNoneScore.textContent = d.noneScore === null ? '–' : `${d.noneScore}%`;
+      el.castleNoneScore.className = compare(d.noneScore, d.castledScore);
+      el.castleNoneScore.title = 'Score in games where you did not castle (after 10 graded moves).';
+    }
+    if (el.castleSides) {
+      el.castleSides.textContent = d.castled ? `${d.short} / ${d.long}` : '–';
+      el.castleSides.title = 'Short castling / long castling.';
+    }
+    if (el.castleMove) {
+      el.castleMove.textContent = d.avgMove === null ? '–' : `move ${d.avgMove}`;
+      el.castleMove.title = 'Average move number when you castled.';
+    }
+  }
+
   // Errors by the piece that moved, added up across the reviewed games in the
   // filter. A piece with no graded move reads as no moves, never as a clean one.
   paintPieces(data) {
@@ -3505,6 +3579,7 @@ class WraithPanel {
       ? [read('formLine', () => reportFormLine(recent)), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
       : '–';
     this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
+    this.paintPeriod(history ? read('period', () => reportPeriod(filtered)) : null);
 
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
@@ -3520,6 +3595,7 @@ class WraithPanel {
     this.paintRivals(history ? read('rivals', () => reportRivals(filtered)) : null);
     this.paintConversion(history ? read('conversion', () => reportConversion(filtered)) : null);
     this.paintPhases(history ? read('phases', () => reportPhases(filtered)) : null);
+    this.paintCastling(history ? read('castling', () => reportCastling(filtered)) : null);
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);

@@ -576,6 +576,8 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
   margin:0 0 6px;font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;
   text-transform:lowercase;color:var(--dim-2)}
 .spread-cap b{font:600 9.5px/1.3 var(--font-mono);letter-spacing:0;text-transform:none;color:var(--acc)}
+.spread-cap b.bad{color:var(--ink-bad)}
+.spread-cap b.even{color:var(--dim)}
 .spread-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:end;
   height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
 .spread-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
