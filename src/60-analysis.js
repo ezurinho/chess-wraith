@@ -754,6 +754,22 @@ function mistakeWhy(fen, uci, bestUci) {
   return '';
 }
 
+// The plain reasons from mistakeWhy fall into a few named themes. The Stats
+// card groups the flagged moves by theme so a repeated habit stands out.
+function mistakeTheme(why) {
+  if (typeof why !== 'string') return null;
+  const text = why.trim();
+  if (!text) return null;
+  if (text === 'allows mate in 1') return { key: 'allow-mate', label: 'allows mate in 1' };
+  if (text === 'misses mate' || /^misses mate in \d+$/.test(text)) return { key: 'miss-mate', label: 'misses mate' };
+  if (text === 'misses the promotion') return { key: 'miss-promo', label: 'misses the promotion' };
+  if (text.startsWith('misses winning the ')) return { key: 'miss-win', label: 'misses a win' };
+  if (text.startsWith('misses the fork on ')) return { key: 'miss-fork', label: 'misses a fork' };
+  if (text.startsWith('misses the pin on ')) return { key: 'miss-pin', label: 'misses a pin' };
+  if (text.startsWith('leaves the ') && text.endsWith(' hanging')) return { key: 'hang', label: 'leaves a piece hanging' };
+  return null;
+}
+
 // How much better the best move is than the second line, in words. The gap is
 // read from the mover's side, the same way the chooser reads it. A forced mate
 // for us is its own answer; a forced mate against us has no confidence to show.

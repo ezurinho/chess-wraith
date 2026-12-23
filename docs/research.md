@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 98 files | 740 tests in 98 files (most of them boot the whole script) |
+| Tests | 99 files | 744 tests in 99 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1353,3 +1353,36 @@ named the loose pieces on the live board, but nothing drilled the question.
   mates on e1` and `solved · mate in 1`; a quiet position reads `right!
   nothing is hanging`. The Retry and Threat check cards draw through one
   `#paintMiniBoard` helper.
+
+## Mistake themes, what you repeat (2026-12-23)
+
+Read Audit Chess (comparison page, October 2026), Chessage Insights, Chess
+Report, chess-analyzer.com, FlawChess and the classic Lichess / Chess.com
+game report before 1.147.0 (links in `docs/research/round-1.147.0.md`). The
+2026 trainers all turn a flat list of single errors into a repeated habit:
+"Mistakes you repeat: the tactics behind your blunders, mistakes and
+misses... missing knight forks in five games is a lesson" (Chessage),
+"Mistake themes: your errors ranked by tactic... each one drillable" (Audit
+Chess). chess-wraith stored a plain reason on every flagged move since
+1.144.0, but the reasons were never added up.
+
+1.147.0 adds:
+
+- `mistakeTheme(why)` in `src/60-analysis.js`: maps a stored reason to one
+  of seven named themes: `allows mate in 1`, `misses mate` (also `misses
+  mate in N`), `misses the promotion`, `misses a win`, `misses a fork`,
+  `misses a pin` and `leaves a piece hanging`. Any other text returns
+  `null` and stays out of the themes.
+- `reportMistakeThemes(list)` in `src/62-report.js` walks the flagged rows
+  of the reviewed games in the filter and counts each theme: moves, games (two
+  moves of the same theme in one game count one game), the total centipawns
+  lost and the costliest retry puzzle of that theme when one exists in the
+  retry queue. Rows sort by count, then loss, then label. It returns
+  `{ total, tagged, untagged, rows, label, detail }`; with no flagged moves
+  the label is `no themes yet`.
+- The **Mistake themes** card in Stats, right under Mistakes to review, shows
+  `N themes`, `N tagged · M errors` and one row per theme with the label,
+  the game count, the move count and `-X cp`. A theme with a retry puzzle is
+  a button: click it and the Retry card opens that puzzle with the answer
+  hidden and scrolls into view. A theme without a stored position is plain
+  text. With no themes the card says `no themes yet`.

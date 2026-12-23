@@ -5403,6 +5403,178 @@ check('round 146: the Threat check card finds the threat and saves the schedule'
   await page.resetViewport();
 });
 
+check('round 147: the Mistake themes card groups flagged moves and opens one in Retry', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const themes = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    for (const key of Object.keys(localStorage)) {
+      if (key.includes(':retry:')) localStorage.removeItem(key);
+    }
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Ra2', loss: 150, label: 'blunder', best: 'Rxa8', why: 'leaves the rook on a1 hanging',
+        fen: 'r3k3/8/8/8/8/8/8/R3K3 w - - 0 1', uci: 'a1a2', bestUci: 'a1a8'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'd4', at: ${AT_B}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', best: 'e4', why: 'leaves the pawn on e3 hanging',
+        fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'g3', at: ${AT_C}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Kh1', loss: 80, label: 'mistake', best: 'Re1', why: 'allows mate in 1',
+        fen: '4r1k1/8/8/8/8/8/5PPP/6K1 w - - 0 1', uci: 'g1h1', bestUci: 'g1f1'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'h3', at: ${AT_D}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Nf3', loss: 300, label: 'blunder', best: 'Nxh3', why: 'misses winning the knight on h3'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const rows = [...el.themeList.querySelectorAll('.theme-item')];
+    const first = {
+      samples: el.themeSamples.textContent,
+      summary: el.themeSummary.textContent,
+      title: el.themeSummary.title,
+      keys: rows.map((row) => row.dataset.theme),
+      tags: rows.map((row) => row.tagName),
+      labels: rows.map((row) => row.querySelector('b').textContent),
+      hints: rows.map((row) => row.querySelector('i').textContent),
+      metas: rows.map((row) => row.querySelector('.wr-meta').textContent),
+      aria: el.themeList.getAttribute('aria-label')
+    };
+    const card = el.themeList.closest('.card');
+    const views = el.themeList.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return first;
+  })()`);
+  assert.equal(themes.samples, '3 themes');
+  assert.equal(themes.summary, '4 tagged · 4 errors');
+  assert.equal(themes.title, 'Plain reason on 4 of 4 flagged moves. Most common: leaves a piece hanging (2).');
+  assert.deepEqual(themes.keys, ['hang', 'miss-win', 'allow-mate']);
+  assert.deepEqual(themes.tags, ['BUTTON', 'DIV', 'BUTTON'], 'only a theme with a retry puzzle is a button');
+  assert.deepEqual(themes.labels, ['leaves a piece hanging', 'misses a win', 'allows mate in 1']);
+  assert.deepEqual(themes.hints, ['2 moves · click to retry the worst one', '1 move', '1 move · click to retry the worst one']);
+  assert.deepEqual(themes.metas, ['-270 cp', '-300 cp', '-80 cp']);
+  assert.equal(themes.aria, 'Mistake themes: leaves a piece hanging 2, misses a win 1, allows mate in 1 1');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'themes-1440x900.png'));
+  }
+
+  const opened = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const views = el.themeList.closest('.views');
+    const before = views.scrollTop;
+    el.themeList.querySelector('.theme-item[data-theme="hang"]').click();
+    const retryCard = el.retryBoard.closest('.card');
+    const retryBox = retryCard.getBoundingClientRect();
+    const viewsBox = views.getBoundingClientRect();
+    return {
+      retryId: p.retryId,
+      prompt: el.retryPrompt.textContent,
+      msg: el.retryMsg.textContent,
+      hidden: el.retryBoard.hidden,
+      cells: el.retryBoard.querySelectorAll('.retry-cell').length,
+      rook: el.retryBoard.querySelector('.retry-cell[data-sq="a1"] .retry-piece').textContent,
+      rows: el.themeList.querySelectorAll('.theme-item').length,
+      scrolled: views.scrollTop !== before,
+      retryTop: Math.round(retryBox.top - viewsBox.top),
+      retryInside: retryBox.top >= viewsBox.top - 1 && retryBox.top < viewsBox.bottom - 40
+    };
+  })()`);
+  assert.equal(opened.retryId, `${AT_A}:5:Ra2:150`, 'the hanging theme opens its costliest puzzle');
+  assert.equal(opened.prompt, 'find a better move · 3. · blunder · -150 cp');
+  assert.equal(opened.msg, 'click a piece, then its target square');
+  assert.equal(opened.hidden, false);
+  assert.equal(opened.cells, 64);
+  assert.equal(opened.rook, '♜');
+  assert.equal(opened.rows, 3, 'the theme rows stay in place after the click');
+  assert.equal(opened.scrolled, true, 'the panel scrolls to the Retry card');
+  assert.equal(opened.retryInside, true, `the Retry card lands in view: ${opened.retryTop}`);
+
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.themeList.closest('.card');
+      const views = p.el.themeList.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'themes-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Ra2', loss: 150, label: 'blunder', best: 'Rxa8', why: 'leaves the rook on a1 hanging',
+        fen: 'r3k3/8/8/8/8/8/8/R3K3 w - - 0 1', uci: 'a1a2', bestUci: 'a1a8'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'h3', at: ${AT_D}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Nf3', loss: 300, label: 'blunder', best: 'Nxh3', why: 'misses winning the knight on h3'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const rows = [...el.themeList.querySelectorAll('.theme-item')];
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.themeList.closest('.views');
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      rows: rows.length,
+      inside: rows.every((row) => row.getBoundingClientRect().right <= panel.right + 0.5),
+      hintsInside: rows.every((row) => row.querySelector('i').getBoundingClientRect().right <= panel.right + 0.5),
+      fits: rows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.rows, 2);
+  assert.equal(narrow.inside, true, 'the theme rows stay inside the panel');
+  assert.equal(narrow.hintsInside, true, 'the theme hints stay inside the panel');
+  assert.equal(narrow.fits, true, 'the theme rows fit 328 px');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

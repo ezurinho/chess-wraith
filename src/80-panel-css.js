@@ -426,6 +426,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .worst-row[aria-current="true"]{background:var(--acc-dim)}
 .worst-row[data-unknown="true"]{cursor:default}
 .worst-row[data-unknown="true"]:hover{background:none;color:var(--dim)}
+.worst-row[data-static="true"]{cursor:default}
+.worst-row[data-static="true"]:hover{background:none;color:var(--dim)}
 .worst-row .wr-main{display:grid;gap:1px;min-width:0}
 .worst-row .wr-head{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;min-width:0}
 .worst-row .wr-head b{font:600 11px/1.45 var(--font-ui);color:var(--ink-2)}
