@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.150.0 - 2026-12-23
+
+- **Endgames card in Stats**: right after Castling, it reads the endgame type stored on each review (queen, rook, bishop, knight or pawn, from the first endgame FEN or the final FEN): `N reviewed`, `X% score` and one row per type with games and score, like `2 · 75%`. The best type with two or more games is green and the worst is red; a type with one game has no color. With no endgame data the card says `reviewed games` and `–`.
+- **Endgame read**: `endgameTypeFromFen(fen)` reads the endgame type when there are ten men or fewer and the biggest piece is a queen, rook, bishop, knight or pawn; bare kings return an empty string. `gameReview` stores `endgame: { type }` from the first endgame entry with a valid FEN, or from the final FEN when the game ended in the endgame; `gameReport` passes `finalFen`, `readReview` keeps a valid endgame from storage, and `reportEndgames(list)` builds the card.
+- **Punishing card in Stats**: right after Conversion, it counts the opponent blunders (100 cp or more) and what your next move did with them: `N reviewed`, `X% punished`, `Chances`, `Punished` (`2 of 4`) and `Gave back`. A next move losing 50 cp or less is punished; a blunder gives the win back. With no chances the card says `opponent blunders` and `–`.
+- **Punishing read**: `gradedMoveEntry` stores `oppLoss` on your next move when the opponent just blundered; `gameReview` counts `punish: { chances, punished, gaveBack }`; `readReview` keeps valid counts (partial allowed, junk dropped); `reportPunish(list)` builds the card.
+- **Mates card in Stats**: right after Mistake themes, it counts the stored reasons on your flagged moves (`misses mate`, `misses mate in N`, `allows mate in 1`): `N reviewed`, `N missed · M allowed`, `Missed`, `Allowed` and `Mate in 1`. With no mate reasons the card says `from your reviews` and `–`. `mateCounts(flagged)` and `reportMates(list)` build the card.
+- **CSV**: `reviewCsv` appends `endgame`, `punish_chances`, `punish_punished`, `punish_gave_back`, `mates_missed` and `mates_allowed`.
+- **Docs**: `docs/research/round-1.150.0.md` records the sources; `docs/research.md` adds the round section and the new test count (102 files, 763 tests); `docs/PANEL.md`, `README.md` and `docs/VERIFY.md` describe the three cards. All renders in `docs/renders/` and both 360 px screenshots in `docs/screenshots/` are refreshed; four new renders `endgames-1440x900.png`, `endgames-1920x1080.png`, `punishing-1440x900.png` and `mates-1440x900.png` show the cards.
+- **Tests**: new `tests/unit/round150.test.js` (8 checks) and a new headless Chrome check in `tests/live/run.js`; full `npm test` 766/766 pass and `npm run test:browser` 73/73 pass.
+
 ## 1.149.0 - 2026-12-23
 
 - **Period report card in Stats**: right after Form, it compares the last games with the period before them: `last 10 vs 10 before` (both halves shrink together when the archive is shorter), a verdict word (`better`, `worse`, `even` or `–`) colored good, bad or even, and one row per metric with both values and the change: `75% vs 0% · +75%` for Score, `80% vs 60% · +20%` for Accuracy, `50 cp vs 90 cp · -40 cp` for Loss / move, `0 vs 2 · -2` for Blunders / game and `1 vs 3 · -2` for Errors / game. A metric with no sample on either side reads `–`; with fewer than two games the card says `two periods` and `–`.
