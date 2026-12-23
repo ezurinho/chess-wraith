@@ -5821,6 +5821,276 @@ check('round 148: the Blunder check card asks safe or blunder and saves the sche
   await page.resetViewport();
 });
 
+check('round 149: the Period report and Castling cards compare periods and read castling', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'short', ply: 9 } } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'long', ply: 14 } } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const read = {
+      periodSamples: el.periodSamples.textContent,
+      periodVerdict: el.periodVerdict.textContent,
+      periodVerdictClass: el.periodVerdict.className,
+      periodTitle: el.periodVerdict.title,
+      periodScore: el.periodScore.textContent,
+      periodScoreClass: el.periodScore.className,
+      periodAccuracy: el.periodAccuracy.textContent,
+      periodAcpl: el.periodAcpl.textContent,
+      periodBlunders: el.periodBlunders.textContent,
+      periodErrors: el.periodErrors.textContent,
+      castleSamples: el.castleSamples.textContent,
+      castleSummary: el.castleSummary.textContent,
+      castleTitle: el.castleSummary.title,
+      castleCastled: el.castleCastled.textContent,
+      castleScore: el.castleScore.textContent,
+      castleScoreClass: el.castleScore.className,
+      castleNoneScore: el.castleNoneScore.textContent,
+      castleNoneScoreClass: el.castleNoneScore.className,
+      castleSides: el.castleSides.textContent,
+      castleMove: el.castleMove.textContent
+    };
+    const card = el.periodSamples.closest('.card');
+    const views = el.periodSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return read;
+  })()`);
+  assert.equal(first.periodSamples, 'last 2 vs 2 before');
+  assert.equal(first.periodVerdict, 'better');
+  assert.equal(first.periodVerdictClass, 'good');
+  assert.equal(first.periodTitle, 'Last 2 games against the 2 before. Score 75% vs 0%, accuracy 80% vs 60%, loss per move 50 vs 90 cp, blunders per game 0 vs 2, errors per game 1 vs 3.');
+  assert.equal(first.periodScore, '75% vs 0% · +75%');
+  assert.equal(first.periodScoreClass, 'good');
+  assert.equal(first.periodAccuracy, '80% vs 60% · +20%');
+  assert.equal(first.periodAcpl, '50 cp vs 90 cp · -40 cp');
+  assert.equal(first.periodBlunders, '0 vs 2 · -2');
+  assert.equal(first.periodErrors, '1 vs 3 · -2');
+  assert.equal(first.castleSamples, '4 reviewed');
+  assert.equal(first.castleSummary, '50% castled');
+  assert.equal(first.castleTitle, '2 of 4 reviewed games castled (1 short, 1 long). Score 75% when castled vs 0% when not.');
+  assert.equal(first.castleCastled, '2 of 4');
+  assert.equal(first.castleScore, '75%');
+  assert.equal(first.castleScoreClass, 'good');
+  assert.equal(first.castleNoneScore, '0%');
+  assert.equal(first.castleNoneScoreClass, 'bad');
+  assert.equal(first.castleSides, '1 / 1');
+  assert.equal(first.castleMove, 'move 6');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'period-1440x900.png'));
+  }
+
+  await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const card = p.el.castleSamples.closest('.card');
+    const views = p.el.castleSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'castling-1440x900.png'));
+  }
+
+  const changed = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'short', ply: 9 } } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } }
+    ];
+    ChessWraith.refresh();
+    const worse = {
+      samples: el.periodSamples.textContent,
+      verdict: el.periodVerdict.textContent,
+      verdictClass: el.periodVerdict.className,
+      score: el.periodScore.textContent,
+      scoreClass: el.periodScore.className,
+      accuracy: el.periodAccuracy.textContent,
+      accuracyClass: el.periodAccuracy.className,
+      acpl: el.periodAcpl.textContent,
+      acplClass: el.periodAcpl.className,
+      blunders: el.periodBlunders.textContent,
+      blundersClass: el.periodBlunders.className,
+      errors: el.periodErrors.textContent,
+      errorsClass: el.periodErrors.className,
+      castleSamples: el.castleSamples.textContent,
+      castleSummary: el.castleSummary.textContent,
+      castleScore: el.castleScore.textContent,
+      castleScoreClass: el.castleScore.className,
+      castleNoneScore: el.castleNoneScore.textContent,
+      castleNoneScoreClass: el.castleNoneScore.className
+    };
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'short', ply: 9 } } }
+    ];
+    ChessWraith.refresh();
+    const single = {
+      periodSamples: el.periodSamples.textContent,
+      periodVerdict: el.periodVerdict.textContent,
+      periodScore: el.periodScore.textContent,
+      castleSamples: el.castleSamples.textContent,
+      castleSummary: el.castleSummary.textContent,
+      castleCastled: el.castleCastled.textContent,
+      castleScore: el.castleScore.textContent,
+      castleNoneScore: el.castleNoneScore.textContent,
+      castleNoneScoreClass: el.castleNoneScore.className,
+      castleSides: el.castleSides.textContent,
+      castleMove: el.castleMove.textContent
+    };
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const filtered = {
+      periodSamples: el.periodSamples.textContent,
+      periodScore: el.periodScore.textContent,
+      castleSamples: el.castleSamples.textContent,
+      castleSummary: el.castleSummary.textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'short', ply: 9 } } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'long', ply: 14 } } }
+    ];
+    ChessWraith.refresh();
+    const card = el.periodSamples.closest('.card');
+    const views = el.periodSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { worse, single, filtered };
+  })()`);
+  assert.equal(changed.worse.samples, 'last 1 vs 1 before');
+  assert.equal(changed.worse.verdict, 'worse');
+  assert.equal(changed.worse.verdictClass, 'bad');
+  assert.equal(changed.worse.score, '0% vs 100% · -100%');
+  assert.equal(changed.worse.scoreClass, 'bad');
+  assert.equal(changed.worse.accuracy, '60% vs 80% · -20%');
+  assert.equal(changed.worse.accuracyClass, 'bad');
+  assert.equal(changed.worse.acpl, '90 cp vs 50 cp · +40 cp');
+  assert.equal(changed.worse.acplClass, 'bad');
+  assert.equal(changed.worse.blunders, '2 vs 0 · +2');
+  assert.equal(changed.worse.blundersClass, 'bad');
+  assert.equal(changed.worse.errors, '3 vs 1 · +2');
+  assert.equal(changed.worse.errorsClass, 'bad');
+  assert.equal(changed.worse.castleSamples, '2 reviewed');
+  assert.equal(changed.worse.castleSummary, '50% castled');
+  assert.equal(changed.worse.castleScore, '100%');
+  assert.equal(changed.worse.castleScoreClass, 'good');
+  assert.equal(changed.worse.castleNoneScore, '0%');
+  assert.equal(changed.worse.castleNoneScoreClass, 'bad');
+  assert.equal(changed.single.periodSamples, 'two periods');
+  assert.equal(changed.single.periodVerdict, '–');
+  assert.equal(changed.single.periodScore, '–');
+  assert.equal(changed.single.castleSamples, '1 reviewed');
+  assert.equal(changed.single.castleSummary, '100% castled');
+  assert.equal(changed.single.castleCastled, '1 of 1');
+  assert.equal(changed.single.castleScore, '100%');
+  assert.equal(changed.single.castleNoneScore, '–');
+  assert.equal(changed.single.castleNoneScoreClass, '');
+  assert.equal(changed.single.castleSides, '1 / 0');
+  assert.equal(changed.single.castleMove, 'move 5');
+  assert.equal(changed.filtered.periodSamples, 'two periods');
+  assert.equal(changed.filtered.periodScore, '–');
+  assert.equal(changed.filtered.castleSamples, 'reviewed games');
+  assert.equal(changed.filtered.castleSummary, '–');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.periodSamples.closest('.card');
+      const views = p.el.periodSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'period-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 90, blunders: 2, review: { errors: 3, accuracy: 60, castle: { side: 'none', ply: 0 } } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'short', ply: 9 } } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, castle: { side: 'long', ply: 14 } } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.periodSamples.closest('.views');
+    const periodRows = [...el.periodSamples.closest('.card').querySelectorAll('.row')];
+    const castleRows = [...el.castleSamples.closest('.card').querySelectorAll('.row')];
+    const inside = (rows) => rows.every((row) => {
+      const box = row.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    });
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      periodRows: periodRows.length,
+      castleRows: castleRows.length,
+      periodInside: inside(periodRows),
+      castleInside: inside(castleRows),
+      periodFits: periodRows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      castleFits: castleRows.every((row) => row.scrollWidth <= row.clientWidth + 1),
+      periodScore: el.periodScore.textContent,
+      castleSummary: el.castleSummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.periodRows, 5);
+  assert.equal(narrow.castleRows, 5);
+  assert.equal(narrow.periodInside, true, 'the period rows stay inside the panel');
+  assert.equal(narrow.castleInside, true, 'the castling rows stay inside the panel');
+  assert.equal(narrow.periodFits, true, 'the period rows fit 328 px');
+  assert.equal(narrow.castleFits, true, 'the castling rows fit 328 px');
+  assert.equal(narrow.periodScore, '75% vs 0% · +75%');
+  assert.equal(narrow.castleSummary, '50% castled');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

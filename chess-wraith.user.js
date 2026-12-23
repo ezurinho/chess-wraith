@@ -677,6 +677,35 @@ function fenText(value) {
   return /^[rnbqkpRNBQKP1-8\/]+ [wb] [KQkq-]+ [a-h1-8-]+ \d+ \d+$/.test(text) ? text : '';
 }
 
+// How many graded moves of our own a game needs before "did not castle" is a
+// real answer: a game that ended on move 4 never had the chance to castle.
+const CASTLE_MIN_MOVES = 10;
+
+// Did our side castle in this game? The move log holds our own graded moves
+// with the SAN the board would show, so a castling move reads O-O or O-O-O
+// (with a check or mate suffix when it gives one). A game with no castling
+// move and fewer than ten of our moves is not a sample and returns null.
+function castleFromLog(entries, color) {
+  const list = Array.isArray(entries) ? entries : [];
+  const mine = color === 'black' ? 'b' : color === 'white' ? 'w' : '';
+  let moves = 0;
+  let found = null;
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    if (mine && item.side !== mine) continue;
+    if (!mine && item.side !== 'w' && item.side !== 'b') continue;
+    moves += 1;
+    if (found) continue;
+    const san = typeof item.san === 'string' ? item.san.trim() : '';
+    const clean = san.replace(/[+#]+$/, '');
+    if (clean === 'O-O' || clean === 'O-O-O') {
+      found = { side: clean === 'O-O' ? 'short' : 'long', ply: Math.max(0, Math.round(Number(item.ply) || 0)) };
+    }
+  }
+  if (found) return found;
+  return moves >= CASTLE_MIN_MOVES ? { side: 'none', ply: 0 } : null;
+}
+
 // One game in a glance: counts per quality band, accuracy from the per-move
 // numbers already stored, the worst move, and the single costliest pattern
 // among three lenses: phase, piece and time pressure (30 seconds or less).
@@ -840,6 +869,7 @@ function gameReview(log, opts = {}) {
       ? { lost: g.lost, errors: g.errors, moves: g.moves }
       : { lost: 0, errors: 0, moves: 0 };
   }
+  const castle = castleFromLog(entries, extra.color);
   return {
     moves: entries.length,
     scored,
@@ -864,7 +894,8 @@ function gameReview(log, opts = {}) {
     },
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
-      : null
+      : null,
+    castle
   };
 }
 
@@ -6822,7 +6853,7 @@ function gameReport(input) {
   // The post-game review is built from the graded move log before a new game
   // clears it. A report built without a log keeps no review instead of zeroes.
   const review = Array.isArray(o.moveLog)
-    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine })
+    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine, color: o.color })
     : null;
   return {
     result: reportResult(o.result),
@@ -7520,6 +7551,17 @@ function readReview(value) {
       if (flagged.length >= 12) break;
     }
   }
+  // Castling from storage: short, long or none, with the ply of the move.
+  // A review stored before this read existed has none, never "did not castle".
+  let castle = null;
+  if (value.castle && typeof value.castle === 'object' && !Array.isArray(value.castle)) {
+    if (value.castle.side === 'short' || value.castle.side === 'long') {
+      const ply = reportPositive(value.castle.ply, 0);
+      if (ply > 0) castle = { side: value.castle.side, ply };
+    } else if (value.castle.side === 'none') {
+      castle = { side: 'none', ply: 0 };
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -7541,7 +7583,8 @@ function readReview(value) {
     phases,
     pieces,
     timePressure,
-    pattern
+    pattern,
+    castle
   };
 }
 
@@ -8390,6 +8433,146 @@ function reportAccuracy(list) {
         ? ` ${ACCURACY_WINDOW * 2} reviewed games are needed for a trend.`
         : ` Last ${ACCURACY_WINDOW} averaged ${recent}%, the ${ACCURACY_WINDOW} before ${prior}%.`);
   return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
+}
+
+// Period report: the last N games against the N before them, the way a coach
+// reads a month against the month before. The archive keeps twenty games, so
+// the default split is ten against ten; with fewer games both halves shrink
+// together and the oldest extra game stays out. A metric with no sample on
+// either side reads null, never zero.
+const PERIOD_SIZE = 10;
+
+function periodStats(rows) {
+  const games = rows.length;
+  const wins = rows.filter((item) => item.result === 'win').length;
+  const draws = rows.filter((item) => item.result === 'draw').length;
+  const pick = (read) => rows.map(read).filter((value) => typeof value === 'number' && Number.isFinite(value));
+  const mean = (values) => (values.length ? meanOf(values) : null);
+  const round1 = (value) => (value === null ? null : Math.round(value * 10) / 10);
+  const accuracy = pick((item) => item.review && item.review.accuracy);
+  const acpl = pick((item) => item.myAcpl);
+  const blunders = pick((item) => item.blunders);
+  const errors = pick((item) => item.review && item.review.errors);
+  return {
+    games,
+    wins,
+    draws,
+    losses: games - wins - draws,
+    score: Math.round(((wins + draws * 0.5) / games) * 100),
+    accuracy: round1(mean(accuracy)),
+    acpl: mean(acpl) === null ? null : Math.round(mean(acpl)),
+    blunders: round1(mean(blunders)),
+    errors: round1(mean(errors))
+  };
+}
+
+function reportPeriod(list, size = PERIOD_SIZE) {
+  const games = reportGames(list);
+  const want = Number.isFinite(Number(size)) && Number(size) >= 1 ? Math.trunc(Number(size)) : PERIOD_SIZE;
+  const span = Math.min(want, Math.floor(games.length / 2));
+  if (span < 1) {
+    return {
+      games: games.length,
+      size: 0,
+      current: null,
+      previous: null,
+      deltas: null,
+      verdict: '',
+      label: 'no period yet',
+      detail: 'Play two games to compare a period with the one before.'
+    };
+  }
+  const current = periodStats(games.slice(-span));
+  const previous = periodStats(games.slice(-span * 2, -span));
+  const diff = (key, digits = 0) => {
+    if (current[key] === null || previous[key] === null) return null;
+    const factor = 10 ** digits;
+    return Math.round((current[key] - previous[key]) * factor) / factor;
+  };
+  const deltas = {
+    score: diff('score'),
+    accuracy: diff('accuracy', 1),
+    acpl: diff('acpl'),
+    blunders: diff('blunders', 1),
+    errors: diff('errors', 1)
+  };
+  let up = 0;
+  let down = 0;
+  const mark = (value, limit) => {
+    if (value === null) return;
+    if (value >= limit) up += 1;
+    else if (value <= -limit) down += 1;
+  };
+  mark(deltas.score, 5);
+  mark(deltas.accuracy, 1);
+  mark(deltas.acpl === null ? null : -deltas.acpl, 5);
+  mark(deltas.blunders === null ? null : -deltas.blunders, 0.2);
+  mark(deltas.errors === null ? null : -deltas.errors, 0.2);
+  const verdict = up > down ? 'better' : down > up ? 'worse' : (up || down) ? 'even' : '';
+  const parts = [`Score ${current.score}% vs ${previous.score}%`];
+  if (current.accuracy !== null && previous.accuracy !== null) parts.push(`accuracy ${current.accuracy}% vs ${previous.accuracy}%`);
+  if (current.acpl !== null && previous.acpl !== null) parts.push(`loss per move ${current.acpl} vs ${previous.acpl} cp`);
+  if (current.blunders !== null && previous.blunders !== null) parts.push(`blunders per game ${current.blunders} vs ${previous.blunders}`);
+  if (current.errors !== null && previous.errors !== null) parts.push(`errors per game ${current.errors} vs ${previous.errors}`);
+  const detail = (span === 1
+    ? 'Last game against the one before.'
+    : `Last ${span} games against the ${span} before.`) + ` ${parts.join(', ')}.`;
+  return {
+    games: games.length,
+    size: span,
+    current,
+    previous,
+    deltas,
+    verdict,
+    label: `last ${span} vs ${span} before`,
+    detail
+  };
+}
+
+// Castling habits from the reviewed games in the filter: how often you
+// castle, how your games go when you do and when you do not, short or long,
+// and the average move number. Only reviews that stored the castling read
+// count; an older review stays out instead of reading as "did not castle".
+function reportCastling(list) {
+  let total = 0;
+  let castled = 0;
+  let short = 0;
+  let long = 0;
+  let none = 0;
+  let castleWins = 0;
+  let castleDraws = 0;
+  let noneWins = 0;
+  let noneDraws = 0;
+  let moveSum = 0;
+  for (const item of reportGames(list)) {
+    const castle = item.review && item.review.castle;
+    if (!castle || typeof castle !== 'object') continue;
+    if (castle.side !== 'short' && castle.side !== 'long' && castle.side !== 'none') continue;
+    total += 1;
+    if (castle.side === 'none') {
+      none += 1;
+      if (item.result === 'win') noneWins += 1;
+      else if (item.result === 'draw') noneDraws += 1;
+      continue;
+    }
+    castled += 1;
+    if (castle.side === 'short') short += 1;
+    else long += 1;
+    if (item.result === 'win') castleWins += 1;
+    else if (item.result === 'draw') castleDraws += 1;
+    const ply = reportPositive(castle.ply, 0);
+    moveSum += Math.max(1, Math.ceil(ply / 2));
+  }
+  const score = (wins, draws, games) => (games ? Math.round(((wins + draws * 0.5) / games) * 100) : null);
+  const castledScore = score(castleWins, castleDraws, castled);
+  const noneScore = score(noneWins, noneDraws, none);
+  const share = total ? Math.round((castled / total) * 100) : null;
+  const avgMove = castled ? Math.round((moveSum / castled) * 10) / 10 : null;
+  const label = total ? `${share}% castled` : 'no castling data yet';
+  const detail = total
+    ? `${castled} of ${total} reviewed game${total === 1 ? '' : 's'} castled (${short} short, ${long} long). Score ${castledScore === null ? '–' : `${castledScore}%`} when castled vs ${noneScore === null ? '–' : `${noneScore}%`} when not.`
+    : 'Finish a reviewed game to see your castling.';
+  return { total, castled, short, long, none, share, castledScore, noneScore, avgMove, label, detail };
 }
 
 // Moves played with little time on the clock. The per-game review stores the
@@ -10991,6 +11174,8 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
   margin:0 0 6px;font:700 8.5px/1.3 var(--font-ui);letter-spacing:.06em;
   text-transform:lowercase;color:var(--dim-2)}
 .spread-cap b{font:600 9.5px/1.3 var(--font-mono);letter-spacing:0;text-transform:none;color:var(--acc)}
+.spread-cap b.bad{color:var(--ink-bad)}
+.spread-cap b.even{color:var(--dim)}
 .spread-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;align-items:end;
   height:58px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
 .spread-cell{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
@@ -11964,6 +12149,17 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Period report</span><span class="card-s" data-el="periodSamples">two periods</span></div>
+          <div class="spread-cap"><span>this period vs the one before</span><b data-el="periodVerdict">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Score</span><b data-el="periodScore">–</b></div>
+            <div class="row"><span>Accuracy</span><b data-el="periodAccuracy">–</b></div>
+            <div class="row"><span>Loss / move</span><b data-el="periodAcpl">–</b></div>
+            <div class="row"><span>Blunders / game</span><b data-el="periodBlunders">–</b></div>
+            <div class="row"><span>Errors / game</span><b data-el="periodErrors">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Spread</span><span class="card-s" data-el="spreadSamples">consistency</span></div>
           <div class="spread-cap"><span>games by loss / move</span><b data-el="spreadSummary">–</b></div>
           <div class="spread-chart" data-el="spread" role="img" aria-label="No games yet"></div>
@@ -12016,6 +12212,17 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
             <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
             <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Castling</span><span class="card-s" data-el="castleSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>castled share</span><b data-el="castleSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Castled</span><b data-el="castleCastled">–</b></div>
+            <div class="row"><span>Score castled</span><b data-el="castleScore">–</b></div>
+            <div class="row"><span>Score not castled</span><b data-el="castleNoneScore">–</b></div>
+            <div class="row"><span>Short / long</span><b data-el="castleSides">–</b></div>
+            <div class="row"><span>Average move</span><b data-el="castleMove">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -12703,6 +12910,80 @@ class WraithPanel {
       el.title = graded
         ? `${row.label}: ${row.lost} centipawns lost over ${row.moves} graded move${row.moves === 1 ? '' : 's'}, ${row.errors} error${row.errors === 1 ? '' : 's'}, ${row.share ?? 0}% of the total loss.`
         : `No graded move in the ${row.label} across the reviewed games.`;
+    }
+  }
+
+  // Period report: the last N games against the N before them. Each row shows
+  // the current value, the previous value and the change, colored by whether
+  // the change is good for that metric (more score and accuracy is good,
+  // fewer centipawns, blunders and errors is good).
+  paintPeriod(data) {
+    const d = data || reportPeriod([]);
+    const el = this.el;
+    if (el.periodSamples) el.periodSamples.textContent = d.size ? d.label : 'two periods';
+    if (el.periodVerdict) {
+      el.periodVerdict.textContent = d.verdict || '–';
+      el.periodVerdict.className = d.verdict === 'better' ? 'good' : d.verdict === 'worse' ? 'bad' : d.verdict === 'even' ? 'even' : '';
+      el.periodVerdict.title = d.detail;
+    }
+    const row = (node, key, show, unit, high, limit) => {
+      if (!node) return;
+      const cur = d.current ? d.current[key] : null;
+      const prev = d.previous ? d.previous[key] : null;
+      const delta = d.deltas ? d.deltas[key] : null;
+      if (cur === null || prev === null || delta === null) {
+        node.textContent = '–';
+        node.className = '';
+        node.title = d.detail;
+        return;
+      }
+      const sign = delta > 0 ? '+' : '';
+      node.textContent = `${show(cur)} vs ${show(prev)} · ${sign}${delta}${unit}`;
+      const good = high ? delta >= limit : delta <= -limit;
+      const bad = high ? delta <= -limit : delta >= limit;
+      node.className = good ? 'good' : bad ? 'bad' : '';
+      node.title = d.detail;
+    };
+    row(el.periodScore, 'score', (v) => `${v}%`, '%', true, 5);
+    row(el.periodAccuracy, 'accuracy', (v) => `${v}%`, '%', true, 1);
+    row(el.periodAcpl, 'acpl', (v) => `${v} cp`, ' cp', false, 5);
+    row(el.periodBlunders, 'blunders', (v) => String(v), '', false, 0.2);
+    row(el.periodErrors, 'errors', (v) => String(v), '', false, 0.2);
+  }
+
+  // Castling habits across the reviewed games in the filter: how often you
+  // castle, the score with and without it, short or long, and the average
+  // move number. An older review without the castling read stays out.
+  paintCastling(data) {
+    const d = data || reportCastling([]);
+    const el = this.el;
+    if (el.castleSamples) el.castleSamples.textContent = d.total ? `${d.total} reviewed` : 'reviewed games';
+    if (el.castleSummary) {
+      el.castleSummary.textContent = d.total ? `${d.share}% castled` : '–';
+      el.castleSummary.title = d.detail;
+    }
+    if (el.castleCastled) {
+      el.castleCastled.textContent = d.total ? `${d.castled} of ${d.total}` : '–';
+      el.castleCastled.title = d.detail;
+    }
+    const compare = (mine, other) => (mine === null || other === null ? '' : mine > other ? 'good' : mine < other ? 'bad' : '');
+    if (el.castleScore) {
+      el.castleScore.textContent = d.castledScore === null ? '–' : `${d.castledScore}%`;
+      el.castleScore.className = compare(d.castledScore, d.noneScore);
+      el.castleScore.title = 'Score in games where you castled.';
+    }
+    if (el.castleNoneScore) {
+      el.castleNoneScore.textContent = d.noneScore === null ? '–' : `${d.noneScore}%`;
+      el.castleNoneScore.className = compare(d.noneScore, d.castledScore);
+      el.castleNoneScore.title = 'Score in games where you did not castle (after 10 graded moves).';
+    }
+    if (el.castleSides) {
+      el.castleSides.textContent = d.castled ? `${d.short} / ${d.long}` : '–';
+      el.castleSides.title = 'Short castling / long castling.';
+    }
+    if (el.castleMove) {
+      el.castleMove.textContent = d.avgMove === null ? '–' : `move ${d.avgMove}`;
+      el.castleMove.title = 'Average move number when you castled.';
     }
   }
 
@@ -15692,6 +15973,7 @@ class WraithPanel {
       ? [read('formLine', () => reportFormLine(recent)), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
       : '–';
     this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
+    this.paintPeriod(history ? read('period', () => reportPeriod(filtered)) : null);
 
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
@@ -15707,6 +15989,7 @@ class WraithPanel {
     this.paintRivals(history ? read('rivals', () => reportRivals(filtered)) : null);
     this.paintConversion(history ? read('conversion', () => reportConversion(filtered)) : null);
     this.paintPhases(history ? read('phases', () => reportPhases(filtered)) : null);
+    this.paintCastling(history ? read('castling', () => reportCastling(filtered)) : null);
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);

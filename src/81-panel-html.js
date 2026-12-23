@@ -358,6 +358,17 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Period report</span><span class="card-s" data-el="periodSamples">two periods</span></div>
+          <div class="spread-cap"><span>this period vs the one before</span><b data-el="periodVerdict">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Score</span><b data-el="periodScore">–</b></div>
+            <div class="row"><span>Accuracy</span><b data-el="periodAccuracy">–</b></div>
+            <div class="row"><span>Loss / move</span><b data-el="periodAcpl">–</b></div>
+            <div class="row"><span>Blunders / game</span><b data-el="periodBlunders">–</b></div>
+            <div class="row"><span>Errors / game</span><b data-el="periodErrors">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Spread</span><span class="card-s" data-el="spreadSamples">consistency</span></div>
           <div class="spread-cap"><span>games by loss / move</span><b data-el="spreadSummary">–</b></div>
           <div class="spread-chart" data-el="spread" role="img" aria-label="No games yet"></div>
@@ -410,6 +421,17 @@ const PANEL_HTML = `
             <div class="row"><span>Opening</span><b data-el="phaseOpening">–</b></div>
             <div class="row"><span>Middle game</span><b data-el="phaseMiddle">–</b></div>
             <div class="row"><span>Endgame</span><b data-el="phaseEndgame">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Castling</span><span class="card-s" data-el="castleSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>castled share</span><b data-el="castleSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Castled</span><b data-el="castleCastled">–</b></div>
+            <div class="row"><span>Score castled</span><b data-el="castleScore">–</b></div>
+            <div class="row"><span>Score not castled</span><b data-el="castleNoneScore">–</b></div>
+            <div class="row"><span>Short / long</span><b data-el="castleSides">–</b></div>
+            <div class="row"><span>Average move</span><b data-el="castleMove">–</b></div>
           </div>
         </div>
         <div class="card">

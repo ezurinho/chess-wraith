@@ -465,6 +465,35 @@ function fenText(value) {
   return /^[rnbqkpRNBQKP1-8\/]+ [wb] [KQkq-]+ [a-h1-8-]+ \d+ \d+$/.test(text) ? text : '';
 }
 
+// How many graded moves of our own a game needs before "did not castle" is a
+// real answer: a game that ended on move 4 never had the chance to castle.
+const CASTLE_MIN_MOVES = 10;
+
+// Did our side castle in this game? The move log holds our own graded moves
+// with the SAN the board would show, so a castling move reads O-O or O-O-O
+// (with a check or mate suffix when it gives one). A game with no castling
+// move and fewer than ten of our moves is not a sample and returns null.
+function castleFromLog(entries, color) {
+  const list = Array.isArray(entries) ? entries : [];
+  const mine = color === 'black' ? 'b' : color === 'white' ? 'w' : '';
+  let moves = 0;
+  let found = null;
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    if (mine && item.side !== mine) continue;
+    if (!mine && item.side !== 'w' && item.side !== 'b') continue;
+    moves += 1;
+    if (found) continue;
+    const san = typeof item.san === 'string' ? item.san.trim() : '';
+    const clean = san.replace(/[+#]+$/, '');
+    if (clean === 'O-O' || clean === 'O-O-O') {
+      found = { side: clean === 'O-O' ? 'short' : 'long', ply: Math.max(0, Math.round(Number(item.ply) || 0)) };
+    }
+  }
+  if (found) return found;
+  return moves >= CASTLE_MIN_MOVES ? { side: 'none', ply: 0 } : null;
+}
+
 // One game in a glance: counts per quality band, accuracy from the per-move
 // numbers already stored, the worst move, and the single costliest pattern
 // among three lenses: phase, piece and time pressure (30 seconds or less).
@@ -628,6 +657,7 @@ function gameReview(log, opts = {}) {
       ? { lost: g.lost, errors: g.errors, moves: g.moves }
       : { lost: 0, errors: 0, moves: 0 };
   }
+  const castle = castleFromLog(entries, extra.color);
   return {
     moves: entries.length,
     scored,
@@ -652,7 +682,8 @@ function gameReview(log, opts = {}) {
     },
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
-      : null
+      : null,
+    castle
   };
 }
 
