@@ -60,6 +60,18 @@ class WraithPanel {
     this.retryKey = '';
     this.retryCards = [];
     this.retryCurrent = null;
+    // Threat check card state: the position on screen, whether its answer is
+    // shown, the selected attacker square, the wrong tries and the last miss.
+    this.threatId = '';
+    this.threatShown = false;
+    this.threatSolved = false;
+    this.threatSelected = '';
+    this.threatMisses = 0;
+    this.threatMissKind = '';
+    this.threatHint = '';
+    this.threatKey = '';
+    this.threatCards = [];
+    this.threatCurrent = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -1107,7 +1119,6 @@ class WraithPanel {
     const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', selected, this.retryShown ? 'shown' : 'ask', this.retryMisses].join('|');
     if (this.retryKey !== key) {
       this.retryKey = key;
-      const cells = retryBoardCells(current.fen, flipped);
       const state = typeof Chess !== 'undefined' && Chess.parseFen ? Chess.parseFen(current.fen) : null;
       const legal = state && Chess.generateLegalMoves ? Chess.generateLegalMoves(state) : [];
       const bestFrom = current.bestUci.slice(0, 2);
@@ -1120,32 +1131,9 @@ class WraithPanel {
           if (Chess.squareName(move.fromFile, move.fromRank) === selected) targets.add(Chess.squareName(move.toFile, move.toRank));
         }
       }
-      const nodes = [];
-      for (const cell of cells) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `retry-cell ${cell.light ? 'light' : 'dark'}`;
-        btn.dataset.sq = cell.square;
-        if (cell.piece) {
-          const glyph = document.createElement('span');
-          glyph.className = `retry-piece ${cell.piece === cell.piece.toUpperCase() ? 'w' : 'b'}`;
-          glyph.textContent = RETRY_GLYPHS[cell.piece.toUpperCase()] || '';
-          btn.appendChild(glyph);
-        }
-        if (selected === cell.square) btn.classList.add('sel');
-        if (targets.has(cell.square)) btn.classList.add('target');
-        if (this.retryShown) {
-          if (cell.square === bestFrom || cell.square === bestTo) btn.classList.add('good');
-          else if (cell.square === playedFrom || cell.square === playedTo) btn.classList.add('bad');
-        }
-        const side = cell.piece ? (cell.piece === cell.piece.toUpperCase() ? 'white ' : 'black ') : '';
-        const name = cell.piece ? `${side}${RETRY_NAMES[cell.piece.toUpperCase()] || 'piece'}` : 'empty';
-        btn.setAttribute('aria-label', `${cell.square} ${name}`);
-        nodes.push(btn);
-      }
-      el.retryBoard.replaceChildren(...nodes);
-      el.retryBoard.hidden = false;
-      el.retryBoard.setAttribute('aria-label', `Retry board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`);
+      const good = this.retryShown ? [bestFrom, bestTo] : [];
+      const bad = this.retryShown ? [playedFrom, playedTo] : [];
+      this.#paintMiniBoard(el.retryBoard, current.fen, flipped, selected, targets, good, bad, `Retry board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`);
       if (el.retryPrompt) {
         const move = moveNumberLabel(current.ply, current.side);
         el.retryPrompt.textContent = this.retryShown
@@ -1168,6 +1156,262 @@ class WraithPanel {
         }
       }
     }
+  }
+
+  // The small 8x8 board shared by the Retry and Threat check cards: 64
+  // buttons with the filled piece glyphs, the selected square, the legal
+  // targets as dots and the green / red answer squares.
+  #paintMiniBoard(board, fen, flipped, selected, targets, good, bad, label) {
+    const cells = retryBoardCells(fen, flipped);
+    const nodes = [];
+    for (const cell of cells) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `retry-cell ${cell.light ? 'light' : 'dark'}`;
+      btn.dataset.sq = cell.square;
+      if (cell.piece) {
+        const glyph = document.createElement('span');
+        glyph.className = `retry-piece ${cell.piece === cell.piece.toUpperCase() ? 'w' : 'b'}`;
+        glyph.textContent = RETRY_GLYPHS[cell.piece.toUpperCase()] || '';
+        btn.appendChild(glyph);
+      }
+      if (selected === cell.square) btn.classList.add('sel');
+      if (targets.has(cell.square)) btn.classList.add('target');
+      if (good.includes(cell.square)) btn.classList.add('good');
+      else if (bad.includes(cell.square)) btn.classList.add('bad');
+      const side = cell.piece ? (cell.piece === cell.piece.toUpperCase() ? 'white ' : 'black ') : '';
+      const name = cell.piece ? `${side}${RETRY_NAMES[cell.piece.toUpperCase()] || 'piece'}` : 'empty';
+      btn.setAttribute('aria-label', `${cell.square} ${name}`);
+      nodes.push(btn);
+    }
+    board.replaceChildren(...nodes);
+    board.hidden = false;
+    board.setAttribute('aria-label', label);
+  }
+
+  // Threat check: the position before your flagged move, you to move. Find
+  // what the opponent threatens (the attacker square and its target) or say
+  // nothing is hanging. The schedule is the drill queue's, saved per account.
+  paintThreat(data, account) {
+    const q = data || reportThreatQueue([]);
+    const cards = Array.isArray(q.cards) ? q.cards : [];
+    const el = this.el;
+    if (el.threatSamples) el.threatSamples.textContent = q.total ? q.label : 'your last look';
+    if (el.threatSummary) {
+      const next = cards.find((card) => card.status === 'scheduled');
+      el.threatSummary.textContent = q.total
+        ? (q.due ? `${q.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      el.threatSummary.title = q.detail;
+    }
+    if (!el.threatBoard) return;
+    this.threatCards = cards;
+    if (!cards.length) {
+      this.threatCurrent = null;
+      const key = `empty|${account || ''}`;
+      if (this.threatKey !== key) {
+        this.threatKey = key;
+        el.threatBoard.replaceChildren();
+        el.threatBoard.hidden = true;
+        if (el.threatPrompt) el.threatPrompt.textContent = 'no checks yet';
+        if (el.threatMsg) {
+          el.threatMsg.textContent = 'finish a reviewed game with a flagged move to build threat checks';
+          el.threatMsg.className = 'retry-msg';
+        }
+        if (el.threatNo) el.threatNo.disabled = true;
+        if (el.threatShow) el.threatShow.disabled = true;
+        if (el.threatNext) el.threatNext.disabled = true;
+      }
+      return;
+    }
+    let current = cards.find((card) => card.id === this.threatId) || null;
+    if (!current) {
+      current = cards.find((card) => card.status === 'due') || cards[0];
+      this.threatId = current.id;
+      this.threatShown = false;
+      this.threatSolved = false;
+      this.threatSelected = '';
+      this.threatMisses = 0;
+      this.threatMissKind = '';
+      this.threatHint = '';
+    }
+    this.threatCurrent = current;
+    if (el.threatNo) el.threatNo.disabled = this.threatShown;
+    if (el.threatShow) el.threatShow.disabled = this.threatShown;
+    if (el.threatNext) el.threatNext.disabled = cards.length < 2 && this.threatShown;
+    const threat = current.threat || { kind: 'none' };
+    const flipped = current.side === 'b';
+    const selected = this.threatSelected;
+    const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', selected, this.threatShown ? 'shown' : 'ask', this.threatSolved ? 'solved' : 'shown', this.threatMisses, this.threatMissKind, this.threatHint].join('|');
+    if (this.threatKey !== key) {
+      this.threatKey = key;
+      const state = typeof Chess !== 'undefined' && Chess.parseFen ? Chess.parseFen(current.fen) : null;
+      const opp = state ? { ...state, turn: state.turn === 'w' ? 'b' : 'w', ep: '-' } : null;
+      const legal = opp && Chess.generateLegalMoves ? Chess.generateLegalMoves(opp) : [];
+      const targets = new Set();
+      if (selected && state) {
+        for (const move of legal) {
+          if (Chess.squareName(move.fromFile, move.fromRank) === selected) targets.add(Chess.squareName(move.toFile, move.toRank));
+        }
+      }
+      const good = this.threatShown && threat.kind !== 'none' ? [threat.from, threat.to] : [];
+      this.#paintMiniBoard(el.threatBoard, current.fen, flipped, selected, targets, good, [], `Threat board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`);
+      const move = moveNumberLabel(current.ply, current.side);
+      const piece = threat.piece || 'piece';
+      const answer = threat.kind === 'mate'
+        ? `the ${piece} on ${threat.from} mates on ${threat.to}`
+        : (threat.kind === 'capture' ? `the ${piece} on ${threat.from} threatens the ${threat.target} on ${threat.to}` : 'nothing is hanging');
+      const why = threat.kind === 'mate'
+        ? 'mate in 1'
+        : (threat.kind === 'capture' ? `the ${threat.target} on ${threat.to} is hanging` : 'nothing is hanging');
+      if (el.threatPrompt) {
+        el.threatPrompt.textContent = this.threatShown
+          ? `${this.threatSolved ? 'right! ' : ''}${answer}`
+          : `what does the opponent threaten? · ${move}${current.status === 'scheduled' ? ` · ${current.dueLabel}` : ''}`;
+      }
+      if (el.threatMsg) {
+        if (this.threatShown) {
+          el.threatMsg.textContent = `${this.threatSolved ? 'solved' : 'answer shown'} · ${why}`;
+          el.threatMsg.className = `retry-msg ${this.threatSolved ? 'good' : 'bad'}`;
+        } else if (this.threatHint) {
+          el.threatMsg.textContent = this.threatHint;
+          el.threatMsg.className = 'retry-msg';
+        } else if (this.threatMisses) {
+          el.threatMsg.textContent = this.threatMissKind === 'no'
+            ? `there is a threat · try again (${this.threatMisses} wrong)`
+            : `not the threat · try again (${this.threatMisses} wrong)`;
+          el.threatMsg.className = 'retry-msg bad';
+        } else {
+          el.threatMsg.textContent = 'click the attacker, then its target · or no threat';
+          el.threatMsg.className = 'retry-msg';
+        }
+      }
+    }
+  }
+
+  #threatMark(id, action) {
+    const acct = this.lastView && this.lastView.account ? this.lastView.account : '';
+    const next = drillMark(readThreatState(acct), id, action, Date.now());
+    saveThreatState(acct, next);
+    this.threatKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #threatRepaint() {
+    this.threatKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #threatShowAnswer() {
+    const p = this.threatCurrent;
+    if (!p || this.threatShown) return;
+    this.threatShown = true;
+    this.threatSolved = false;
+    this.threatSelected = '';
+    this.threatMissKind = '';
+    this.threatHint = '';
+    this.threatKey = '';
+    this.#threatMark(p.id, 'again');
+  }
+
+  #threatNextPuzzle() {
+    const cards = this.threatCards || [];
+    if (!cards.length) return;
+    const idx = cards.findIndex((card) => card.id === this.threatId);
+    const next = cards[(idx + 1) % cards.length];
+    this.threatId = next.id;
+    this.threatShown = false;
+    this.threatSolved = false;
+    this.threatSelected = '';
+    this.threatMisses = 0;
+    this.threatMissKind = '';
+    this.threatHint = '';
+    this.threatKey = '';
+    this.#threatRepaint();
+  }
+
+  #threatNoThreat() {
+    const p = this.threatCurrent;
+    if (!p || this.threatShown) return;
+    const threat = p.threat || { kind: 'none' };
+    this.threatSelected = '';
+    this.threatHint = '';
+    this.threatKey = '';
+    if (threat.kind === 'none') {
+      this.threatShown = true;
+      this.threatSolved = true;
+      this.threatMisses = 0;
+      this.threatMissKind = '';
+      this.#threatMark(p.id, 'done');
+      return;
+    }
+    this.threatMisses += 1;
+    this.threatMissKind = 'no';
+    this.#threatRepaint();
+  }
+
+  #threatClick(sq) {
+    const p = this.threatCurrent;
+    if (!p || this.threatShown) return;
+    if (typeof Chess === 'undefined' || !Chess.parseFen) return;
+    const state = Chess.parseFen(p.fen);
+    if (!state) return;
+    const opp = { ...state, turn: state.turn === 'w' ? 'b' : 'w', ep: '-' };
+    const legal = Chess.generateLegalMoves(opp);
+    const theirs = (square) => {
+      const file = 'abcdefgh'.indexOf(square[0]);
+      const rank = Number(square[1]) - 1;
+      const piece = state.grid[rank] ? state.grid[rank][file] : '';
+      return Boolean(piece) && (state.turn === 'w' ? piece === piece.toLowerCase() : piece === piece.toUpperCase());
+    };
+    const repaint = () => {
+      this.threatKey = '';
+      this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+    };
+    const from = this.threatSelected;
+    if (!from) {
+      if (theirs(sq)) {
+        this.threatSelected = sq;
+        this.threatHint = '';
+        repaint();
+      } else {
+        this.threatHint = 'click the opponent\'s piece that attacks';
+        repaint();
+      }
+      return;
+    }
+    if (sq === from) {
+      this.threatSelected = '';
+      this.threatHint = '';
+      repaint();
+      return;
+    }
+    if (theirs(sq)) {
+      this.threatSelected = sq;
+      this.threatHint = '';
+      repaint();
+      return;
+    }
+    const moves = legal.filter((move) => Chess.squareName(move.fromFile, move.fromRank) === from && Chess.squareName(move.toFile, move.toRank) === sq);
+    this.threatSelected = '';
+    this.threatHint = '';
+    this.threatKey = '';
+    if (!moves.length) {
+      repaint();
+      return;
+    }
+    const threat = p.threat || { kind: 'none' };
+    if ((threat.kind === 'capture' || threat.kind === 'mate') && threat.from === from && threat.to === sq) {
+      this.threatShown = true;
+      this.threatSolved = true;
+      this.threatMisses = 0;
+      this.threatMissKind = '';
+      this.#threatMark(p.id, 'done');
+      return;
+    }
+    this.threatMisses += 1;
+    this.threatMissKind = 'click';
+    repaint();
   }
 
   #retryMark(id, action) {
@@ -1498,6 +1742,13 @@ class WraithPanel {
     on(this.el.retryBoard, 'click', (event) => {
       const cell = event.target && event.target.closest ? event.target.closest('.retry-cell') : null;
       if (cell && cell.dataset.sq) this.#retryClick(cell.dataset.sq);
+    });
+    on(this.el.threatNo, 'click', () => this.#threatNoThreat());
+    on(this.el.threatShow, 'click', () => this.#threatShowAnswer());
+    on(this.el.threatNext, 'click', () => this.#threatNextPuzzle());
+    on(this.el.threatBoard, 'click', (event) => {
+      const cell = event.target && event.target.closest ? event.target.closest('.retry-cell') : null;
+      if (cell && cell.dataset.sq) this.#threatClick(cell.dataset.sq);
     });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
@@ -3045,6 +3296,7 @@ class WraithPanel {
     const drillNow = Date.now();
     this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);
     this.paintRetry(history ? reportRetryQueue(reportRetryPuzzles(filtered), readRetryState(v.account), drillNow) : null, v.account);
+    this.paintThreat(history ? reportThreatQueue(reportThreatPuzzles(filtered), readThreatState(v.account), drillNow) : null, v.account);
     this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
     this.paintTimeControls(history ? reportTimeControls(filtered) : null);
     this.paintRecords(history ? reportRecords(filtered) : null);

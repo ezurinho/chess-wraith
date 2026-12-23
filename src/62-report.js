@@ -2370,14 +2370,22 @@ function reportRetryPuzzles(list, limit = RETRY_PUZZLE_LIMIT) {
   return rows.slice(0, cap);
 }
 
-function retryStateKey(user) {
+function drillStateKeyFor(user, kind) {
   const name = normalizeAccountName(user);
-  return `${STORAGE_KEY}:retry:${name || 'anonymous'}`;
+  return `${STORAGE_KEY}:${kind}:${name || 'anonymous'}`;
 }
 
-function readRetryState(user) {
+function retryStateKey(user) {
+  return drillStateKeyFor(user, 'retry');
+}
+
+function threatStateKey(user) {
+  return drillStateKeyFor(user, 'threat');
+}
+
+function readDrillStateKey(key) {
   try {
-    const raw = localStorage.getItem(retryStateKey(user));
+    const raw = localStorage.getItem(key);
     if (!raw) return {};
     return cleanDrillState(JSON.parse(raw));
   } catch (error) {
@@ -2385,14 +2393,30 @@ function readRetryState(user) {
   }
 }
 
-function saveRetryState(user, state) {
+function saveDrillStateKey(key, state) {
   try {
     const clean = cleanDrillState(state);
-    if (!Object.keys(clean).length) localStorage.removeItem(retryStateKey(user));
-    else localStorage.setItem(retryStateKey(user), JSON.stringify(clean));
+    if (!Object.keys(clean).length) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(clean));
   } catch (error) {
     /* storage blocked: the card still works, without persistence */
   }
+}
+
+function readRetryState(user) {
+  return readDrillStateKey(retryStateKey(user));
+}
+
+function saveRetryState(user, state) {
+  saveDrillStateKey(retryStateKey(user), state);
+}
+
+function readThreatState(user) {
+  return readDrillStateKey(threatStateKey(user));
+}
+
+function saveThreatState(user, state) {
+  saveDrillStateKey(threatStateKey(user), state);
 }
 
 function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
@@ -2431,6 +2455,31 @@ function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
     detail: cards.length
       ? `${cards.length} puzzle${cards.length === 1 ? '' : 's'} from your own flagged moves. Solve one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
       : 'Finish a reviewed game with a flagged move to build retry puzzles.'
+  };
+}
+
+// Threat check positions: the same flagged moves as the retry puzzles, with
+// the threat the opponent had in that position. A position where you are in
+// check is not a last-look position and stays out.
+function reportThreatPuzzles(list, limit = RETRY_PUZZLE_LIMIT) {
+  const out = [];
+  for (const p of reportRetryPuzzles(list, limit)) {
+    const threat = threatCheck(p.fen, p.side);
+    if (!threat || threat.kind === 'check') continue;
+    out.push({ ...p, threat });
+  }
+  return out;
+}
+
+function reportThreatQueue(puzzles, state = {}, now = Date.now()) {
+  const q = reportRetryQueue(puzzles, state, now);
+  const count = q.total;
+  return {
+    ...q,
+    label: count ? q.label : 'no checks yet',
+    detail: count
+      ? `${count} position${count === 1 ? '' : 's'} from your own flagged moves. Find the threat before you move; solve one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
+      : 'Finish a reviewed game with a flagged move to build threat checks.'
   };
 }
 
