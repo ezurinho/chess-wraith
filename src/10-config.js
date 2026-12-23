@@ -124,6 +124,10 @@ const CONFIG = {
   arrows: true,
   // Draw the opponent's best answer too, in red and thinner than our move.
   replyArrow: true,
+  // Draw the second and third engine lines too, thinner and with their score.
+  candidateArrows: true,
+  // Put the score of each arrow in a small pill on the board.
+  arrowScores: true,
   // Ring the loose and pinned pieces on the board: red for your loose piece,
   // gold for theirs and a dashed blue ring for your pinned piece.
   threatMarks: true,

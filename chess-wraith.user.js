@@ -169,6 +169,10 @@ const CONFIG = {
   arrows: true,
   // Draw the opponent's best answer too, in red and thinner than our move.
   replyArrow: true,
+  // Draw the second and third engine lines too, thinner and with their score.
+  candidateArrows: true,
+  // Put the score of each arrow in a small pill on the board.
+  arrowScores: true,
   // Ring the loose and pinned pieces on the board: red for your loose piece,
   // gold for theirs and a dashed blue ring for your pinned piece.
   threatMarks: true,
@@ -1337,6 +1341,8 @@ function loadSettings(user) {
     merged.showLines = clampInt(merged.showLines, 1, 4, CONFIG.showLines);
     merged.arrows = merged.arrows !== false;
     merged.replyArrow = merged.replyArrow !== false;
+    merged.candidateArrows = merged.candidateArrows !== false;
+    merged.arrowScores = merged.arrowScores !== false;
     merged.threatMarks = merged.threatMarks !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     // Auto-next is always on; auto-rematch is gone. Old stored switches are
@@ -3362,6 +3368,9 @@ function scanBoard(mySide) {
 const OVERLAY_ATTR = 'data-cw-overlay';
 const OVERLAY_OURS = '#5cf2a0';
 const OVERLAY_THREAT = '#ff6f6f';
+// The second and third engine lines: blue and gold, thinner than the best
+// arrow and each with its score in a small pill.
+const OVERLAY_CANDIDATE = ['#63c8ff', '#ffd166'];
 // Ring colours for the threat marks: red is your loose piece, gold is theirs,
 // blue dashed is your pinned piece. They match the panel's bad, warn and info
 // colours, so the board and the Threats card say the same thing.
@@ -3456,6 +3465,78 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
   svg.appendChild(poly);
 }
 
+// A short score for the pill on the board: one decimal in pawns, or the mate
+// count. The panel keeps two decimals; the board needs a quick read.
+function overlayScoreText(line) {
+  if (!line || typeof line !== 'object') return '';
+  const mate = line.whiteMate !== null && line.whiteMate !== undefined ? Number(line.whiteMate) : null;
+  if (mate !== null && Number.isFinite(mate)) return mate > 0 ? `+M${mate}` : `-M${Math.abs(mate)}`;
+  const cp = line.whiteCp !== null && line.whiteCp !== undefined ? Number(line.whiteCp) : null;
+  if (cp !== null && Number.isFinite(cp)) {
+    const pawns = Math.sign(cp) * Math.round(Math.abs(cp) / 10) / 10;
+    return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
+  }
+  return typeof line.evalText === 'string' ? line.evalText : '';
+}
+
+// A pill near the arrow, on the side of the shaft. Two labels that would sit
+// on top of each other try the other side and then a wider offset, so the
+// second and third scores stay readable when the moves are close together.
+const OVERLAY_LABEL_H = 0.36;
+function overlayLabelBox(arrow, text, index = 0, placed = []) {
+  if (!arrow || !text) return null;
+  const w = 0.155 * String(text).length + 0.24;
+  const h = OVERLAY_LABEL_H;
+  const mx = (arrow.x1 + arrow.x2) / 2;
+  const my = (arrow.y1 + arrow.y2) / 2;
+  const px = -arrow.uy;
+  const py = arrow.ux;
+  const side = index === 1 ? -1 : 1;
+  const offsets = [0.42 * side, -0.42 * side, 0.86 * side, -0.86 * side];
+  let cx = mx;
+  let cy = my;
+  for (const off of offsets) {
+    const tx = clamp(mx + px * off, w / 2 + 0.06, 8 - w / 2 - 0.06);
+    const ty = clamp(my + py * off, h / 2 + 0.06, 8 - h / 2 - 0.06);
+    const hit = placed.some((box) => Math.abs(box.cx - tx) < (box.w + w) / 2 + 0.04
+      && Math.abs(box.cy - ty) < (box.h + h) / 2 + 0.04);
+    cx = tx;
+    cy = ty;
+    if (!hit) break;
+  }
+  return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, text: String(text) };
+}
+
+function drawOverlayLabel(svg, box, color, kind) {
+  if (!svg || !box) return;
+  const group = document.createElementNS(OVERLAY_NS, 'g');
+  group.setAttribute('data-cw-label', kind);
+  group.setAttribute('data-score', box.text);
+  const rect = document.createElementNS(OVERLAY_NS, 'rect');
+  rect.setAttribute('x', String(box.x));
+  rect.setAttribute('y', String(box.y));
+  rect.setAttribute('width', String(box.w));
+  rect.setAttribute('height', String(box.h));
+  rect.setAttribute('rx', '0.09');
+  rect.setAttribute('fill', '#0b110e');
+  rect.setAttribute('fill-opacity', '0.86');
+  rect.setAttribute('stroke', color);
+  rect.setAttribute('stroke-width', '0.025');
+  const text = document.createElementNS(OVERLAY_NS, 'text');
+  text.setAttribute('x', String(box.cx));
+  text.setAttribute('y', String(box.cy));
+  text.setAttribute('text-anchor', 'middle');
+  text.setAttribute('dominant-baseline', 'central');
+  text.setAttribute('font-size', '0.24');
+  text.setAttribute('font-weight', '700');
+  text.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace');
+  text.setAttribute('fill', '#ffffff');
+  text.textContent = box.text;
+  group.appendChild(rect);
+  group.appendChild(text);
+  svg.appendChild(group);
+}
+
 // The centre of a square in the overlay grid, for a ring around the piece.
 function overlayRing(square, flipped) {
   const cell = overlayCell(square, flipped);
@@ -3517,15 +3598,29 @@ function drawOverlayRing(svg, ring) {
 
 // lines is the engine's formatted MultiPV list. The top line is our move; its
 // second ply is the opponent's best answer, drawn thinner and red so the two
-// cannot be confused when they cross. threats adds the rings from the Threats
-// card; they stay on the board when the arrows are switched off.
-function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true) {
+// cannot be confused when they cross. candidatesEnabled adds the second and
+// third lines in blue and gold, and scoresEnabled puts each score in a small
+// pill near its arrow. threats adds the rings from the Threats card; they stay
+// on the board when the arrows are switched off.
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
-  const first = enabled && Array.isArray(lines) ? lines[0] : null;
+  const list = Array.isArray(lines) ? lines : [];
+  const first = enabled ? list[0] : null;
   const best = first && typeof first.bestUci === 'string' ? first.bestUci : '';
   // The reply arrow has its own switch: some players want only their move.
   const reply = replyEnabled !== false && best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
+  const candidates = [];
+  if (enabled && candidatesEnabled && best) {
+    const seen = new Set([best]);
+    for (let i = 1; i < list.length && candidates.length < 2; i += 1) {
+      const line = list[i];
+      const uci = line && typeof line.bestUci === 'string' ? line.bestUci : '';
+      if (!uci || seen.has(uci)) continue;
+      seen.add(uci);
+      candidates.push({ line, uci });
+    }
+  }
   const marks = overlayMarks(threats, flipped, marksEnabled);
   if (!best && marks.length === 0) {
     if (svg) {
@@ -3536,15 +3631,44 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
   }
   const target = overlaySvg(boardEl);
   const marksSig = marks.map((mark) => `${mark.kind}:${mark.square}`).join(',');
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${marksSig ? `|${marksSig}` : ''}`;
+  const extra = (candidatesEnabled || scoresEnabled)
+    ? `|c${candidatesEnabled ? 1 : 0}:${candidates.map((c) => `${c.uci}:${overlayScoreText(c.line)}`).join(',')}|s${scoresEnabled ? 1 : 0}`
+    : '';
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
   const theirs = reply ? overlayArrow(reply, flipped) : null;
   const ours = overlayArrow(best, flipped);
   if (theirs) drawOverlayArrow(target, theirs, OVERLAY_THREAT, 0.07, 0.55);
+  const candArrows = candidates
+    .map((c) => ({ ...c, arrow: overlayArrow(c.uci, flipped) }))
+    .filter((c) => c.arrow);
+  for (let i = candArrows.length - 1; i >= 0; i -= 1) {
+    const color = OVERLAY_CANDIDATE[i % OVERLAY_CANDIDATE.length];
+    drawOverlayArrow(target, candArrows[i].arrow, color, i === 0 ? 0.065 : 0.055, i === 0 ? 0.6 : 0.5);
+  }
   if (ours) drawOverlayArrow(target, ours, OVERLAY_OURS, 0.095, 0.9);
   for (const ring of marks) drawOverlayRing(target, ring);
+  if (scoresEnabled) {
+    const placed = [];
+    const addLabel = (arrow, line, kind, color, index) => {
+      const text = overlayScoreText(line);
+      if (!arrow || !text) return;
+      const box = overlayLabelBox(arrow, text, index, placed);
+      if (!box) return;
+      placed.push(box);
+      drawOverlayLabel(target, box, color, kind);
+    };
+    if (ours) addLabel(ours, first, 'best', OVERLAY_OURS, 0);
+    candArrows.forEach((c, i) => addLabel(
+      c.arrow,
+      c.line,
+      i === 0 ? 'second' : 'third',
+      OVERLAY_CANDIDATE[i % OVERLAY_CANDIDATE.length],
+      i + 1
+    ));
+  }
 }
 
 // Local Stockfish 19 NNUE. The engine ships as a classic worker script plus a
@@ -5579,8 +5703,71 @@ function computeDelay(cfg, opts = {}) {
   return Math.round(clamp(ms, 250, 9000));
 }
 
+// Does the piece on (fromFile, fromRank) attack (toFile, toRank)? Sliders walk
+// the ray and stop at the first piece; the target square itself may hold the
+// piece being attacked.
+function explainAttacks(grid, fromFile, fromRank, piece, toFile, toRank) {
+  if (!grid || !piece) return false;
+  if (toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) return false;
+  const df = toFile - fromFile;
+  const dr = toRank - fromRank;
+  if (!df && !dr) return false;
+  const kind = piece.toLowerCase();
+  const color = threatColor(piece);
+  if (kind === 'p') return dr === (color === 'w' ? 1 : -1) && Math.abs(df) === 1;
+  if (kind === 'n') return (Math.abs(df) === 1 && Math.abs(dr) === 2) || (Math.abs(df) === 2 && Math.abs(dr) === 1);
+  if (kind === 'k') return Math.max(Math.abs(df), Math.abs(dr)) === 1;
+  const diagonal = Math.abs(df) === Math.abs(dr);
+  const straight = df === 0 || dr === 0;
+  if (kind === 'b' && !diagonal) return false;
+  if (kind === 'r' && !straight) return false;
+  if (kind === 'q' && !diagonal && !straight) return false;
+  const stepF = Math.sign(df);
+  const stepR = Math.sign(dr);
+  let f = fromFile + stepF;
+  let r = fromRank + stepR;
+  while (f !== toFile || r !== toRank) {
+    if (grid[r][f]) return false;
+    f += stepF;
+    r += stepR;
+  }
+  return true;
+}
+
+// Enemy pieces the moved piece attacks from its new square, worth the most
+// first. The king counts as the biggest target: a check is half of a fork.
+function explainTargets(grid, file, rank, piece) {
+  if (!grid || !piece) return [];
+  const color = threatColor(piece);
+  const out = [];
+  for (let r = 0; r < 8; r += 1) {
+    for (let f = 0; f < 8; f += 1) {
+      const target = grid[r][f];
+      if (!target || threatColor(target) === color) continue;
+      if (!explainAttacks(grid, file, rank, piece, f, r)) continue;
+      const kind = target.toLowerCase();
+      out.push({
+        file: f,
+        rank: r,
+        kind,
+        name: THREAT_NAME[kind],
+        value: kind === 'k' ? 100 : THREAT_VALUE[kind],
+        square: threatSquare(f, r)
+      });
+    }
+  }
+  return out.sort((a, b) => b.value - a.value || a.file - b.file || a.rank - b.rank);
+}
+
+function explainPlural(name) {
+  return name === 'bishop' ? 'bishops' : `${name}s`;
+}
+
 // A move, said in words: the verdict box gives a number, and a number does not
-// tell a player what the arrow means. Pure over FEN + UCI, no engine call.
+// tell a player what the arrow means. Pure over FEN + UCI, no engine call. The
+// tactic reads stay quiet when they cannot be sure: a fork only counts when
+// the forking piece is not lost, a capture only says "wins" when the material
+// stays won, and a defence only names a piece that was really hanging before.
 function explainBestMove(fen, uci, opts = {}) {
   if (typeof Chess === 'undefined' || typeof uci !== 'string' || uci.length < 4) return '';
   let state = null;
@@ -5598,6 +5785,7 @@ function explainBestMove(fen, uci, opts = {}) {
   const kind = move.piece.toLowerCase();
   const next = move.nextState;
   const toSq = uci.slice(2, 4);
+  const fromSq = uci.slice(0, 2);
   let replies = [];
   let check = false;
   try {
@@ -5608,27 +5796,100 @@ function explainBestMove(fen, uci, opts = {}) {
   }
   if (next.isCastling) return move.toFile === 6 ? 'castles kingside' : 'castles queenside';
   if (check && replies.length === 0) return 'checkmate';
-  const captured = next.capturedPiece ? names[String(next.capturedPiece).toLowerCase()] : '';
+  const capturedKind = next.capturedPiece ? String(next.capturedPiece).toLowerCase() : '';
+  const captured = capturedKind ? names[capturedKind] : '';
   const promo = move.promotion ? names[move.promotion] : '';
+  const toParsed = Chess.parseSquare(toSq);
+  const mover = toParsed ? next.grid[toParsed.rank][toParsed.file] : null;
+  const moverKind = mover ? mover.toLowerCase() : kind;
+  const opp = mover ? (threatColor(mover) === 'w' ? 'b' : 'w') : (next.turn === 'w' ? 'b' : 'w');
+  const pinsAfter = toParsed ? threatPins(next.grid) : [];
+  const captureBalance = toParsed
+    ? threatExchange(next.grid, toParsed.file, toParsed.rank, moverKind, opp, pinsAfter, 8).balance
+    : 0;
+  const safe = captureBalance <= 0;
   let text = '';
+  let mentionsKing = false;
   if (captured) {
-    text = kind === 'p' ? `pawn takes the ${captured} on ${toSq}` : `takes the ${captured} on ${toSq}`;
+    const won = !promo && THREAT_VALUE[capturedKind] >= 3 && THREAT_VALUE[capturedKind] - captureBalance > 0;
+    if (kind === 'p') text = won ? `pawn wins the ${captured} on ${toSq}` : `pawn takes the ${captured} on ${toSq}`;
+    else text = won ? `wins the ${captured} on ${toSq}` : `takes the ${captured} on ${toSq}`;
     if (promo) text += ` and promotes to a ${promo}`;
   } else if (promo) {
     text = `promotes a pawn to a ${promo}`;
   } else if (Number.isFinite(opts.mateIn) && opts.mateIn > 0) {
     text = `forces mate in ${opts.mateIn}`;
-  } else if (kind === 'p') {
-    text = `advances the pawn to ${toSq}`;
-  } else if (kind === 'k') {
-    text = `moves the king to ${toSq}`;
-  } else if (kind === 'n' || kind === 'b') {
-    text = `develops the ${names[kind]} to ${toSq}`;
-  } else {
-    text = `moves the ${names[kind]} to ${toSq}`;
+  } else if (toParsed && mover) {
+    const targets = explainTargets(next.grid, toParsed.file, toParsed.rank, mover);
+    const forkTargets = targets.filter((t) => t.kind === 'k' || t.value >= 3);
+    const pin = pinsAfter
+      .filter((p) => p.pinner.file === toParsed.file && p.pinner.rank === toParsed.rank)
+      .sort((a, b) => Number(b.absolute) - Number(a.absolute))[0];
+    if (forkTargets.length >= 2 && safe) {
+      const a = forkTargets[0];
+      const b = forkTargets[1];
+      mentionsKing = a.kind === 'k' || b.kind === 'k';
+      if (a.kind === 'k') text = `forks the king and the ${b.name}`;
+      else if (a.name === b.name) text = `forks the two ${explainPlural(a.name)}`;
+      else text = `forks the ${a.name} and the ${b.name}`;
+    } else if (pin) {
+      const pinnedPiece = next.grid[pin.pinned.rank][pin.pinned.file];
+      const behind = next.grid[pin.target.rank][pin.target.file];
+      const pinnedName = THREAT_NAME[String(pinnedPiece || '').toLowerCase()] || 'piece';
+      const behindName = pin.absolute ? 'king' : (THREAT_NAME[String(behind || '').toLowerCase()] || 'piece');
+      text = `pins the ${pinnedName} to the ${behindName}`;
+    } else {
+      const side = threatColor(move.piece);
+      const before = hangingPieces(fen, side);
+      const wasHanging = before.some((row) => row.square === fromSq);
+      if (wasHanging && safe) {
+        text = `saves the ${names[kind]}`;
+      } else {
+        const defended = before.find((row) => {
+          if (row.square === fromSq) return false;
+          const sq = Chess.parseSquare(row.square);
+          if (!sq) return false;
+          const target = next.grid[sq.rank][sq.file];
+          if (!target || threatColor(target) !== side) return false;
+          if (!explainAttacks(next.grid, toParsed.file, toParsed.rank, mover, sq.file, sq.rank)) return false;
+          const afterBalance = threatExchange(next.grid, sq.file, sq.rank, target.toLowerCase(), opp, pinsAfter, 8).balance;
+          return afterBalance <= 0;
+        });
+        if (defended) text = `defends the ${defended.name} on ${defended.square}`;
+      }
+    }
   }
-  if (check && replies.length > 0) text += ' with check';
+  if (!text) {
+    if (kind === 'p') text = `advances the pawn to ${toSq}`;
+    else if (kind === 'k') text = `moves the king to ${toSq}`;
+    else if (kind === 'n' || kind === 'b') text = `develops the ${names[kind]} to ${toSq}`;
+    else text = `moves the ${names[kind]} to ${toSq}`;
+  }
+  if (check && replies.length > 0 && !mentionsKing) text += ' with check';
   return text;
+}
+
+// How much better the best move is than the second line, in words. The gap is
+// read from the mover's side, the same way the chooser reads it. A forced mate
+// for us is its own answer; a forced mate against us has no confidence to show.
+function moveConfidence(lines) {
+  if (!Array.isArray(lines) || lines.length < 2) return null;
+  const top = lines[0];
+  const second = lines[1];
+  if (!top || !second || !top.bestUci || !second.bestUci) return null;
+  const topMate = top.mateIn !== null && top.mateIn !== undefined ? Number(top.mateIn) : null;
+  const secondMate = second.mateIn !== null && second.mateIn !== undefined ? Number(second.mateIn) : null;
+  if (topMate !== null && Number.isFinite(topMate)) {
+    return topMate > 0 ? { label: 'forced mate', gap: null, text: `forced mate in ${topMate}` } : null;
+  }
+  if (secondMate !== null && Number.isFinite(secondMate)) {
+    return secondMate < 0 ? { label: 'clear', gap: null, text: 'clear · avoids mate' } : null;
+  }
+  const gap = sideScore(top) - sideScore(second);
+  if (!Number.isFinite(gap)) return null;
+  const pawns = Math.max(0, gap) / 100;
+  const label = gap >= 100 ? 'clear' : gap >= 40 ? 'small edge' : 'close call';
+  return { label, gap, text: `${label} · +${pawns.toFixed(1)} over the second line` };
 }
 
 // Lichess accuracy: the win% curve of the eval before and after the move, the
@@ -10538,6 +10799,15 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .verdict-x{color:var(--dim)}
 .panel[data-theme="paper"] .next[data-state="loading"] .next-name{color:var(--dim)}
 
+/* 1.142: the confidence line under the engine lines. It sits in the Lines
+   card, so Simple and Advanced both show it. */
+.conf{margin:7px 0 0;font:600 10.5px/1.45 var(--font-ui);color:var(--dim-2);overflow-wrap:anywhere}
+.conf[data-state="ready"]{color:var(--ink-2)}
+.conf[data-state="clear"]{color:var(--acc-2)}
+.panel[data-theme="paper"] .conf{color:var(--dim)}
+.panel[data-theme="paper"] .conf[data-state="ready"]{color:var(--ink-2)}
+.panel[data-theme="paper"] .conf[data-state="clear"]{color:var(--acc)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
@@ -10665,6 +10935,7 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
+          <div class="conf" data-el="confidence" data-state="empty" role="status" aria-live="polite">confidence · waiting for a second line</div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
             <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
@@ -10756,6 +11027,8 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Board</span><span class="card-s">drawn on the page</span></div>
           <div class="set"><span class="set-lbl">Board arrows<i>best move and the reply, on the squares</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrows" aria-checked="true" aria-label="Board arrows"></button></span></div>
           <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
+          <div class="set"><span class="set-lbl">Candidate arrows<i>second and third best moves, thinner with their score</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="candidateArrows" aria-checked="true" aria-label="Candidate arrows"></button></span></div>
+          <div class="set"><span class="set-lbl">Arrow scores<i>the score next to each arrow</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrowScores" aria-checked="true" aria-label="Arrow scores"></button></span></div>
           <div class="set"><span class="set-lbl">Threat marks<i>red: your loose piece · gold: theirs · blue: your pin</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="threatMarks" aria-checked="true" aria-label="Threat marks"></button></span></div>
           <div class="set"><span class="set-lbl">Blunder shield<i>no loose move that throws the result</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="blunderShield" aria-checked="true" aria-label="Blunder shield"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
@@ -12957,6 +13230,25 @@ class WraithPanel {
       : `Game quality: ${bands.join(', ')}.`);
   }
 
+  // How much better the best move is than the second line, under the lines it
+  // compares. A missing second line is a waiting line, not a guess.
+  #paintConfidence(conf) {
+    const box = this.el.confidence;
+    if (!box) return;
+    const text = conf && typeof conf.text === 'string' ? conf.text : '';
+    if (!text) {
+      box.textContent = 'confidence · waiting for a second line';
+      box.dataset.state = 'empty';
+      box.removeAttribute('title');
+      box.setAttribute('aria-label', 'Move confidence: waiting for a second line');
+      return;
+    }
+    box.textContent = text;
+    box.dataset.state = conf.label === 'clear' || conf.label === 'forced mate' ? 'clear' : 'ready';
+    box.title = 'How much better the best move is than the second line. Clear from 1.0, small edge from 0.4, close call below 0.4.';
+    box.setAttribute('aria-label', `Move confidence: ${text}`);
+  }
+
   // Accuracy for both sides from the lichess win% curve. Null is a missing
   // sample, not zero: a game with no measured pair shows a dash.
   #paintAccuracy(acc) {
@@ -13383,6 +13675,7 @@ class WraithPanel {
 
     this.#paintVerdict(top, engineOffline, v);
     this.#paintExplain(v, top, engineOffline);
+    this.#paintConfidence(v.confidence);
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);
@@ -15509,8 +15802,25 @@ const statusMemo = {
   // Undefined, not null: openingFor() returns null when there is no repertoire,
   // and the first call must still fill the cache.
   openingSrc: undefined,
-  opening: null
+  opening: null,
+  explainKey: '',
+  explain: ''
 };
+
+// The move line runs the tactic read (pins, exchange search, hanging pieces),
+// so it is kept by the position and the move it explains, not recomputed on
+// every engine info line.
+function statusExplain(snap, line) {
+  if (!snap || !line || typeof line.bestUci !== 'string' || !line.bestUci) return '';
+  const fen = String(snap.fen || '');
+  const mateIn = line.mateIn === null || line.mateIn === undefined ? '' : String(line.mateIn);
+  const key = `${fen}|${line.bestUci}|${mateIn}`;
+  if (key !== statusMemo.explainKey) {
+    statusMemo.explainKey = key;
+    statusMemo.explain = explainBestMove(fen, line.bestUci, { mateIn: line.mateIn });
+  }
+  return statusMemo.explain;
+}
 
 function statusThreats(snap, side) {
   const fen = snap && snap.fen ? String(snap.fen) : '';
@@ -15592,9 +15902,13 @@ function statusView() {
     // exact board exists. The panel falls back to its idle copy on empty.
     explain: state.analysis && snap && state.analysis.fen === snap.fen
       && state.analysis.lines && state.analysis.lines[0]
-      ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
-        { mateIn: state.analysis.lines[0].mateIn })
+      ? statusExplain(snap, state.analysis.lines[0])
       : '',
+    // How much better the best move is than the second line, under the lines.
+    confidence: state.analysis && snap && state.analysis.fen === snap.fen
+      && state.analysis.lines
+      ? moveConfidence(state.analysis.lines)
+      : null,
     openingBook: statusOpeningBook(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
@@ -15701,7 +16015,9 @@ function refreshPanel() {
       cfg.arrows,
       cfg.replyArrow !== false,
       view.threats,
-      cfg.threatMarks !== false
+      cfg.threatMarks !== false,
+      cfg.candidateArrows !== false,
+      cfg.arrowScores !== false
     );
   }
 }

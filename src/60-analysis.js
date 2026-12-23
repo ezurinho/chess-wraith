@@ -525,8 +525,71 @@ function computeDelay(cfg, opts = {}) {
   return Math.round(clamp(ms, 250, 9000));
 }
 
+// Does the piece on (fromFile, fromRank) attack (toFile, toRank)? Sliders walk
+// the ray and stop at the first piece; the target square itself may hold the
+// piece being attacked.
+function explainAttacks(grid, fromFile, fromRank, piece, toFile, toRank) {
+  if (!grid || !piece) return false;
+  if (toFile < 0 || toFile > 7 || toRank < 0 || toRank > 7) return false;
+  const df = toFile - fromFile;
+  const dr = toRank - fromRank;
+  if (!df && !dr) return false;
+  const kind = piece.toLowerCase();
+  const color = threatColor(piece);
+  if (kind === 'p') return dr === (color === 'w' ? 1 : -1) && Math.abs(df) === 1;
+  if (kind === 'n') return (Math.abs(df) === 1 && Math.abs(dr) === 2) || (Math.abs(df) === 2 && Math.abs(dr) === 1);
+  if (kind === 'k') return Math.max(Math.abs(df), Math.abs(dr)) === 1;
+  const diagonal = Math.abs(df) === Math.abs(dr);
+  const straight = df === 0 || dr === 0;
+  if (kind === 'b' && !diagonal) return false;
+  if (kind === 'r' && !straight) return false;
+  if (kind === 'q' && !diagonal && !straight) return false;
+  const stepF = Math.sign(df);
+  const stepR = Math.sign(dr);
+  let f = fromFile + stepF;
+  let r = fromRank + stepR;
+  while (f !== toFile || r !== toRank) {
+    if (grid[r][f]) return false;
+    f += stepF;
+    r += stepR;
+  }
+  return true;
+}
+
+// Enemy pieces the moved piece attacks from its new square, worth the most
+// first. The king counts as the biggest target: a check is half of a fork.
+function explainTargets(grid, file, rank, piece) {
+  if (!grid || !piece) return [];
+  const color = threatColor(piece);
+  const out = [];
+  for (let r = 0; r < 8; r += 1) {
+    for (let f = 0; f < 8; f += 1) {
+      const target = grid[r][f];
+      if (!target || threatColor(target) === color) continue;
+      if (!explainAttacks(grid, file, rank, piece, f, r)) continue;
+      const kind = target.toLowerCase();
+      out.push({
+        file: f,
+        rank: r,
+        kind,
+        name: THREAT_NAME[kind],
+        value: kind === 'k' ? 100 : THREAT_VALUE[kind],
+        square: threatSquare(f, r)
+      });
+    }
+  }
+  return out.sort((a, b) => b.value - a.value || a.file - b.file || a.rank - b.rank);
+}
+
+function explainPlural(name) {
+  return name === 'bishop' ? 'bishops' : `${name}s`;
+}
+
 // A move, said in words: the verdict box gives a number, and a number does not
-// tell a player what the arrow means. Pure over FEN + UCI, no engine call.
+// tell a player what the arrow means. Pure over FEN + UCI, no engine call. The
+// tactic reads stay quiet when they cannot be sure: a fork only counts when
+// the forking piece is not lost, a capture only says "wins" when the material
+// stays won, and a defence only names a piece that was really hanging before.
 function explainBestMove(fen, uci, opts = {}) {
   if (typeof Chess === 'undefined' || typeof uci !== 'string' || uci.length < 4) return '';
   let state = null;
@@ -544,6 +607,7 @@ function explainBestMove(fen, uci, opts = {}) {
   const kind = move.piece.toLowerCase();
   const next = move.nextState;
   const toSq = uci.slice(2, 4);
+  const fromSq = uci.slice(0, 2);
   let replies = [];
   let check = false;
   try {
@@ -554,27 +618,100 @@ function explainBestMove(fen, uci, opts = {}) {
   }
   if (next.isCastling) return move.toFile === 6 ? 'castles kingside' : 'castles queenside';
   if (check && replies.length === 0) return 'checkmate';
-  const captured = next.capturedPiece ? names[String(next.capturedPiece).toLowerCase()] : '';
+  const capturedKind = next.capturedPiece ? String(next.capturedPiece).toLowerCase() : '';
+  const captured = capturedKind ? names[capturedKind] : '';
   const promo = move.promotion ? names[move.promotion] : '';
+  const toParsed = Chess.parseSquare(toSq);
+  const mover = toParsed ? next.grid[toParsed.rank][toParsed.file] : null;
+  const moverKind = mover ? mover.toLowerCase() : kind;
+  const opp = mover ? (threatColor(mover) === 'w' ? 'b' : 'w') : (next.turn === 'w' ? 'b' : 'w');
+  const pinsAfter = toParsed ? threatPins(next.grid) : [];
+  const captureBalance = toParsed
+    ? threatExchange(next.grid, toParsed.file, toParsed.rank, moverKind, opp, pinsAfter, 8).balance
+    : 0;
+  const safe = captureBalance <= 0;
   let text = '';
+  let mentionsKing = false;
   if (captured) {
-    text = kind === 'p' ? `pawn takes the ${captured} on ${toSq}` : `takes the ${captured} on ${toSq}`;
+    const won = !promo && THREAT_VALUE[capturedKind] >= 3 && THREAT_VALUE[capturedKind] - captureBalance > 0;
+    if (kind === 'p') text = won ? `pawn wins the ${captured} on ${toSq}` : `pawn takes the ${captured} on ${toSq}`;
+    else text = won ? `wins the ${captured} on ${toSq}` : `takes the ${captured} on ${toSq}`;
     if (promo) text += ` and promotes to a ${promo}`;
   } else if (promo) {
     text = `promotes a pawn to a ${promo}`;
   } else if (Number.isFinite(opts.mateIn) && opts.mateIn > 0) {
     text = `forces mate in ${opts.mateIn}`;
-  } else if (kind === 'p') {
-    text = `advances the pawn to ${toSq}`;
-  } else if (kind === 'k') {
-    text = `moves the king to ${toSq}`;
-  } else if (kind === 'n' || kind === 'b') {
-    text = `develops the ${names[kind]} to ${toSq}`;
-  } else {
-    text = `moves the ${names[kind]} to ${toSq}`;
+  } else if (toParsed && mover) {
+    const targets = explainTargets(next.grid, toParsed.file, toParsed.rank, mover);
+    const forkTargets = targets.filter((t) => t.kind === 'k' || t.value >= 3);
+    const pin = pinsAfter
+      .filter((p) => p.pinner.file === toParsed.file && p.pinner.rank === toParsed.rank)
+      .sort((a, b) => Number(b.absolute) - Number(a.absolute))[0];
+    if (forkTargets.length >= 2 && safe) {
+      const a = forkTargets[0];
+      const b = forkTargets[1];
+      mentionsKing = a.kind === 'k' || b.kind === 'k';
+      if (a.kind === 'k') text = `forks the king and the ${b.name}`;
+      else if (a.name === b.name) text = `forks the two ${explainPlural(a.name)}`;
+      else text = `forks the ${a.name} and the ${b.name}`;
+    } else if (pin) {
+      const pinnedPiece = next.grid[pin.pinned.rank][pin.pinned.file];
+      const behind = next.grid[pin.target.rank][pin.target.file];
+      const pinnedName = THREAT_NAME[String(pinnedPiece || '').toLowerCase()] || 'piece';
+      const behindName = pin.absolute ? 'king' : (THREAT_NAME[String(behind || '').toLowerCase()] || 'piece');
+      text = `pins the ${pinnedName} to the ${behindName}`;
+    } else {
+      const side = threatColor(move.piece);
+      const before = hangingPieces(fen, side);
+      const wasHanging = before.some((row) => row.square === fromSq);
+      if (wasHanging && safe) {
+        text = `saves the ${names[kind]}`;
+      } else {
+        const defended = before.find((row) => {
+          if (row.square === fromSq) return false;
+          const sq = Chess.parseSquare(row.square);
+          if (!sq) return false;
+          const target = next.grid[sq.rank][sq.file];
+          if (!target || threatColor(target) !== side) return false;
+          if (!explainAttacks(next.grid, toParsed.file, toParsed.rank, mover, sq.file, sq.rank)) return false;
+          const afterBalance = threatExchange(next.grid, sq.file, sq.rank, target.toLowerCase(), opp, pinsAfter, 8).balance;
+          return afterBalance <= 0;
+        });
+        if (defended) text = `defends the ${defended.name} on ${defended.square}`;
+      }
+    }
   }
-  if (check && replies.length > 0) text += ' with check';
+  if (!text) {
+    if (kind === 'p') text = `advances the pawn to ${toSq}`;
+    else if (kind === 'k') text = `moves the king to ${toSq}`;
+    else if (kind === 'n' || kind === 'b') text = `develops the ${names[kind]} to ${toSq}`;
+    else text = `moves the ${names[kind]} to ${toSq}`;
+  }
+  if (check && replies.length > 0 && !mentionsKing) text += ' with check';
   return text;
+}
+
+// How much better the best move is than the second line, in words. The gap is
+// read from the mover's side, the same way the chooser reads it. A forced mate
+// for us is its own answer; a forced mate against us has no confidence to show.
+function moveConfidence(lines) {
+  if (!Array.isArray(lines) || lines.length < 2) return null;
+  const top = lines[0];
+  const second = lines[1];
+  if (!top || !second || !top.bestUci || !second.bestUci) return null;
+  const topMate = top.mateIn !== null && top.mateIn !== undefined ? Number(top.mateIn) : null;
+  const secondMate = second.mateIn !== null && second.mateIn !== undefined ? Number(second.mateIn) : null;
+  if (topMate !== null && Number.isFinite(topMate)) {
+    return topMate > 0 ? { label: 'forced mate', gap: null, text: `forced mate in ${topMate}` } : null;
+  }
+  if (secondMate !== null && Number.isFinite(secondMate)) {
+    return secondMate < 0 ? { label: 'clear', gap: null, text: 'clear · avoids mate' } : null;
+  }
+  const gap = sideScore(top) - sideScore(second);
+  if (!Number.isFinite(gap)) return null;
+  const pawns = Math.max(0, gap) / 100;
+  const label = gap >= 100 ? 'clear' : gap >= 40 ? 'small edge' : 'close call';
+  return { label, gap, text: `${label} · +${pawns.toFixed(1)} over the second line` };
 }
 
 // Lichess accuracy: the win% curve of the eval before and after the move, the

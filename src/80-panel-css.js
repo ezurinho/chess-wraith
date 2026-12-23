@@ -1098,6 +1098,15 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .verdict-x{color:var(--dim)}
 .panel[data-theme="paper"] .next[data-state="loading"] .next-name{color:var(--dim)}
 
+/* 1.142: the confidence line under the engine lines. It sits in the Lines
+   card, so Simple and Advanced both show it. */
+.conf{margin:7px 0 0;font:600 10.5px/1.45 var(--font-ui);color:var(--dim-2);overflow-wrap:anywhere}
+.conf[data-state="ready"]{color:var(--ink-2)}
+.conf[data-state="clear"]{color:var(--acc-2)}
+.panel[data-theme="paper"] .conf{color:var(--dim)}
+.panel[data-theme="paper"] .conf[data-state="ready"]{color:var(--ink-2)}
+.panel[data-theme="paper"] .conf[data-state="clear"]{color:var(--acc)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){

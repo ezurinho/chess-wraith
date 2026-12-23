@@ -542,11 +542,12 @@ check('a reload brings back the saved view, skin and corner', async (page) => {
 check('the resize handle drags the panel in both directions and saves it', async (page) => {
   // The panel can be nearly as tall as the window; give the drag enough room
   // to grow in both directions without touching the screen edge. The Tune
-  // card grew with the Session controls, the threat marks switch and the
-  // header mode bar, so the window grows with it: the panel auto height is
-  // about 1680 px and the drag adds 80 px, which needs a viewport taller than
-  // 1760 (it clamped at vh - 32 and only moved 8 px).
-  await page.viewport(1600, 1760);
+  // card grew with the Session controls, the threat marks switch, the header
+  // mode bar and the candidate arrow switches, so the window grows with it:
+  // the panel auto height is about 1725 px and the drag adds 80 px, which
+  // needs a viewport taller than 1880 (it clamped at vh - 32 and only moved
+  // 3 px).
+  await page.viewport(1600, 1880);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
@@ -584,7 +585,7 @@ check('the saved size comes back on reload and double-click fits it again', asyn
   // The saved height only fits a screen of the same size: reload at the tall
   // viewport the drag used, or the boot clamp correctly shrinks it to the
   // headless window and the style no longer matches the saved number.
-  await page.viewport(1600, 1760);
+  await page.viewport(1600, 1880);
   const savedBefore = await page.saved();
   assert.equal(Number.isInteger(savedBefore.panelW), true, 'the width was saved to restore');
   assert.equal(Number.isInteger(savedBefore.panelH), true, 'and the height');
@@ -4252,6 +4253,203 @@ check('round 141: the RGB speed sets the hue cycle and the chips fit 328 px', as
   assert.equal(toggled.advanced.saved, 'advanced', 'the choice is saved');
   assert.equal(toggled.simple.mode, 'simple', 'the second click returns to simple');
   assert.equal(toggled.simple.saved, 'simple', 'and saves it again');
+  await page.resetViewport();
+});
+
+check('round 142: candidate arrows, score pills, tactic line and confidence paint', async (page) => {
+  // The round 141 check seeded a 328 px panel; put the panel back to its auto
+  // size and corner so the wide renders show the normal panel.
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  const setup = `(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const pieces = [['br', '38'], ['bk', '58'], ['wn', '25'], ['wk', '51']];
+    for (const el of [...board.querySelectorAll('.piece')]) el.remove();
+    for (const [code, sq] of pieces) {
+      const el = document.createElement('div');
+      el.className = 'piece ' + code + ' square-' + sq;
+      const file = Number(sq[0]) - 1;
+      const rank = Number(sq[1]);
+      el.style.left = (file * 12.5) + '%';
+      el.style.top = ((8 - rank) * 12.5) + '%';
+      board.appendChild(el);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const fen = ChessWraith.state.snapshot && ChessWraith.state.snapshot.fen;
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = {
+      fen,
+      lines: [
+        { bestUci: 'b5d6', bestSan: 'Nd6+', pv: ['b5d6', 'e8d8'], whiteCp: 140, whiteMate: null, scoreCp: 140, evalText: '+1.40', depth: 14 },
+        { bestUci: 'b5a3', bestSan: 'Na3', pv: ['b5a3'], whiteCp: 20, whiteMate: null, scoreCp: 20, evalText: '+0.20', depth: 14 },
+        { bestUci: 'b5c3', bestSan: 'Nc3', pv: ['b5c3'], whiteCp: 10, whiteMate: null, scoreCp: 10, evalText: '+0.10', depth: 14 }
+      ]
+    };
+    ChessWraith.refresh();
+    return fen;
+  })()`;
+  await page.viewport(1440, 900);
+  const fen = await page.evaluate(setup);
+  assert.match(fen, /^2r1k3\/8\/8\/1N6\/8\/8\/8\/4K3 w /, 'the fixture board reads as the fork position');
+  const wide = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const board = document.querySelector('wc-chess-board');
+    const svg = board.querySelector('svg[data-cw-overlay]');
+    const labels = svg ? [...svg.querySelectorAll('[data-cw-label]')] : [];
+    const rects = labels.map((g) => {
+      const r = g.querySelector('rect');
+      const x = Number(r.getAttribute('x'));
+      const y = Number(r.getAttribute('y'));
+      const w = Number(r.getAttribute('width'));
+      const h = Number(r.getAttribute('height'));
+      return { x, y, w, h, inside: x >= 0 && y >= 0 && x + w <= 8 && y + h <= 8 };
+    });
+    const conf = p.el.confidence;
+    const confBox = conf.getBoundingClientRect();
+    const views = p.el.verdict.closest('.views');
+    const cand = p.panel.querySelector('[data-toggle="candidateArrows"]');
+    const scores = p.panel.querySelector('[data-toggle="arrowScores"]');
+    return {
+      arrows: svg ? svg.querySelectorAll('[data-cw-arrow]').length : 0,
+      labels: labels.map((g) => g.getAttribute('data-cw-label') + ':' + g.getAttribute('data-score')),
+      rects,
+      explain: p.el.explain.textContent,
+      conf: conf.textContent,
+      confState: conf.dataset.state,
+      confTitle: conf.title,
+      confFits: conf.scrollWidth <= conf.clientWidth + 1,
+      confInside: confBox.right <= p.panel.getBoundingClientRect().right + 0.5,
+      overflow: views.scrollWidth - views.clientWidth,
+      swCand: cand ? cand.getAttribute('aria-checked') : null,
+      swScores: scores ? scores.getAttribute('aria-checked') : null
+    };
+  })()`);
+  assert.equal(wide.arrows, 8, 'best, reply, second and third arrows');
+  assert.deepEqual(wide.labels, ['best:+1.4', 'second:+0.2', 'third:+0.1']);
+  assert.ok(wide.rects.every((r) => r.inside), 'every pill stays on the board');
+  assert.equal(wide.explain, 'forks the king and the rook');
+  assert.equal(wide.conf, 'clear · +1.2 over the second line');
+  assert.equal(wide.confState, 'clear');
+  assert.match(wide.confTitle, /Clear from 1\.0/);
+  assert.equal(wide.confFits, true, 'the confidence line fits the panel');
+  assert.ok(wide.confInside, 'the confidence line stays inside the panel');
+  assert.ok(wide.overflow <= 1, `no horizontal overflow at 1440: ${wide.overflow}`);
+  assert.equal(wide.swCand, 'true');
+  assert.equal(wide.swScores, 'true');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'arrows-1440x900.png'));
+  }
+  await page.viewport(1920, 1080);
+  await page.evaluate(setup);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'arrows-1920x1080.png'));
+  }
+
+  const toggled = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const board = document.querySelector('wc-chess-board');
+    const cand = p.panel.querySelector('[data-toggle="candidateArrows"]');
+    const scores = p.panel.querySelector('[data-toggle="arrowScores"]');
+    cand.click();
+    const off = {
+      arrows: board.querySelectorAll('[data-cw-arrow]').length,
+      labels: board.querySelectorAll('[data-cw-label]').length,
+      cfg: ChessWraith.config.candidateArrows
+    };
+    cand.click();
+    scores.click();
+    const noScores = {
+      arrows: board.querySelectorAll('[data-cw-arrow]').length,
+      labels: board.querySelectorAll('[data-cw-label]').length,
+      cfg: ChessWraith.config.arrowScores
+    };
+    scores.click();
+    return { off, noScores };
+  })()`);
+  assert.equal(toggled.off.cfg, false);
+  assert.equal(toggled.off.arrows, 4, 'candidates off leaves best and reply');
+  assert.equal(toggled.off.labels, 1, 'only the best pill stays');
+  assert.equal(toggled.noScores.cfg, false);
+  assert.equal(toggled.noScores.arrows, 8, 'scores off keeps the arrows');
+  assert.equal(toggled.noScores.labels, 0, 'and drops the pills');
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const pieces = [['br', '38'], ['bk', '58'], ['wn', '25'], ['wk', '51']];
+    for (const el of [...board.querySelectorAll('.piece')]) el.remove();
+    for (const [code, sq] of pieces) {
+      const el = document.createElement('div');
+      el.className = 'piece ' + code + ' square-' + sq;
+      const file = Number(sq[0]) - 1;
+      const rank = Number(sq[1]);
+      el.style.left = (file * 12.5) + '%';
+      el.style.top = ((8 - rank) * 12.5) + '%';
+      board.appendChild(el);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const fen = ChessWraith.state.snapshot && ChessWraith.state.snapshot.fen;
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = {
+      fen,
+      lines: [
+        { bestUci: 'b5d6', bestSan: 'Nd6+', pv: ['b5d6', 'e8d8'], whiteCp: 140, whiteMate: null, scoreCp: 140, evalText: '+1.40', depth: 14 },
+        { bestUci: 'b5a3', bestSan: 'Na3', pv: ['b5a3'], whiteCp: 20, whiteMate: null, scoreCp: 20, evalText: '+0.20', depth: 14 },
+        { bestUci: 'b5c3', bestSan: 'Nc3', pv: ['b5c3'], whiteCp: 10, whiteMate: null, scoreCp: 10, evalText: '+0.10', depth: 14 }
+      ]
+    };
+    ChessWraith.refresh();
+    const conf = p.el.confidence;
+    const box = conf.getBoundingClientRect();
+    const panel = p.panel.getBoundingClientRect();
+    const views = p.el.verdict.closest('.views');
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      visible: getComputedStyle(conf).display !== 'none',
+      text: conf.textContent,
+      fits: conf.scrollWidth <= conf.clientWidth + 1,
+      inside: box.right <= panel.right + 0.5,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'simple');
+  assert.equal(narrow.visible, true, 'Simple keeps the confidence line');
+  assert.equal(narrow.text, 'clear · +1.2 over the second line');
+  assert.equal(narrow.fits, true, 'the confidence line fits 328 px');
+  assert.ok(narrow.inside, 'the confidence line stays inside the panel');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
   await page.resetViewport();
 });
 
