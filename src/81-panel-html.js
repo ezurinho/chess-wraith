@@ -470,6 +470,17 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyDrills" title="Copy the drill queue as a plain-text checklist">copy plan</button>
           </div>
         </div>
+        <div class="card retry-card">
+          <div class="card-h"><span class="card-t">Retry</span><span class="card-s" data-el="retrySamples">your mistakes</span></div>
+          <div class="spread-cap"><span>puzzles from your games</span><b data-el="retrySummary">–</b></div>
+          <div class="retry-prompt" data-el="retryPrompt">–</div>
+          <div class="retry-board" data-el="retryBoard" role="group" aria-label="Retry board" hidden></div>
+          <div class="retry-msg" data-el="retryMsg" aria-live="polite"></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="retryShow" title="Show the best move and why">show answer</button>
+            <button class="act" type="button" data-el="retryNext" title="Skip to the next puzzle">next</button>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Clean games</span><span class="card-s" data-el="cleanSamples">reviewed games</span></div>
           <div class="spread-cap"><span>blunder-free streak</span><b data-el="cleanSummary">–</b></div>
