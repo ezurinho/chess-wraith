@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 97 files | 736 tests in 97 files (most of them boot the whole script) |
+| Tests | 98 files | 740 tests in 98 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1310,3 +1310,46 @@ plan. 1.145.0 adds:
   blunder · -200 cp`), the board, the message line and `show answer` / `next`;
   the Game review card's flagged rows get a small `retry` button that opens
   the same puzzle in Stats.
+
+## Threat check, the last look before every move (2026-12-23)
+
+Read FlawChess (open source, 2026), chess.utilarium.app "Spot the threat",
+Chessyo "Blunder Check", Chessage "What's the Threat?", OptiChess "Chess
+blunder trainer", Chessworld "Blunder Check Trainer", Chessalyz Blunder
+Prevention Trainer, Sweatpantslife/chesser and the Audit Chess comparison
+before 1.146.0 (links in `docs/research/round-1.146.0.md`). All of them build
+the same habit: before you move, ask what the opponent threatens. The Game
+review card gave the plain reason for each flagged move, the Retry card
+replayed the position before your own flagged move, and the Threats card
+named the loose pieces on the live board, but nothing drilled the question.
+
+1.146.0 adds:
+
+- `threatCheck(fen, side)` in `src/60-analysis.js`: what the opponent
+  threatens in the position where `side` is to move. It reads mate in one
+  first (the opponent's legal moves, one that leaves you in check with no
+  legal reply), then the opponent's best capture on your side from
+  `threatCapture` (the attacker square and the loose piece square). It returns
+  `{ kind: 'mate' | 'capture' | 'none' | 'check' }` or `null` when the FEN
+  cannot be read. A position where you are in check is not a last-look
+  position and stays out of the drill.
+- `reportThreatPuzzles(list, limit)` in `src/62-report.js` takes the same
+  flagged moves as the Retry puzzles and adds each `threat`.
+  `reportThreatQueue(puzzles, state, now)` reuses the drill queue's schedule
+  (1, 3, 7, 14 and 30 days on a solve; show answer resets to due now and
+  counts a lapse) and saves per account under
+  `chess-wraith-settings-v1:threat:<account>`; `drillStateKeyFor`,
+  `readDrillStateKey` and `saveDrillStateKey` are shared with the Retry card.
+- The **Threat check** card in Stats shows `N due · M scheduled`, the prompt
+  (`what does the opponent threaten? · 3…`), the small 8x8 board with the
+  position before your flagged move (flipped for black), the message line and
+  three buttons: `no threat`, `show answer` and `next`. Click the opponent's
+  attacker piece, then its target square (legal targets are marked with a
+  dot), or press `no threat` when nothing is hanging. The answer squares turn
+  green; a wrong move reads `not the threat · try again (1 wrong)` and a wrong
+  `no threat` reads `there is a threat · try again (1 wrong)`. A solved
+  capture reads `right! the rook on a8 threatens the rook on a1` and
+  `solved · the rook on a1 is hanging`; a mate reads `right! the rook on e8
+  mates on e1` and `solved · mate in 1`; a quiet position reads `right!
+  nothing is hanging`. The Retry and Threat check cards draw through one
+  `#paintMiniBoard` helper.

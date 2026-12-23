@@ -1333,6 +1333,49 @@ function threatCapture(fen, side) {
   };
 }
 
+// What the opponent threatens in this position, for the threat check card:
+// mate in one when they have it, else their best capture on your side of the
+// board. `none` when nothing is hanging, `check` when you are in check (not a
+// last-look position), null when the FEN cannot be read.
+function threatCheck(fen, side) {
+  if (typeof Chess === 'undefined') return null;
+  const text = String(fen || '').trim();
+  if (!text) return null;
+  const state = Chess.parseFen(text);
+  if (!state) return null;
+  const mine = side === 'b' ? 'b' : 'w';
+  const theirs = mine === 'w' ? 'b' : 'w';
+  if (Chess.isKingInCheck(state.grid, state.turn)) return { kind: 'check' };
+  const opp = { ...state, turn: theirs, ep: '-' };
+  const replies = Chess.generateLegalMoves(opp);
+  for (const reply of replies) {
+    const after = reply.nextState;
+    if (!Chess.isKingInCheck(after.grid, after.turn)) continue;
+    if (Chess.generateLegalMoves(after).length === 0) {
+      return {
+        kind: 'mate',
+        from: Chess.squareName(reply.fromFile, reply.fromRank),
+        to: Chess.squareName(reply.toFile, reply.toRank),
+        piece: THREAT_NAME[String(reply.piece).toLowerCase()],
+        target: 'king',
+        loss: 0
+      };
+    }
+  }
+  const cap = threatCapture(fen, mine);
+  if (!cap) return { kind: 'none' };
+  const sq = Chess.parseSquare(cap.from);
+  const attacker = state.grid[sq.rank][sq.file];
+  return {
+    kind: 'capture',
+    from: cap.from,
+    to: cap.square,
+    piece: THREAT_NAME[String(attacker).toLowerCase()],
+    target: cap.name,
+    loss: cap.loss
+  };
+}
+
 // Your pieces that are pinned: they cannot move off the line without losing the
 // piece behind them. Absolute pins (to the king) come first.
 function pinnedPieces(fen, side, limit = 3) {

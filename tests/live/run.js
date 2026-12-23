@@ -5185,6 +5185,224 @@ check('round 145: the Retry card replays a flagged move and saves the schedule',
   await page.resetViewport();
 });
 
+check('round 146: the Threat check card finds the threat and saves the schedule', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const ask = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    for (const key of Object.keys(localStorage)) {
+      if (key.includes(':threat:')) localStorage.removeItem(key);
+    }
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Ra2', loss: 150, label: 'blunder', best: 'Rxa8', why: 'leaves the rook on a1 hanging',
+        fen: 'r3k3/8/8/8/8/8/8/R3K3 w - - 0 1', uci: 'a1a2', bestUci: 'a1a8'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'd4', at: ${AT_B}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', best: 'e4', why: 'leaves the pawn on e3 hanging',
+        fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'g3', at: ${AT_C}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Kh1', loss: 80, label: 'mistake', best: 'Re1', why: 'allows mate in 1',
+        fen: '4r1k1/8/8/8/8/8/5PPP/6K1 w - - 0 1', uci: 'g1h1', bestUci: 'g1f1'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const cells = () => [...el.threatBoard.querySelectorAll('.retry-cell')];
+    const first = {
+      samples: el.threatSamples.textContent,
+      summary: el.threatSummary.textContent,
+      prompt: el.threatPrompt.textContent,
+      msg: el.threatMsg.textContent,
+      hidden: el.threatBoard.hidden,
+      cells: cells().length,
+      firstSq: cells()[0].dataset.sq,
+      noDisabled: el.threatNo.disabled,
+      showDisabled: el.threatShow.disabled
+    };
+    el.threatBoard.querySelector('.retry-cell[data-sq="a8"]').click();
+    const selected = {
+      sel: el.threatBoard.querySelector('.retry-cell[data-sq="a8"]').classList.contains('sel'),
+      targets: [...el.threatBoard.querySelectorAll('.retry-cell.target')].map((node) => node.dataset.sq).sort()
+    };
+    const card = el.threatBoard.closest('.card');
+    const views = el.threatBoard.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { first, selected };
+  })()`);
+  assert.equal(ask.first.samples, '3 due · 0 scheduled');
+  assert.equal(ask.first.summary, '3 due now');
+  assert.equal(ask.first.prompt, 'what does the opponent threaten? · 3.');
+  assert.equal(ask.first.msg, 'click the attacker, then its target · or no threat');
+  assert.equal(ask.first.hidden, false, 'the threat board shows');
+  assert.equal(ask.first.cells, 64, 'the threat board has 64 cells');
+  assert.equal(ask.first.firstSq, 'a8', 'white to move is not flipped');
+  assert.equal(ask.first.noDisabled, false);
+  assert.equal(ask.first.showDisabled, false);
+  assert.equal(ask.selected.sel, true, 'the attacker is selected');
+  assert.deepEqual(ask.selected.targets, ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'b8', 'c8', 'd8'], 'the legal targets are marked');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'threatcheck-1440x900.png'));
+  }
+
+  const solved = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.threatBoard.querySelector('.retry-cell[data-sq="a1"]').click();
+    const capture = {
+      prompt: el.threatPrompt.textContent,
+      msg: el.threatMsg.textContent,
+      cls: el.threatMsg.className,
+      good: [...el.threatBoard.querySelectorAll('.retry-cell.good')].map((node) => node.dataset.sq).sort(),
+      samples: el.threatSamples.textContent,
+      summary: el.threatSummary.textContent,
+      saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:threat:tester') || '{}')
+    };
+    el.threatNext.click();
+    const quiet = { prompt: el.threatPrompt.textContent, msg: el.threatMsg.textContent };
+    el.threatNo.click();
+    const none = {
+      prompt: el.threatPrompt.textContent,
+      msg: el.threatMsg.textContent,
+      cls: el.threatMsg.className,
+      samples: el.threatSamples.textContent
+    };
+    el.threatNext.click();
+    const mateAsk = { prompt: el.threatPrompt.textContent };
+    el.threatBoard.querySelector('.retry-cell[data-sq="e8"]').click();
+    el.threatBoard.querySelector('.retry-cell[data-sq="e1"]').click();
+    const mate = {
+      prompt: el.threatPrompt.textContent,
+      msg: el.threatMsg.textContent,
+      good: [...el.threatBoard.querySelectorAll('.retry-cell.good')].map((node) => node.dataset.sq).sort()
+    };
+    el.threatNext.click();
+    const scheduled = { prompt: el.threatPrompt.textContent };
+    el.threatShow.click();
+    const shown = {
+      prompt: el.threatPrompt.textContent,
+      msg: el.threatMsg.textContent,
+      cls: el.threatMsg.className,
+      good: [...el.threatBoard.querySelectorAll('.retry-cell.good')].map((node) => node.dataset.sq).sort(),
+      samples: el.threatSamples.textContent,
+      saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:threat:tester') || '{}')
+    };
+    const card = el.threatBoard.closest('.card');
+    const views = el.threatBoard.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { capture, quiet, none, mateAsk, mate, scheduled, shown };
+  })()`);
+  assert.equal(solved.capture.prompt, 'right! the rook on a8 threatens the rook on a1');
+  assert.equal(solved.capture.msg, 'solved · the rook on a1 is hanging');
+  assert.equal(solved.capture.cls, 'retry-msg good');
+  assert.deepEqual(solved.capture.good, ['a1', 'a8'], 'the attacker and target squares are green');
+  assert.equal(solved.capture.samples, '2 due · 1 scheduled');
+  assert.equal(solved.capture.summary, '2 due now');
+  assert.equal(solved.capture.saved[`${AT_A}:5:Ra2:150`].box, 1, 'solving advances the box');
+  assert.ok(solved.capture.saved[`${AT_A}:5:Ra2:150`].due > Date.now() + 23 * 3600000, 'and schedules it one day out');
+  assert.equal(solved.quiet.prompt, 'what does the opponent threaten? · 3.');
+  assert.equal(solved.quiet.msg, 'click the attacker, then its target · or no threat');
+  assert.equal(solved.none.prompt, 'right! nothing is hanging');
+  assert.equal(solved.none.msg, 'solved · nothing is hanging');
+  assert.equal(solved.none.cls, 'retry-msg good');
+  assert.equal(solved.none.samples, '1 due · 2 scheduled');
+  assert.equal(solved.mateAsk.prompt, 'what does the opponent threaten? · 3.');
+  assert.equal(solved.mate.prompt, 'right! the rook on e8 mates on e1');
+  assert.equal(solved.mate.msg, 'solved · mate in 1');
+  assert.deepEqual(solved.mate.good, ['e1', 'e8'], 'the mating move squares are green');
+  assert.equal(solved.scheduled.prompt, 'what does the opponent threaten? · 3. · in 1d');
+  assert.equal(solved.shown.prompt, 'the rook on a8 threatens the rook on a1');
+  assert.equal(solved.shown.msg, 'answer shown · the rook on a1 is hanging');
+  assert.equal(solved.shown.cls, 'retry-msg bad');
+  assert.deepEqual(solved.shown.good, ['a1', 'a8'], 'show answer marks the threat');
+  assert.equal(solved.shown.samples, '1 due · 2 scheduled');
+  assert.equal(solved.shown.saved[`${AT_A}:5:Ra2:150`].box, 0, 'show answer resets the box');
+  assert.equal(solved.shown.saved[`${AT_A}:5:Ra2:150`].lapses, 1, 'and counts a lapse');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.threatBoard.closest('.card');
+      const views = p.el.threatBoard.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'threatcheck-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Ra2', loss: 150, label: 'blunder', best: 'Rxa8', why: 'leaves the rook on a1 hanging',
+        fen: 'r3k3/8/8/8/8/8/8/R3K3 w - - 0 1', uci: 'a1a2', bestUci: 'a1a8'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const board = el.threatBoard;
+    const box = board.getBoundingClientRect();
+    const panel = p.panel.getBoundingClientRect();
+    const views = board.closest('.views');
+    const noBox = el.threatNo.getBoundingClientRect();
+    const nextBox = el.threatNext.getBoundingClientRect();
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      cells: board.querySelectorAll('.retry-cell').length,
+      fits: board.scrollWidth <= board.clientWidth + 1,
+      inside: box.right <= panel.right + 0.5,
+      buttonsInside: noBox.left >= panel.left - 0.5 && nextBox.right <= panel.right + 0.5,
+      prompt: el.threatPrompt.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.cells, 64, 'the threat board stays 64 cells at 360 px');
+  assert.equal(narrow.fits, true, 'the threat board fits 328 px');
+  assert.ok(narrow.inside, 'the threat board stays inside the panel');
+  assert.equal(narrow.buttonsInside, true, 'the three buttons stay inside the panel');
+  assert.equal(narrow.prompt, 'what does the opponent threaten? · 3.');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();
