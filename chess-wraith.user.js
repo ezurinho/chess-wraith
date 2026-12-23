@@ -6053,6 +6053,22 @@ function mistakeWhy(fen, uci, bestUci) {
   return '';
 }
 
+// The plain reasons from mistakeWhy fall into a few named themes. The Stats
+// card groups the flagged moves by theme so a repeated habit stands out.
+function mistakeTheme(why) {
+  if (typeof why !== 'string') return null;
+  const text = why.trim();
+  if (!text) return null;
+  if (text === 'allows mate in 1') return { key: 'allow-mate', label: 'allows mate in 1' };
+  if (text === 'misses mate' || /^misses mate in \d+$/.test(text)) return { key: 'miss-mate', label: 'misses mate' };
+  if (text === 'misses the promotion') return { key: 'miss-promo', label: 'misses the promotion' };
+  if (text.startsWith('misses winning the ')) return { key: 'miss-win', label: 'misses a win' };
+  if (text.startsWith('misses the fork on ')) return { key: 'miss-fork', label: 'misses a fork' };
+  if (text.startsWith('misses the pin on ')) return { key: 'miss-pin', label: 'misses a pin' };
+  if (text.startsWith('leaves the ') && text.endsWith(' hanging')) return { key: 'hang', label: 'leaves a piece hanging' };
+  return null;
+}
+
 // How much better the best move is than the second line, in words. The gap is
 // read from the mover's side, the same way the chooser reads it. A forced mate
 // for us is its own answer; a forced mate against us has no confidence to show.
@@ -8497,6 +8513,57 @@ function reportMistakeFeed(list, limit = 6) {
   return rows.slice(0, cap);
 }
 
+// Mistake themes: the flagged moves of the reviewed games grouped by the
+// plain reason stored on each row. A theme row links to the costliest retry
+// puzzle of that theme when one exists in the retry queue.
+function reportMistakeThemes(list) {
+  const map = new Map();
+  let errors = 0;
+  let tagged = 0;
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const seen = new Set();
+    for (const f of review.flagged) {
+      if (!f || typeof f !== 'object') continue;
+      errors += 1;
+      const theme = mistakeTheme(f.why);
+      if (!theme) continue;
+      tagged += 1;
+      const loss = reportCount(f.loss) ?? 0;
+      let row = map.get(theme.key);
+      if (!row) {
+        row = { key: theme.key, label: theme.label, count: 0, loss: 0, games: 0, puzzleId: '' };
+        map.set(theme.key, row);
+      }
+      row.count += 1;
+      row.loss += loss;
+      if (!seen.has(theme.key)) {
+        seen.add(theme.key);
+        row.games += 1;
+      }
+    }
+  }
+  for (const puzzle of reportRetryPuzzles(list)) {
+    const theme = mistakeTheme(puzzle.why);
+    if (!theme) continue;
+    const row = map.get(theme.key);
+    if (row && !row.puzzleId) row.puzzleId = puzzle.id;
+  }
+  const rows = [...map.values()].sort((a, b) => b.count - a.count || b.loss - a.loss || a.label.localeCompare(b.label));
+  const top = rows[0] || null;
+  return {
+    total: errors,
+    tagged,
+    untagged: errors - tagged,
+    rows,
+    label: errors ? `${tagged} tagged · ${errors} error${errors === 1 ? '' : 's'}` : 'no themes yet',
+    detail: errors
+      ? `Plain reason on ${tagged} of ${errors} flagged move${errors === 1 ? '' : 's'}.${top ? ` Most common: ${top.label} (${top.count}).` : ''}`
+      : 'Finish a reviewed game with a flagged move to see the themes.'
+  };
+}
+
 // A spreadsheet copy of the reviewed games only. It keeps the review fields
 // beside the game row so the archive stays readable outside the panel; missing
 // samples are empty cells, and text that starts like a formula is prefixed.
@@ -10639,6 +10706,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .worst-row[aria-current="true"]{background:var(--acc-dim)}
 .worst-row[data-unknown="true"]{cursor:default}
 .worst-row[data-unknown="true"]:hover{background:none;color:var(--dim)}
+.worst-row[data-static="true"]{cursor:default}
+.worst-row[data-static="true"]:hover{background:none;color:var(--dim)}
 .worst-row .wr-main{display:grid;gap:1px;min-width:0}
 .worst-row .wr-head{display:flex;flex-wrap:wrap;gap:2px 6px;align-items:baseline;min-width:0}
 .worst-row .wr-head b{font:600 11px/1.45 var(--font-ui);color:var(--ink-2)}
@@ -11854,6 +11923,11 @@ const PANEL_HTML = `
           <div class="worst-list" data-el="mistakeFeed" aria-label="No marked mistakes yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Mistake themes</span><span class="card-s" data-el="themeSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>what you repeat</span><b data-el="themeSummary">–</b></div>
+          <div class="worst-list" data-el="themeList" aria-label="No mistake themes yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
@@ -12822,6 +12896,76 @@ class WraithPanel {
     box.setAttribute('aria-label', list.length
       ? `Your marked mistakes to review: ${list.slice(0, 3).map((row) => `${row.label} ${row.san}`).join(', ')}`
       : 'No marked mistakes yet');
+  }
+
+  // Mistake themes: the flagged moves of the filter grouped by their plain
+  // reason. A row with a retry puzzle is a button that opens that puzzle in
+  // the Retry card; a row without one is plain text.
+  paintThemes(data) {
+    const d = data || reportMistakeThemes([]);
+    if (this.el.themeSamples) this.el.themeSamples.textContent = d.rows.length ? `${d.rows.length} theme${d.rows.length === 1 ? '' : 's'}` : 'from your reviews';
+    if (this.el.themeSummary) {
+      this.el.themeSummary.textContent = d.total ? d.label : '–';
+      this.el.themeSummary.title = d.detail;
+    }
+    const box = this.el.themeList;
+    if (!box) return;
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const key = JSON.stringify(rows);
+    if (this.themeKey === key) return;
+    this.themeKey = key;
+    const nodes = [];
+    for (const row of rows) {
+      const line = document.createElement(row.puzzleId ? 'button' : 'div');
+      if (row.puzzleId) line.type = 'button';
+      line.className = 'worst-row theme-item';
+      line.dataset.theme = row.key;
+      if (!row.puzzleId) line.dataset.static = 'true';
+      line.title = `${row.label}: ${row.count} flagged move${row.count === 1 ? '' : 's'} over ${row.games} game${row.games === 1 ? '' : 's'}, ${row.loss} centipawns lost.${row.puzzleId ? ' Click to open the worst one in Retry.' : ''}`;
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = row.label;
+      const detail = document.createElement('span');
+      detail.textContent = `${row.games} game${row.games === 1 ? '' : 's'}`;
+      head.append(name, detail);
+      main.appendChild(head);
+      const hint = document.createElement('i');
+      hint.textContent = `${row.count} move${row.count === 1 ? '' : 's'}${row.puzzleId ? ' · click to retry the worst one' : ''}`;
+      main.appendChild(hint);
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = `-${row.loss} cp`;
+      line.append(main, meta);
+      if (row.puzzleId) {
+        line.addEventListener('click', () => {
+          this.retryId = row.puzzleId;
+          this.retryShown = false;
+          this.retrySolved = false;
+          this.retrySelected = '';
+          this.retryMisses = 0;
+          this.retryKey = '';
+          this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+          const card = this.el.retryBoard ? this.el.retryBoard.closest('.card') : null;
+          const views = card ? card.closest('.views') : null;
+          if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+        });
+      }
+      line.setAttribute('aria-label', `${row.label}, ${row.count} flagged move${row.count === 1 ? '' : 's'} over ${row.games} game${row.games === 1 ? '' : 's'}, ${row.loss} centipawns lost${row.puzzleId ? ', click to retry the worst one' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no themes yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', rows.length
+      ? `Mistake themes: ${rows.slice(0, 3).map((row) => `${row.label} ${row.count}`).join(', ')}`
+      : 'No mistake themes yet');
   }
 
   // Next study actions from the filter's own games. Rows with an opening
@@ -15255,6 +15399,7 @@ class WraithPanel {
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
+    this.paintThemes(history ? reportMistakeThemes(filtered) : null);
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
     const drillNow = Date.now();
     this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);

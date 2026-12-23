@@ -454,6 +454,11 @@ const PANEL_HTML = `
           <div class="worst-list" data-el="mistakeFeed" aria-label="No marked mistakes yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Mistake themes</span><span class="card-s" data-el="themeSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>what you repeat</span><b data-el="themeSummary">–</b></div>
+          <div class="worst-list" data-el="themeList" aria-label="No mistake themes yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>

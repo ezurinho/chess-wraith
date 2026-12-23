@@ -861,6 +861,76 @@ class WraithPanel {
       : 'No marked mistakes yet');
   }
 
+  // Mistake themes: the flagged moves of the filter grouped by their plain
+  // reason. A row with a retry puzzle is a button that opens that puzzle in
+  // the Retry card; a row without one is plain text.
+  paintThemes(data) {
+    const d = data || reportMistakeThemes([]);
+    if (this.el.themeSamples) this.el.themeSamples.textContent = d.rows.length ? `${d.rows.length} theme${d.rows.length === 1 ? '' : 's'}` : 'from your reviews';
+    if (this.el.themeSummary) {
+      this.el.themeSummary.textContent = d.total ? d.label : '–';
+      this.el.themeSummary.title = d.detail;
+    }
+    const box = this.el.themeList;
+    if (!box) return;
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const key = JSON.stringify(rows);
+    if (this.themeKey === key) return;
+    this.themeKey = key;
+    const nodes = [];
+    for (const row of rows) {
+      const line = document.createElement(row.puzzleId ? 'button' : 'div');
+      if (row.puzzleId) line.type = 'button';
+      line.className = 'worst-row theme-item';
+      line.dataset.theme = row.key;
+      if (!row.puzzleId) line.dataset.static = 'true';
+      line.title = `${row.label}: ${row.count} flagged move${row.count === 1 ? '' : 's'} over ${row.games} game${row.games === 1 ? '' : 's'}, ${row.loss} centipawns lost.${row.puzzleId ? ' Click to open the worst one in Retry.' : ''}`;
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = row.label;
+      const detail = document.createElement('span');
+      detail.textContent = `${row.games} game${row.games === 1 ? '' : 's'}`;
+      head.append(name, detail);
+      main.appendChild(head);
+      const hint = document.createElement('i');
+      hint.textContent = `${row.count} move${row.count === 1 ? '' : 's'}${row.puzzleId ? ' · click to retry the worst one' : ''}`;
+      main.appendChild(hint);
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = `-${row.loss} cp`;
+      line.append(main, meta);
+      if (row.puzzleId) {
+        line.addEventListener('click', () => {
+          this.retryId = row.puzzleId;
+          this.retryShown = false;
+          this.retrySolved = false;
+          this.retrySelected = '';
+          this.retryMisses = 0;
+          this.retryKey = '';
+          this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+          const card = this.el.retryBoard ? this.el.retryBoard.closest('.card') : null;
+          const views = card ? card.closest('.views') : null;
+          if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+        });
+      }
+      line.setAttribute('aria-label', `${row.label}, ${row.count} flagged move${row.count === 1 ? '' : 's'} over ${row.games} game${row.games === 1 ? '' : 's'}, ${row.loss} centipawns lost${row.puzzleId ? ', click to retry the worst one' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no themes yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', rows.length
+      ? `Mistake themes: ${rows.slice(0, 3).map((row) => `${row.label} ${row.count}`).join(', ')}`
+      : 'No mistake themes yet');
+  }
+
   // Next study actions from the filter's own games. Rows with an opening
   // filter Stats, matching the leak and worst-game rows; the rest are text.
   paintStudyPlan(data, opening) {
@@ -3292,6 +3362,7 @@ class WraithPanel {
     this.paintTimePressure(history ? reportTimePressure(filtered) : null);
     this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
+    this.paintThemes(history ? reportMistakeThemes(filtered) : null);
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
     const drillNow = Date.now();
     this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);

@@ -1779,6 +1779,57 @@ function reportMistakeFeed(list, limit = 6) {
   return rows.slice(0, cap);
 }
 
+// Mistake themes: the flagged moves of the reviewed games grouped by the
+// plain reason stored on each row. A theme row links to the costliest retry
+// puzzle of that theme when one exists in the retry queue.
+function reportMistakeThemes(list) {
+  const map = new Map();
+  let errors = 0;
+  let tagged = 0;
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const seen = new Set();
+    for (const f of review.flagged) {
+      if (!f || typeof f !== 'object') continue;
+      errors += 1;
+      const theme = mistakeTheme(f.why);
+      if (!theme) continue;
+      tagged += 1;
+      const loss = reportCount(f.loss) ?? 0;
+      let row = map.get(theme.key);
+      if (!row) {
+        row = { key: theme.key, label: theme.label, count: 0, loss: 0, games: 0, puzzleId: '' };
+        map.set(theme.key, row);
+      }
+      row.count += 1;
+      row.loss += loss;
+      if (!seen.has(theme.key)) {
+        seen.add(theme.key);
+        row.games += 1;
+      }
+    }
+  }
+  for (const puzzle of reportRetryPuzzles(list)) {
+    const theme = mistakeTheme(puzzle.why);
+    if (!theme) continue;
+    const row = map.get(theme.key);
+    if (row && !row.puzzleId) row.puzzleId = puzzle.id;
+  }
+  const rows = [...map.values()].sort((a, b) => b.count - a.count || b.loss - a.loss || a.label.localeCompare(b.label));
+  const top = rows[0] || null;
+  return {
+    total: errors,
+    tagged,
+    untagged: errors - tagged,
+    rows,
+    label: errors ? `${tagged} tagged · ${errors} error${errors === 1 ? '' : 's'}` : 'no themes yet',
+    detail: errors
+      ? `Plain reason on ${tagged} of ${errors} flagged move${errors === 1 ? '' : 's'}.${top ? ` Most common: ${top.label} (${top.count}).` : ''}`
+      : 'Finish a reviewed game with a flagged move to see the themes.'
+  };
+}
+
 // A spreadsheet copy of the reviewed games only. It keeps the review fields
 // beside the game row so the archive stays readable outside the panel; missing
 // samples are empty cells, and text that starts like a formula is prefixed.
