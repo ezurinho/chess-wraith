@@ -138,6 +138,7 @@ function runScan() {
           timeClass: Number(state.clockPeak) > 0 ? timeClassFromSeconds(Number(state.clockPeak)) : null,
           opening: openingPrefix(snapshot)[0] || 'unknown',
           openingLine: openingTrackLabel(openingPrefix(snapshot, OPENING_TRACK_PLIES)),
+          line: openingPrefix(snapshot, 16),
           oppAccuracy: state.oppAccuracy.slice(),
           at: Date.now()
         });

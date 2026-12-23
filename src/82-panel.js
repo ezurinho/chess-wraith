@@ -84,6 +84,12 @@ class WraithPanel {
     // Stats report cache: the archive array, the filter and its size name one
     // pass of the report reads, reused by every repaint that changes nothing.
     this.statsMemo = null;
+    // Opening tree walk: the SAN moves from the start, and the last painted
+    // keys of the tree list and the mistake heatmap.
+    this.treePath = [];
+    this.treeKey = null;
+    this.squareHeatKey = null;
+    this.squareRowsKey = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -672,6 +678,138 @@ class WraithPanel {
       el.mateOne.textContent = d.total ? String(d.mateInOne) : '–';
       el.mateOne.title = d.detail;
     }
+  }
+
+  // Mistake squares: where the flagged moves of the reviewed games land. The
+  // heat board shows the hot squares; the top list names them with count and
+  // cost. An older review with no flagged square stays out.
+  paintMistakeSquares(data) {
+    const d = data || reportMistakeSquares([]);
+    const el = this.el;
+    if (el.squareSamples) el.squareSamples.textContent = d.label;
+    if (el.squareSummary) {
+      el.squareSummary.textContent = d.top
+        ? `${d.top.square} · ${d.top.moves} move${d.top.moves === 1 ? '' : 's'}`
+        : '–';
+      el.squareSummary.title = d.detail;
+    }
+    const board = el.squareHeat;
+    if (board) {
+      const key = `${d.moves}|${d.max}|${d.rows.map((row) => `${row.square}:${row.moves}:${row.loss}`).join(';')}`;
+      if (this.squareHeatKey !== key) {
+        this.squareHeatKey = key;
+        const nodes = [];
+        const bySquare = new Map(d.rows.map((row) => [row.square, row]));
+        for (let rank = 8; rank >= 1; rank -= 1) {
+          for (const file of 'abcdefgh') {
+            const square = `${file}${rank}`;
+            const row = bySquare.get(square);
+            const cell = document.createElement('span');
+            const light = (file.charCodeAt(0) - 97 + rank) % 2 === 0;
+            cell.className = `heat-cell ${light ? 'light' : 'dark'}`;
+            if (row) {
+              const level = row.moves === d.max ? 3 : row.moves >= d.max * 0.6 ? 2 : 1;
+              cell.classList.add(`h${level}`);
+              cell.textContent = String(row.moves);
+              cell.title = `${square}: ${row.moves} move${row.moves === 1 ? '' : 's'}, -${row.loss} cp.`;
+              cell.setAttribute('aria-label', cell.title);
+            }
+            nodes.push(cell);
+          }
+        }
+        board.replaceChildren(...nodes);
+        board.setAttribute('aria-label', d.top
+          ? `Mistake heatmap: most flagged moves land on ${d.top.square}, ${d.top.moves} move${d.top.moves === 1 ? '' : 's'}.`
+          : 'No flagged moves with a square yet');
+      }
+    }
+    const list = el.squareRows;
+    if (list) {
+      const key = d.rows.slice(0, 4).map((row) => `${row.square}:${row.moves}:${row.loss}`).join(';');
+      if (this.squareRowsKey !== key) {
+        this.squareRowsKey = key;
+        const nodes = [];
+        for (const row of d.rows.slice(0, 4)) {
+          const line = document.createElement('div');
+          line.className = 'heat-row';
+          const name = document.createElement('span');
+          name.textContent = row.square;
+          const count = document.createElement('b');
+          count.textContent = `${row.moves} move${row.moves === 1 ? '' : 's'}`;
+          const cost = document.createElement('i');
+          cost.textContent = `-${row.loss} cp`;
+          line.append(name, count, cost);
+          nodes.push(line);
+        }
+        if (!nodes.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'no flagged moves yet';
+          nodes.push(empty);
+        }
+        list.replaceChildren(...nodes);
+      }
+    }
+  }
+
+  // Opening tree: walk the stored opening lines one move at a time. Each row
+  // is a branch with its games and score; back and start move the walk.
+  paintOpeningTree(data) {
+    const d = data || reportOpeningTree([], []);
+    const el = this.el;
+    this.treePath = d.path.slice();
+    if (el.treeSamples) el.treeSamples.textContent = d.label;
+    if (el.treeLine) {
+      el.treeLine.textContent = d.line || 'start of the tree';
+      el.treeLine.title = d.detail;
+    }
+    if (el.treeSummary) {
+      el.treeSummary.textContent = d.node.games
+        ? `${d.node.games} game${d.node.games === 1 ? '' : 's'} · ${d.node.wins}W ${d.node.draws}D ${d.node.losses}L · ${d.node.score}% score`
+        : '–';
+      el.treeSummary.title = d.detail;
+    }
+    if (el.treeBack) el.treeBack.disabled = !d.path.length;
+    if (el.treeStart) el.treeStart.disabled = !d.path.length;
+    const box = el.treeMoves;
+    if (!box) return;
+    const key = `${d.path.join(' ')}|${d.games}|${d.children.map((c) => `${c.san}:${c.games}:${c.score}`).join(';')}`;
+    if (this.treeKey === key) return;
+    this.treeKey = key;
+    const nodes = [];
+    for (const child of d.children) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'tree-move';
+      line.dataset.san = child.san;
+      line.setAttribute('aria-label', `Walk ${child.san}: ${child.games} game${child.games === 1 ? '' : 's'}, ${child.score}% score`);
+      line.title = `${child.san}: ${child.games} game${child.games === 1 ? '' : 's'}, ${child.wins}W ${child.draws}D ${child.losses}L, ${child.score}% score. Click to walk this branch.`;
+      const san = document.createElement('span');
+      san.textContent = child.san;
+      const score = document.createElement('b');
+      score.textContent = `${child.score}%`;
+      score.className = child.games >= 2 && child.score >= 60 ? 'good' : child.games >= 2 && child.score <= 40 ? 'bad' : '';
+      const sample = document.createElement('i');
+      sample.textContent = `${child.games} game${child.games === 1 ? '' : 's'}`;
+      line.append(san, score, sample);
+      line.addEventListener('click', () => {
+        this.treePath = d.path.concat([child.san]);
+        this.render(this.lastView);
+        const next = this.el.treeMoves.querySelector('.tree-move') || this.el.treeBack;
+        if (next) next.focus();
+      });
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = d.games ? 'end of line' : 'no opening lines yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', d.children.length
+      ? `Next moves in your opening tree: ${d.children.slice(0, 4).map((c) => `${c.san} ${c.games} games ${c.score}%`).join(', ')}`
+      : d.games ? 'End of the stored opening line' : 'No opening lines yet');
   }
 
   // Errors by the piece that moved, added up across the reviewed games in the
@@ -2133,6 +2271,14 @@ class WraithPanel {
       this.el.openingSort.dataset.mode = score ? 'score' : 'leaks';
       this.el.openingSort.setAttribute('aria-pressed', String(score));
       this.el.openingSort.textContent = score ? 'by leaks' : 'by score';
+      this.render(this.lastView);
+    });
+    on(this.el.treeBack, 'click', () => {
+      this.treePath = Array.isArray(this.treePath) ? this.treePath.slice(0, -1) : [];
+      this.render(this.lastView);
+    });
+    on(this.el.treeStart, 'click', () => {
+      this.treePath = [];
       this.render(this.lastView);
     });
     on(this.el.copyFen, 'click', () => {
@@ -3686,6 +3832,7 @@ class WraithPanel {
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
     this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
+    this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
@@ -3860,6 +4007,10 @@ class WraithPanel {
           : 'No opening pattern with two games yet');
       }
     }
+    // Opening tree: walk the stored opening lines from the start, one move at
+    // a time. The path lives on the panel, so a repaint keeps the branch.
+    const treePath = Array.isArray(this.treePath) ? this.treePath : [];
+    this.paintOpeningTree(history ? read(`openingTree:${treePath.join(' ')}`, () => reportOpeningTree(filtered, treePath)) : null);
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
     if (this.chartKey !== formKey) {

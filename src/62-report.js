@@ -111,6 +111,9 @@ function gameReport(input) {
     // stay out of the time-control table instead of being guessed.
     timeClass: reportTimeClass(o.timeClass),
     opening: reportLabel(o.opening, 'unknown', 24),
+    // The first plies as SAN, for the opening tree. An older report has no
+    // line and stays out of the tree instead of reading as an empty opening.
+    line: reportLine(o.line),
     // The best position the account reached on its own turn. Null when the
     // engine never scored a turn; a negative peak means it never got level.
     peakCp: reportPeakCp(o.peakCp),
@@ -558,6 +561,23 @@ function reportLabel(value, fallback, max) {
   return text || fallback;
 }
 
+// The opening line stored with a report: SAN moves from the start position.
+// The first bad item stops the line, so a corrupt row cannot shift the moves
+// that follow it; a line with no usable move reads as null.
+const REPORT_LINE_PLIES = 16;
+function reportLine(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const item of value) {
+    if (typeof item !== 'string') break;
+    const san = item.trim();
+    if (!san || san.length > 10 || /\s/.test(san)) break;
+    out.push(san);
+    if (out.length >= REPORT_LINE_PLIES) break;
+  }
+  return out.length ? out : null;
+}
+
 // A lead is winning from three pawns up on the account's own turn, the same
 // edge the engine treats as decided. The ceiling keeps a forced mate or a
 // runaway eval from becoming an absurd number in the archive.
@@ -861,6 +881,7 @@ function readReport(user) {
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
       timeClass: reportTimeClass(parsed.timeClass),
       opening: reportLabel(parsed.opening, 'unknown', 24),
+      line: reportLine(parsed.line),
       peakCp: reportPeakCp(parsed.peakCp),
       review: readReview(parsed.review),
       at: reportPositive(parsed.at, 0)
@@ -1944,6 +1965,100 @@ function reportMates(list) {
   return { games, missed, allowed, mateInOne, total, label, detail };
 }
 
+// Opening tree from the stored opening lines: every move branches from the
+// start, and each node carries the games that reached it and their score. A
+// walk path picks one branch; a missing step stops at the last valid node
+// instead of inventing a branch. A draw is half a point, like the other cards.
+function reportOpeningTree(list, path) {
+  const games = reportGames(list).filter((item) => Array.isArray(item.line) && item.line.length);
+  const root = { games: 0, wins: 0, draws: 0, losses: 0, children: new Map() };
+  const add = (node, result) => {
+    node.games += 1;
+    if (result === 'win') node.wins += 1;
+    else if (result === 'loss') node.losses += 1;
+    else node.draws += 1;
+  };
+  for (const item of games) {
+    add(root, item.result);
+    let node = root;
+    for (const san of item.line.slice(0, REPORT_LINE_PLIES)) {
+      let child = node.children.get(san);
+      if (!child) {
+        child = { games: 0, wins: 0, draws: 0, losses: 0, children: new Map() };
+        node.children.set(san, child);
+      }
+      add(child, item.result);
+      node = child;
+    }
+  }
+  const walked = [];
+  let current = root;
+  for (const step of Array.isArray(path) ? path : []) {
+    const next = typeof step === 'string' ? current.children.get(step) : null;
+    if (!next) break;
+    walked.push(step);
+    current = next;
+  }
+  const scoreOf = (node) => (node.games ? Math.round(((node.wins + node.draws * 0.5) / node.games) * 100) : null);
+  const children = [...current.children.entries()]
+    .map(([san, node]) => ({ san, games: node.games, wins: node.wins, draws: node.draws, losses: node.losses, score: scoreOf(node) }))
+    .sort((a, b) => b.games - a.games || a.san.localeCompare(b.san));
+  const line = walked.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ');
+  const node = { games: current.games, wins: current.wins, draws: current.draws, losses: current.losses, score: scoreOf(current) };
+  return {
+    games: games.length,
+    path: walked,
+    line,
+    node,
+    children,
+    label: games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : 'no lines yet',
+    detail: games.length
+      ? `${games.length} game${games.length === 1 ? '' : 's'} with a stored opening line.`
+      : 'Finish a game to build the opening tree.'
+  };
+}
+
+// Mistake squares: where the flagged moves of the reviewed games land. The
+// destination square comes from the stored UCI move; a row without a usable
+// square stays out instead of landing on a made-up square.
+function reportMistakeSquares(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  const counts = new Map();
+  let moves = 0;
+  let totalLoss = 0;
+  for (const item of games) {
+    const flagged = Array.isArray(item.review.flagged) ? item.review.flagged : [];
+    for (const row of flagged) {
+      if (!row || typeof row !== 'object') continue;
+      const uci = uciMoveText(row.uci);
+      if (!uci) continue;
+      const square = uci.slice(2, 4);
+      const loss = reportCount(row.loss) ?? 0;
+      const cur = counts.get(square) || { square, moves: 0, loss: 0 };
+      cur.moves += 1;
+      cur.loss += loss;
+      counts.set(square, cur);
+      moves += 1;
+      totalLoss += loss;
+    }
+  }
+  const rows = [...counts.values()].sort((a, b) => b.moves - a.moves || b.loss - a.loss || a.square.localeCompare(b.square));
+  const top = rows[0] || null;
+  return {
+    games: games.length,
+    moves,
+    squares: rows.length,
+    totalLoss,
+    max: top ? top.moves : 0,
+    rows,
+    top,
+    label: moves ? `${moves} move${moves === 1 ? '' : 's'} · ${rows.length} square${rows.length === 1 ? '' : 's'}` : 'from your reviews',
+    detail: top
+      ? `Most mistakes land on ${top.square}: ${top.moves} move${top.moves === 1 ? '' : 's'}, -${top.loss} cp.`
+      : 'No flagged move with a square yet.'
+  };
+}
+
 // Moves played with little time on the clock. The per-game review stores the
 // two buckets; the archive only adds them up across the reviewed games in the
 // filter. A game without timed moves is not a sample.
@@ -2309,6 +2424,7 @@ function readReportHistory(user) {
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
         opening: reportLabel(item.opening, 'unknown', 24),
+        line: reportLine(item.line),
         peakCp: reportPeakCp(item.peakCp),
         review: readReview(item.review),
         at: reportPositive(item.at, 0)
