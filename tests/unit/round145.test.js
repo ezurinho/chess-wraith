@@ -97,6 +97,35 @@ test('reportRetryPuzzles gathers flagged moves that carry a position and a best 
   assert.equal(capped[0].id, '2000:6:Kd7:200');
   assert.deepEqual(report.reportRetryPuzzles(null), []);
   assert.deepEqual(report.reportRetryPuzzles('junk'), []);
+
+  const noReview = report.reportRetryPuzzles([
+    { result: 'loss', color: 'white', at: 10 },
+    { result: 'loss', color: 'white', at: 11, review: { flagged: 'junk' } },
+    { result: 'loss', color: 'white', at: 12, review: { flagged: [null, { ply: 3, side: 'w', san: 'e4', loss: 'junk', fen: PAWN, uci: 'e2e4', bestUci: 'e2e3' }] } }
+  ]);
+  assert.deepEqual(noReview, [], 'a game without a flagged list or a row without a loss stays out');
+
+  const oddLabel = report.reportRetryPuzzles([
+    { result: 'loss', color: 'white', at: 10, review: { flagged: [{ ply: 3, side: 'w', san: 'e4', loss: 68, label: 'weird', fen: PAWN, uci: 'e2e4', bestUci: 'e2e3' }] } }
+  ]);
+  assert.equal(oddLabel[0].label, 'error', 'an unknown label reads as error');
+
+  const fallbackLimit = report.reportRetryPuzzles([GAME_A, GAME_B], 'junk');
+  assert.equal(fallbackLimit.length, 2, 'a junk limit falls back to the default cap');
+
+  const ties = report.reportRetryPuzzles([
+    { result: 'loss', color: 'white', at: 100, review: { flagged: [
+      { ply: 5, side: 'w', san: 'Nf3', loss: 100, fen: PAWN, uci: 'e2e3', bestUci: 'e2e4' },
+      { ply: 5, side: 'w', san: 'Nc3', loss: 100, fen: PAWN, uci: 'e2e3', bestUci: 'e2e4' }
+    ] } },
+    { result: 'loss', color: 'white', at: 100, review: { flagged: [
+      { ply: 3, side: 'w', san: 'd4', loss: 100, fen: PAWN, uci: 'e2e3', bestUci: 'e2e4' }
+    ] } },
+    { result: 'loss', color: 'white', at: 200, review: { flagged: [
+      { ply: 5, side: 'w', san: 'c4', loss: 100, fen: PAWN, uci: 'e2e3', bestUci: 'e2e4' }
+    ] } }
+  ]);
+  assert.deepEqual(ties.map((p) => p.id), ['200:5:c4:100', '100:3:d4:100', '100:5:Nc3:100', '100:5:Nf3:100'], 'ties sort by newest, then ply, then san');
 });
 
 test('the review keeps the position, the move and the best move and drops junk', () => {
@@ -115,6 +144,14 @@ test('the review keeps the position, the move and the best move and drops junk',
   ]);
   assert.equal('fen' in bad.flagged[0], false, 'a bad position is dropped');
   assert.equal('uci' in bad.flagged[0], false, 'a bad move is dropped');
+  const badPiece = report.gameReview([
+    { ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', fen: '4k3/8/8/8/8/8/8/4X3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4' }
+  ]);
+  assert.equal('fen' in badPiece.flagged[0], false, 'a position with a bad piece letter is dropped');
+  const shortRanks = report.gameReview([
+    { ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', fen: '8/8/8/8/8/8/8 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4' }
+  ]);
+  assert.equal('fen' in shortRanks.flagged[0], false, 'a position with seven ranks is dropped');
 
   const stored = report.readReview({
     errors: 1, mistake: 1,
@@ -134,6 +171,11 @@ test('the review keeps the position, the move and the best move and drops junk',
   assert.equal('fen' in junk.flagged[0], false, 'a non-text position is dropped');
   assert.equal('uci' in junk.flagged[0], false, 'an illegal move is dropped');
   assert.equal(junk.flagged[0].bestUci, 'e2e4');
+  const many = report.readReview({
+    errors: 13, mistake: 13,
+    flagged: Array.from({ length: 13 }, (_, i) => ({ ply: i + 1, side: 'w', san: 'e3', loss: 120, label: 'mistake', fen: PAWN, uci: 'e2e3', bestUci: 'e2e4' }))
+  });
+  assert.equal(many.flagged.length, 12, 'a stored review keeps at most twelve flagged rows');
 });
 
 test('reportRetryQueue schedules puzzles like the drill queue', () => {
@@ -171,6 +213,31 @@ test('reportRetryQueue schedules puzzles like the drill queue', () => {
   assert.deepEqual(empty.cards, []);
   assert.match(report.reportRetryQueue(null, null, now).detail, /Finish a reviewed game/);
 
+  const one = report.reportRetryQueue([puzzles[0]], {}, now);
+  assert.match(one.detail, /^1 puzzle from your own flagged moves/, 'one puzzle reads singular');
+  const noNow = report.reportRetryQueue(puzzles, {}, 0);
+  assert.equal(noNow.due, 2, 'a missing clock falls back to now');
+  assert.ok(noNow.cards[0].due > 0);
+
+  // Tie rules: due cards sort by loss, then newest, then ply; scheduled cards
+  // sort by due date, then loss.
+  const tie = (id, loss, at, ply) => ({ id, loss, at, ply, san: 'e4' });
+  const dueTie = report.reportRetryQueue([
+    tie('a', 100, 500, 5), tie('b', 100, 400, 5), tie('c', 100, 500, 3)
+  ], {}, now);
+  assert.deepEqual(dueTie.cards.map((c) => c.id), ['c', 'a', 'b'], 'equal loss sorts by newest, then ply');
+  const doneA = report.drillMark({}, 'a', 'done', now);
+  const doneB = report.drillMark(doneA, 'b', 'done', now);
+  const doneC = report.drillMark(doneB, 'c', 'done', now);
+  const schedTie = report.reportRetryQueue([
+    tie('a', 100, 500, 5), tie('b', 200, 400, 5), tie('c', 300, 300, 5)
+  ], doneC, now);
+  assert.deepEqual(schedTie.cards.map((c) => c.id), ['c', 'b', 'a'], 'equal due dates sort by loss');
+  const mixed = report.reportRetryQueue([
+    tie('a', 300, 500, 5), tie('b', 200, 400, 5), tie('c', 100, 300, 5)
+  ], report.drillMark({}, 'b', 'done', now), now);
+  assert.deepEqual(mixed.cards.map((c) => c.id), ['a', 'c', 'b'], 'due cards come before scheduled ones');
+
   // The storage round trip keeps the schedule per account and drops junk.
   const store = new Map();
   global.localStorage = {
@@ -185,6 +252,17 @@ test('reportRetryQueue schedules puzzles like the drill queue', () => {
   assert.deepEqual(report.readRetryState('tester'), {}, 'junk storage reads as empty');
   report.saveRetryState('tester', {});
   assert.equal(store.has(RETRY_KEY), false, 'an empty state removes the key');
+  assert.deepEqual(report.readRetryState('nobody'), {}, 'a missing key reads as empty');
+  report.saveRetryState('', done);
+  assert.equal(store.has('chess-wraith-settings-v1:retry:anonymous'), true, 'a missing account name saves under anonymous');
+  report.saveRetryState('', {});
+  global.localStorage = {
+    getItem: () => null,
+    setItem: () => { throw new Error('blocked'); },
+    removeItem: () => { throw new Error('blocked'); }
+  };
+  report.saveRetryState('tester', done);
+  assert.deepEqual(report.readRetryState('tester'), {}, 'blocked storage reads as empty');
   delete global.localStorage;
 });
 
@@ -209,6 +287,7 @@ test('retryBoardCells reads the FEN into 64 cells and flips for black', () => {
   assert.deepEqual(report.retryBoardCells(''), []);
   assert.deepEqual(report.retryBoardCells(null), []);
   assert.deepEqual(report.retryBoardCells('8/8/8/8/8/8/8/9 w - - 0 1'), []);
+  assert.deepEqual(report.retryBoardCells('7/8/8/8/8/8/8/8 w - - 0 1'), [], 'a rank with seven squares is dropped');
 });
 
 test('the panel boots with the retry card, solves a puzzle and shows the answer', () => {

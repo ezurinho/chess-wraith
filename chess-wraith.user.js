@@ -758,9 +758,9 @@ function gameReview(log, opts = {}) {
       // The position before the move, the move and the best move, when the log
       // kept them: the retry card replays the position and the why line reads
       // it. A row without them keeps its old shape instead of empty keys.
-      const fen = typeof fenText === 'function' ? fenText(item.fen) : '';
-      const uci = typeof uciMoveText === 'function' ? uciMoveText(item.uci) : '';
-      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(item.bestUci) : '';
+      const fen = fenText(item.fen);
+      const uci = uciMoveText(item.uci);
+      const bestUci = uciMoveText(item.bestUci);
       if (fen) row.fen = fen;
       if (uci) row.uci = uci;
       if (bestUci) row.bestUci = bestUci;
@@ -7451,11 +7451,11 @@ function readReview(value) {
       };
       const why = reportLabel(row.why, '', 60);
       if (why) clean.why = why;
-      const fen = typeof fenText === 'function' ? fenText(row.fen) : '';
+      const fen = fenText(row.fen);
       if (fen) clean.fen = fen;
-      const uci = typeof uciMoveText === 'function' ? uciMoveText(row.uci) : '';
+      const uci = uciMoveText(row.uci);
       if (uci) clean.uci = uci;
-      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(row.bestUci) : '';
+      const bestUci = uciMoveText(row.bestUci);
       if (bestUci) clean.bestUci = bestUci;
       flagged.push(clean);
       if (flagged.length >= 12) break;
@@ -9014,9 +9014,9 @@ function reportRetryPuzzles(list, limit = RETRY_PUZZLE_LIMIT) {
       if (!f || typeof f !== 'object' || f.side !== mine) continue;
       const loss = reportCount(f.loss);
       if (loss === null) continue;
-      const fen = typeof fenText === 'function' ? fenText(f.fen) : '';
-      const uci = typeof uciMoveText === 'function' ? uciMoveText(f.uci) : '';
-      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(f.bestUci) : '';
+      const fen = fenText(f.fen);
+      const uci = uciMoveText(f.uci);
+      const bestUci = uciMoveText(f.bestUci);
       if (!fen || !uci || !bestUci || uci === bestUci) continue;
       const ply = reportPositive(f.ply, 0);
       const san = reportLabel(f.san, '', 12);

@@ -546,9 +546,9 @@ function gameReview(log, opts = {}) {
       // The position before the move, the move and the best move, when the log
       // kept them: the retry card replays the position and the why line reads
       // it. A row without them keeps its old shape instead of empty keys.
-      const fen = typeof fenText === 'function' ? fenText(item.fen) : '';
-      const uci = typeof uciMoveText === 'function' ? uciMoveText(item.uci) : '';
-      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(item.bestUci) : '';
+      const fen = fenText(item.fen);
+      const uci = uciMoveText(item.uci);
+      const bestUci = uciMoveText(item.bestUci);
       if (fen) row.fen = fen;
       if (uci) row.uci = uci;
       if (bestUci) row.bestUci = bestUci;
