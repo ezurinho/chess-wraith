@@ -4664,6 +4664,301 @@ check('round 143: move badge, WDL chances and book pacing paint', async (page) =
   await page.resetViewport();
 });
 
+check('round 144: the threat arrow, the book moves and the why line paint', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const wide = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const fen = '4r2k/8/8/1p6/2N5/8/4B3/4K3 w - - 0 1';
+    ChessWraith.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 4, uciMoves: ['e2e4', 'e7e5'] };
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = null;
+    ChessWraith.refresh();
+    const svg = board.querySelector('svg[data-cw-overlay]');
+    const dashed = svg ? [...svg.querySelectorAll('[data-cw-arrow="shaft"]')].filter((el) => el.getAttribute('stroke-dasharray')) : [];
+    const book = p.el.bookMoves;
+    const bookBox = book.getBoundingClientRect();
+    const views = p.el.verdict.closest('.views');
+    return {
+      dashed: dashed.length,
+      dash: dashed[0] ? dashed[0].getAttribute('stroke-dasharray') : '',
+      stroke: dashed[0] ? dashed[0].getAttribute('stroke') : '',
+      sig: svg ? svg.getAttribute('data-sig') : '',
+      ring: svg ? svg.querySelectorAll('[data-cw-mark="you"]').length : 0,
+      book: book.textContent,
+      bookTitle: book.title,
+      bookFits: book.scrollWidth <= book.clientWidth + 1,
+      bookInside: bookBox.right <= p.panel.getBoundingClientRect().right + 0.5,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(wide.dashed, 1, 'the threat arrow paints on the board');
+  assert.equal(wide.dash, '0.14 0.1');
+  assert.equal(wide.stroke, '#ff6f6f');
+  assert.match(wide.sig, /\|t:b5>c4/);
+  assert.equal(wide.ring, 1, 'the loose knight keeps its ring');
+  assert.equal(wide.book, 'Nf3, f4, Nc3, Bc4');
+  assert.match(wide.bookTitle, /offline book/);
+  assert.equal(wide.bookFits, true, 'the book moves fit the row');
+  assert.ok(wide.bookInside, 'the book moves stay inside the panel');
+  assert.ok(wide.overflow <= 1, `no horizontal overflow at 1440: ${wide.overflow}`);
+
+  const trap = await page.evaluate(`(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const pieces = [
+      ['wr', '11'], ['wn', '21'], ['wb', '31'], ['wq', '41'], ['wk', '51'], ['wr', '81'],
+      ['wp', '12'], ['wp', '22'], ['wp', '32'], ['wp', '42'], ['wp', '62'], ['wp', '82'],
+      ['wb', '34'], ['wn', '67'], ['wp', '54'],
+      ['bp', '17'], ['bp', '27'], ['bp', '37'], ['bp', '47'], ['bp', '77'], ['bp', '87'],
+      ['bn', '44'], ['bq', '72'], ['br', '18'], ['bb', '38'], ['bk', '58'], ['bb', '68'], ['bn', '78'], ['br', '88']
+    ];
+    for (const el of [...board.querySelectorAll('.piece')]) el.remove();
+    for (const [code, sq] of pieces) {
+      const el = document.createElement('div');
+      el.className = 'piece ' + code + ' square-' + sq;
+      const file = Number(sq[0]) - 1;
+      const rank = Number(sq[1]);
+      el.style.left = (file * 12.5) + '%';
+      el.style.top = ((8 - rank) * 12.5) + '%';
+      board.appendChild(el);
+    }
+    const list = document.querySelector('wc-simple-move-list');
+    list.textContent = '';
+    ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4', 'Nxe5', 'Qg5', 'Nxf7', 'Qxg2'].forEach((san, i) => {
+      const node = document.createElement('div');
+      node.className = 'node';
+      if (i % 2 === 0) {
+        const num = document.createElement('span');
+        num.textContent = (i / 2 + 1) + '.';
+        node.appendChild(num);
+      }
+      const span = document.createElement('span');
+      span.textContent = san;
+      node.appendChild(span);
+      list.appendChild(node);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const snap = ChessWraith.state.snapshot;
+    const fen = snap && snap.fen;
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = {
+      fen,
+      lines: [
+        { bestUci: 'h1g1', bestSan: 'Rg1', pv: ['h1g1', 'g2g1'], whiteCp: -500, whiteMate: null, scoreCp: -500, evalText: '-5.00', depth: 14 },
+        { bestUci: 'c4d5', bestSan: 'Bd5', pv: ['c4d5', 'g2h1'], whiteCp: -520, whiteMate: null, scoreCp: -520, evalText: '-5.20', depth: 14 },
+        { bestUci: 'b1c3', bestSan: 'Nc3', pv: ['b1c3', 'g2h1'], whiteCp: -550, whiteMate: null, scoreCp: -550, evalText: '-5.50', depth: 14 }
+      ]
+    };
+    ChessWraith.refresh();
+    const svg = board.querySelector('svg[data-cw-overlay]');
+    const dashed = svg ? [...svg.querySelectorAll('[data-cw-arrow="shaft"]')].filter((el) => el.getAttribute('stroke-dasharray')) : [];
+    return {
+      fen,
+      dashed: dashed.length,
+      sig: svg ? svg.getAttribute('data-sig') : '',
+      book: p.el.bookMoves.textContent,
+      opening: p.el.openingBook.textContent
+    };
+  })()`);
+  assert.match(trap.fen, /^r1b1kbnr\/pppp1Npp\/8\/8\/2BnP3\/8\/PPPP1PqP\/RNBQK2R w /, 'the fixture board reads as the trap position');
+  assert.equal(trap.dashed, 1, 'the threat arrow paints on the trap board');
+  assert.match(trap.sig, /\|t:g2>h1/);
+  assert.equal(trap.book, 'out of book');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'threat-1440x900.png'));
+  }
+
+  const book = await page.evaluate(`(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const pieces = [
+      ['wr', '11'], ['wn', '21'], ['wb', '31'], ['wq', '41'], ['wk', '51'], ['wr', '81'],
+      ['wp', '12'], ['wp', '22'], ['wp', '32'], ['wp', '42'], ['wp', '62'], ['wp', '72'], ['wp', '82'],
+      ['wn', '63'], ['wp', '54'], ['wb', '25'],
+      ['bp', '17'], ['bp', '27'], ['bp', '37'], ['bp', '47'], ['bp', '67'], ['bp', '77'], ['bp', '87'],
+      ['bp', '55'], ['bn', '36'], ['br', '18'], ['bb', '38'], ['bq', '48'], ['bk', '58'], ['bb', '68'], ['bn', '78'], ['br', '88']
+    ];
+    for (const el of [...board.querySelectorAll('.piece')]) el.remove();
+    for (const [code, sq] of pieces) {
+      const el = document.createElement('div');
+      el.className = 'piece ' + code + ' square-' + sq;
+      const file = Number(sq[0]) - 1;
+      const rank = Number(sq[1]);
+      el.style.left = (file * 12.5) + '%';
+      el.style.top = ((8 - rank) * 12.5) + '%';
+      board.appendChild(el);
+    }
+    const list = document.querySelector('wc-simple-move-list');
+    list.textContent = '';
+    ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'].forEach((san, i) => {
+      const node = document.createElement('div');
+      node.className = 'node';
+      if (i % 2 === 0) {
+        const num = document.createElement('span');
+        num.textContent = (i / 2 + 1) + '.';
+        node.appendChild(num);
+      }
+      const span = document.createElement('span');
+      span.textContent = san;
+      node.appendChild(span);
+      list.appendChild(node);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const snap = ChessWraith.state.snapshot;
+    const fen = snap && snap.fen;
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = {
+      fen,
+      lines: [
+        { bestUci: 'a7a6', bestSan: 'a6', pv: ['a7a6', 'b5a4'], whiteCp: 30, whiteMate: null, scoreCp: 30, evalText: '+0.30', depth: 14 },
+        { bestUci: 'g8f6', bestSan: 'Nf6', pv: ['g8f6', 'e1g1'], whiteCp: 25, whiteMate: null, scoreCp: 25, evalText: '+0.25', depth: 14 },
+        { bestUci: 'd7d6', bestSan: 'd6', pv: ['d7d6', 'd2d4'], whiteCp: 20, whiteMate: null, scoreCp: 20, evalText: '+0.20', depth: 14 }
+      ]
+    };
+    ChessWraith.refresh();
+    const views = p.el.bookMoves.closest('.views');
+    const card = p.el.bookMoves.closest('.card');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { fen, book: p.el.bookMoves.textContent, opening: p.el.openingBook.textContent };
+  })()`);
+  assert.match(book.fen, /^r1bqkbnr\/pppp1ppp\/2n5\/1B2p3\/4P3\/5N2\/PPPP1PPP\/RNBQK2R b /, 'the fixture board reads as the Ruy Lopez');
+  assert.equal(book.book, 'a6, Nf6, d6, Nd4');
+  assert.match(book.opening, /Ruy Lopez/);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'book-1440x900.png'));
+  }
+
+  const info = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setTab('info', false);
+    ChessWraith.state.lastReport = {
+      result: 'loss', at: Date.now(),
+      review: {
+        errors: 1,
+        flagged: [{ ply: 3, side: 'w', san: 'Nf6', loss: 68, label: 'mistake', best: 'Nc6', why: 'leaves the knight on f6 hanging' }]
+      }
+    };
+    ChessWraith.refresh();
+    const row = p.el.reviewFlags.querySelector('.rfrow');
+    const why = row ? row.querySelector('.rfw') : null;
+    const views = p.el.verdict.closest('.views');
+    if (row) views.scrollTop += row.getBoundingClientRect().top - views.getBoundingClientRect().top - 160;
+    return {
+      why: why ? why.textContent : '',
+      title: row ? row.title : '',
+      inside: p.el.reviewFlags.getBoundingClientRect().right <= p.panel.getBoundingClientRect().right + 0.5,
+      overflow: p.el.reviewFlags.scrollWidth - p.el.reviewFlags.clientWidth
+    };
+  })()`);
+  assert.equal(info.why, 'leaves the knight on f6 hanging');
+  assert.match(info.title, /leaves the knight on f6 hanging/);
+  assert.ok(info.inside, 'the reason stays inside the review card');
+  assert.ok(info.overflow <= 1, `no horizontal overflow in the review card: ${info.overflow}`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'why-1440x900.png'));
+  }
+
+  const stats = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setTab('stats', false);
+    ChessWraith.state.reportHistory = [{
+      result: 'loss', color: 'white', opening: 'e4', at: Date.now(),
+      review: {
+        errors: 1,
+        flagged: [{ ply: 3, side: 'w', san: 'Nf6', loss: 68, label: 'mistake', best: 'Nc6', why: 'leaves the knight on f6 hanging' }]
+      }
+    }];
+    ChessWraith.refresh();
+    const feed = p.el.mistakeFeed;
+    const row = feed.querySelector('.mistake-row');
+    const hint = row ? row.querySelector('i') : null;
+    return {
+      text: hint ? hint.textContent : '',
+      title: row ? row.title : '',
+      inside: feed.getBoundingClientRect().right <= p.panel.getBoundingClientRect().right + 0.5,
+      overflow: feed.scrollWidth - feed.clientWidth
+    };
+  })()`);
+  assert.match(stats.text, /leaves the knight on f6 hanging/, 'the mistake feed names the reason');
+  assert.match(stats.title, /leaves the knight on f6 hanging/);
+  assert.ok(stats.inside, 'the mistake feed stays inside the panel');
+  assert.ok(stats.overflow <= 1, `no horizontal overflow in the mistake feed: ${stats.overflow}`);
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const fen = '4r2k/8/8/1p6/2N5/8/4B3/4K3 w - - 0 1';
+    ChessWraith.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 4, uciMoves: ['e2e4', 'e7e5'] };
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.analysis = null;
+    ChessWraith.refresh();
+    const svg = board.querySelector('svg[data-cw-overlay]');
+    const dashed = svg ? [...svg.querySelectorAll('[data-cw-arrow="shaft"]')].filter((el) => el.getAttribute('stroke-dasharray')) : [];
+    const book = p.el.bookMoves;
+    const box = book.getBoundingClientRect();
+    const panel = p.panel.getBoundingClientRect();
+    const views = p.el.verdict.closest('.views');
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      dashed: dashed.length,
+      book: book.textContent,
+      fits: book.scrollWidth <= book.clientWidth + 1,
+      inside: box.right <= panel.right + 0.5,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.dashed, 1, 'the threat arrow stays on the board at 360 px');
+  assert.equal(narrow.book, 'Nf3, f4, Nc3, Bc4');
+  assert.equal(narrow.fits, true, 'the book moves fit 328 px');
+  assert.ok(narrow.inside, 'the book moves stay inside the panel');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

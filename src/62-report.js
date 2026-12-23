@@ -766,14 +766,17 @@ function readReview(value) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const loss = reportCount(row.loss);
       if (loss === null) continue;
-      flagged.push({
+      const clean = {
         ply: reportPositive(row.ply, 0),
         side: row.side === 'b' ? 'b' : 'w',
         san: reportLabel(row.san, '', 12),
         loss,
         label: ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error',
         best: reportLabel(row.best, '', 12)
-      });
+      };
+      const why = reportLabel(row.why, '', 60);
+      if (why) clean.why = why;
+      flagged.push(clean);
       if (flagged.length >= 12) break;
     }
   }
@@ -1760,7 +1763,8 @@ function reportMistakeFeed(list, limit = 6) {
         san: reportLabel(f.san, '', 12),
         label: ['inaccuracy', 'mistake', 'blunder'].includes(f.label) ? f.label : 'error',
         loss,
-        best: reportLabel(f.best, '', 12)
+        best: reportLabel(f.best, '', 12),
+        why: reportLabel(f.why, '', 60)
       });
     }
   }

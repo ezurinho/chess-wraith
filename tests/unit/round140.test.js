@@ -173,7 +173,6 @@ test('engine progress repaints once per window and the final result paints at on
     while (Date.now() < deadline && !(api.engine.ready && api.state.analysis)) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    await new Promise((resolve) => setTimeout(resolve, 60));
     api.state.autoPlay = false;
     api.state.thinking = true;
     // A FEN that is not the boot board: the boot search's own progress lines
@@ -181,15 +180,35 @@ test('engine progress repaints once per window and the final result paints at on
     // board element the overlay does not touch the page, so the board observer
     // does not schedule a scan in the middle of the burst.
     const fen = '4r2k/8/8/1p6/2N5/8/4B3/4K3 w - - 0 1';
+    let paints = 0;
+    let allPaints = 0;
+    const original = api.panel.render.bind(api.panel);
+    api.panel.render = (view) => {
+      allPaints += 1;
+      // The boot's own async work can still paint after the wait above, and
+      // the 2 s scan tick repaints when it finds the fixture board. Only the
+      // paints for this test's FEN count, so a late boot paint cannot land in
+      // the burst window.
+      if (api.state.snapshot && api.state.snapshot.fen === fen) paints += 1;
+      return original(view);
+    };
+    // Wait for a quiet window so the next scan tick is far away and cannot
+    // replace the snapshot in the middle of the burst.
+    let lastPaint = allPaints;
+    let quietSince = Date.now();
+    const quietDeadline = Date.now() + 6000;
+    while (Date.now() < quietDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (allPaints !== lastPaint) {
+        lastPaint = allPaints;
+        quietSince = Date.now();
+      } else if (Date.now() - quietSince >= 250) {
+        break;
+      }
+    }
     api.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 4, uciMoves: ['e2e4', 'e7e5'] };
     api.state.analysis = null;
     api.state.boardEl = null;
-    let paints = 0;
-    const original = api.panel.render.bind(api.panel);
-    api.panel.render = (view) => {
-      paints += 1;
-      return original(view);
-    };
     const result = (depth) => ({
       fen,
       turn: 'w',

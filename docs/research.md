@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 95 files | 723 tests in 95 files (most of them boot the whole script) |
+| Tests | 96 files | 730 tests in 96 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1238,3 +1238,39 @@ and a recapture like any other move. 1.143.0 adds:
   `leftBook` and `isRecapture`; `computeDelay` multiplies the window by 0.82
   for a book move, 1.12 for the first move out of the book and 0.72 for a
   recapture; `scheduleAutoMove` in `src/94-auto.js` passes the flags.
+
+## Why the move was bad, threat arrow and book moves (2026-12-23)
+
+Read the Reddit r/lichess puzzle-mode thread, chessdrive.io's review of the
+chess.com app, the chess.com forum thread on stopping blunders, trychessgoat's
+safety-check habit, the Reddit r/chess and Lichess forum threads on the threat
+arrow, ChessBase Houdini's threatened-squares help, the A.C.A.S usage guide and
+the Chess.com Game Review help before 1.144.0 (links in
+`docs/research/round-1.144.0.md`). The Reddit thread explains a mistake in
+plain words; chessdrive says chess.com is good at saying a move was a blunder
+and weak at saying why; Lichess users ask for the threat as a red arrow; the
+A.C.A.S guide lists an opening book and move feedback.
+
+The Game review card here listed every flagged move with its cost and the
+better move, the Threats card ringed your loose piece and the Session card
+named the opening from the offline book. 1.144.0 adds:
+
+- `mistakeWhy(fen, uci, bestUci)` in `src/60-analysis.js`: `allows mate in 1`,
+  `leaves the knight on f6 hanging`, `misses winning the knight on h3`,
+  `misses the fork on d6`, `misses the pin on b5`, `leaves the knight
+  hanging`, `leaves the bishop on c4 hanging`, `misses mate`, `misses mate in
+  N` or `misses the promotion`, or nothing. `gradedMoveEntry` keeps the
+  position before the move (`fen`), the move (`uci`) and the best move
+  (`bestUci`); `gameReview` stores the reason as `why` on the flagged row only
+  when it has one; `readReview` and `reportMistakeFeed` keep it; the Game
+  review card shows it under the row (`.rfw`) and the Mistakes to review hint
+  appends it.
+- `threatCapture(fen, side)` returns the attacker square and the loose piece
+  square; `statusThreats` keeps it as `capture`; `overlayThreatArrow` and the
+  dashed shaft in `drawOverlayArrow` draw a dashed red arrow from the attacker
+  to the loose piece, kept with the arrows off and controlled by the Threat
+  marks switch; the overlay signature carries `|t:<from>><to>`.
+- `openingBookNext(sanMoves, limit)` lists the moves the offline book knows
+  from the position; `statusBookMoves` returns `e4, d4, Nf3, c4` at the start,
+  `out of book` past the book, `end of book` at a leaf and `–` when there is no
+  move list; the Session card has a **Book** row under Opening.

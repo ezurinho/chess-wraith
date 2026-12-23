@@ -794,7 +794,7 @@ class WraithPanel {
       if (!known) line.dataset.unknown = 'true';
       if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
       const move = `${moveNumberLabel(row.ply, row.side)} ${row.san || '–'}`;
-      line.title = `${move} ${row.label}, ${row.loss} centipawns lost${row.best ? `; best move ${row.best}` : ''}${known ? ` · click to filter by ${row.opening}` : ''}`;
+      line.title = `${move} ${row.label}, ${row.loss} centipawns lost${row.best ? `; best move ${row.best}` : ''}${row.why ? `; ${row.why}` : ''}${known ? ` · click to filter by ${row.opening}` : ''}`;
       const main = document.createElement('span');
       main.className = 'wr-main';
       const head = document.createElement('span');
@@ -806,7 +806,7 @@ class WraithPanel {
       head.append(name, detail);
       main.appendChild(head);
       const hint = document.createElement('i');
-      hint.textContent = `${row.label}${row.best ? ` · best ${row.best}` : ''}`;
+      hint.textContent = `${row.label}${row.best ? ` · best ${row.best}` : ''}${row.why ? ` · ${row.why}` : ''}`;
       main.appendChild(hint);
       const meta = document.createElement('span');
       meta.className = 'wr-meta';
@@ -819,7 +819,7 @@ class WraithPanel {
           this.render(this.lastView);
         });
       }
-      line.setAttribute('aria-label', `${move}, ${row.label}, ${row.loss} centipawns lost${row.best ? `, best move ${row.best}` : ''}, ${row.opening}${known ? ', click to filter' : ''}`);
+      line.setAttribute('aria-label', `${move}, ${row.label}, ${row.loss} centipawns lost${row.best ? `, best move ${row.best}` : ''}${row.why ? `, ${row.why}` : ''}, ${row.opening}${known ? ', click to filter' : ''}`);
       nodes.push(line);
     }
     if (!nodes.length) {
@@ -2115,7 +2115,7 @@ class WraithPanel {
     const flagsBox = this.el.reviewFlags;
     if (flagsBox) {
       const flags = review && Array.isArray(review.flagged) ? review.flagged : [];
-      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}`).join('|') || (review ? 'none' : 'noreview');
+      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}:${f.why || ''}`).join('|') || (review ? 'none' : 'noreview');
       if (this.reviewFlagsKey !== flagKey) {
         this.reviewFlagsKey = flagKey;
         if (!review) {
@@ -2151,8 +2151,14 @@ class WraithPanel {
             const best = document.createElement('span');
             best.className = 'rfb';
             best.textContent = f.best ? `best ${f.best}` : '';
-            row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}.`;
+            row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}${f.why ? `; ${f.why}` : ''}.`;
             row.append(num, san, tag, cp, best);
+            if (f.why) {
+              const why = document.createElement('span');
+              why.className = 'rfw';
+              why.textContent = String(f.why);
+              row.append(why);
+            }
             list.push(row);
           }
           flagsBox.replaceChildren(...list);
@@ -2307,6 +2313,7 @@ class WraithPanel {
     this.#paintWdl(v.wdl, top);
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
+    if (this.el.bookMoves) this.el.bookMoves.textContent = v.bookMoves || '–';
     this.#paintMoveLog(v.moveLog);
     if (this.el.pgnAuto) {
       const auto = String(v.pgnAuto || '');

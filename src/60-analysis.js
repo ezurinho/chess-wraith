@@ -696,6 +696,64 @@ function explainBestMove(fen, uci, opts = {}) {
   return text;
 }
 
+// Why a move was bad, in plain words, for the review list: the mate it
+// allowed, the piece it left hanging, or the tactic the best move had. Pure
+// over the position before the move, the move played and the best move; empty
+// when it cannot prove a reason, never a guess.
+function mistakeWhy(fen, uci, bestUci) {
+  if (typeof Chess === 'undefined' || !Chess.parseFen || typeof uci !== 'string' || uci.length < 4) return '';
+  let state = null;
+  let legal = [];
+  try {
+    state = Chess.parseFen(fen);
+    if (!state) return '';
+    legal = Chess.generateLegalMoves(state);
+  } catch {
+    return '';
+  }
+  const move = legal.find((m) => Chess.moveToUci(m) === uci);
+  if (!move) return '';
+  const next = move.nextState;
+  const side = threatColor(move.piece);
+  const toSq = uci.slice(2, 4);
+  let afterFen = '';
+  try {
+    afterFen = Chess.buildFen(next);
+  } catch {
+    return '';
+  }
+  try {
+    const replies = Chess.generateLegalMoves(next);
+    for (const reply of replies) {
+      const after = reply.nextState;
+      if (!Chess.isKingInCheck(after.grid, after.turn)) continue;
+      if (Chess.generateLegalMoves(after).length === 0) return 'allows mate in 1';
+    }
+  } catch {
+    /* no mate read: fall through to the material reasons */
+  }
+  try {
+    const before = hangingPieces(fen, side);
+    const after = hangingPieces(afterFen, side);
+    const fresh = after.find((row) => row.square === toSq || !before.some((old) => old.square === row.square));
+    if (fresh) return `leaves the ${fresh.name} on ${fresh.square} hanging`;
+  } catch {
+    /* no board read: try the best move */
+  }
+  if (typeof bestUci !== 'string' || bestUci.length < 4) return '';
+  const best = explainBestMove(fen, bestUci);
+  if (!best) return '';
+  if (best.includes('wins the ')) return `misses winning the ${best.split('wins the ')[1]}`;
+  if (best.startsWith('forks ')) return `misses the fork on ${bestUci.slice(2, 4)}`;
+  if (best.startsWith('pins ')) return `misses the pin on ${bestUci.slice(2, 4)}`;
+  if (best.startsWith('saves the ')) return `leaves the ${best.slice('saves the '.length)} hanging`;
+  if (best.startsWith('defends the ')) return `leaves the ${best.slice('defends the '.length)} hanging`;
+  if (best === 'checkmate') return 'misses mate';
+  if (best.startsWith('forces mate')) return `misses ${best.replace('forces ', '')}`;
+  if (best.startsWith('promotes a pawn to a ')) return 'misses the promotion';
+  return '';
+}
+
 // How much better the best move is than the second line, in words. The gap is
 // read from the mover's side, the same way the chooser reads it. A forced mate
 // for us is its own answer; a forced mate against us has no confidence to show.
@@ -958,6 +1016,27 @@ function openingBookLabel(sanMoves) {
   const info = openingBook(sanMoves);
   if (!info.name) return '–';
   return info.book ? `${info.name} · book` : `${info.name} · out of book`;
+}
+
+// The moves the offline book knows from this position: every line that starts
+// with the moves played and has one more move, in book order. Empty when the
+// line is out of the book or the book has no continuation.
+function openingBookNext(sanMoves, limit = 4) {
+  const list = (Array.isArray(sanMoves) ? sanMoves : []).map(sanKey).filter(Boolean);
+  const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 4;
+  const out = [];
+  for (const entry of OPENING_BOOK) {
+    if (entry.moves.length <= list.length) continue;
+    let fits = true;
+    for (let i = 0; i < list.length; i += 1) {
+      if (entry.moves[i] !== list[i]) { fits = false; break; }
+    }
+    if (!fits) continue;
+    const move = entry.moves[list.length];
+    if (move && !out.includes(move)) out.push(move);
+    if (out.length >= cap) break;
+  }
+  return out;
 }
 
 // Round 83: the opening as it changes move by move. `openingTrack` walks the
@@ -1230,6 +1309,28 @@ function hangingPieces(fen, side, limit = 6) {
   rows.sort((a, b) => b.loss - a.loss || b.value - a.value || a.square.localeCompare(b.square));
   const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 6;
   return rows.slice(0, cap);
+}
+
+// The opponent's best capture on your side of the board: the attacker square
+// and the loose piece square, for the dashed threat arrow. Null when nothing
+// on your side is loose.
+function threatCapture(fen, side) {
+  const top = hangingPieces(fen, side, 1)[0];
+  if (!top) return null;
+  const state = typeof Chess === 'undefined' || !Chess.parseFen ? null : Chess.parseFen(String(fen || ''));
+  const sq = state && Chess.parseSquare ? Chess.parseSquare(top.square) : null;
+  if (!state || !sq) return null;
+  const mine = side === 'b' ? 'b' : 'w';
+  const theirs = mine === 'w' ? 'b' : 'w';
+  const pins = threatPins(state.grid);
+  const exchange = threatExchange(state.grid, sq.file, sq.rank, top.piece, theirs, pins, 8);
+  if (!exchange.first) return null;
+  return {
+    from: threatSquare(exchange.first.file, exchange.first.rank),
+    square: top.square,
+    name: top.name,
+    loss: top.loss
+  };
 }
 
 // Your pieces that are pinned: they cannot move off the line without losing the

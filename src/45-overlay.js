@@ -72,7 +72,7 @@ function overlaySvg(boardEl) {
   return svg;
 }
 
-function drawOverlayArrow(svg, arrow, color, width, opacity) {
+function drawOverlayArrow(svg, arrow, color, width, opacity, dash = '') {
   if (!svg || !arrow || arrow.length < 0.25) return;
   const line = document.createElementNS(OVERLAY_NS, 'line');
   line.setAttribute('x1', String(arrow.x1));
@@ -83,6 +83,7 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
   line.setAttribute('stroke-width', String(width));
   line.setAttribute('stroke-linecap', 'round');
   line.setAttribute('opacity', String(opacity));
+  if (dash) line.setAttribute('stroke-dasharray', dash);
   line.setAttribute('data-cw-arrow', 'shaft');
   const head = 0.26;
   const half = 0.15;
@@ -267,6 +268,20 @@ function overlayMarks(threats, flipped, enabled = true) {
   return rows;
 }
 
+// The opponent's best capture on your most valuable loose piece: a dashed red
+// arrow from the attacker to the piece, so the board shows what they threaten.
+function overlayThreatArrow(threats, flipped, enabled = true) {
+  if (!enabled || !threats || typeof threats !== 'object') return null;
+  const capture = threats.capture;
+  if (!capture || typeof capture !== 'object') return null;
+  const from = typeof capture.from === 'string' ? capture.from : '';
+  const square = typeof capture.square === 'string' ? capture.square : '';
+  if (from.length !== 2 || square.length !== 2 || from === square) return null;
+  const arrow = overlayArrow(from + square, flipped);
+  if (!arrow) return null;
+  return { from, square, arrow };
+}
+
 // A dark halo under the colour keeps the ring readable on a light board and on
 // a dark one, the same way the arrows carry their own colour.
 function drawOverlayRing(svg, ring) {
@@ -298,9 +313,10 @@ function drawOverlayRing(svg, ring) {
 // second ply is the opponent's best answer, drawn thinner and red so the two
 // cannot be confused when they cross. candidatesEnabled adds the second and
 // third lines in blue and gold, and scoresEnabled puts each score in a small
-// pill near its arrow. threats adds the rings from the Threats card; they stay
-// on the board when the arrows are switched off. badge marks the square of the
-// last move when it was an inaccuracy, mistake or blunder.
+// pill near its arrow. threats adds the rings from the Threats card and the
+// dashed threat arrow from the attacker to your loose piece; they stay on the
+// board when the arrows are switched off. badge marks the square of the last
+// move when it was an inaccuracy, mistake or blunder.
 function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false, badge = null) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
@@ -321,8 +337,9 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     }
   }
   const marks = overlayMarks(threats, flipped, marksEnabled);
+  const threatArrow = overlayThreatArrow(threats, flipped, marksEnabled);
   const badgeBox = overlayBadgeBox(badge, flipped);
-  if (!best && marks.length === 0 && !badgeBox) {
+  if (!best && marks.length === 0 && !badgeBox && !threatArrow) {
     if (svg) {
       svg.textContent = '';
       svg.removeAttribute('data-sig');
@@ -335,7 +352,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     ? `|c${candidatesEnabled ? 1 : 0}:${candidates.map((c) => `${c.uci}:${overlayScoreText(c.line)}`).join(',')}|s${scoresEnabled ? 1 : 0}`
     : '';
   const badgeSig = badgeBox ? `|b:${badgeBox.square}:${badgeBox.label}` : '';
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}${badgeSig}`;
+  const threatSig = threatArrow ? `|t:${threatArrow.from}>${threatArrow.square}` : '';
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}${badgeSig}${threatSig}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -350,6 +368,7 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     drawOverlayArrow(target, candArrows[i].arrow, color, i === 0 ? 0.065 : 0.055, i === 0 ? 0.6 : 0.5);
   }
   if (ours) drawOverlayArrow(target, ours, OVERLAY_OURS, 0.095, 0.9);
+  if (threatArrow) drawOverlayArrow(target, threatArrow.arrow, OVERLAY_THREAT, 0.055, 0.7, '0.14 0.1');
   for (const ring of marks) drawOverlayRing(target, ring);
   if (scoresEnabled) {
     const placed = [];
