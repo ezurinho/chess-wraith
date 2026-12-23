@@ -1835,6 +1835,25 @@ class WraithPanel {
       : `Game quality: ${bands.join(', ')}.`);
   }
 
+  // How much better the best move is than the second line, under the lines it
+  // compares. A missing second line is a waiting line, not a guess.
+  #paintConfidence(conf) {
+    const box = this.el.confidence;
+    if (!box) return;
+    const text = conf && typeof conf.text === 'string' ? conf.text : '';
+    if (!text) {
+      box.textContent = 'confidence · waiting for a second line';
+      box.dataset.state = 'empty';
+      box.removeAttribute('title');
+      box.setAttribute('aria-label', 'Move confidence: waiting for a second line');
+      return;
+    }
+    box.textContent = text;
+    box.dataset.state = conf.label === 'clear' || conf.label === 'forced mate' ? 'clear' : 'ready';
+    box.title = 'How much better the best move is than the second line. Clear from 1.0, small edge from 0.4, close call below 0.4.';
+    box.setAttribute('aria-label', `Move confidence: ${text}`);
+  }
+
   // Accuracy for both sides from the lichess win% curve. Null is a missing
   // sample, not zero: a game with no measured pair shows a dash.
   #paintAccuracy(acc) {
@@ -2261,6 +2280,7 @@ class WraithPanel {
 
     this.#paintVerdict(top, engineOffline, v);
     this.#paintExplain(v, top, engineOffline);
+    this.#paintConfidence(v.confidence);
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);

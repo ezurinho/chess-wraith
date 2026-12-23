@@ -129,3 +129,12 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 5. With fewer than two reviewed games or no repeated leak, the card says `no drills yet` instead of inventing a drill. `copy json` keeps the existing Study plan and filters.
 6. `node --test tests/unit/drill-queue.test.js` covers the queue, intervals, reset, storage cleanup and panel clicks; `npm run test:browser` runs round 74 in headless Chrome at 1920, 1440 and 390 px (56 checks total).
 7. Not checked on a live Chess.com game: the browser harness uses the local fixture page with synthetic graded moves.
+
+## Candidate arrows, tactic words and move confidence (1.142.0)
+
+1. Open a game on Live with the engine running. The board shows the best move in green, the reply in red, and the second and third lines thinner in blue and gold. Each of the three arrows has a small score pill (`+1.4`, `+0.2`, `+M3`); the reply arrow has none.
+2. Tune -> Board has two new switches, **Candidate arrows** and **Arrow scores**, both on by default. Turn Candidate arrows off: only the green arrow and the red reply stay, with the best score pill. Turn Arrow scores off: the arrows stay and every pill disappears. Reload the page: both choices come back.
+3. Under the verdict, the move line names the tactic when it can prove one: `forks the king and the rook`, `pins the knight to the king`, `saves the knight`, `defends the bishop on c4`, `wins the knight on h3`. A quiet move still reads `develops the knight to f3`.
+4. Under the engine lines, the confidence line reads `clear · +1.4 over the second line`, `small edge · +0.5 over the second line`, `close call · +0.1 over the second line`, `forced mate in 3` or `clear · avoids mate`. With fewer than two lines it reads `confidence · waiting for a second line`. Simple and Advanced both show it.
+5. `node --test tests/unit/round142.test.js` covers the pills, the candidate arrows, the switches, the tactic words and the confidence bands; `npm run test:browser` runs the round 142 check in headless Chrome (65 checks total) and writes `docs/renders/arrows-1440x900.png` and `docs/renders/arrows-1920x1080.png`.
+6. Not checked on a live chess.com game: only the local fixture page; the fixture board is rewritten to the fork position for the check.

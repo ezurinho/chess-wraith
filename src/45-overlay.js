@@ -4,6 +4,9 @@
 const OVERLAY_ATTR = 'data-cw-overlay';
 const OVERLAY_OURS = '#5cf2a0';
 const OVERLAY_THREAT = '#ff6f6f';
+// The second and third engine lines: blue and gold, thinner than the best
+// arrow and each with its score in a small pill.
+const OVERLAY_CANDIDATE = ['#63c8ff', '#ffd166'];
 // Ring colours for the threat marks: red is your loose piece, gold is theirs,
 // blue dashed is your pinned piece. They match the panel's bad, warn and info
 // colours, so the board and the Threats card say the same thing.
@@ -98,6 +101,78 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
   svg.appendChild(poly);
 }
 
+// A short score for the pill on the board: one decimal in pawns, or the mate
+// count. The panel keeps two decimals; the board needs a quick read.
+function overlayScoreText(line) {
+  if (!line || typeof line !== 'object') return '';
+  const mate = line.whiteMate !== null && line.whiteMate !== undefined ? Number(line.whiteMate) : null;
+  if (mate !== null && Number.isFinite(mate)) return mate > 0 ? `+M${mate}` : `-M${Math.abs(mate)}`;
+  const cp = line.whiteCp !== null && line.whiteCp !== undefined ? Number(line.whiteCp) : null;
+  if (cp !== null && Number.isFinite(cp)) {
+    const pawns = Math.sign(cp) * Math.round(Math.abs(cp) / 10) / 10;
+    return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
+  }
+  return typeof line.evalText === 'string' ? line.evalText : '';
+}
+
+// A pill near the arrow, on the side of the shaft. Two labels that would sit
+// on top of each other try the other side and then a wider offset, so the
+// second and third scores stay readable when the moves are close together.
+const OVERLAY_LABEL_H = 0.36;
+function overlayLabelBox(arrow, text, index = 0, placed = []) {
+  if (!arrow || !text) return null;
+  const w = 0.155 * String(text).length + 0.24;
+  const h = OVERLAY_LABEL_H;
+  const mx = (arrow.x1 + arrow.x2) / 2;
+  const my = (arrow.y1 + arrow.y2) / 2;
+  const px = -arrow.uy;
+  const py = arrow.ux;
+  const side = index === 1 ? -1 : 1;
+  const offsets = [0.42 * side, -0.42 * side, 0.86 * side, -0.86 * side];
+  let cx = mx;
+  let cy = my;
+  for (const off of offsets) {
+    const tx = clamp(mx + px * off, w / 2 + 0.06, 8 - w / 2 - 0.06);
+    const ty = clamp(my + py * off, h / 2 + 0.06, 8 - h / 2 - 0.06);
+    const hit = placed.some((box) => Math.abs(box.cx - tx) < (box.w + w) / 2 + 0.04
+      && Math.abs(box.cy - ty) < (box.h + h) / 2 + 0.04);
+    cx = tx;
+    cy = ty;
+    if (!hit) break;
+  }
+  return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy, text: String(text) };
+}
+
+function drawOverlayLabel(svg, box, color, kind) {
+  if (!svg || !box) return;
+  const group = document.createElementNS(OVERLAY_NS, 'g');
+  group.setAttribute('data-cw-label', kind);
+  group.setAttribute('data-score', box.text);
+  const rect = document.createElementNS(OVERLAY_NS, 'rect');
+  rect.setAttribute('x', String(box.x));
+  rect.setAttribute('y', String(box.y));
+  rect.setAttribute('width', String(box.w));
+  rect.setAttribute('height', String(box.h));
+  rect.setAttribute('rx', '0.09');
+  rect.setAttribute('fill', '#0b110e');
+  rect.setAttribute('fill-opacity', '0.86');
+  rect.setAttribute('stroke', color);
+  rect.setAttribute('stroke-width', '0.025');
+  const text = document.createElementNS(OVERLAY_NS, 'text');
+  text.setAttribute('x', String(box.cx));
+  text.setAttribute('y', String(box.cy));
+  text.setAttribute('text-anchor', 'middle');
+  text.setAttribute('dominant-baseline', 'central');
+  text.setAttribute('font-size', '0.24');
+  text.setAttribute('font-weight', '700');
+  text.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace');
+  text.setAttribute('fill', '#ffffff');
+  text.textContent = box.text;
+  group.appendChild(rect);
+  group.appendChild(text);
+  svg.appendChild(group);
+}
+
 // The centre of a square in the overlay grid, for a ring around the piece.
 function overlayRing(square, flipped) {
   const cell = overlayCell(square, flipped);
@@ -159,15 +234,29 @@ function drawOverlayRing(svg, ring) {
 
 // lines is the engine's formatted MultiPV list. The top line is our move; its
 // second ply is the opponent's best answer, drawn thinner and red so the two
-// cannot be confused when they cross. threats adds the rings from the Threats
-// card; they stay on the board when the arrows are switched off.
-function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true) {
+// cannot be confused when they cross. candidatesEnabled adds the second and
+// third lines in blue and gold, and scoresEnabled puts each score in a small
+// pill near its arrow. threats adds the rings from the Threats card; they stay
+// on the board when the arrows are switched off.
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
-  const first = enabled && Array.isArray(lines) ? lines[0] : null;
+  const list = Array.isArray(lines) ? lines : [];
+  const first = enabled ? list[0] : null;
   const best = first && typeof first.bestUci === 'string' ? first.bestUci : '';
   // The reply arrow has its own switch: some players want only their move.
   const reply = replyEnabled !== false && best && Array.isArray(first.pv) && typeof first.pv[1] === 'string' ? first.pv[1] : '';
+  const candidates = [];
+  if (enabled && candidatesEnabled && best) {
+    const seen = new Set([best]);
+    for (let i = 1; i < list.length && candidates.length < 2; i += 1) {
+      const line = list[i];
+      const uci = line && typeof line.bestUci === 'string' ? line.bestUci : '';
+      if (!uci || seen.has(uci)) continue;
+      seen.add(uci);
+      candidates.push({ line, uci });
+    }
+  }
   const marks = overlayMarks(threats, flipped, marksEnabled);
   if (!best && marks.length === 0) {
     if (svg) {
@@ -178,13 +267,42 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
   }
   const target = overlaySvg(boardEl);
   const marksSig = marks.map((mark) => `${mark.kind}:${mark.square}`).join(',');
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${marksSig ? `|${marksSig}` : ''}`;
+  const extra = (candidatesEnabled || scoresEnabled)
+    ? `|c${candidatesEnabled ? 1 : 0}:${candidates.map((c) => `${c.uci}:${overlayScoreText(c.line)}`).join(',')}|s${scoresEnabled ? 1 : 0}`
+    : '';
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
   const theirs = reply ? overlayArrow(reply, flipped) : null;
   const ours = overlayArrow(best, flipped);
   if (theirs) drawOverlayArrow(target, theirs, OVERLAY_THREAT, 0.07, 0.55);
+  const candArrows = candidates
+    .map((c) => ({ ...c, arrow: overlayArrow(c.uci, flipped) }))
+    .filter((c) => c.arrow);
+  for (let i = candArrows.length - 1; i >= 0; i -= 1) {
+    const color = OVERLAY_CANDIDATE[i % OVERLAY_CANDIDATE.length];
+    drawOverlayArrow(target, candArrows[i].arrow, color, i === 0 ? 0.065 : 0.055, i === 0 ? 0.6 : 0.5);
+  }
   if (ours) drawOverlayArrow(target, ours, OVERLAY_OURS, 0.095, 0.9);
   for (const ring of marks) drawOverlayRing(target, ring);
+  if (scoresEnabled) {
+    const placed = [];
+    const addLabel = (arrow, line, kind, color, index) => {
+      const text = overlayScoreText(line);
+      if (!arrow || !text) return;
+      const box = overlayLabelBox(arrow, text, index, placed);
+      if (!box) return;
+      placed.push(box);
+      drawOverlayLabel(target, box, color, kind);
+    };
+    if (ours) addLabel(ours, first, 'best', OVERLAY_OURS, 0);
+    candArrows.forEach((c, i) => addLabel(
+      c.arrow,
+      c.line,
+      i === 0 ? 'second' : 'third',
+      OVERLAY_CANDIDATE[i % OVERLAY_CANDIDATE.length],
+      i + 1
+    ));
+  }
 }

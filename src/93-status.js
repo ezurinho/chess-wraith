@@ -9,8 +9,25 @@ const statusMemo = {
   // Undefined, not null: openingFor() returns null when there is no repertoire,
   // and the first call must still fill the cache.
   openingSrc: undefined,
-  opening: null
+  opening: null,
+  explainKey: '',
+  explain: ''
 };
+
+// The move line runs the tactic read (pins, exchange search, hanging pieces),
+// so it is kept by the position and the move it explains, not recomputed on
+// every engine info line.
+function statusExplain(snap, line) {
+  if (!snap || !line || typeof line.bestUci !== 'string' || !line.bestUci) return '';
+  const fen = String(snap.fen || '');
+  const mateIn = line.mateIn === null || line.mateIn === undefined ? '' : String(line.mateIn);
+  const key = `${fen}|${line.bestUci}|${mateIn}`;
+  if (key !== statusMemo.explainKey) {
+    statusMemo.explainKey = key;
+    statusMemo.explain = explainBestMove(fen, line.bestUci, { mateIn: line.mateIn });
+  }
+  return statusMemo.explain;
+}
 
 function statusThreats(snap, side) {
   const fen = snap && snap.fen ? String(snap.fen) : '';
@@ -92,9 +109,13 @@ function statusView() {
     // exact board exists. The panel falls back to its idle copy on empty.
     explain: state.analysis && snap && state.analysis.fen === snap.fen
       && state.analysis.lines && state.analysis.lines[0]
-      ? explainBestMove(snap.fen, state.analysis.lines[0].bestUci,
-        { mateIn: state.analysis.lines[0].mateIn })
+      ? statusExplain(snap, state.analysis.lines[0])
       : '',
+    // How much better the best move is than the second line, under the lines.
+    confidence: state.analysis && snap && state.analysis.fen === snap.fen
+      && state.analysis.lines
+      ? moveConfidence(state.analysis.lines)
+      : null,
     openingBook: statusOpeningBook(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
@@ -201,7 +222,9 @@ function refreshPanel() {
       cfg.arrows,
       cfg.replyArrow !== false,
       view.threats,
-      cfg.threatMarks !== false
+      cfg.threatMarks !== false,
+      cfg.candidateArrows !== false,
+      cfg.arrowScores !== false
     );
   }
 }

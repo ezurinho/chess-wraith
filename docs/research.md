@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 93 files | 703 tests in 93 files (most of them boot the whole script) |
+| Tests | 94 files | 715 tests in 94 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1163,3 +1163,40 @@ shows every tab, card and setting; the saved `panelMode` choice still comes
 back on reload. At 440 px and below the state pill hides and the chips shrink;
 at 380 px and below they shrink again so the row fits a 328 px panel. The
 paper tokens are unchanged and the new pieces get paper overrides.
+
+## Candidate arrows, tactic words and move confidence (2026-12-22)
+
+Read Reddit r/Chesscom "Multiple suggestion arrows", the Lichess forum threads
+on multiple lines and arrows, Louistuis/chess-analysis-extension, heloIJS/chess-see,
+Vladnoflip/live-chess-analyzer, IchNukeDichWeg/Mephisto, SketchDanylo/board-studio
+and the Chess.com Stockfish 19 Arrow Overlay before 1.142.0 (links in
+`docs/research/round-1.142.0.md`). The Reddit thread is a direct complaint that
+the analysis board now shows one arrow for the best move; the Lichess forum
+says multiple lines "results in three arrows"; Louistuis puts a score next to
+each arrow and spreads labels when two lines share a square; Mephisto ships
+"Move confidence" and "Explain moves" that name the tactic and stay quiet when
+it cannot be sure.
+
+The board here drew only the best move and the reply. 1.142.0 adds
+`OVERLAY_CANDIDATE`, `overlayScoreText`, `overlayLabelBox` and
+`drawOverlayLabel` in `src/45-overlay.js`: lines 2 and 3 are drawn thinner in
+blue and gold under the best arrow, each drawn arrow gets a small score pill
+(`+1.4`, `-0.8`, `+M3`), and a pill that would overlap an earlier one moves to
+the other side and stays inside the board. Two Tune switches, `Candidate
+arrows` and `Arrow scores`, are on by default and saved with the rest of the
+settings. The old call signature keeps the old behaviour and the old
+`data-sig` format.
+
+`explainBestMove` in `src/60-analysis.js` now reads what the moved piece
+attacks from its new square (`explainAttacks`, `explainTargets`): a safe fork
+says `forks the king and the rook` or `forks the two rooks`, a pin made by the
+moved piece says `pins the knight to the king`, a piece that was hanging and
+is safe after the move says `saves the knight`, a move that defends a hanging
+piece says `defends the bishop on c4`, and a capture says `wins the knight on
+h3` only when the material stays won after the best recapture. A quiet move
+stays quiet. `moveConfidence` reads the gap between the top two lines from the
+mover's side: `clear · +1.4 over the second line` from 1.0, `small edge` from
+0.4, `close call` below 0.4, `forced mate in N`, or `clear · avoids mate`. The
+line sits in the Lines card, so Simple and Advanced both show it. The move
+line is kept by FEN, move and mate count in `statusMemo`, so engine info lines
+do not rerun the tactic read.
