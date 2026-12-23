@@ -263,6 +263,10 @@ function applyAcplGuard() {
 // is never priced later, so null stays "unrated" instead of reading as clean.
 function gradedMoveEntry(snap, move) {
   const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null, best: '' };
+  // The position before the move and the move itself, so the review can say
+  // why a flagged move was bad in plain words.
+  if (snap && typeof snap.fen === 'string' && snap.fen) entry.fen = snap.fen;
+  if (typeof move === 'string' && move.length >= 4) entry.uci = move.slice(0, 5);
   try {
     if (snap) {
       const legal = Chess.generateLegalMoves(snap);
@@ -293,7 +297,10 @@ function settleLandedMove(grid, snap, choice, move) {
   // The move the chooser would have played, when it knew one: the review list
   // shows it as "best" next to a flagged move, and the annotated PGN stays
   // unchanged. A move made outside the chooser keeps an empty best.
-  if (choice && choice.line && choice.line.bestSan) entry.best = String(choice.line.bestSan).slice(0, 12);
+  if (choice && choice.line && choice.line.bestSan) {
+    entry.best = String(choice.line.bestSan).slice(0, 12);
+    if (typeof choice.line.bestUci === 'string' && choice.line.bestUci.length >= 4) entry.bestUci = choice.line.bestUci.slice(0, 5);
+  }
   state.moveLog.push(entry);
   // A long game can run past 60 of our own moves; 120 of our moves covers the
   // longest rated game and stays bounded.

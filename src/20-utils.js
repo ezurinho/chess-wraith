@@ -518,14 +518,21 @@ function gameReview(log, opts = {}) {
       });
     }
     if (error) {
-      flagged.push({
+      const row = {
         ply,
         side: item.side === 'b' ? 'b' : 'w',
         san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
         loss,
         label: quality.label,
         best: typeof item.best === 'string' ? item.best.slice(0, 12) : ''
-      });
+      };
+      // Why the move was bad, when the position before it was kept: a row
+      // without a reason keeps its old shape instead of carrying an empty key.
+      const why = typeof mistakeWhy === 'function' && typeof item.fen === 'string' && typeof item.uci === 'string'
+        ? mistakeWhy(item.fen, item.uci, typeof item.bestUci === 'string' ? item.bestUci : '')
+        : '';
+      if (why) row.why = why;
+      flagged.push(row);
     }
     const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
       ? item.phase

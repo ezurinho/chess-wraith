@@ -730,14 +730,21 @@ function gameReview(log, opts = {}) {
       });
     }
     if (error) {
-      flagged.push({
+      const row = {
         ply,
         side: item.side === 'b' ? 'b' : 'w',
         san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
         loss,
         label: quality.label,
         best: typeof item.best === 'string' ? item.best.slice(0, 12) : ''
-      });
+      };
+      // Why the move was bad, when the position before it was kept: a row
+      // without a reason keeps its old shape instead of carrying an empty key.
+      const why = typeof mistakeWhy === 'function' && typeof item.fen === 'string' && typeof item.uci === 'string'
+        ? mistakeWhy(item.fen, item.uci, typeof item.bestUci === 'string' ? item.bestUci : '')
+        : '';
+      if (why) row.why = why;
+      flagged.push(row);
     }
     const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
       ? item.phase
@@ -3439,7 +3446,7 @@ function overlaySvg(boardEl) {
   return svg;
 }
 
-function drawOverlayArrow(svg, arrow, color, width, opacity) {
+function drawOverlayArrow(svg, arrow, color, width, opacity, dash = '') {
   if (!svg || !arrow || arrow.length < 0.25) return;
   const line = document.createElementNS(OVERLAY_NS, 'line');
   line.setAttribute('x1', String(arrow.x1));
@@ -3450,6 +3457,7 @@ function drawOverlayArrow(svg, arrow, color, width, opacity) {
   line.setAttribute('stroke-width', String(width));
   line.setAttribute('stroke-linecap', 'round');
   line.setAttribute('opacity', String(opacity));
+  if (dash) line.setAttribute('stroke-dasharray', dash);
   line.setAttribute('data-cw-arrow', 'shaft');
   const head = 0.26;
   const half = 0.15;
@@ -3634,6 +3642,20 @@ function overlayMarks(threats, flipped, enabled = true) {
   return rows;
 }
 
+// The opponent's best capture on your most valuable loose piece: a dashed red
+// arrow from the attacker to the piece, so the board shows what they threaten.
+function overlayThreatArrow(threats, flipped, enabled = true) {
+  if (!enabled || !threats || typeof threats !== 'object') return null;
+  const capture = threats.capture;
+  if (!capture || typeof capture !== 'object') return null;
+  const from = typeof capture.from === 'string' ? capture.from : '';
+  const square = typeof capture.square === 'string' ? capture.square : '';
+  if (from.length !== 2 || square.length !== 2 || from === square) return null;
+  const arrow = overlayArrow(from + square, flipped);
+  if (!arrow) return null;
+  return { from, square, arrow };
+}
+
 // A dark halo under the colour keeps the ring readable on a light board and on
 // a dark one, the same way the arrows carry their own colour.
 function drawOverlayRing(svg, ring) {
@@ -3665,9 +3687,10 @@ function drawOverlayRing(svg, ring) {
 // second ply is the opponent's best answer, drawn thinner and red so the two
 // cannot be confused when they cross. candidatesEnabled adds the second and
 // third lines in blue and gold, and scoresEnabled puts each score in a small
-// pill near its arrow. threats adds the rings from the Threats card; they stay
-// on the board when the arrows are switched off. badge marks the square of the
-// last move when it was an inaccuracy, mistake or blunder.
+// pill near its arrow. threats adds the rings from the Threats card and the
+// dashed threat arrow from the attacker to your loose piece; they stay on the
+// board when the arrows are switched off. badge marks the square of the last
+// move when it was an inaccuracy, mistake or blunder.
 function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false, badge = null) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
@@ -3688,8 +3711,9 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     }
   }
   const marks = overlayMarks(threats, flipped, marksEnabled);
+  const threatArrow = overlayThreatArrow(threats, flipped, marksEnabled);
   const badgeBox = overlayBadgeBox(badge, flipped);
-  if (!best && marks.length === 0 && !badgeBox) {
+  if (!best && marks.length === 0 && !badgeBox && !threatArrow) {
     if (svg) {
       svg.textContent = '';
       svg.removeAttribute('data-sig');
@@ -3702,7 +3726,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     ? `|c${candidatesEnabled ? 1 : 0}:${candidates.map((c) => `${c.uci}:${overlayScoreText(c.line)}`).join(',')}|s${scoresEnabled ? 1 : 0}`
     : '';
   const badgeSig = badgeBox ? `|b:${badgeBox.square}:${badgeBox.label}` : '';
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}${badgeSig}`;
+  const threatSig = threatArrow ? `|t:${threatArrow.from}>${threatArrow.square}` : '';
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}${badgeSig}${threatSig}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -3717,6 +3742,7 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     drawOverlayArrow(target, candArrows[i].arrow, color, i === 0 ? 0.065 : 0.055, i === 0 ? 0.6 : 0.5);
   }
   if (ours) drawOverlayArrow(target, ours, OVERLAY_OURS, 0.095, 0.9);
+  if (threatArrow) drawOverlayArrow(target, threatArrow.arrow, OVERLAY_THREAT, 0.055, 0.7, '0.14 0.1');
   for (const ring of marks) drawOverlayRing(target, ring);
   if (scoresEnabled) {
     const placed = [];
@@ -5943,6 +5969,64 @@ function explainBestMove(fen, uci, opts = {}) {
   return text;
 }
 
+// Why a move was bad, in plain words, for the review list: the mate it
+// allowed, the piece it left hanging, or the tactic the best move had. Pure
+// over the position before the move, the move played and the best move; empty
+// when it cannot prove a reason, never a guess.
+function mistakeWhy(fen, uci, bestUci) {
+  if (typeof Chess === 'undefined' || !Chess.parseFen || typeof uci !== 'string' || uci.length < 4) return '';
+  let state = null;
+  let legal = [];
+  try {
+    state = Chess.parseFen(fen);
+    if (!state) return '';
+    legal = Chess.generateLegalMoves(state);
+  } catch {
+    return '';
+  }
+  const move = legal.find((m) => Chess.moveToUci(m) === uci);
+  if (!move) return '';
+  const next = move.nextState;
+  const side = threatColor(move.piece);
+  const toSq = uci.slice(2, 4);
+  let afterFen = '';
+  try {
+    afterFen = Chess.buildFen(next);
+  } catch {
+    return '';
+  }
+  try {
+    const replies = Chess.generateLegalMoves(next);
+    for (const reply of replies) {
+      const after = reply.nextState;
+      if (!Chess.isKingInCheck(after.grid, after.turn)) continue;
+      if (Chess.generateLegalMoves(after).length === 0) return 'allows mate in 1';
+    }
+  } catch {
+    /* no mate read: fall through to the material reasons */
+  }
+  try {
+    const before = hangingPieces(fen, side);
+    const after = hangingPieces(afterFen, side);
+    const fresh = after.find((row) => row.square === toSq || !before.some((old) => old.square === row.square));
+    if (fresh) return `leaves the ${fresh.name} on ${fresh.square} hanging`;
+  } catch {
+    /* no board read: try the best move */
+  }
+  if (typeof bestUci !== 'string' || bestUci.length < 4) return '';
+  const best = explainBestMove(fen, bestUci);
+  if (!best) return '';
+  if (best.includes('wins the ')) return `misses winning the ${best.split('wins the ')[1]}`;
+  if (best.startsWith('forks ')) return `misses the fork on ${bestUci.slice(2, 4)}`;
+  if (best.startsWith('pins ')) return `misses the pin on ${bestUci.slice(2, 4)}`;
+  if (best.startsWith('saves the ')) return `leaves the ${best.slice('saves the '.length)} hanging`;
+  if (best.startsWith('defends the ')) return `leaves the ${best.slice('defends the '.length)} hanging`;
+  if (best === 'checkmate') return 'misses mate';
+  if (best.startsWith('forces mate')) return `misses ${best.replace('forces ', '')}`;
+  if (best.startsWith('promotes a pawn to a ')) return 'misses the promotion';
+  return '';
+}
+
 // How much better the best move is than the second line, in words. The gap is
 // read from the mover's side, the same way the chooser reads it. A forced mate
 // for us is its own answer; a forced mate against us has no confidence to show.
@@ -6205,6 +6289,27 @@ function openingBookLabel(sanMoves) {
   const info = openingBook(sanMoves);
   if (!info.name) return '–';
   return info.book ? `${info.name} · book` : `${info.name} · out of book`;
+}
+
+// The moves the offline book knows from this position: every line that starts
+// with the moves played and has one more move, in book order. Empty when the
+// line is out of the book or the book has no continuation.
+function openingBookNext(sanMoves, limit = 4) {
+  const list = (Array.isArray(sanMoves) ? sanMoves : []).map(sanKey).filter(Boolean);
+  const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 4;
+  const out = [];
+  for (const entry of OPENING_BOOK) {
+    if (entry.moves.length <= list.length) continue;
+    let fits = true;
+    for (let i = 0; i < list.length; i += 1) {
+      if (entry.moves[i] !== list[i]) { fits = false; break; }
+    }
+    if (!fits) continue;
+    const move = entry.moves[list.length];
+    if (move && !out.includes(move)) out.push(move);
+    if (out.length >= cap) break;
+  }
+  return out;
 }
 
 // Round 83: the opening as it changes move by move. `openingTrack` walks the
@@ -6477,6 +6582,28 @@ function hangingPieces(fen, side, limit = 6) {
   rows.sort((a, b) => b.loss - a.loss || b.value - a.value || a.square.localeCompare(b.square));
   const cap = Number.isFinite(limit) ? Math.max(1, Math.round(limit)) : 6;
   return rows.slice(0, cap);
+}
+
+// The opponent's best capture on your side of the board: the attacker square
+// and the loose piece square, for the dashed threat arrow. Null when nothing
+// on your side is loose.
+function threatCapture(fen, side) {
+  const top = hangingPieces(fen, side, 1)[0];
+  if (!top) return null;
+  const state = typeof Chess === 'undefined' || !Chess.parseFen ? null : Chess.parseFen(String(fen || ''));
+  const sq = state && Chess.parseSquare ? Chess.parseSquare(top.square) : null;
+  if (!state || !sq) return null;
+  const mine = side === 'b' ? 'b' : 'w';
+  const theirs = mine === 'w' ? 'b' : 'w';
+  const pins = threatPins(state.grid);
+  const exchange = threatExchange(state.grid, sq.file, sq.rank, top.piece, theirs, pins, 8);
+  if (!exchange.first) return null;
+  return {
+    from: threatSquare(exchange.first.file, exchange.first.rank),
+    square: top.square,
+    name: top.name,
+    loss: top.loss
+  };
 }
 
 // Your pieces that are pinned: they cannot move off the line without losing the
@@ -7288,14 +7415,17 @@ function readReview(value) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       const loss = reportCount(row.loss);
       if (loss === null) continue;
-      flagged.push({
+      const clean = {
         ply: reportPositive(row.ply, 0),
         side: row.side === 'b' ? 'b' : 'w',
         san: reportLabel(row.san, '', 12),
         loss,
         label: ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error',
         best: reportLabel(row.best, '', 12)
-      });
+      };
+      const why = reportLabel(row.why, '', 60);
+      if (why) clean.why = why;
+      flagged.push(clean);
       if (flagged.length >= 12) break;
     }
   }
@@ -8282,7 +8412,8 @@ function reportMistakeFeed(list, limit = 6) {
         san: reportLabel(f.san, '', 12),
         label: ['inaccuracy', 'mistake', 'blunder'].includes(f.label) ? f.label : 'error',
         loss,
-        best: reportLabel(f.best, '', 12)
+        best: reportLabel(f.best, '', 12),
+        why: reportLabel(f.why, '', 60)
       });
     }
   }
@@ -10270,7 +10401,7 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .review-tip[hidden]{display:none}
 .review-flags{display:flex;flex-direction:column;gap:3px;margin-top:9px}
 .review-flags:empty{display:none}
-.rfrow{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-top:1px solid var(--line);font:500 11px/1.3 var(--font-ui);color:var(--ink-2);min-width:0}
+.rfrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:4px 0;border-top:1px solid var(--line);font:500 11px/1.3 var(--font-ui);color:var(--ink-2);min-width:0}
 .rfrow:first-child{border-top:0}
 .rfrow .rfn{flex:none;min-width:24px;color:var(--dim);font-variant-numeric:tabular-nums}
 .rfrow .rfs{flex:none;color:var(--ink);font-weight:700}
@@ -10279,6 +10410,7 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .rfrow .mq.bad{color:var(--ink-bad);border-color:color-mix(in srgb,var(--bad) 32%,transparent)}
 .rfrow .rfc{flex:none;color:var(--ink-bad);font-variant-numeric:tabular-nums}
 .rfrow .rfb{margin-left:auto;min-width:0;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rfrow .rfw{flex-basis:100%;padding-left:30px;color:var(--dim);font:500 10.5px/1.4 var(--font-ui);overflow-wrap:anywhere}
 .opening-leak{all:unset;display:block;box-sizing:border-box;width:100%;padding:6px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
 .opening-leak:last-child{border-bottom:0}
 .opening-leak:hover{background:var(--acc-dim)}
@@ -10817,6 +10949,7 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .rating-pace b{font-size:11px}
 .review-tip{font-size:12px}
 .rfrow{font-size:11.5px}
+.rfrow .rfw{font-size:11px}
 .opening-leak{padding:6px 4px;border-radius:6px}
 .opening-leak .ol-top{font-size:11px}
 .opening-leak .ol-top b{font-size:11px}
@@ -11081,6 +11214,7 @@ const PANEL_HTML = `
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
             <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
+            <div class="row"><span>Book</span><b data-el="bookMoves" title="Moves the offline book knows from this position">–</b></div>
           </div>
         </div>
         <div class="card clock-card adv-card" data-el="clockCard">
@@ -12302,7 +12436,7 @@ class WraithPanel {
       if (!known) line.dataset.unknown = 'true';
       if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
       const move = `${moveNumberLabel(row.ply, row.side)} ${row.san || '–'}`;
-      line.title = `${move} ${row.label}, ${row.loss} centipawns lost${row.best ? `; best move ${row.best}` : ''}${known ? ` · click to filter by ${row.opening}` : ''}`;
+      line.title = `${move} ${row.label}, ${row.loss} centipawns lost${row.best ? `; best move ${row.best}` : ''}${row.why ? `; ${row.why}` : ''}${known ? ` · click to filter by ${row.opening}` : ''}`;
       const main = document.createElement('span');
       main.className = 'wr-main';
       const head = document.createElement('span');
@@ -12314,7 +12448,7 @@ class WraithPanel {
       head.append(name, detail);
       main.appendChild(head);
       const hint = document.createElement('i');
-      hint.textContent = `${row.label}${row.best ? ` · best ${row.best}` : ''}`;
+      hint.textContent = `${row.label}${row.best ? ` · best ${row.best}` : ''}${row.why ? ` · ${row.why}` : ''}`;
       main.appendChild(hint);
       const meta = document.createElement('span');
       meta.className = 'wr-meta';
@@ -12327,7 +12461,7 @@ class WraithPanel {
           this.render(this.lastView);
         });
       }
-      line.setAttribute('aria-label', `${move}, ${row.label}, ${row.loss} centipawns lost${row.best ? `, best move ${row.best}` : ''}, ${row.opening}${known ? ', click to filter' : ''}`);
+      line.setAttribute('aria-label', `${move}, ${row.label}, ${row.loss} centipawns lost${row.best ? `, best move ${row.best}` : ''}${row.why ? `, ${row.why}` : ''}, ${row.opening}${known ? ', click to filter' : ''}`);
       nodes.push(line);
     }
     if (!nodes.length) {
@@ -13623,7 +13757,7 @@ class WraithPanel {
     const flagsBox = this.el.reviewFlags;
     if (flagsBox) {
       const flags = review && Array.isArray(review.flagged) ? review.flagged : [];
-      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}`).join('|') || (review ? 'none' : 'noreview');
+      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}:${f.why || ''}`).join('|') || (review ? 'none' : 'noreview');
       if (this.reviewFlagsKey !== flagKey) {
         this.reviewFlagsKey = flagKey;
         if (!review) {
@@ -13659,8 +13793,14 @@ class WraithPanel {
             const best = document.createElement('span');
             best.className = 'rfb';
             best.textContent = f.best ? `best ${f.best}` : '';
-            row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}.`;
+            row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}${f.why ? `; ${f.why}` : ''}.`;
             row.append(num, san, tag, cp, best);
+            if (f.why) {
+              const why = document.createElement('span');
+              why.className = 'rfw';
+              why.textContent = String(f.why);
+              row.append(why);
+            }
             list.push(row);
           }
           flagsBox.replaceChildren(...list);
@@ -13815,6 +13955,7 @@ class WraithPanel {
     this.#paintWdl(v.wdl, top);
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
+    if (this.el.bookMoves) this.el.bookMoves.textContent = v.bookMoves || '–';
     this.#paintMoveLog(v.moveLog);
     if (this.el.pgnAuto) {
       const auto = String(v.pgnAuto || '');
@@ -15936,6 +16077,8 @@ const statusMemo = {
   threats: null,
   openingKey: '',
   openingBook: '',
+  bookKey: '',
+  bookMoves: '',
   // Undefined, not null: openingFor() returns null when there is no repertoire,
   // and the first call must still fill the cache.
   openingSrc: undefined,
@@ -15968,10 +16111,30 @@ function statusThreats(snap, side) {
     statusMemo.threats = {
       you: hangingPieces(fen, side),
       them: hangingPieces(fen, side === 'w' ? 'b' : 'w'),
-      pins: pinnedPieces(fen, side)
+      pins: pinnedPieces(fen, side),
+      capture: threatCapture(fen, side)
     };
   }
   return statusMemo.threats;
+}
+
+// The moves the offline book knows from this position, for the Session card:
+// `e4, d4, Nf3, c4` at the start, `out of book` past the book, `end of book`
+// at a line the book has no continuation for. Kept by the move list.
+function statusBookMoves(snap) {
+  if (!snap) return '';
+  if (!Array.isArray(snap.uciMoves)) return '–';
+  const moves = snap.uciMoves.join(' ');
+  const key = `${snap.fen || ''}|${moves}`;
+  if (key !== statusMemo.bookKey) {
+    statusMemo.bookKey = key;
+    const prefix = openingPrefix(snap, OPENING_TRACK_PLIES);
+    const next = openingBookNext(prefix, 4);
+    statusMemo.bookMoves = next.length
+      ? next.join(', ')
+      : (openingBook(prefix).book ? 'end of book' : (prefix.length ? 'out of book' : '–'));
+  }
+  return statusMemo.bookMoves;
 }
 
 function statusOpeningBook(snap) {
@@ -16074,6 +16237,7 @@ function statusView() {
       return { square: last.slice(2, 4), label: quality.label, tone: quality.tone, loss: Math.round(loss), mine };
     })(),
     openingBook: statusOpeningBook(snap),
+    bookMoves: statusBookMoves(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
     // Null when there is no readable board, so the panel says no board instead
@@ -16877,6 +17041,10 @@ function applyAcplGuard() {
 // is never priced later, so null stays "unrated" instead of reading as clean.
 function gradedMoveEntry(snap, move) {
   const entry = { ply: snap ? plyOf(snap) + 1 : 0, side: snap ? snap.turn : 'w', san: String(move || ''), loss: null, best: '' };
+  // The position before the move and the move itself, so the review can say
+  // why a flagged move was bad in plain words.
+  if (snap && typeof snap.fen === 'string' && snap.fen) entry.fen = snap.fen;
+  if (typeof move === 'string' && move.length >= 4) entry.uci = move.slice(0, 5);
   try {
     if (snap) {
       const legal = Chess.generateLegalMoves(snap);
@@ -16907,7 +17075,10 @@ function settleLandedMove(grid, snap, choice, move) {
   // The move the chooser would have played, when it knew one: the review list
   // shows it as "best" next to a flagged move, and the annotated PGN stays
   // unchanged. A move made outside the chooser keeps an empty best.
-  if (choice && choice.line && choice.line.bestSan) entry.best = String(choice.line.bestSan).slice(0, 12);
+  if (choice && choice.line && choice.line.bestSan) {
+    entry.best = String(choice.line.bestSan).slice(0, 12);
+    if (typeof choice.line.bestUci === 'string' && choice.line.bestUci.length >= 4) entry.bestUci = choice.line.bestUci.slice(0, 5);
+  }
   state.moveLog.push(entry);
   // A long game can run past 60 of our own moves; 120 of our moves covers the
   // longest rated game and stays bounded.

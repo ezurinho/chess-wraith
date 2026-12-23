@@ -6,6 +6,8 @@ const statusMemo = {
   threats: null,
   openingKey: '',
   openingBook: '',
+  bookKey: '',
+  bookMoves: '',
   // Undefined, not null: openingFor() returns null when there is no repertoire,
   // and the first call must still fill the cache.
   openingSrc: undefined,
@@ -38,10 +40,30 @@ function statusThreats(snap, side) {
     statusMemo.threats = {
       you: hangingPieces(fen, side),
       them: hangingPieces(fen, side === 'w' ? 'b' : 'w'),
-      pins: pinnedPieces(fen, side)
+      pins: pinnedPieces(fen, side),
+      capture: threatCapture(fen, side)
     };
   }
   return statusMemo.threats;
+}
+
+// The moves the offline book knows from this position, for the Session card:
+// `e4, d4, Nf3, c4` at the start, `out of book` past the book, `end of book`
+// at a line the book has no continuation for. Kept by the move list.
+function statusBookMoves(snap) {
+  if (!snap) return '';
+  if (!Array.isArray(snap.uciMoves)) return '–';
+  const moves = snap.uciMoves.join(' ');
+  const key = `${snap.fen || ''}|${moves}`;
+  if (key !== statusMemo.bookKey) {
+    statusMemo.bookKey = key;
+    const prefix = openingPrefix(snap, OPENING_TRACK_PLIES);
+    const next = openingBookNext(prefix, 4);
+    statusMemo.bookMoves = next.length
+      ? next.join(', ')
+      : (openingBook(prefix).book ? 'end of book' : (prefix.length ? 'out of book' : '–'));
+  }
+  return statusMemo.bookMoves;
 }
 
 function statusOpeningBook(snap) {
@@ -144,6 +166,7 @@ function statusView() {
       return { square: last.slice(2, 4), label: quality.label, tone: quality.tone, loss: Math.round(loss), mine };
     })(),
     openingBook: statusOpeningBook(snap),
+    bookMoves: statusBookMoves(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
     // Null when there is no readable board, so the panel says no board instead

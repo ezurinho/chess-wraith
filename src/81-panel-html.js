@@ -112,6 +112,7 @@ const PANEL_HTML = `
             <div class="row"><span>Games</span><b data-el="games">–</b></div>
             <div class="row"><span>Rest</span><b data-el="rest">–</b></div>
             <div class="row"><span>Opening</span><b data-el="openingBook">–</b></div>
+            <div class="row"><span>Book</span><b data-el="bookMoves" title="Moves the offline book knows from this position">–</b></div>
           </div>
         </div>
         <div class="card clock-card adv-card" data-el="clockCard">
