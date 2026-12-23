@@ -128,6 +128,8 @@ const CONFIG = {
   candidateArrows: true,
   // Put the score of each arrow in a small pill on the board.
   arrowScores: true,
+  // Mark an inaccuracy, mistake or blunder on the square of the last move.
+  moveBadge: true,
   // Ring the loose and pinned pieces on the board: red for your loose piece,
   // gold for theirs and a dashed blue ring for your pinned piece.
   threatMarks: true,

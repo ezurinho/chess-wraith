@@ -116,6 +116,33 @@ function statusView() {
       && state.analysis.lines
       ? moveConfidence(state.analysis.lines)
       : null,
+    // Win, draw and loss chances for the best line, from the engine WDL table.
+    wdl: state.analysis && snap && state.analysis.fen === snap.fen
+      && state.analysis.lines && state.analysis.lines[0]
+      && state.analysis.lines[0].wdl
+      ? state.analysis.lines[0].wdl
+      : null,
+    // The grade of the last move, for the badge on its square: our own move
+    // from the move log, the rival's from the measured loss for this position.
+    moveBadge: (() => {
+      if (!snap) return null;
+      const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+      const last = moves.length ? String(moves[moves.length - 1] || '') : '';
+      if (last.length < 4) return null;
+      const side = mySide(snap.flipped);
+      const mine = snap.turn !== side;
+      let loss = null;
+      if (mine) {
+        const entry = state.moveLog.length ? state.moveLog[state.moveLog.length - 1] : null;
+        if (entry && Number.isFinite(entry.loss)) loss = entry.loss;
+      } else if (state.lossRecordedFen === snap.fen && state.oppCpLosses.length) {
+        loss = state.oppCpLosses[state.oppCpLosses.length - 1];
+      }
+      if (loss === null) return null;
+      const quality = moveQuality(loss);
+      if (!quality || quality.tone === 'good') return null;
+      return { square: last.slice(2, 4), label: quality.label, tone: quality.tone, loss: Math.round(loss), mine };
+    })(),
     openingBook: statusOpeningBook(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
@@ -224,7 +251,8 @@ function refreshPanel() {
       view.threats,
       cfg.threatMarks !== false,
       cfg.candidateArrows !== false,
-      cfg.arrowScores !== false
+      cfg.arrowScores !== false,
+      cfg.moveBadge !== false ? view.moveBadge : null
     );
   }
 }

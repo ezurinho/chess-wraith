@@ -173,6 +173,68 @@ function drawOverlayLabel(svg, box, color, kind) {
   svg.appendChild(group);
 }
 
+// The badge on the square of the last move: ?! for an inaccuracy, ? for a
+// mistake and ?? for a blunder. A clean or good move gets no badge.
+const OVERLAY_BADGE = {
+  inaccuracy: { text: '?!', color: '#ffd166' },
+  mistake: { text: '?', color: '#ff9a5c' },
+  blunder: { text: '??', color: '#ff6f6f' }
+};
+
+function overlayBadgeBox(badge, flipped) {
+  if (!badge || typeof badge !== 'object') return null;
+  const spec = OVERLAY_BADGE[badge.label];
+  if (!spec) return null;
+  const cell = overlayCell(badge.square, flipped);
+  if (!cell) return null;
+  const w = 0.155 * spec.text.length + 0.24;
+  const h = 0.36;
+  const x = clamp(cell.x + 0.06, 0.04, 8 - w - 0.04);
+  const y = clamp(cell.y + 0.06, 0.04, 8 - h - 0.04);
+  return {
+    x,
+    y,
+    w,
+    h,
+    cx: x + w / 2,
+    cy: y + h / 2,
+    text: spec.text,
+    color: spec.color,
+    label: badge.label,
+    square: String(badge.square)
+  };
+}
+
+function drawOverlayBadge(svg, box) {
+  if (!svg || !box) return;
+  const group = document.createElementNS(OVERLAY_NS, 'g');
+  group.setAttribute('data-cw-badge', box.label);
+  group.setAttribute('data-square', box.square);
+  const rect = document.createElementNS(OVERLAY_NS, 'rect');
+  rect.setAttribute('x', String(box.x));
+  rect.setAttribute('y', String(box.y));
+  rect.setAttribute('width', String(box.w));
+  rect.setAttribute('height', String(box.h));
+  rect.setAttribute('rx', '0.09');
+  rect.setAttribute('fill', '#0b110e');
+  rect.setAttribute('fill-opacity', '0.9');
+  rect.setAttribute('stroke', box.color);
+  rect.setAttribute('stroke-width', '0.03');
+  const text = document.createElementNS(OVERLAY_NS, 'text');
+  text.setAttribute('x', String(box.cx));
+  text.setAttribute('y', String(box.cy));
+  text.setAttribute('text-anchor', 'middle');
+  text.setAttribute('dominant-baseline', 'central');
+  text.setAttribute('font-size', '0.24');
+  text.setAttribute('font-weight', '800');
+  text.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace');
+  text.setAttribute('fill', '#ffffff');
+  text.textContent = box.text;
+  group.appendChild(rect);
+  group.appendChild(text);
+  svg.appendChild(group);
+}
+
 // The centre of a square in the overlay grid, for a ring around the piece.
 function overlayRing(square, flipped) {
   const cell = overlayCell(square, flipped);
@@ -237,8 +299,9 @@ function drawOverlayRing(svg, ring) {
 // cannot be confused when they cross. candidatesEnabled adds the second and
 // third lines in blue and gold, and scoresEnabled puts each score in a small
 // pill near its arrow. threats adds the rings from the Threats card; they stay
-// on the board when the arrows are switched off.
-function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false) {
+// on the board when the arrows are switched off. badge marks the square of the
+// last move when it was an inaccuracy, mistake or blunder.
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false, badge = null) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
   const list = Array.isArray(lines) ? lines : [];
@@ -258,7 +321,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     }
   }
   const marks = overlayMarks(threats, flipped, marksEnabled);
-  if (!best && marks.length === 0) {
+  const badgeBox = overlayBadgeBox(badge, flipped);
+  if (!best && marks.length === 0 && !badgeBox) {
     if (svg) {
       svg.textContent = '';
       svg.removeAttribute('data-sig');
@@ -270,7 +334,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
   const extra = (candidatesEnabled || scoresEnabled)
     ? `|c${candidatesEnabled ? 1 : 0}:${candidates.map((c) => `${c.uci}:${overlayScoreText(c.line)}`).join(',')}|s${scoresEnabled ? 1 : 0}`
     : '';
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}`;
+  const badgeSig = badgeBox ? `|b:${badgeBox.square}:${badgeBox.label}` : '';
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}${badgeSig}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -305,4 +370,5 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
       i + 1
     ));
   }
+  if (badgeBox) drawOverlayBadge(target, badgeBox);
 }

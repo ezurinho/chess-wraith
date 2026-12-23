@@ -78,6 +78,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="conf" data-el="confidence" data-state="empty" role="status" aria-live="polite">confidence · waiting for a second line</div>
+          <div class="wdl" data-el="wdl" data-state="empty" role="status" aria-live="polite">chances · waiting for the engine</div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
             <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
@@ -171,6 +172,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
           <div class="set"><span class="set-lbl">Candidate arrows<i>second and third best moves, thinner with their score</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="candidateArrows" aria-checked="true" aria-label="Candidate arrows"></button></span></div>
           <div class="set"><span class="set-lbl">Arrow scores<i>the score next to each arrow</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrowScores" aria-checked="true" aria-label="Arrow scores"></button></span></div>
+          <div class="set"><span class="set-lbl">Move badge<i>?! ? or ?? on the square of a bad move</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="moveBadge" aria-checked="true" aria-label="Move badge"></button></span></div>
           <div class="set"><span class="set-lbl">Threat marks<i>red: your loose piece · gold: theirs · blue: your pin</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="threatMarks" aria-checked="true" aria-label="Threat marks"></button></span></div>
           <div class="set"><span class="set-lbl">Blunder shield<i>no loose move that throws the result</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="blunderShield" aria-checked="true" aria-label="Blunder shield"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>

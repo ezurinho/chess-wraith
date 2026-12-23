@@ -492,6 +492,11 @@ function computeDelay(cfg, opts = {}) {
   ms *= fatigueFactor(opts.sessionMs);
   if (opts.isCheck) ms *= 1.12;
   if (opts.isCapture) ms *= 0.92;
+  // A book move is a move the player knows, a recapture is a reflex, and the
+  // first move out of the book is the one that needs a real think.
+  if (opts.isBook) ms *= 0.82;
+  if (opts.isRecapture) ms *= 0.72;
+  if (opts.leftBook) ms *= 1.12;
 
   // Time control sets the scale. A 1-minute game is not played with the same
   // deliberation as a 15+10, and a fixed window is the tell that says so.
@@ -712,6 +717,37 @@ function moveConfidence(lines) {
   const pawns = Math.max(0, gap) / 100;
   const label = gap >= 100 ? 'clear' : gap >= 40 ? 'small edge' : 'close call';
   return { label, gap, text: `${label} · +${pawns.toFixed(1)} over the second line` };
+}
+
+// What kind of move this is for the clock: a book move is played faster, a
+// recapture is played faster, and the first move out of the book takes a
+// little longer. Pure over the snapshot and the move.
+function movePacing(snap, move, bestSan) {
+  const out = { isBook: false, leftBook: false, isRecapture: false };
+  if (!snap || typeof move !== 'string' || move.length < 4) return out;
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const last = moves.length ? String(moves[moves.length - 1] || '') : '';
+  const to = move.slice(2, 4);
+  if (last.length >= 4 && last.slice(2, 4) === to) {
+    const toRank = to.charCodeAt(1) - 49;
+    const toFile = to.charCodeAt(0) - 97;
+    const grid = snap.grid;
+    if (grid && grid[toRank] && grid[toRank][toFile]) out.isRecapture = true;
+  }
+  try {
+    if (typeof Chess !== 'undefined' && Chess.pvToSan) {
+      const start = Chess.START_FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+      const before = (Chess.pvToSan(start, moves) || []).map(sanKey);
+      const bookBefore = openingBook(before).book;
+      const after = bestSan ? before.concat(sanKey(bestSan)) : before;
+      const bookAfter = bestSan ? openingBook(after).book : bookBefore;
+      out.isBook = Boolean(bestSan && bookAfter);
+      out.leftBook = Boolean(bookBefore && bestSan && !bookAfter);
+    }
+  } catch {
+    /* a board without a move list has no book read */
+  }
+  return out;
 }
 
 // Lichess accuracy: the win% curve of the eval before and after the move, the

@@ -387,12 +387,16 @@ function scheduleAutoMove(result) {
   // make the account take longer in the opening than it ever does.
   const spentMs = state.probeSpentMs;
   state.probeSpentMs = 0;
+  const pacing = movePacing(snap, move, bestSan);
   const delay = computeDelay(cfg, {
     plyCount: ply,
     spentMs,
     legalMoveCount: legal.length,
     isCapture,
     isCheck: /[+#]$/.test(bestSan),
+    isBook: pacing.isBook,
+    isRecapture: pacing.isRecapture,
+    leftBook: pacing.leftBook,
     gapCp,
     allowRethink: true,
     clockSeconds: state.clockSeconds,
