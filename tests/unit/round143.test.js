@@ -20,7 +20,7 @@ const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const dom = new JSDOM('<!doctype html><html><body><div id="board"></div></body></html>');
 const overlay = loadFragments(
   ['10-config.js', '20-utils.js', '30-chess.js', '35-chess-glue.js', '45-overlay.js'],
-  '{ overlayBadgeBox, paintBoardOverlay }',
+  '{ overlayBadgeBox, drawOverlayBadge, paintBoardOverlay }',
   { document: dom.window.document, getComputedStyle: dom.window.getComputedStyle.bind(dom.window) }
 );
 const board = dom.window.document.getElementById('board');
@@ -78,6 +78,10 @@ test('the move badge maps an inaccuracy, mistake and blunder to ?!, ? and ??', (
   assert.equal(overlay.overlayBadgeBox({ square: 'd5', label: 'good' }, false), null);
   assert.equal(overlay.overlayBadgeBox({ square: 'z9', label: 'blunder' }, false), null);
   assert.equal(overlay.overlayBadgeBox(null, false), null);
+  assert.equal(overlay.overlayBadgeBox('blunder', false), null, 'a badge that is not an object is ignored');
+  assert.equal(overlay.overlayBadgeBox({ square: 'd5' }, false), null, 'a badge without a label is ignored');
+  assert.equal(overlay.drawOverlayBadge(null, null), undefined, 'drawing with no svg or box does nothing');
+  assert.equal(overlay.drawOverlayBadge(dom.window.document.createElementNS('http://www.w3.org/2000/svg', 'svg'), null), undefined);
 });
 
 test('the overlay paints the badge on the square and keeps it with the arrows off', () => {
@@ -124,6 +128,36 @@ test('movePacing spots a book move, a recapture and the first move out of the bo
   assert.deepEqual(quiet, { isBook: false, leftBook: false, isRecapture: false });
   assert.deepEqual(analysis.movePacing(null, 'e2e4', 'e4'), { isBook: false, leftBook: false, isRecapture: false });
   assert.deepEqual(analysis.movePacing({ uciMoves: [], grid: start.grid }, '', ''), { isBook: false, leftBook: false, isRecapture: false });
+});
+
+test('movePacing stays safe with a missing grid, a missing best move and a broken move list', () => {
+  const start = analysis.Chess.parseFen(START);
+  const afterE4D5 = play(START, ['e2e4', 'd7d5']);
+  const noList = analysis.movePacing({ uciMoves: 'nope', grid: start.grid }, 'e2e4', 'e4');
+  assert.deepEqual(noList, { isBook: true, leftBook: false, isRecapture: false }, 'a move list that is not an array reads as empty');
+  const noGrid = analysis.movePacing({ uciMoves: ['e2e4', 'd7d5'], grid: null }, 'e4d5', 'exd5');
+  assert.equal(noGrid.isRecapture, false, 'no grid means no recapture read');
+  assert.equal(noGrid.isBook, true);
+  const noSan = analysis.movePacing({ uciMoves: ['e2e4', 'd7d5'], grid: afterE4D5.grid }, 'e4d5', '');
+  assert.deepEqual(noSan, { isBook: false, leftBook: false, isRecapture: true }, 'no best move means no book read');
+  const originalPv = analysis.Chess.pvToSan;
+  const originalStart = analysis.Chess.START_FEN;
+  try {
+    analysis.Chess.pvToSan = () => null;
+    const noSans = analysis.movePacing({ uciMoves: ['e2e4'], grid: start.grid }, 'd2d4', 'd4');
+    assert.equal(noSans.isBook, true, 'a missing san list reads as the start position');
+    analysis.Chess.pvToSan = originalPv;
+    analysis.Chess.START_FEN = '';
+    const noStart = analysis.movePacing({ uciMoves: [], grid: start.grid }, 'e2e4', 'e4');
+    assert.equal(noStart.isBook, true, 'a missing start fen falls back to the start position');
+    analysis.Chess.START_FEN = originalStart;
+    analysis.Chess.pvToSan = () => { throw new Error('boom'); };
+    const broken = analysis.movePacing({ uciMoves: ['e2e4'], grid: start.grid }, 'e7e5', 'e5');
+    assert.deepEqual(broken, { isBook: false, leftBook: false, isRecapture: false }, 'a broken move list never throws');
+  } finally {
+    analysis.Chess.pvToSan = originalPv;
+    analysis.Chess.START_FEN = originalStart;
+  }
 });
 
 test('book moves and recaptures are played faster and leaving the book slower', () => {

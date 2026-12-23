@@ -42,7 +42,7 @@ but treated a book move and a recapture like any other move.
    `isBook`, `leftBook` and `isRecapture`; `computeDelay` multiplies the
    window by 0.82, 1.12 and 0.72; `scheduleAutoMove` passes the flags.
 5. **Docs**: `docs/research/round-1.143.0.md`, `docs/research.md` section and
-   test count (95 files, 722 tests), `docs/PANEL.md`, `README.md`,
+   test count (95 files, 723 tests), `docs/PANEL.md`, `README.md`,
    `docs/VERIFY.md`.
 
 ## 4. Files
@@ -57,6 +57,6 @@ but treated a book move and a recapture like any other move.
 - `src/81-panel-html.js`: the chances line and the Move badge switch.
 - `src/82-panel.js`: `#paintWdl`.
 - `src/80-panel-css.js`: `.wdl` styles and paper overrides.
-- `tests/unit/round143.test.js`: 7 checks.
+- `tests/unit/round143.test.js`: 8 checks.
 - `tests/live/run.js`: the round 143 check and two new renders
   (`badge-1440x900.png`, `badge-1920x1080.png`).
