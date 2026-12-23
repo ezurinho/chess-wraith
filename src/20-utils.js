@@ -1133,6 +1133,7 @@ function loadSettings(user) {
     merged.replyArrow = merged.replyArrow !== false;
     merged.candidateArrows = merged.candidateArrows !== false;
     merged.arrowScores = merged.arrowScores !== false;
+    merged.moveBadge = merged.moveBadge !== false;
     merged.threatMarks = merged.threatMarks !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     // Auto-next is always on; auto-rematch is gone. Old stored switches are

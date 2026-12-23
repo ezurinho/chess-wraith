@@ -4453,6 +4453,217 @@ check('round 142: candidate arrows, score pills, tactic line and confidence pain
   await page.resetViewport();
 });
 
+check('round 143: move badge, WDL chances and book pacing paint', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  const setup = `(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const pieces = [
+      ['br', '18'], ['bb', '38'], ['bq', '48'], ['bk', '58'], ['bb', '68'], ['bn', '78'], ['br', '88'],
+      ['bp', '17'], ['bp', '27'], ['bp', '37'], ['bp', '47'], ['bp', '67'], ['bp', '77'], ['bp', '87'],
+      ['bn', '36'], ['bp', '55'], ['wp', '54'], ['wn', '63'],
+      ['wp', '12'], ['wp', '22'], ['wp', '32'], ['wp', '42'], ['wp', '62'], ['wp', '72'], ['wp', '82'],
+      ['wr', '11'], ['wn', '21'], ['wb', '31'], ['wq', '41'], ['wk', '51'], ['wb', '61'], ['wr', '81']
+    ];
+    for (const el of [...board.querySelectorAll('.piece')]) el.remove();
+    for (const [code, sq] of pieces) {
+      const el = document.createElement('div');
+      el.className = 'piece ' + code + ' square-' + sq;
+      const file = Number(sq[0]) - 1;
+      const rank = Number(sq[1]);
+      el.style.left = (file * 12.5) + '%';
+      el.style.top = ((8 - rank) * 12.5) + '%';
+      board.appendChild(el);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const snap = ChessWraith.state.snapshot;
+    const fen = snap && snap.fen;
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.lossRecordedFen = fen;
+    ChessWraith.state.oppCpLosses = [150];
+    ChessWraith.state.analysis = {
+      fen,
+      lines: [
+        { bestUci: 'f1b5', bestSan: 'Bb5', pv: ['f1b5', 'a7a6'], whiteCp: 140, whiteMate: null, scoreCp: 140, evalText: '+1.40', depth: 14, wdl: { white: 62, draw: 28, black: 10 } },
+        { bestUci: 'f1c4', bestSan: 'Bc4', pv: ['f1c4', 'g8f6'], whiteCp: 20, whiteMate: null, scoreCp: 20, evalText: '+0.20', depth: 14 },
+        { bestUci: 'd2d4', bestSan: 'd4', pv: ['d2d4', 'e5d4'], whiteCp: 10, whiteMate: null, scoreCp: 10, evalText: '+0.10', depth: 14 }
+      ]
+    };
+    ChessWraith.refresh();
+    return { fen, moves: snap && snap.uciMoves, turn: snap && snap.turn };
+  })()`;
+  await page.viewport(1440, 900);
+  const setupInfo = await page.evaluate(setup);
+  assert.match(setupInfo.fen, /^r1bqkbnr\/pppp1ppp\/2n5\/4p3\/4P3\/5N2\/PPPP1PPP\/RNBQKB1R w /, 'the fixture board reads as the open game');
+  assert.deepEqual(setupInfo.moves, ['e2e4', 'e7e5', 'g1f3', 'b8c6'], 'the move list replays');
+  const wide = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const board = document.querySelector('wc-chess-board');
+    const svg = board.querySelector('svg[data-cw-overlay]');
+    const badge = svg ? svg.querySelector('[data-cw-badge]') : null;
+    const badgeRect = badge ? badge.querySelector('rect') : null;
+    const wdl = p.el.wdl;
+    const wdlBox = wdl.getBoundingClientRect();
+    const views = p.el.verdict.closest('.views');
+    const sw = p.panel.querySelector('[data-toggle="moveBadge"]');
+    return {
+      arrows: svg ? svg.querySelectorAll('[data-cw-arrow]').length : 0,
+      labels: svg ? [...svg.querySelectorAll('[data-cw-label]')].map((g) => g.getAttribute('data-cw-label') + ':' + g.getAttribute('data-score')) : [],
+      badge: badge ? badge.getAttribute('data-cw-badge') : '',
+      badgeSquare: badge ? badge.getAttribute('data-square') : '',
+      badgeText: badge ? badge.querySelector('text').textContent : '',
+      badgeInside: badgeRect ? (Number(badgeRect.getAttribute('x')) >= 0 && Number(badgeRect.getAttribute('y')) >= 0
+        && Number(badgeRect.getAttribute('x')) + Number(badgeRect.getAttribute('width')) <= 8
+        && Number(badgeRect.getAttribute('y')) + Number(badgeRect.getAttribute('height')) <= 8) : false,
+      explain: p.el.explain.textContent,
+      conf: p.el.confidence.textContent,
+      wdl: wdl.textContent,
+      wdlState: wdl.dataset.state,
+      wdlTitle: wdl.title,
+      wdlFits: wdl.scrollWidth <= wdl.clientWidth + 1,
+      wdlInside: wdlBox.right <= p.panel.getBoundingClientRect().right + 0.5,
+      overflow: views.scrollWidth - views.clientWidth,
+      sw: sw ? sw.getAttribute('aria-checked') : null
+    };
+  })()`);
+  assert.equal(wide.arrows, 8, 'best, reply, second and third arrows');
+  assert.deepEqual(wide.labels, ['best:+1.4', 'second:+0.2', 'third:+0.1']);
+  assert.equal(wide.badge, 'blunder', 'the rival blunder gets a badge');
+  assert.equal(wide.badgeSquare, 'c6', 'on the square of the last move');
+  assert.equal(wide.badgeText, '??');
+  assert.equal(wide.badgeInside, true, 'the badge stays on the board');
+  assert.equal(wide.explain, 'develops the bishop to b5');
+  assert.equal(wide.conf, 'clear · +1.2 over the second line');
+  assert.equal(wide.wdl, 'chances · white 62% · draw 28% · black 10%');
+  assert.equal(wide.wdlState, 'ready');
+  assert.match(wide.wdlTitle, /WDL table/);
+  assert.equal(wide.wdlFits, true, 'the chances line fits the panel');
+  assert.ok(wide.wdlInside, 'the chances line stays inside the panel');
+  assert.ok(wide.overflow <= 1, `no horizontal overflow at 1440: ${wide.overflow}`);
+  assert.equal(wide.sw, 'true');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'badge-1440x900.png'));
+  }
+  await page.viewport(1920, 1080);
+  await page.evaluate(setup);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'badge-1920x1080.png'));
+  }
+
+  const toggled = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const board = document.querySelector('wc-chess-board');
+    const sw = p.panel.querySelector('[data-toggle="moveBadge"]');
+    sw.click();
+    const off = {
+      badges: board.querySelectorAll('[data-cw-badge]').length,
+      arrows: board.querySelectorAll('[data-cw-arrow]').length,
+      cfg: ChessWraith.config.moveBadge
+    };
+    sw.click();
+    const on = {
+      badges: board.querySelectorAll('[data-cw-badge]').length,
+      cfg: ChessWraith.config.moveBadge
+    };
+    return { off, on };
+  })()`);
+  assert.equal(toggled.off.cfg, false);
+  assert.equal(toggled.off.badges, 0, 'the switch clears the badge');
+  assert.equal(toggled.off.arrows, 8, 'and keeps the arrows');
+  assert.equal(toggled.on.cfg, true);
+  assert.equal(toggled.on.badges, 1, 'the badge comes back');
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(async () => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    const board = document.querySelector('wc-chess-board');
+    const pieces = [
+      ['br', '18'], ['bb', '38'], ['bq', '48'], ['bk', '58'], ['bb', '68'], ['bn', '78'], ['br', '88'],
+      ['bp', '17'], ['bp', '27'], ['bp', '37'], ['bp', '47'], ['bp', '67'], ['bp', '77'], ['bp', '87'],
+      ['bn', '36'], ['bp', '55'], ['wp', '54'], ['wn', '63'],
+      ['wp', '12'], ['wp', '22'], ['wp', '32'], ['wp', '42'], ['wp', '62'], ['wp', '72'], ['wp', '82'],
+      ['wr', '11'], ['wn', '21'], ['wb', '31'], ['wq', '41'], ['wk', '51'], ['wb', '61'], ['wr', '81']
+    ];
+    for (const el of [...board.querySelectorAll('.piece')]) el.remove();
+    for (const [code, sq] of pieces) {
+      const el = document.createElement('div');
+      el.className = 'piece ' + code + ' square-' + sq;
+      const file = Number(sq[0]) - 1;
+      const rank = Number(sq[1]);
+      el.style.left = (file * 12.5) + '%';
+      el.style.top = ((8 - rank) * 12.5) + '%';
+      board.appendChild(el);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const snap = ChessWraith.state.snapshot;
+    const fen = snap && snap.fen;
+    ChessWraith.state.boardEl = board;
+    ChessWraith.state.lossRecordedFen = fen;
+    ChessWraith.state.oppCpLosses = [150];
+    ChessWraith.state.analysis = {
+      fen,
+      lines: [
+        { bestUci: 'f1b5', bestSan: 'Bb5', pv: ['f1b5', 'a7a6'], whiteCp: 140, whiteMate: null, scoreCp: 140, evalText: '+1.40', depth: 14, wdl: { white: 62, draw: 28, black: 10 } },
+        { bestUci: 'f1c4', bestSan: 'Bc4', pv: ['f1c4', 'g8f6'], whiteCp: 20, whiteMate: null, scoreCp: 20, evalText: '+0.20', depth: 14 },
+        { bestUci: 'd2d4', bestSan: 'd4', pv: ['d2d4', 'e5d4'], whiteCp: 10, whiteMate: null, scoreCp: 10, evalText: '+0.10', depth: 14 }
+      ]
+    };
+    ChessWraith.refresh();
+    const wdl = p.el.wdl;
+    const box = wdl.getBoundingClientRect();
+    const panel = p.panel.getBoundingClientRect();
+    const views = p.el.verdict.closest('.views');
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      visible: getComputedStyle(wdl).display !== 'none',
+      text: wdl.textContent,
+      fits: wdl.scrollWidth <= wdl.clientWidth + 1,
+      inside: box.right <= panel.right + 0.5,
+      badge: board.querySelectorAll('[data-cw-badge]').length,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'simple');
+  assert.equal(narrow.visible, true, 'Simple keeps the chances line');
+  assert.equal(narrow.text, 'chances · white 62% · draw 28% · black 10%');
+  assert.equal(narrow.fits, true, 'the chances line fits 328 px');
+  assert.ok(narrow.inside, 'the chances line stays inside the panel');
+  assert.equal(narrow.badge, 1, 'the badge stays on the board at 360 px');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

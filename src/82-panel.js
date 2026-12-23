@@ -1854,6 +1854,29 @@ class WraithPanel {
     box.setAttribute('aria-label', `Move confidence: ${text}`);
   }
 
+  // Win, draw and loss chances for the best line, from the engine WDL table.
+  // The engine only sends it when it supports UCI_ShowWDL; a missing table is
+  // said out loud instead of being drawn as 33/33/33.
+  #paintWdl(wdl, top) {
+    const box = this.el.wdl;
+    if (!box) return;
+    const ok = wdl && Number.isFinite(wdl.white) && Number.isFinite(wdl.draw) && Number.isFinite(wdl.black);
+    if (!ok) {
+      box.textContent = top ? 'chances · no wdl from this engine' : 'chances · waiting for the engine';
+      box.dataset.state = 'empty';
+      box.removeAttribute('title');
+      box.setAttribute('aria-label', 'Win, draw and loss chances: waiting for the engine');
+      return;
+    }
+    const white = Math.round(wdl.white);
+    const draw = Math.round(wdl.draw);
+    const black = Math.round(wdl.black);
+    box.textContent = `chances · white ${white}% · draw ${draw}% · black ${black}%`;
+    box.dataset.state = 'ready';
+    box.title = 'Win, draw and loss chances for the best line, from the engine WDL table.';
+    box.setAttribute('aria-label', `Win, draw and loss chances: white ${white} percent, draw ${draw} percent, black ${black} percent`);
+  }
+
   // Accuracy for both sides from the lichess win% curve. Null is a missing
   // sample, not zero: a game with no measured pair shows a dash.
   #paintAccuracy(acc) {
@@ -2281,6 +2304,7 @@ class WraithPanel {
     this.#paintVerdict(top, engineOffline, v);
     this.#paintExplain(v, top, engineOffline);
     this.#paintConfidence(v.confidence);
+    this.#paintWdl(v.wdl, top);
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);

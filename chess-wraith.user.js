@@ -173,6 +173,8 @@ const CONFIG = {
   candidateArrows: true,
   // Put the score of each arrow in a small pill on the board.
   arrowScores: true,
+  // Mark an inaccuracy, mistake or blunder on the square of the last move.
+  moveBadge: true,
   // Ring the loose and pinned pieces on the board: red for your loose piece,
   // gold for theirs and a dashed blue ring for your pinned piece.
   threatMarks: true,
@@ -1343,6 +1345,7 @@ function loadSettings(user) {
     merged.replyArrow = merged.replyArrow !== false;
     merged.candidateArrows = merged.candidateArrows !== false;
     merged.arrowScores = merged.arrowScores !== false;
+    merged.moveBadge = merged.moveBadge !== false;
     merged.threatMarks = merged.threatMarks !== false;
     merged.theme = pickEnum(merged.theme, ['paper', 'carbon', 'aurora', 'sunset', 'ice', 'violet', 'rgb'], CONFIG.theme);
     // Auto-next is always on; auto-rematch is gone. Old stored switches are
@@ -3537,6 +3540,68 @@ function drawOverlayLabel(svg, box, color, kind) {
   svg.appendChild(group);
 }
 
+// The badge on the square of the last move: ?! for an inaccuracy, ? for a
+// mistake and ?? for a blunder. A clean or good move gets no badge.
+const OVERLAY_BADGE = {
+  inaccuracy: { text: '?!', color: '#ffd166' },
+  mistake: { text: '?', color: '#ff9a5c' },
+  blunder: { text: '??', color: '#ff6f6f' }
+};
+
+function overlayBadgeBox(badge, flipped) {
+  if (!badge || typeof badge !== 'object') return null;
+  const spec = OVERLAY_BADGE[badge.label];
+  if (!spec) return null;
+  const cell = overlayCell(badge.square, flipped);
+  if (!cell) return null;
+  const w = 0.155 * spec.text.length + 0.24;
+  const h = 0.36;
+  const x = clamp(cell.x + 0.06, 0.04, 8 - w - 0.04);
+  const y = clamp(cell.y + 0.06, 0.04, 8 - h - 0.04);
+  return {
+    x,
+    y,
+    w,
+    h,
+    cx: x + w / 2,
+    cy: y + h / 2,
+    text: spec.text,
+    color: spec.color,
+    label: badge.label,
+    square: String(badge.square)
+  };
+}
+
+function drawOverlayBadge(svg, box) {
+  if (!svg || !box) return;
+  const group = document.createElementNS(OVERLAY_NS, 'g');
+  group.setAttribute('data-cw-badge', box.label);
+  group.setAttribute('data-square', box.square);
+  const rect = document.createElementNS(OVERLAY_NS, 'rect');
+  rect.setAttribute('x', String(box.x));
+  rect.setAttribute('y', String(box.y));
+  rect.setAttribute('width', String(box.w));
+  rect.setAttribute('height', String(box.h));
+  rect.setAttribute('rx', '0.09');
+  rect.setAttribute('fill', '#0b110e');
+  rect.setAttribute('fill-opacity', '0.9');
+  rect.setAttribute('stroke', box.color);
+  rect.setAttribute('stroke-width', '0.03');
+  const text = document.createElementNS(OVERLAY_NS, 'text');
+  text.setAttribute('x', String(box.cx));
+  text.setAttribute('y', String(box.cy));
+  text.setAttribute('text-anchor', 'middle');
+  text.setAttribute('dominant-baseline', 'central');
+  text.setAttribute('font-size', '0.24');
+  text.setAttribute('font-weight', '800');
+  text.setAttribute('font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace');
+  text.setAttribute('fill', '#ffffff');
+  text.textContent = box.text;
+  group.appendChild(rect);
+  group.appendChild(text);
+  svg.appendChild(group);
+}
+
 // The centre of a square in the overlay grid, for a ring around the piece.
 function overlayRing(square, flipped) {
   const cell = overlayCell(square, flipped);
@@ -3601,8 +3666,9 @@ function drawOverlayRing(svg, ring) {
 // cannot be confused when they cross. candidatesEnabled adds the second and
 // third lines in blue and gold, and scoresEnabled puts each score in a small
 // pill near its arrow. threats adds the rings from the Threats card; they stay
-// on the board when the arrows are switched off.
-function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false) {
+// on the board when the arrows are switched off. badge marks the square of the
+// last move when it was an inaccuracy, mistake or blunder.
+function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true, threats = null, marksEnabled = true, candidatesEnabled = false, scoresEnabled = false, badge = null) {
   if (!boardEl || typeof boardEl.querySelector !== 'function') return;
   const svg = boardEl.querySelector(`svg[${OVERLAY_ATTR}]`);
   const list = Array.isArray(lines) ? lines : [];
@@ -3622,7 +3688,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
     }
   }
   const marks = overlayMarks(threats, flipped, marksEnabled);
-  if (!best && marks.length === 0) {
+  const badgeBox = overlayBadgeBox(badge, flipped);
+  if (!best && marks.length === 0 && !badgeBox) {
     if (svg) {
       svg.textContent = '';
       svg.removeAttribute('data-sig');
@@ -3634,7 +3701,8 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
   const extra = (candidatesEnabled || scoresEnabled)
     ? `|c${candidatesEnabled ? 1 : 0}:${candidates.map((c) => `${c.uci}:${overlayScoreText(c.line)}`).join(',')}|s${scoresEnabled ? 1 : 0}`
     : '';
-  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}`;
+  const badgeSig = badgeBox ? `|b:${badgeBox.square}:${badgeBox.label}` : '';
+  const sig = `${flipped ? 'b' : 'w'}|${best}|${reply}|${replyEnabled === false ? 'r0' : 'r1'}${extra}${marksSig ? `|${marksSig}` : ''}${badgeSig}`;
   if (target.getAttribute('data-sig') === sig) return;
   target.setAttribute('data-sig', sig);
   target.textContent = '';
@@ -3669,6 +3737,7 @@ function paintBoardOverlay(boardEl, lines, flipped, enabled, replyEnabled = true
       i + 1
     ));
   }
+  if (badgeBox) drawOverlayBadge(target, badgeBox);
 }
 
 // Local Stockfish 19 NNUE. The engine ships as a classic worker script plus a
@@ -5670,6 +5739,11 @@ function computeDelay(cfg, opts = {}) {
   ms *= fatigueFactor(opts.sessionMs);
   if (opts.isCheck) ms *= 1.12;
   if (opts.isCapture) ms *= 0.92;
+  // A book move is a move the player knows, a recapture is a reflex, and the
+  // first move out of the book is the one that needs a real think.
+  if (opts.isBook) ms *= 0.82;
+  if (opts.isRecapture) ms *= 0.72;
+  if (opts.leftBook) ms *= 1.12;
 
   // Time control sets the scale. A 1-minute game is not played with the same
   // deliberation as a 15+10, and a fixed window is the tell that says so.
@@ -5890,6 +5964,37 @@ function moveConfidence(lines) {
   const pawns = Math.max(0, gap) / 100;
   const label = gap >= 100 ? 'clear' : gap >= 40 ? 'small edge' : 'close call';
   return { label, gap, text: `${label} · +${pawns.toFixed(1)} over the second line` };
+}
+
+// What kind of move this is for the clock: a book move is played faster, a
+// recapture is played faster, and the first move out of the book takes a
+// little longer. Pure over the snapshot and the move.
+function movePacing(snap, move, bestSan) {
+  const out = { isBook: false, leftBook: false, isRecapture: false };
+  if (!snap || typeof move !== 'string' || move.length < 4) return out;
+  const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+  const last = moves.length ? String(moves[moves.length - 1] || '') : '';
+  const to = move.slice(2, 4);
+  if (last.length >= 4 && last.slice(2, 4) === to) {
+    const toRank = to.charCodeAt(1) - 49;
+    const toFile = to.charCodeAt(0) - 97;
+    const grid = snap.grid;
+    if (grid && grid[toRank] && grid[toRank][toFile]) out.isRecapture = true;
+  }
+  try {
+    if (typeof Chess !== 'undefined' && Chess.pvToSan) {
+      const start = Chess.START_FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+      const before = (Chess.pvToSan(start, moves) || []).map(sanKey);
+      const bookBefore = openingBook(before).book;
+      const after = bestSan ? before.concat(sanKey(bestSan)) : before;
+      const bookAfter = bestSan ? openingBook(after).book : bookBefore;
+      out.isBook = Boolean(bestSan && bookAfter);
+      out.leftBook = Boolean(bookBefore && bestSan && !bookAfter);
+    }
+  } catch {
+    /* a board without a move list has no book read */
+  }
+  return out;
 }
 
 // Lichess accuracy: the win% curve of the eval before and after the move, the
@@ -10808,6 +10913,12 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .conf[data-state="ready"]{color:var(--ink-2)}
 .panel[data-theme="paper"] .conf[data-state="clear"]{color:var(--acc)}
 
+/* 1.143: the win, draw and loss chances line under the confidence line. */
+.wdl{margin:4px 0 0;font:600 10.5px/1.45 var(--font-ui);color:var(--dim-2);overflow-wrap:anywhere}
+.wdl[data-state="ready"]{color:var(--ink-2)}
+.panel[data-theme="paper"] .wdl{color:var(--dim)}
+.panel[data-theme="paper"] .wdl[data-state="ready"]{color:var(--ink-2)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
@@ -10936,6 +11047,7 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
           <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
           <div class="conf" data-el="confidence" data-state="empty" role="status" aria-live="polite">confidence · waiting for a second line</div>
+          <div class="wdl" data-el="wdl" data-state="empty" role="status" aria-live="polite">chances · waiting for the engine</div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyFen" title="Copy the position as FEN; a move list adds castling and en passant">copy FEN</button>
             <button class="act" type="button" data-el="copyPgn" title="Copy the moves played as PGN; a mid-game board has no history to export">copy PGN</button>
@@ -11029,6 +11141,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">Reply arrow<i>opponent's best answer, thinner in red</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="replyArrow" aria-checked="true" aria-label="Reply arrow"></button></span></div>
           <div class="set"><span class="set-lbl">Candidate arrows<i>second and third best moves, thinner with their score</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="candidateArrows" aria-checked="true" aria-label="Candidate arrows"></button></span></div>
           <div class="set"><span class="set-lbl">Arrow scores<i>the score next to each arrow</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="arrowScores" aria-checked="true" aria-label="Arrow scores"></button></span></div>
+          <div class="set"><span class="set-lbl">Move badge<i>?! ? or ?? on the square of a bad move</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="moveBadge" aria-checked="true" aria-label="Move badge"></button></span></div>
           <div class="set"><span class="set-lbl">Threat marks<i>red: your loose piece · gold: theirs · blue: your pin</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="threatMarks" aria-checked="true" aria-label="Threat marks"></button></span></div>
           <div class="set"><span class="set-lbl">Blunder shield<i>no loose move that throws the result</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="blunderShield" aria-checked="true" aria-label="Blunder shield"></button></span></div>
           <div class="set"><span class="set-lbl">Level play<i>below 1320, play at your own loss rate</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="levelPlay" aria-checked="true" aria-label="Level play"></button></span></div>
@@ -13249,6 +13362,29 @@ class WraithPanel {
     box.setAttribute('aria-label', `Move confidence: ${text}`);
   }
 
+  // Win, draw and loss chances for the best line, from the engine WDL table.
+  // The engine only sends it when it supports UCI_ShowWDL; a missing table is
+  // said out loud instead of being drawn as 33/33/33.
+  #paintWdl(wdl, top) {
+    const box = this.el.wdl;
+    if (!box) return;
+    const ok = wdl && Number.isFinite(wdl.white) && Number.isFinite(wdl.draw) && Number.isFinite(wdl.black);
+    if (!ok) {
+      box.textContent = top ? 'chances · no wdl from this engine' : 'chances · waiting for the engine';
+      box.dataset.state = 'empty';
+      box.removeAttribute('title');
+      box.setAttribute('aria-label', 'Win, draw and loss chances: waiting for the engine');
+      return;
+    }
+    const white = Math.round(wdl.white);
+    const draw = Math.round(wdl.draw);
+    const black = Math.round(wdl.black);
+    box.textContent = `chances · white ${white}% · draw ${draw}% · black ${black}%`;
+    box.dataset.state = 'ready';
+    box.title = 'Win, draw and loss chances for the best line, from the engine WDL table.';
+    box.setAttribute('aria-label', `Win, draw and loss chances: white ${white} percent, draw ${draw} percent, black ${black} percent`);
+  }
+
   // Accuracy for both sides from the lichess win% curve. Null is a missing
   // sample, not zero: a game with no measured pair shows a dash.
   #paintAccuracy(acc) {
@@ -13676,6 +13812,7 @@ class WraithPanel {
     this.#paintVerdict(top, engineOffline, v);
     this.#paintExplain(v, top, engineOffline);
     this.#paintConfidence(v.confidence);
+    this.#paintWdl(v.wdl, top);
     this.#paintAccuracy(v.accuracy);
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     this.#paintMoveLog(v.moveLog);
@@ -15909,6 +16046,33 @@ function statusView() {
       && state.analysis.lines
       ? moveConfidence(state.analysis.lines)
       : null,
+    // Win, draw and loss chances for the best line, from the engine WDL table.
+    wdl: state.analysis && snap && state.analysis.fen === snap.fen
+      && state.analysis.lines && state.analysis.lines[0]
+      && state.analysis.lines[0].wdl
+      ? state.analysis.lines[0].wdl
+      : null,
+    // The grade of the last move, for the badge on its square: our own move
+    // from the move log, the rival's from the measured loss for this position.
+    moveBadge: (() => {
+      if (!snap) return null;
+      const moves = Array.isArray(snap.uciMoves) ? snap.uciMoves : [];
+      const last = moves.length ? String(moves[moves.length - 1] || '') : '';
+      if (last.length < 4) return null;
+      const side = mySide(snap.flipped);
+      const mine = snap.turn !== side;
+      let loss = null;
+      if (mine) {
+        const entry = state.moveLog.length ? state.moveLog[state.moveLog.length - 1] : null;
+        if (entry && Number.isFinite(entry.loss)) loss = entry.loss;
+      } else if (state.lossRecordedFen === snap.fen && state.oppCpLosses.length) {
+        loss = state.oppCpLosses[state.oppCpLosses.length - 1];
+      }
+      if (loss === null) return null;
+      const quality = moveQuality(loss);
+      if (!quality || quality.tone === 'good') return null;
+      return { square: last.slice(2, 4), label: quality.label, tone: quality.tone, loss: Math.round(loss), mine };
+    })(),
     openingBook: statusOpeningBook(snap),
     // Hanging pieces on the current board: ours first (what the opponent can
     // take), then theirs (loose material we can take) and our pinned pieces.
@@ -16017,7 +16181,8 @@ function refreshPanel() {
       view.threats,
       cfg.threatMarks !== false,
       cfg.candidateArrows !== false,
-      cfg.arrowScores !== false
+      cfg.arrowScores !== false,
+      cfg.moveBadge !== false ? view.moveBadge : null
     );
   }
 }
@@ -16411,12 +16576,16 @@ function scheduleAutoMove(result) {
   // make the account take longer in the opening than it ever does.
   const spentMs = state.probeSpentMs;
   state.probeSpentMs = 0;
+  const pacing = movePacing(snap, move, bestSan);
   const delay = computeDelay(cfg, {
     plyCount: ply,
     spentMs,
     legalMoveCount: legal.length,
     isCapture,
     isCheck: /[+#]$/.test(bestSan),
+    isBook: pacing.isBook,
+    isRecapture: pacing.isRecapture,
+    leftBook: pacing.leftBook,
     gapCp,
     allowRethink: true,
     clockSeconds: state.clockSeconds,

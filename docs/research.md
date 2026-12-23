@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 94 files | 715 tests in 94 files (most of them boot the whole script) |
+| Tests | 95 files | 722 tests in 95 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1200,3 +1200,41 @@ mover's side: `clear · +1.4 over the second line` from 1.0, `small edge` from
 line sits in the Lines card, so Simple and Advanced both show it. The move
 line is kept by FEN, move and mate count in `statusMemo`, so engine info lines
 do not rerun the tactic read.
+
+## Move badge, WDL chances and book pacing (2026-12-23)
+
+Read SketchDanylo/board-studio, Louistuis/chess-analysis-extension, the
+Chess.com Game Review help pages, the Stockfish UCI docs, the A.C.A.S feedback
+thread and a Reddit r/chess thread on the analysis board before 1.143.0 (links
+in `docs/research/round-1.143.0.md`). Board Studio puts a chess.com Game
+Review-style badge on the move that led to the shown position and spends less
+clock on book moves and recaptures; Louistuis shows the win, draw and loss
+percentages from the engine's `UCI_ShowWDL` output; the Stockfish docs say
+`UCI_ShowWDL` prints `wdl <win> <draw> <loss>` in permille for the side to
+move.
+
+The Moves card here already graded every move, but the board never showed the
+grade, the engine already asked for WDL and stored `{ white, draw, black }` on
+every line while the panel never showed it, and the clock treated a book move
+and a recapture like any other move. 1.143.0 adds:
+
+- `OVERLAY_BADGE`, `overlayBadgeBox` and `drawOverlayBadge` in
+  `src/45-overlay.js`: an inaccuracy gets `?!` in gold, a mistake `?` in
+  orange and a blunder `??` in red, in the top-left corner of the destination
+  square, drawn last on top of the arrows and the score pills and kept when
+  the arrows are off. `paintBoardOverlay` takes the badge as a tenth argument
+  and keeps it in the signature (`|b:<square>:<label>`).
+- `statusView()` in `src/93-status.js` builds `moveBadge` for the last move:
+  our own move takes the loss from the last move-log entry, the rival's takes
+  the measured loss for this position (`lossRecordedFen === snap.fen`). Only
+  inaccuracy, mistake and blunder get a badge. A `Move badge` switch
+  (`moveBadge`, on by default) sits in the Tune Board card.
+- `wdl` in `statusView()` from the top line, painted by `#paintWdl` in
+  `src/82-panel.js` as `chances · white 62% · draw 28% · black 10%` under the
+  confidence line, from white's side like the eval bar. A line without a WDL
+  table says `chances · no wdl from this engine`; no analysis says
+  `chances · waiting for the engine`.
+- `movePacing(snap, move, bestSan)` in `src/60-analysis.js` returns `isBook`,
+  `leftBook` and `isRecapture`; `computeDelay` multiplies the window by 0.82
+  for a book move, 1.12 for the first move out of the book and 0.72 for a
+  recapture; `scheduleAutoMove` in `src/94-auto.js` passes the flags.
