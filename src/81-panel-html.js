@@ -510,6 +510,12 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Mistake squares</span><span class="card-s" data-el="squareSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>where mistakes land</span><b data-el="squareSummary">–</b></div>
+          <div class="heat-grid" data-el="squareHeat" role="img" aria-label="No flagged moves with a square yet"></div>
+          <div class="heat-list" data-el="squareRows" aria-label="No flagged moves yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
@@ -619,6 +625,17 @@ const PANEL_HTML = `
         <div class="card">
           <div class="card-h"><span class="card-t">Opening leaks</span><span class="card-s">2+ games · by losses</span></div>
           <div class="opening-leaks" data-el="openingLeaks" aria-label="No opening pattern with two games yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Opening tree</span><span class="card-s" data-el="treeSamples">no lines yet</span></div>
+          <div class="tree-line" data-el="treeLine">start of the tree</div>
+          <div class="row"><span>Here</span><b data-el="treeSummary">–</b></div>
+          <div class="tree-bar">
+            <button class="act" type="button" data-el="treeBack" title="Go back one move in the tree" disabled>back</button>
+            <button class="act" type="button" data-el="treeStart" title="Go back to the start of the tree" disabled>start</button>
+            <span class="tree-hint">click a move to walk the tree</span>
+          </div>
+          <div class="tree-moves" data-el="treeMoves" aria-label="No opening lines yet"></div>
         </div>
       </div>
     </div>

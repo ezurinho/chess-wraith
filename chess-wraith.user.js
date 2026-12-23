@@ -6925,6 +6925,9 @@ function gameReport(input) {
     // stay out of the time-control table instead of being guessed.
     timeClass: reportTimeClass(o.timeClass),
     opening: reportLabel(o.opening, 'unknown', 24),
+    // The first plies as SAN, for the opening tree. An older report has no
+    // line and stays out of the tree instead of reading as an empty opening.
+    line: reportLine(o.line),
     // The best position the account reached on its own turn. Null when the
     // engine never scored a turn; a negative peak means it never got level.
     peakCp: reportPeakCp(o.peakCp),
@@ -7372,6 +7375,23 @@ function reportLabel(value, fallback, max) {
   return text || fallback;
 }
 
+// The opening line stored with a report: SAN moves from the start position.
+// The first bad item stops the line, so a corrupt row cannot shift the moves
+// that follow it; a line with no usable move reads as null.
+const REPORT_LINE_PLIES = 16;
+function reportLine(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const item of value) {
+    if (typeof item !== 'string') break;
+    const san = item.trim();
+    if (!san || san.length > 10 || /\s/.test(san)) break;
+    out.push(san);
+    if (out.length >= REPORT_LINE_PLIES) break;
+  }
+  return out.length ? out : null;
+}
+
 // A lead is winning from three pawns up on the account's own turn, the same
 // edge the engine treats as decided. The ceiling keeps a forced mate or a
 // runaway eval from becoming an absurd number in the archive.
@@ -7675,6 +7695,7 @@ function readReport(user) {
       color: parsed.color === 'black' ? 'black' : parsed.color === 'white' ? 'white' : 'unknown',
       timeClass: reportTimeClass(parsed.timeClass),
       opening: reportLabel(parsed.opening, 'unknown', 24),
+      line: reportLine(parsed.line),
       peakCp: reportPeakCp(parsed.peakCp),
       review: readReview(parsed.review),
       at: reportPositive(parsed.at, 0)
@@ -8758,6 +8779,100 @@ function reportMates(list) {
   return { games, missed, allowed, mateInOne, total, label, detail };
 }
 
+// Opening tree from the stored opening lines: every move branches from the
+// start, and each node carries the games that reached it and their score. A
+// walk path picks one branch; a missing step stops at the last valid node
+// instead of inventing a branch. A draw is half a point, like the other cards.
+function reportOpeningTree(list, path) {
+  const games = reportGames(list).filter((item) => Array.isArray(item.line) && item.line.length);
+  const root = { games: 0, wins: 0, draws: 0, losses: 0, children: new Map() };
+  const add = (node, result) => {
+    node.games += 1;
+    if (result === 'win') node.wins += 1;
+    else if (result === 'loss') node.losses += 1;
+    else node.draws += 1;
+  };
+  for (const item of games) {
+    add(root, item.result);
+    let node = root;
+    for (const san of item.line.slice(0, REPORT_LINE_PLIES)) {
+      let child = node.children.get(san);
+      if (!child) {
+        child = { games: 0, wins: 0, draws: 0, losses: 0, children: new Map() };
+        node.children.set(san, child);
+      }
+      add(child, item.result);
+      node = child;
+    }
+  }
+  const walked = [];
+  let current = root;
+  for (const step of Array.isArray(path) ? path : []) {
+    const next = typeof step === 'string' ? current.children.get(step) : null;
+    if (!next) break;
+    walked.push(step);
+    current = next;
+  }
+  const scoreOf = (node) => (node.games ? Math.round(((node.wins + node.draws * 0.5) / node.games) * 100) : null);
+  const children = [...current.children.entries()]
+    .map(([san, node]) => ({ san, games: node.games, wins: node.wins, draws: node.draws, losses: node.losses, score: scoreOf(node) }))
+    .sort((a, b) => b.games - a.games || a.san.localeCompare(b.san));
+  const line = walked.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(' ');
+  const node = { games: current.games, wins: current.wins, draws: current.draws, losses: current.losses, score: scoreOf(current) };
+  return {
+    games: games.length,
+    path: walked,
+    line,
+    node,
+    children,
+    label: games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : 'no lines yet',
+    detail: games.length
+      ? `${games.length} game${games.length === 1 ? '' : 's'} with a stored opening line.`
+      : 'Finish a game to build the opening tree.'
+  };
+}
+
+// Mistake squares: where the flagged moves of the reviewed games land. The
+// destination square comes from the stored UCI move; a row without a usable
+// square stays out instead of landing on a made-up square.
+function reportMistakeSquares(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  const counts = new Map();
+  let moves = 0;
+  let totalLoss = 0;
+  for (const item of games) {
+    const flagged = Array.isArray(item.review.flagged) ? item.review.flagged : [];
+    for (const row of flagged) {
+      if (!row || typeof row !== 'object') continue;
+      const uci = uciMoveText(row.uci);
+      if (!uci) continue;
+      const square = uci.slice(2, 4);
+      const loss = reportCount(row.loss) ?? 0;
+      const cur = counts.get(square) || { square, moves: 0, loss: 0 };
+      cur.moves += 1;
+      cur.loss += loss;
+      counts.set(square, cur);
+      moves += 1;
+      totalLoss += loss;
+    }
+  }
+  const rows = [...counts.values()].sort((a, b) => b.moves - a.moves || b.loss - a.loss || a.square.localeCompare(b.square));
+  const top = rows[0] || null;
+  return {
+    games: games.length,
+    moves,
+    squares: rows.length,
+    totalLoss,
+    max: top ? top.moves : 0,
+    rows,
+    top,
+    label: moves ? `${moves} move${moves === 1 ? '' : 's'} · ${rows.length} square${rows.length === 1 ? '' : 's'}` : 'from your reviews',
+    detail: top
+      ? `Most mistakes land on ${top.square}: ${top.moves} move${top.moves === 1 ? '' : 's'}, -${top.loss} cp.`
+      : 'No flagged move with a square yet.'
+  };
+}
+
 // Moves played with little time on the clock. The per-game review stores the
 // two buckets; the archive only adds them up across the reviewed games in the
 // filter. A game without timed moves is not a sample.
@@ -9123,6 +9238,7 @@ function readReportHistory(user) {
         samples: reportPositive(item.samples, 0),
         color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
         opening: reportLabel(item.opening, 'unknown', 24),
+        line: reportLine(item.line),
         peakCp: reportPeakCp(item.peakCp),
         review: readReview(item.review),
         at: reportPositive(item.at, 0)
@@ -11934,6 +12050,43 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .wdl{color:var(--dim)}
 .panel[data-theme="paper"] .wdl[data-state="ready"]{color:var(--ink-2)}
 
+/* 1.151: the opening tree and the mistake squares heatmap. */
+.tree-line{margin:4px 0 2px;font:600 11px/1.45 var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere}
+.tree-bar{display:flex;align-items:center;gap:6px;margin:7px 0 2px;flex-wrap:wrap}
+.tree-bar .act{flex:0 0 auto;min-height:26px;padding:4px 9px;border-radius:7px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink-2);font:700 9px/1 var(--font-ui);letter-spacing:.04em;text-transform:lowercase;cursor:pointer}
+.tree-bar .act:hover{border-color:var(--acc);color:var(--acc)}
+.tree-bar .act:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.tree-bar .act[disabled]{opacity:.4;cursor:default}
+.tree-bar .act[disabled]:hover{border-color:var(--line-strong);color:var(--ink-2)}
+.tree-hint{font:500 9.5px/1.4 var(--font-ui);color:var(--dim-2)}
+.tree-moves{display:flex;flex-direction:column;margin-top:4px}
+.tree-move{all:unset;display:grid;grid-template-columns:minmax(42px,auto) auto minmax(0,1fr);gap:8px;align-items:baseline;padding:5px 3px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:5px}
+.tree-move:last-child{border-bottom:0}
+.tree-move:hover{background:var(--acc-dim)}
+.tree-move:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.tree-move span{font:600 12px/1.45 var(--font-mono);color:var(--ink)}
+.tree-move b{font:600 10.5px/1.45 var(--font-mono);color:var(--ink-2)}
+.tree-move b.good{color:var(--acc)}
+.tree-move b.bad{color:var(--ink-bad)}
+.tree-move i{font:600 9.5px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2);text-align:right}
+.heat-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;width:min(196px,100%);margin:7px auto 6px;padding:3px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2)}
+.heat-cell{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;border-radius:3px;font:600 9px/1 var(--font-mono);user-select:none}
+.heat-cell.light{background:#e9e2d0;color:#2a2a22}
+.heat-cell.dark{background:#6f8f5f;color:#fff}
+.heat-cell.h1.light{background:#e6cf9a}
+.heat-cell.h2.light{background:#e2ac5c}
+.heat-cell.h3.light{background:#d98a35}
+.heat-cell.h1.dark{background:#8a9a58}
+.heat-cell.h2.dark{background:#b08838}
+.heat-cell.h3.dark{background:#c2661f}
+.heat-list{display:flex;flex-direction:column}
+.heat-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:4px 2px;border-bottom:1px solid var(--line);font:500 11px/1.45 var(--font-ui);color:var(--dim)}
+.heat-row:last-child{border-bottom:0}
+.heat-row span{font:600 11.5px/1.45 var(--font-mono);color:var(--ink-2)}
+.heat-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
+.heat-row i{font:600 9.5px/1.45 var(--font-mono);font-style:normal;color:var(--dim-2)}
+.panel[data-theme="paper"] .tree-move:hover{background:var(--acc-dim)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
@@ -12494,6 +12647,12 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Mistake squares</span><span class="card-s" data-el="squareSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>where mistakes land</span><b data-el="squareSummary">–</b></div>
+          <div class="heat-grid" data-el="squareHeat" role="img" aria-label="No flagged moves with a square yet"></div>
+          <div class="heat-list" data-el="squareRows" aria-label="No flagged moves yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
@@ -12604,6 +12763,17 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Opening leaks</span><span class="card-s">2+ games · by losses</span></div>
           <div class="opening-leaks" data-el="openingLeaks" aria-label="No opening pattern with two games yet"></div>
         </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Opening tree</span><span class="card-s" data-el="treeSamples">no lines yet</span></div>
+          <div class="tree-line" data-el="treeLine">start of the tree</div>
+          <div class="row"><span>Here</span><b data-el="treeSummary">–</b></div>
+          <div class="tree-bar">
+            <button class="act" type="button" data-el="treeBack" title="Go back one move in the tree" disabled>back</button>
+            <button class="act" type="button" data-el="treeStart" title="Go back to the start of the tree" disabled>start</button>
+            <span class="tree-hint">click a move to walk the tree</span>
+          </div>
+          <div class="tree-moves" data-el="treeMoves" aria-label="No opening lines yet"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -12700,6 +12870,12 @@ class WraithPanel {
     // Stats report cache: the archive array, the filter and its size name one
     // pass of the report reads, reused by every repaint that changes nothing.
     this.statsMemo = null;
+    // Opening tree walk: the SAN moves from the start, and the last painted
+    // keys of the tree list and the mistake heatmap.
+    this.treePath = [];
+    this.treeKey = null;
+    this.squareHeatKey = null;
+    this.squareRowsKey = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -13288,6 +13464,138 @@ class WraithPanel {
       el.mateOne.textContent = d.total ? String(d.mateInOne) : '–';
       el.mateOne.title = d.detail;
     }
+  }
+
+  // Mistake squares: where the flagged moves of the reviewed games land. The
+  // heat board shows the hot squares; the top list names them with count and
+  // cost. An older review with no flagged square stays out.
+  paintMistakeSquares(data) {
+    const d = data || reportMistakeSquares([]);
+    const el = this.el;
+    if (el.squareSamples) el.squareSamples.textContent = d.label;
+    if (el.squareSummary) {
+      el.squareSummary.textContent = d.top
+        ? `${d.top.square} · ${d.top.moves} move${d.top.moves === 1 ? '' : 's'}`
+        : '–';
+      el.squareSummary.title = d.detail;
+    }
+    const board = el.squareHeat;
+    if (board) {
+      const key = `${d.moves}|${d.max}|${d.rows.map((row) => `${row.square}:${row.moves}:${row.loss}`).join(';')}`;
+      if (this.squareHeatKey !== key) {
+        this.squareHeatKey = key;
+        const nodes = [];
+        const bySquare = new Map(d.rows.map((row) => [row.square, row]));
+        for (let rank = 8; rank >= 1; rank -= 1) {
+          for (const file of 'abcdefgh') {
+            const square = `${file}${rank}`;
+            const row = bySquare.get(square);
+            const cell = document.createElement('span');
+            const light = (file.charCodeAt(0) - 97 + rank) % 2 === 0;
+            cell.className = `heat-cell ${light ? 'light' : 'dark'}`;
+            if (row) {
+              const level = row.moves === d.max ? 3 : row.moves >= d.max * 0.6 ? 2 : 1;
+              cell.classList.add(`h${level}`);
+              cell.textContent = String(row.moves);
+              cell.title = `${square}: ${row.moves} move${row.moves === 1 ? '' : 's'}, -${row.loss} cp.`;
+              cell.setAttribute('aria-label', cell.title);
+            }
+            nodes.push(cell);
+          }
+        }
+        board.replaceChildren(...nodes);
+        board.setAttribute('aria-label', d.top
+          ? `Mistake heatmap: most flagged moves land on ${d.top.square}, ${d.top.moves} move${d.top.moves === 1 ? '' : 's'}.`
+          : 'No flagged moves with a square yet');
+      }
+    }
+    const list = el.squareRows;
+    if (list) {
+      const key = d.rows.slice(0, 4).map((row) => `${row.square}:${row.moves}:${row.loss}`).join(';');
+      if (this.squareRowsKey !== key) {
+        this.squareRowsKey = key;
+        const nodes = [];
+        for (const row of d.rows.slice(0, 4)) {
+          const line = document.createElement('div');
+          line.className = 'heat-row';
+          const name = document.createElement('span');
+          name.textContent = row.square;
+          const count = document.createElement('b');
+          count.textContent = `${row.moves} move${row.moves === 1 ? '' : 's'}`;
+          const cost = document.createElement('i');
+          cost.textContent = `-${row.loss} cp`;
+          line.append(name, count, cost);
+          nodes.push(line);
+        }
+        if (!nodes.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'no flagged moves yet';
+          nodes.push(empty);
+        }
+        list.replaceChildren(...nodes);
+      }
+    }
+  }
+
+  // Opening tree: walk the stored opening lines one move at a time. Each row
+  // is a branch with its games and score; back and start move the walk.
+  paintOpeningTree(data) {
+    const d = data || reportOpeningTree([], []);
+    const el = this.el;
+    this.treePath = d.path.slice();
+    if (el.treeSamples) el.treeSamples.textContent = d.label;
+    if (el.treeLine) {
+      el.treeLine.textContent = d.line || 'start of the tree';
+      el.treeLine.title = d.detail;
+    }
+    if (el.treeSummary) {
+      el.treeSummary.textContent = d.node.games
+        ? `${d.node.games} game${d.node.games === 1 ? '' : 's'} · ${d.node.wins}W ${d.node.draws}D ${d.node.losses}L · ${d.node.score}% score`
+        : '–';
+      el.treeSummary.title = d.detail;
+    }
+    if (el.treeBack) el.treeBack.disabled = !d.path.length;
+    if (el.treeStart) el.treeStart.disabled = !d.path.length;
+    const box = el.treeMoves;
+    if (!box) return;
+    const key = `${d.path.join(' ')}|${d.games}|${d.children.map((c) => `${c.san}:${c.games}:${c.score}`).join(';')}`;
+    if (this.treeKey === key) return;
+    this.treeKey = key;
+    const nodes = [];
+    for (const child of d.children) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'tree-move';
+      line.dataset.san = child.san;
+      line.setAttribute('aria-label', `Walk ${child.san}: ${child.games} game${child.games === 1 ? '' : 's'}, ${child.score}% score`);
+      line.title = `${child.san}: ${child.games} game${child.games === 1 ? '' : 's'}, ${child.wins}W ${child.draws}D ${child.losses}L, ${child.score}% score. Click to walk this branch.`;
+      const san = document.createElement('span');
+      san.textContent = child.san;
+      const score = document.createElement('b');
+      score.textContent = `${child.score}%`;
+      score.className = child.games >= 2 && child.score >= 60 ? 'good' : child.games >= 2 && child.score <= 40 ? 'bad' : '';
+      const sample = document.createElement('i');
+      sample.textContent = `${child.games} game${child.games === 1 ? '' : 's'}`;
+      line.append(san, score, sample);
+      line.addEventListener('click', () => {
+        this.treePath = d.path.concat([child.san]);
+        this.render(this.lastView);
+        const next = this.el.treeMoves.querySelector('.tree-move') || this.el.treeBack;
+        if (next) next.focus();
+      });
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = d.games ? 'end of line' : 'no opening lines yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', d.children.length
+      ? `Next moves in your opening tree: ${d.children.slice(0, 4).map((c) => `${c.san} ${c.games} games ${c.score}%`).join(', ')}`
+      : d.games ? 'End of the stored opening line' : 'No opening lines yet');
   }
 
   // Errors by the piece that moved, added up across the reviewed games in the
@@ -14749,6 +15057,14 @@ class WraithPanel {
       this.el.openingSort.dataset.mode = score ? 'score' : 'leaks';
       this.el.openingSort.setAttribute('aria-pressed', String(score));
       this.el.openingSort.textContent = score ? 'by leaks' : 'by score';
+      this.render(this.lastView);
+    });
+    on(this.el.treeBack, 'click', () => {
+      this.treePath = Array.isArray(this.treePath) ? this.treePath.slice(0, -1) : [];
+      this.render(this.lastView);
+    });
+    on(this.el.treeStart, 'click', () => {
+      this.treePath = [];
       this.render(this.lastView);
     });
     on(this.el.copyFen, 'click', () => {
@@ -16302,6 +16618,7 @@ class WraithPanel {
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
     this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
+    this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
@@ -16476,6 +16793,10 @@ class WraithPanel {
           : 'No opening pattern with two games yet');
       }
     }
+    // Opening tree: walk the stored opening lines from the start, one move at
+    // a time. The path lives on the panel, so a repaint keeps the branch.
+    const treePath = Array.isArray(this.treePath) ? this.treePath : [];
+    this.paintOpeningTree(history ? read(`openingTree:${treePath.join(' ')}`, () => reportOpeningTree(filtered, treePath)) : null);
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
     if (this.chartKey !== formKey) {
@@ -19259,6 +19580,7 @@ function runScan() {
           timeClass: Number(state.clockPeak) > 0 ? timeClassFromSeconds(Number(state.clockPeak)) : null,
           opening: openingPrefix(snapshot)[0] || 'unknown',
           openingLine: openingTrackLabel(openingPrefix(snapshot, OPENING_TRACK_PLIES)),
+          line: openingPrefix(snapshot, 16),
           oppAccuracy: state.oppAccuracy.slice(),
           at: Date.now()
         });

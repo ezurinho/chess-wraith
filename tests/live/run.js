@@ -6374,6 +6374,286 @@ check('round 150: the Endgames, Punishing and Mates cards read the new review fi
   await page.resetViewport();
 });
 
+check('round 151: the Opening tree and Mistake squares cards walk the tree and paint the heatmap', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const AT_E = 1766414400000;
+  const AT_F = 1766418000000;
+  const AT_G = 1766421600000;
+  const AT_H = 1766425200000;
+  const seed = `[
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 50, blunders: 0, line: ['e4', 'e5', 'Nf3', 'Nc6'], review: { errors: 2, accuracy: 80, flagged: [{ uci: 'e2e4', loss: 120 }, { uci: 'g1f3', loss: 60 }] } },
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 50, blunders: 0, line: ['e4', 'e5', 'Nf3', 'Nc6'], review: { errors: 2, accuracy: 80, flagged: [{ uci: 'e2e4', loss: 200 }, { uci: 'd2d4', loss: 80 }] } },
+    { result: 'draw', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 60, blunders: 1, line: ['e4', 'e5', 'Nf3', 'Nf6'], review: { errors: 3, accuracy: 70, flagged: [{ uci: 'e2e4', loss: 50 }, { uci: 'b1c3', loss: 70 }, { uci: 'a2a3', loss: 30 }] } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 90, blunders: 2, line: ['e4', 'c5', 'Nf3'], review: { errors: 2, accuracy: 60, flagged: [{ uci: 'e2e4', loss: 100 }, { uci: 'd2d4', loss: 40 }] } },
+    { result: 'win', color: 'white', opening: 'd4', at: ${AT_E}, myAcpl: 50, blunders: 0, line: ['d4', 'd5', 'c4'], review: { errors: 1, accuracy: 80 } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_F}, myAcpl: 90, blunders: 2, line: ['e4', 'e5', 'Bc4'], review: { errors: 1, accuracy: 60 } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_G}, myAcpl: 90, blunders: 2, line: ['e4', 'c5'], review: { errors: 2, accuracy: 60, flagged: [{ uci: 'e2e4', loss: 150 }, { uci: 'd2d4', loss: 50 }] } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_H}, myAcpl: 90, blunders: 2, line: ['e4', 'c5'], review: { errors: 2, accuracy: 60, flagged: [{ uci: 'e2e4', loss: 90 }, { uci: 'd2d4', loss: 60 }] } }
+  ]`;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const cells = [...el.squareHeat.querySelectorAll('.heat-cell')];
+    const cell = (sq) => cells.find((node) => node.getAttribute('aria-label') && node.getAttribute('aria-label').startsWith(sq + ':'));
+    const rootMoves = [...el.treeMoves.querySelectorAll('.tree-move')];
+    const heatRows = [...el.squareRows.querySelectorAll('.heat-row')];
+    const card = el.treeSamples.closest('.card');
+    const views = el.treeSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return {
+      treeSamples: el.treeSamples.textContent,
+      treeLine: el.treeLine.textContent,
+      treeSummary: el.treeSummary.textContent,
+      treeBackDisabled: el.treeBack.disabled,
+      treeStartDisabled: el.treeStart.disabled,
+      rootMoves: rootMoves.map((node) => node.dataset.san),
+      e4Score: rootMoves[0].querySelector('b').textContent,
+      e4Class: rootMoves[0].querySelector('b').className,
+      e4Games: rootMoves[0].querySelector('i').textContent,
+      d4Score: rootMoves[1].querySelector('b').textContent,
+      d4Class: rootMoves[1].querySelector('b').className,
+      squareSamples: el.squareSamples.textContent,
+      squareSummary: el.squareSummary.textContent,
+      squareTitle: el.squareSummary.title,
+      heatCells: cells.length,
+      e4Text: cell('e4').textContent,
+      heatE4Class: cell('e4').className,
+      d4Text: cell('d4').textContent,
+      heatD4Class: cell('d4').className,
+      c3Text: cell('c3').textContent,
+      heatC3Class: cell('c3').className,
+      heatRows: heatRows.map((row) => [...row.children].map((node) => node.textContent))
+    };
+  })()`);
+  assert.equal(first.treeSamples, '8 games');
+  assert.equal(first.treeLine, 'start of the tree');
+  assert.equal(first.treeSummary, '8 games · 3W 1D 4L · 44% score');
+  assert.equal(first.treeBackDisabled, true);
+  assert.equal(first.treeStartDisabled, true);
+  assert.deepEqual(first.rootMoves, ['e4', 'd4']);
+  assert.equal(first.e4Score, '36%');
+  assert.equal(first.e4Class, 'bad');
+  assert.equal(first.e4Games, '7 games');
+  assert.equal(first.d4Score, '100%');
+  assert.equal(first.d4Class, '');
+  assert.equal(first.squareSamples, '13 moves · 5 squares');
+  assert.equal(first.squareSummary, 'e4 · 6 moves');
+  assert.equal(first.squareTitle, 'Most mistakes land on e4: 6 moves, -710 cp.');
+  assert.equal(first.heatCells, 64);
+  assert.equal(first.e4Text, '6');
+  assert.equal(first.heatE4Class, 'heat-cell light h3');
+  assert.equal(first.d4Text, '4');
+  assert.equal(first.heatD4Class, 'heat-cell dark h2');
+  assert.equal(first.c3Text, '1');
+  assert.equal(first.heatC3Class, 'heat-cell dark h1');
+  assert.deepEqual(first.heatRows, [
+    ['e4', '6 moves', '-710 cp'],
+    ['d4', '4 moves', '-230 cp'],
+    ['c3', '1 move', '-70 cp'],
+    ['f3', '1 move', '-60 cp']
+  ]);
+
+  // Walk e4 -> e5 -> Nf3, check the branch, then the end of the line and back.
+  const walked = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const click = (san) => {
+      const btn = [...el.treeMoves.querySelectorAll('.tree-move')].find((node) => node.dataset.san === san);
+      if (!btn) throw new Error('missing move ' + san);
+      btn.click();
+    };
+    click('e4');
+    const e4 = { line: el.treeLine.textContent, summary: el.treeSummary.textContent, moves: [...el.treeMoves.querySelectorAll('.tree-move')].map((node) => node.dataset.san), e5Class: el.treeMoves.querySelector('.tree-move b').className, c5Class: [...el.treeMoves.querySelectorAll('.tree-move b')][1].className };
+    click('e5');
+    click('Nf3');
+    const nf3 = { line: el.treeLine.textContent, summary: el.treeSummary.textContent, moves: [...el.treeMoves.querySelectorAll('.tree-move')].map((node) => node.dataset.san), nc6Score: el.treeMoves.querySelector('.tree-move b').textContent, nc6Class: el.treeMoves.querySelector('.tree-move b').className, nf6Class: [...el.treeMoves.querySelectorAll('.tree-move b')][1].className, backDisabled: el.treeBack.disabled };
+    const card = el.treeSamples.closest('.card');
+    const views = el.treeSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { e4, nf3 };
+  })()`);
+  assert.equal(walked.e4.line, '1. e4');
+  assert.equal(walked.e4.summary, '7 games · 2W 1D 4L · 36% score');
+  assert.deepEqual(walked.e4.moves, ['e5', 'c5']);
+  assert.equal(walked.e4.e5Class, 'good');
+  assert.equal(walked.e4.c5Class, 'bad');
+  assert.equal(walked.nf3.line, '1. e4 e5 2. Nf3');
+  assert.equal(walked.nf3.summary, '3 games · 2W 1D 0L · 83% score');
+  assert.deepEqual(walked.nf3.moves, ['Nc6', 'Nf6']);
+  assert.equal(walked.nf3.nc6Score, '100%');
+  assert.equal(walked.nf3.nc6Class, 'good');
+  assert.equal(walked.nf3.nf6Class, '');
+  assert.equal(walked.nf3.backDisabled, false);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'tree-1440x900.png'));
+  }
+
+  const end = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    [...el.treeMoves.querySelectorAll('.tree-move')].find((node) => node.dataset.san === 'Nc6').click();
+    const last = { line: el.treeLine.textContent, summary: el.treeSummary.textContent, empty: el.treeMoves.querySelector('.empty').textContent };
+    el.treeBack.click();
+    const back = { line: el.treeLine.textContent, summary: el.treeSummary.textContent };
+    el.treeStart.click();
+    const start = { line: el.treeLine.textContent, summary: el.treeSummary.textContent, backDisabled: el.treeBack.disabled };
+    const card = el.squareSamples.closest('.card');
+    const views = el.squareSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { last, back, start };
+  })()`);
+  assert.equal(end.last.line, '1. e4 e5 2. Nf3 Nc6');
+  assert.equal(end.last.summary, '2 games · 2W 0D 0L · 100% score');
+  assert.equal(end.last.empty, 'end of line');
+  assert.equal(end.back.line, '1. e4 e5 2. Nf3');
+  assert.equal(end.back.summary, '3 games · 2W 1D 0L · 83% score');
+  assert.equal(end.start.line, 'start of the tree');
+  assert.equal(end.start.summary, '8 games · 3W 1D 4L · 44% score');
+  assert.equal(end.start.backDisabled, true);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'squares-1440x900.png'));
+  }
+
+  const filtered = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const empty = {
+      treeSamples: el.treeSamples.textContent,
+      treeLine: el.treeLine.textContent,
+      treeSummary: el.treeSummary.textContent,
+      treeEmpty: el.treeMoves.querySelector('.empty').textContent,
+      squareSamples: el.squareSamples.textContent,
+      squareSummary: el.squareSummary.textContent,
+      squareEmpty: el.squareRows.querySelector('.empty').textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.refresh();
+    const back = {
+      treeSummary: el.treeSummary.textContent,
+      squareSummary: el.squareSummary.textContent
+    };
+    return { empty, back };
+  })()`);
+  assert.equal(filtered.empty.treeSamples, 'no lines yet');
+  assert.equal(filtered.empty.treeLine, 'start of the tree');
+  assert.equal(filtered.empty.treeSummary, '–');
+  assert.equal(filtered.empty.treeEmpty, 'no opening lines yet');
+  assert.equal(filtered.empty.squareSamples, 'from your reviews');
+  assert.equal(filtered.empty.squareSummary, '–');
+  assert.equal(filtered.empty.squareEmpty, 'no flagged moves yet');
+  assert.equal(filtered.back.treeSummary, '8 games · 3W 1D 4L · 44% score');
+  assert.equal(filtered.back.squareSummary, 'e4 · 6 moves');
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      [...el.treeMoves.querySelectorAll('.tree-move')].find((node) => node.dataset.san === 'e4').click();
+      [...el.treeMoves.querySelectorAll('.tree-move')].find((node) => node.dataset.san === 'e5').click();
+      [...el.treeMoves.querySelectorAll('.tree-move')].find((node) => node.dataset.san === 'Nf3').click();
+      const card = el.treeSamples.closest('.card');
+      const views = el.treeSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'tree-1920x1080.png'));
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.squareSamples.closest('.card');
+      const views = el.squareSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'squares-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.treeSamples.closest('.views');
+    const treeRows = [...el.treeMoves.querySelectorAll('.tree-move')];
+    const heatRows = [...el.squareRows.querySelectorAll('.heat-row')];
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      treeRows: treeRows.length,
+      heatRows: heatRows.length,
+      heatCells: el.squareHeat.querySelectorAll('.heat-cell').length,
+      treeInside: treeRows.every(inside) && inside(el.treeLine) && inside(el.treeBack) && inside(el.treeStart),
+      heatInside: heatRows.every(inside) && inside(el.squareHeat),
+      treeFits: treeRows.every(fits) && fits(el.treeLine),
+      heatFits: heatRows.every(fits) && fits(el.squareHeat),
+      treeSummary: el.treeSummary.textContent,
+      squareSummary: el.squareSummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.treeRows, 2);
+  assert.equal(narrow.heatRows, 4);
+  assert.equal(narrow.heatCells, 64);
+  assert.equal(narrow.treeInside, true, 'the tree rows stay inside the panel');
+  assert.equal(narrow.heatInside, true, 'the heatmap and rows stay inside the panel');
+  assert.equal(narrow.treeFits, true, 'the tree rows fit 328 px');
+  assert.equal(narrow.heatFits, true, 'the heatmap and rows fit 328 px');
+  assert.equal(narrow.treeSummary, '8 games · 3W 1D 4L · 44% score');
+  assert.equal(narrow.squareSummary, 'e4 · 6 moves');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

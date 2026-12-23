@@ -1143,6 +1143,43 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .wdl{color:var(--dim)}
 .panel[data-theme="paper"] .wdl[data-state="ready"]{color:var(--ink-2)}
 
+/* 1.151: the opening tree and the mistake squares heatmap. */
+.tree-line{margin:4px 0 2px;font:600 11px/1.45 var(--font-mono);color:var(--ink-2);overflow-wrap:anywhere}
+.tree-bar{display:flex;align-items:center;gap:6px;margin:7px 0 2px;flex-wrap:wrap}
+.tree-bar .act{flex:0 0 auto;min-height:26px;padding:4px 9px;border-radius:7px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink-2);font:700 9px/1 var(--font-ui);letter-spacing:.04em;text-transform:lowercase;cursor:pointer}
+.tree-bar .act:hover{border-color:var(--acc);color:var(--acc)}
+.tree-bar .act:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.tree-bar .act[disabled]{opacity:.4;cursor:default}
+.tree-bar .act[disabled]:hover{border-color:var(--line-strong);color:var(--ink-2)}
+.tree-hint{font:500 9.5px/1.4 var(--font-ui);color:var(--dim-2)}
+.tree-moves{display:flex;flex-direction:column;margin-top:4px}
+.tree-move{all:unset;display:grid;grid-template-columns:minmax(42px,auto) auto minmax(0,1fr);gap:8px;align-items:baseline;padding:5px 3px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:5px}
+.tree-move:last-child{border-bottom:0}
+.tree-move:hover{background:var(--acc-dim)}
+.tree-move:focus-visible{outline:2px solid var(--acc);outline-offset:0}
+.tree-move span{font:600 12px/1.45 var(--font-mono);color:var(--ink)}
+.tree-move b{font:600 10.5px/1.45 var(--font-mono);color:var(--ink-2)}
+.tree-move b.good{color:var(--acc)}
+.tree-move b.bad{color:var(--ink-bad)}
+.tree-move i{font:600 9.5px/1.4 var(--font-ui);font-style:normal;color:var(--dim-2);text-align:right}
+.heat-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;width:min(196px,100%);margin:7px auto 6px;padding:3px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2)}
+.heat-cell{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;border-radius:3px;font:600 9px/1 var(--font-mono);user-select:none}
+.heat-cell.light{background:#e9e2d0;color:#2a2a22}
+.heat-cell.dark{background:#6f8f5f;color:#fff}
+.heat-cell.h1.light{background:#e6cf9a}
+.heat-cell.h2.light{background:#e2ac5c}
+.heat-cell.h3.light{background:#d98a35}
+.heat-cell.h1.dark{background:#8a9a58}
+.heat-cell.h2.dark{background:#b08838}
+.heat-cell.h3.dark{background:#c2661f}
+.heat-list{display:flex;flex-direction:column}
+.heat-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;padding:4px 2px;border-bottom:1px solid var(--line);font:500 11px/1.45 var(--font-ui);color:var(--dim)}
+.heat-row:last-child{border-bottom:0}
+.heat-row span{font:600 11.5px/1.45 var(--font-mono);color:var(--ink-2)}
+.heat-row b{font:600 10px/1.45 var(--font-mono);color:var(--ink-2)}
+.heat-row i{font:600 9.5px/1.45 var(--font-mono);font-style:normal;color:var(--dim-2)}
+.panel[data-theme="paper"] .tree-move:hover{background:var(--acc-dim)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
