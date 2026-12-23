@@ -2281,8 +2281,8 @@ function drillMark(state, key, action, now = Date.now()) {
   return next;
 }
 
-function reportDrillQueue(list, state = {}, now = Date.now()) {
-  const plan = reportStudyPlan(list, 10);
+function reportDrillQueue(list, state = {}, now = Date.now(), planIn = null) {
+  const plan = planIn || reportStudyPlan(list, 10);
   const saved = cleanDrillState(state);
   const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
   const cards = plan.items.map((item) => {
@@ -2470,6 +2470,18 @@ function saveThreatState(user, state) {
   saveDrillStateKey(threatStateKey(user), state);
 }
 
+function safeStateKey(user) {
+  return drillStateKeyFor(user, 'safe');
+}
+
+function readSafeState(user) {
+  return readDrillStateKey(safeStateKey(user));
+}
+
+function saveSafeState(user, state) {
+  saveDrillStateKey(safeStateKey(user), state);
+}
+
 function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
   const list = Array.isArray(puzzles) ? puzzles : [];
   const saved = cleanDrillState(state);
@@ -2531,6 +2543,129 @@ function reportThreatQueue(puzzles, state = {}, now = Date.now()) {
     detail: count
       ? `${count} position${count === 1 ? '' : 's'} from your own flagged moves. Find the threat before you move; solve one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
       : 'Finish a reviewed game with a flagged move to build threat checks.'
+  };
+}
+
+// Blunder check questions: one move from a reviewed game sits on the board
+// before it was played and the question is safe or blunder. The played move
+// of a flagged blunder makes the blunder question; the best move of a flagged
+// row makes the safe question. Both kinds are mixed and a hash of the id
+// keeps the two questions of one position apart in the queue.
+const SAFE_PUZZLE_LIMIT = 20;
+
+function safeQuestionOrder(id) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    hash ^= id.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+function reportSafePuzzles(list, limit = SAFE_PUZZLE_LIMIT) {
+  const blunders = [];
+  const safes = [];
+  const seen = new Set();
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    if (!mine) continue;
+    const opening = reportLabel(item.opening, 'unknown', 24);
+    const at = reportPositive(item.at, 0);
+    for (const f of review.flagged) {
+      if (!f || typeof f !== 'object' || f.side !== mine) continue;
+      const loss = reportCount(f.loss);
+      if (loss === null) continue;
+      const fen = fenText(f.fen);
+      const uci = uciMoveText(f.uci);
+      const bestUci = uciMoveText(f.bestUci);
+      if (!fen || !uci || !bestUci || uci === bestUci) continue;
+      const ply = reportPositive(f.ply, 0);
+      const san = reportLabel(f.san, '', 12);
+      const best = reportLabel(f.best, '', 12);
+      const why = reportLabel(f.why, '', 60);
+      const label = ['inaccuracy', 'mistake', 'blunder'].includes(f.label) ? f.label : 'error';
+      const base = `${at}:${ply}:${san}:${loss}`;
+      const row = { at, opening, ply, side: f.side, san, label, loss, best, why, fen, uci, bestUci };
+      if (label === 'blunder') {
+        const id = `${base}:b`;
+        if (!seen.has(id)) {
+          seen.add(id);
+          blunders.push({ ...row, id, kind: 'blunder', move: san, moveUci: uci, note: why || `lost ${loss} cp` });
+        }
+      }
+      if (best) {
+        const id = `${base}:s`;
+        if (!seen.has(id)) {
+          seen.add(id);
+          safes.push({ ...row, id, kind: 'safe', move: best, moveUci: bestUci, note: explainBestMove(fen, bestUci) || 'the best move here' });
+        }
+      }
+    }
+  }
+  const byLoss = (a, b) => b.loss - a.loss || b.at - a.at || a.ply - b.ply || a.san.localeCompare(b.san);
+  blunders.sort(byLoss);
+  safes.sort(byLoss);
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : SAFE_PUZZLE_LIMIT;
+  const picked = [];
+  const used = new Set();
+  const take = (from, count) => {
+    let n = 0;
+    for (const p of from) {
+      if (picked.length >= cap || n >= count) break;
+      if (used.has(p.id)) continue;
+      used.add(p.id);
+      picked.push(p);
+      n += 1;
+    }
+  };
+  const half = Math.ceil(cap / 2);
+  take(blunders, half);
+  take(safes, cap - half);
+  take(blunders, cap);
+  take(safes, cap);
+  picked.sort((a, b) => safeQuestionOrder(a.id) - safeQuestionOrder(b.id));
+  return picked;
+}
+
+function reportSafeQueue(puzzles, state = {}, now = Date.now()) {
+  const list = Array.isArray(puzzles) ? puzzles : [];
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = list.map((p) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, p.id) ? saved[p.id] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      ...p,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`,
+      order: safeQuestionOrder(p.id)
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return a.order - b.order;
+    return a.due - b.due || a.order - b.order;
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no questions yet',
+    detail: cards.length
+      ? `${cards.length} one-move check${cards.length === 1 ? '' : 's'} from your own blunders and best moves. Answer one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
+      : 'Finish a reviewed game with a flagged blunder to build safe or blunder checks.'
   };
 }
 

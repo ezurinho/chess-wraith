@@ -5575,6 +5575,252 @@ check('round 147: the Mistake themes card groups flagged moves and opens one in 
   await page.resetViewport();
 });
 
+check('round 148: the Blunder check card asks safe or blunder and saves the schedule', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const ask = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    for (const key of Object.keys(localStorage)) {
+      if (key.includes(':safe:')) localStorage.removeItem(key);
+    }
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Ra2', loss: 150, label: 'blunder', best: 'Rxa8', why: 'leaves the rook on a1 hanging',
+        fen: 'r3k3/8/8/8/8/8/8/R3K3 w - - 0 1', uci: 'a1a2', bestUci: 'a1a8'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'd4', at: ${AT_B}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', best: 'e4', why: 'leaves the pawn on e3 hanging',
+        fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4'
+      }] } },
+      { result: 'loss', color: 'white', opening: 'g3', at: ${AT_C}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Kh1', loss: 80, label: 'mistake', best: 'Re1', why: 'allows mate in 1',
+        fen: '4r1k1/8/8/8/8/8/5PPP/6K1 w - - 0 1', uci: 'g1h1', bestUci: 'g1f1'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const cells = () => [...el.safeBoard.querySelectorAll('.retry-cell')];
+    const first = {
+      samples: el.safeSamples.textContent,
+      summary: el.safeSummary.textContent,
+      prompt: el.safePrompt.textContent,
+      msg: el.safeMsg.textContent,
+      hidden: el.safeBoard.hidden,
+      cells: cells().length,
+      tags: [...new Set(cells().map((cell) => cell.tagName))],
+      firstSq: cells()[0].dataset.sq,
+      sel: [...el.safeBoard.querySelectorAll('.retry-cell.sel')].map((node) => node.dataset.sq),
+      targets: [...el.safeBoard.querySelectorAll('.retry-cell.target')].map((node) => node.dataset.sq),
+      safeDisabled: el.safeSafe.disabled,
+      blunderDisabled: el.safeBlunder.disabled,
+      showDisabled: el.safeShow.disabled,
+      nextDisabled: el.safeNext.disabled
+    };
+    const card = el.safeBoard.closest('.card');
+    const views = el.safeBoard.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return first;
+  })()`);
+  assert.equal(ask.samples, '4 due · 0 scheduled');
+  assert.equal(ask.summary, '4 due now');
+  assert.equal(ask.prompt, 'safe or blunder? · 3. e4', 'the first question is the hashed first card');
+  assert.equal(ask.msg, 'pick safe or blunder');
+  assert.equal(ask.hidden, false, 'the blunder check board shows');
+  assert.equal(ask.cells, 64, 'the blunder check board has 64 cells');
+  assert.deepEqual(ask.tags, ['SPAN'], 'the blunder check board is read only');
+  assert.equal(ask.firstSq, 'a8', 'white to move is not flipped');
+  assert.deepEqual(ask.sel, ['e2'], 'the move start square is marked');
+  assert.deepEqual(ask.targets, ['e4'], 'the move end square is marked');
+  assert.equal(ask.safeDisabled, false);
+  assert.equal(ask.blunderDisabled, false);
+  assert.equal(ask.showDisabled, false);
+  assert.equal(ask.nextDisabled, false);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'blundercheck-1440x900.png'));
+  }
+
+  const played = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const key = 'chess-wraith-settings-v1:safe:tester';
+    const goodSquares = () => [...el.safeBoard.querySelectorAll('.retry-cell.good')].map((node) => node.dataset.sq).sort();
+    const badSquares = () => [...el.safeBoard.querySelectorAll('.retry-cell.bad')].map((node) => node.dataset.sq).sort();
+    el.safeSafe.click();
+    const solved = {
+      prompt: el.safePrompt.textContent,
+      msg: el.safeMsg.textContent,
+      cls: el.safeMsg.className,
+      good: goodSquares(),
+      samples: el.safeSamples.textContent,
+      summary: el.safeSummary.textContent,
+      safeDisabled: el.safeSafe.disabled,
+      nextDisabled: el.safeNext.disabled,
+      saved: JSON.parse(localStorage.getItem(key) || '{}')
+    };
+    el.safeNext.click();
+    const second = {
+      prompt: el.safePrompt.textContent,
+      msg: el.safeMsg.textContent,
+      sel: [...el.safeBoard.querySelectorAll('.retry-cell.sel')].map((node) => node.dataset.sq),
+      targets: [...el.safeBoard.querySelectorAll('.retry-cell.target')].map((node) => node.dataset.sq)
+    };
+    el.safeSafe.click();
+    const solvedSecond = {
+      prompt: el.safePrompt.textContent,
+      msg: el.safeMsg.textContent,
+      good: goodSquares(),
+      samples: el.safeSamples.textContent
+    };
+    el.safeNext.click();
+    const third = { prompt: el.safePrompt.textContent, msg: el.safeMsg.textContent };
+    el.safeBlunder.click();
+    const blunder = {
+      prompt: el.safePrompt.textContent,
+      msg: el.safeMsg.textContent,
+      cls: el.safeMsg.className,
+      bad: badSquares(),
+      samples: el.safeSamples.textContent,
+      saved: JSON.parse(localStorage.getItem(key) || '{}')
+    };
+    el.safeNext.click();
+    const fourth = { prompt: el.safePrompt.textContent };
+    el.safeShow.click();
+    const shown = {
+      prompt: el.safePrompt.textContent,
+      msg: el.safeMsg.textContent,
+      cls: el.safeMsg.className,
+      good: goodSquares(),
+      samples: el.safeSamples.textContent,
+      summary: el.safeSummary.textContent,
+      showDisabled: el.safeShow.disabled,
+      saved: JSON.parse(localStorage.getItem(key) || '{}')
+    };
+    const card = el.safeBoard.closest('.card');
+    const views = el.safeBoard.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { solved, second, solvedSecond, third, blunder, fourth, shown };
+  })()`);
+  assert.equal(played.solved.prompt, 'right! it is safe');
+  assert.equal(played.solved.msg, 'solved · advances the pawn to e4');
+  assert.equal(played.solved.cls, 'retry-msg good');
+  assert.deepEqual(played.solved.good, ['e2', 'e4'], 'the safe move squares are green');
+  assert.equal(played.solved.samples, '3 due · 1 scheduled');
+  assert.equal(played.solved.summary, '3 due now');
+  assert.equal(played.solved.safeDisabled, true, 'the answer buttons lock after the pick');
+  assert.equal(played.solved.nextDisabled, false, 'next stays open with more questions');
+  assert.equal(played.solved.saved[`${AT_B}:5:e3:120:s`].box, 1, 'solving advances the box');
+  assert.ok(played.solved.saved[`${AT_B}:5:e3:120:s`].due > Date.now() + 23 * 3600000, 'and schedules it one day out');
+  assert.equal(played.second.prompt, 'safe or blunder? · 3. Rxa8');
+  assert.equal(played.second.msg, 'pick safe or blunder');
+  assert.deepEqual(played.second.sel, ['a1']);
+  assert.deepEqual(played.second.targets, ['a8']);
+  assert.equal(played.solvedSecond.prompt, 'right! it is safe');
+  assert.equal(played.solvedSecond.msg, 'solved · wins the rook on a8 with check');
+  assert.deepEqual(played.solvedSecond.good, ['a1', 'a8'], 'the rook move squares are green');
+  assert.equal(played.solvedSecond.samples, '2 due · 2 scheduled');
+  assert.equal(played.third.prompt, 'safe or blunder? · 3. Ra2');
+  assert.equal(played.blunder.prompt, 'right! it is a blunder');
+  assert.equal(played.blunder.msg, 'solved · leaves the rook on a1 hanging');
+  assert.equal(played.blunder.cls, 'retry-msg good');
+  assert.deepEqual(played.blunder.bad, ['a1', 'a2'], 'the blunder squares turn red');
+  assert.equal(played.blunder.samples, '1 due · 3 scheduled');
+  assert.equal(played.blunder.saved[`${AT_A}:5:Ra2:150:b`].box, 1, 'the blunder question is saved too');
+  assert.equal(played.fourth.prompt, 'safe or blunder? · 3. Re1');
+  assert.equal(played.shown.prompt, 'it is safe');
+  assert.equal(played.shown.msg, 'answer shown · moves the king to f1');
+  assert.equal(played.shown.cls, 'retry-msg bad');
+  assert.deepEqual(played.shown.good, ['f1', 'g1'], 'show answer marks the best move');
+  assert.equal(played.shown.samples, '1 due · 3 scheduled');
+  assert.equal(played.shown.summary, '1 due now');
+  assert.equal(played.shown.showDisabled, true);
+  assert.equal(played.shown.saved[`${AT_C}:5:Kh1:80:s`].box, 0, 'show answer resets the box');
+  assert.equal(played.shown.saved[`${AT_C}:5:Kh1:80:s`].lapses, 1, 'and counts a lapse');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.safeBoard.closest('.card');
+      const views = p.el.safeBoard.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'blundercheck-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    for (const key of Object.keys(localStorage)) {
+      if (key.includes(':safe:')) localStorage.removeItem(key);
+    }
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'Ra2', loss: 150, label: 'blunder', best: 'Rxa8', why: 'leaves the rook on a1 hanging',
+        fen: 'r3k3/8/8/8/8/8/8/R3K3 w - - 0 1', uci: 'a1a2', bestUci: 'a1a8'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const board = el.safeBoard;
+    const box = board.getBoundingClientRect();
+    const panel = p.panel.getBoundingClientRect();
+    const views = board.closest('.views');
+    const buttons = [el.safeSafe, el.safeBlunder, el.safeShow, el.safeNext].map((node) => node.getBoundingClientRect());
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      cells: board.querySelectorAll('.retry-cell').length,
+      fits: board.scrollWidth <= board.clientWidth + 1,
+      inside: box.right <= panel.right + 0.5,
+      buttonsInside: buttons.every((b) => b.left >= panel.left - 0.5 && b.right <= panel.right + 0.5),
+      prompt: el.safePrompt.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.cells, 64, 'the blunder check board stays 64 cells at 360 px');
+  assert.equal(narrow.fits, true, 'the blunder check board fits 328 px');
+  assert.ok(narrow.inside, 'the blunder check board stays inside the panel');
+  assert.equal(narrow.buttonsInside, true, 'the four buttons stay inside the panel');
+  assert.equal(narrow.prompt, 'safe or blunder? · 3. Rxa8');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();
