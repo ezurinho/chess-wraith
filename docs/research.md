@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 103 files | 769 tests in 103 files (most of them boot the whole script) |
+| Tests | 104 files | 774 tests in 104 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1568,3 +1568,48 @@ stored the UCI move.
   count on every hot square (three heat levels) and the top four squares with
   count and cost (`e4  6 moves  -710 cp`). With no flagged square the card
   says `from your reviews` and `no flagged moves yet`.
+
+## Book check and move number (2026-12-23)
+
+Read Lumichess, Chess Second, FlawChess, ChessReflex and two chess decision
+studies before 1.152.0 (links in `docs/research/round-1.152.0.md`). Lumichess
+builds an opening trainer from the games you play: "Most opening trainers
+start from a book. This one starts from your games." Chess Second turns the
+openings you play most into books. FlawChess lets you "bookmark your favorite
+openings, compare their performance, and see how your opening study impacts
+your win rate over time". The rapid chess study (PMC2965049) reads the
+goodness of every move from the position value, and the elite study
+(PMC13100097) shows the blunder rate changes with the move number. chess-wraith
+had an Opening tree and a Book row, but no opening drill from the stored
+lines, and no view of when the flagged moves happen, while every flagged row
+already stored its ply.
+
+1.152.0 adds:
+
+- `reportBookPuzzles(list, limit)` in `src/62-report.js`: replays the stored
+  opening line of every game with a known colour from the start position and
+  records the position before each of the account's own moves in the first
+  eight plies. Positions group by FEN; the most played move is the answer and
+  the other moves of the archive fill the options first, then legal moves
+  from the position until there are three. A position with fewer than two
+  options (a forced move) stays out, and a line that does not replay stops at
+  the bad move. Questions sort by games, then newest game, then id.
+- `reportBookQueue(puzzles, state, now)`: the same spaced schedule as the
+  other drill cards (1, 3, 7, 14 and 30 days; show answer resets to due now).
+  `bookStateKey`, `readBookState` and `saveBookState` keep it per account
+  under `:book:<account>`.
+- The **Book check** card in Stats, right after Blunder check: `your openings`
+  or `N due · M scheduled`, the prompt (`your move · 3.`), a read-only 8x8
+  board with the position before your move (flipped for black), three move
+  buttons, the message line (`pick your move`, `wrong · try again (1 wrong)`,
+  `solved · <opening> · N games` or `answer shown · <opening> · N games`) and
+  `show answer` / `next` buttons. A wrong pick marks the move red and stays
+  for another try; a right pick or show answer turns the answer squares green.
+- `reportMoveBands(list)`: splits the flagged moves of the reviewed games by
+  move number into five bands (1-10, 11-20, 21-30, 31-40, 41+), with errors,
+  centipawns lost and share of all flagged moves per band, and names the band
+  with the most loss.
+- The **Move number** card in Stats, right after Mistake squares: `N flagged
+  moves`, the worst band (`moves 1-10`) and one row per band with errors,
+  cost and share (`Moves 1-10  3 err · -260 cp  60%`). With no flagged move
+  the card says `from your reviews` and `no flagged moves yet`.

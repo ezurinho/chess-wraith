@@ -8873,6 +8873,51 @@ function reportMistakeSquares(list) {
   };
 }
 
+// Move number bands: the flagged moves of the reviewed games split by the
+// move they were played on. A row without a ply stays out; the share is the
+// part of all flagged moves in the band.
+const MOVE_BANDS = ['1-10', '11-20', '21-30', '31-40', '41+'];
+
+function reportMoveBands(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  const counts = new Map();
+  let moves = 0;
+  let totalLoss = 0;
+  for (const item of games) {
+    const flagged = Array.isArray(item.review.flagged) ? item.review.flagged : [];
+    for (const row of flagged) {
+      if (!row || typeof row !== 'object') continue;
+      const ply = reportPositive(row.ply, 0);
+      if (!ply) continue;
+      const moveNo = Math.ceil(ply / 2);
+      const band = moveNo <= 10 ? '1-10' : moveNo <= 20 ? '11-20' : moveNo <= 30 ? '21-30' : moveNo <= 40 ? '31-40' : '41+';
+      const loss = reportCount(row.loss) ?? 0;
+      const cur = counts.get(band) || { band, moves: 0, loss: 0 };
+      cur.moves += 1;
+      cur.loss += loss;
+      counts.set(band, cur);
+      moves += 1;
+      totalLoss += loss;
+    }
+  }
+  const rows = MOVE_BANDS.filter((band) => counts.has(band)).map((band) => {
+    const row = counts.get(band);
+    return { ...row, share: Math.round((row.moves / moves) * 100) };
+  });
+  const worst = rows.slice().sort((a, b) => b.loss - a.loss || b.moves - a.moves || a.band.localeCompare(b.band))[0] || null;
+  return {
+    games: games.length,
+    moves,
+    totalLoss,
+    rows,
+    worst,
+    label: moves ? `${moves} flagged move${moves === 1 ? '' : 's'}` : 'from your reviews',
+    detail: worst
+      ? `Most loss in moves ${worst.band}: ${worst.moves} error${worst.moves === 1 ? '' : 's'}, -${worst.loss} cp.`
+      : 'No flagged move with a move number yet.'
+  };
+}
+
 // Moves played with little time on the clock. The per-game review stores the
 // two buckets; the archive only adds them up across the reviewed games in the
 // filter. A game without timed moves is not a sample.
@@ -9708,6 +9753,18 @@ function saveSafeState(user, state) {
   saveDrillStateKey(safeStateKey(user), state);
 }
 
+function bookStateKey(user) {
+  return drillStateKeyFor(user, 'book');
+}
+
+function readBookState(user) {
+  return readDrillStateKey(bookStateKey(user));
+}
+
+function saveBookState(user, state) {
+  saveDrillStateKey(bookStateKey(user), state);
+}
+
 function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
   const list = Array.isArray(puzzles) ? puzzles : [];
   const saved = cleanDrillState(state);
@@ -9892,6 +9949,131 @@ function reportSafeQueue(puzzles, state = {}, now = Date.now()) {
     detail: cards.length
       ? `${cards.length} one-move check${cards.length === 1 ? '' : 's'} from your own blunders and best moves. Answer one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
       : 'Finish a reviewed game with a flagged blunder to build safe or blunder checks.'
+  };
+}
+
+// Book check: the opening moves the account played in its own stored lines.
+// Each position before the account's move is one question; the most played
+// move is the answer and the other moves of the archive fill the options
+// first. A position with fewer than two options is a forced move and stays
+// out. A line that does not replay from the start position stops there.
+const BOOK_PUZZLE_LIMIT = 20;
+const BOOK_PUZZLE_PLIES = 8;
+
+function reportBookPuzzles(list, limit = BOOK_PUZZLE_LIMIT) {
+  const positions = new Map();
+  let index = 0;
+  for (const item of reportGames(list)) {
+    index += 1;
+    const line = reportLine(item.line);
+    if (!line) continue;
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    if (!mine) continue;
+    const opening = reportLabel(item.opening, 'unknown', 24);
+    const at = reportPositive(item.at, 0);
+    let state = Chess.parseFen(Chess.START_FEN);
+    for (let i = 0; i < line.length && i < BOOK_PUZZLE_PLIES; i += 1) {
+      const san = line[i];
+      const move = Chess.matchSanMove(state, san);
+      if (!move) break;
+      if (state.turn === mine) {
+        const fen = Chess.buildFen(state);
+        let entry = positions.get(fen);
+        if (!entry) {
+          entry = { fen, side: state.turn, ply: i + 1, opening, at, games: 0, answers: new Map(), seen: new Set() };
+          positions.set(fen, entry);
+        }
+        if (!entry.seen.has(index)) {
+          entry.seen.add(index);
+          entry.games += 1;
+        }
+        const uci = Chess.moveToUci(move);
+        const prev = entry.answers.get(uci);
+        if (prev) prev.count += 1;
+        else entry.answers.set(uci, { san, count: 1, uci });
+        if (at >= entry.at) {
+          entry.at = at;
+          entry.opening = opening;
+        }
+      }
+      state = move.nextState;
+    }
+  }
+  const questions = [];
+  for (const entry of positions.values()) {
+    const answers = [...entry.answers.values()].sort((a, b) => b.count - a.count || a.san.localeCompare(b.san));
+    const answer = answers[0];
+    const options = answers.map((row) => ({ san: row.san, uci: row.uci }));
+    if (options.length < 3) {
+      const state = Chess.parseFen(entry.fen);
+      const legal = Chess.generateLegalMoves(state);
+      const fillers = legal
+        .map((move) => ({ san: Chess.formatMoveSan(state, legal, move), uci: Chess.moveToUci(move) }))
+        .filter((row) => !options.some((option) => option.uci === row.uci))
+        .sort((a, b) => a.san.localeCompare(b.san));
+      for (const filler of fillers) {
+        if (options.length >= 3) break;
+        options.push(filler);
+      }
+    }
+    if (options.length < 2) continue;
+    const id = `b${safeQuestionOrder(`${entry.fen}|${answer.san}`)}`;
+    options.sort((a, b) => safeQuestionOrder(`${id}:${a.san}`) - safeQuestionOrder(`${id}:${b.san}`));
+    questions.push({
+      id,
+      fen: entry.fen,
+      side: entry.side,
+      ply: entry.ply,
+      answer: answer.san,
+      answerUci: answer.uci,
+      options,
+      opening: entry.opening,
+      games: entry.games,
+      at: entry.at
+    });
+  }
+  questions.sort((a, b) => b.games - a.games || b.at - a.at || a.id.localeCompare(b.id));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : BOOK_PUZZLE_LIMIT;
+  return questions.slice(0, cap);
+}
+
+function reportBookQueue(puzzles, state = {}, now = Date.now()) {
+  const list = Array.isArray(puzzles) ? puzzles : [];
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = list.map((p) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, p.id) ? saved[p.id] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      ...p,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`,
+      order: safeQuestionOrder(p.id)
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return a.order - b.order;
+    return a.due - b.due || a.order - b.order;
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no questions yet',
+    detail: cards.length
+      ? `${cards.length} opening move${cards.length === 1 ? '' : 's'} from your own lines. Answer one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
+      : 'Finish a game with a stored opening line to build book checks.'
   };
 }
 
@@ -12087,6 +12269,17 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .heat-row i{font:600 9.5px/1.45 var(--font-mono);font-style:normal;color:var(--dim-2)}
 .panel[data-theme="paper"] .tree-move:hover{background:var(--acc-dim)}
 
+/* 1.152: the book check move buttons. */
+.book-options{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.book-options[hidden]{display:none}
+.book-option{all:unset;box-sizing:border-box;flex:1 1 0;min-width:64px;min-height:32px;display:flex;align-items:center;justify-content:center;padding:5px 10px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-2);color:var(--ink);font:600 12px/1.2 var(--font-mono);cursor:pointer;text-align:center}
+.book-option:not([disabled]):hover{border-color:var(--acc);color:var(--acc)}
+.book-option:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.book-option[disabled]{opacity:.55;cursor:default}
+.book-option.good{border-color:var(--acc);color:var(--acc);opacity:1}
+.book-option.bad{border-color:var(--ink-bad);color:var(--ink-bad);opacity:1}
+.panel[data-theme="paper"] .book-option.bad{border-color:var(--bad);color:var(--bad)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
@@ -12653,6 +12846,11 @@ const PANEL_HTML = `
           <div class="heat-list" data-el="squareRows" aria-label="No flagged moves yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Move number</span><span class="card-s" data-el="bandSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>errors by move</span><b data-el="bandSummary">–</b></div>
+          <div class="heat-list" data-el="bandRows" aria-label="No flagged moves yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
@@ -12703,6 +12901,18 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="safeBlunder" title="This move is a blunder">blunder</button>
             <button class="act" type="button" data-el="safeShow" title="Show the answer">show answer</button>
             <button class="act" type="button" data-el="safeNext" title="Skip to the next check">next</button>
+          </div>
+        </div>
+        <div class="card retry-card safe-card book-card">
+          <div class="card-h"><span class="card-t">Book check</span><span class="card-s" data-el="bookSamples">your openings</span></div>
+          <div class="spread-cap"><span>your next move</span><b data-el="bookSummary">–</b></div>
+          <div class="retry-prompt" data-el="bookPrompt">–</div>
+          <div class="retry-board safe-board" data-el="bookBoard" role="group" aria-label="Book check board" hidden></div>
+          <div class="retry-msg" data-el="bookMsg" aria-live="polite"></div>
+          <div class="book-options" data-el="bookOptions" role="group" aria-label="Pick your next move" hidden></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="bookShow" title="Show your move">show answer</button>
+            <button class="act" type="button" data-el="bookNext" title="Skip to the next position">next</button>
           </div>
         </div>
         <div class="card">
@@ -12867,6 +13077,16 @@ class WraithPanel {
     this.safeKey = '';
     this.safeCards = [];
     this.safeCurrent = null;
+    // Book check card state: the opening question on screen, whether the
+    // answer is shown, the picked move, the wrong tries and whether it was right.
+    this.bookId = '';
+    this.bookShown = false;
+    this.bookSolved = false;
+    this.bookPick = '';
+    this.bookMisses = 0;
+    this.bookKey = '';
+    this.bookCards = [];
+    this.bookCurrent = null;
     // Stats report cache: the archive array, the filter and its size name one
     // pass of the report reads, reused by every repaint that changes nothing.
     this.statsMemo = null;
@@ -12876,6 +13096,7 @@ class WraithPanel {
     this.treeKey = null;
     this.squareHeatKey = null;
     this.squareRowsKey = null;
+    this.bandRowsKey = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -13536,6 +13757,46 @@ class WraithPanel {
         list.replaceChildren(...nodes);
       }
     }
+  }
+
+  // Move number: the flagged moves split by the move they were played on.
+  // Each row is one band with its errors, cost and share of all flagged moves.
+  paintMoveBands(data) {
+    const d = data || reportMoveBands([]);
+    const el = this.el;
+    if (el.bandSamples) el.bandSamples.textContent = d.label;
+    if (el.bandSummary) {
+      el.bandSummary.textContent = d.worst ? `moves ${d.worst.band}` : '–';
+      el.bandSummary.title = d.detail;
+    }
+    const list = el.bandRows;
+    if (!list) return;
+    const key = d.rows.map((row) => `${row.band}:${row.moves}:${row.loss}:${row.share}`).join(';');
+    if (this.bandRowsKey === key) return;
+    this.bandRowsKey = key;
+    const nodes = [];
+    for (const row of d.rows) {
+      const line = document.createElement('div');
+      line.className = 'heat-row';
+      const name = document.createElement('span');
+      name.textContent = `Moves ${row.band}`;
+      const count = document.createElement('b');
+      count.textContent = `${row.moves} err · -${row.loss} cp`;
+      const share = document.createElement('i');
+      share.textContent = `${row.share}%`;
+      line.append(name, count, share);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no flagged moves yet';
+      nodes.push(empty);
+    }
+    list.replaceChildren(...nodes);
+    list.setAttribute('aria-label', d.worst
+      ? `Errors by move number: most loss in moves ${d.worst.band}, ${d.worst.moves} error${d.worst.moves === 1 ? '' : 's'}.`
+      : 'No flagged moves yet');
   }
 
   // Opening tree: walk the stored opening lines one move at a time. Each row
@@ -14397,6 +14658,111 @@ class WraithPanel {
     }
   }
 
+  // Book check: the account's own opening moves. The board shows the position
+  // before the move and three move buttons hold the answer and two other
+  // moves. A wrong pick stays for another try; a right pick or show answer
+  // reveals the move and marks the card.
+  paintBook(data, account) {
+    const q = data || reportBookQueue([]);
+    const cards = Array.isArray(q.cards) ? q.cards : [];
+    const el = this.el;
+    if (el.bookSamples) el.bookSamples.textContent = q.total ? q.label : 'your openings';
+    if (el.bookSummary) {
+      const next = cards.find((card) => card.status === 'scheduled');
+      el.bookSummary.textContent = q.total
+        ? (q.due ? `${q.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      el.bookSummary.title = q.detail;
+    }
+    if (!el.bookBoard) return;
+    this.bookCards = cards;
+    if (!cards.length) {
+      this.bookCurrent = null;
+      this.bookId = '';
+      this.bookShown = false;
+      this.bookSolved = false;
+      this.bookPick = '';
+      this.bookMisses = 0;
+      const key = `empty|${account || ''}`;
+      if (this.bookKey !== key) {
+        this.bookKey = key;
+        el.bookBoard.replaceChildren();
+        el.bookBoard.hidden = true;
+        if (el.bookOptions) {
+          el.bookOptions.replaceChildren();
+          el.bookOptions.hidden = true;
+        }
+        if (el.bookPrompt) el.bookPrompt.textContent = 'no questions yet';
+        if (el.bookMsg) {
+          el.bookMsg.textContent = 'finish a game with a stored opening line to build book checks';
+          el.bookMsg.className = 'retry-msg';
+        }
+        if (el.bookShow) el.bookShow.disabled = true;
+        if (el.bookNext) el.bookNext.disabled = true;
+      }
+      return;
+    }
+    let current = cards.find((card) => card.id === this.bookId) || null;
+    if (!current) {
+      current = cards.find((card) => card.status === 'due') || cards[0];
+      this.bookId = current.id;
+      this.bookShown = false;
+      this.bookSolved = false;
+      this.bookPick = '';
+      this.bookMisses = 0;
+    }
+    this.bookCurrent = current;
+    if (el.bookShow) el.bookShow.disabled = this.bookShown;
+    if (el.bookNext) el.bookNext.disabled = cards.length < 2 && this.bookShown;
+    const flipped = current.side === 'b';
+    const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', this.bookShown ? 'shown' : 'ask', this.bookSolved ? 'solved' : 'shown', this.bookPick, this.bookMisses].join('|');
+    if (this.bookKey === key) return;
+    this.bookKey = key;
+    const answerFrom = current.answerUci.slice(0, 2);
+    const answerTo = current.answerUci.slice(2, 4);
+    const pick = current.options.find((option) => option.san === this.bookPick) || null;
+    const good = this.bookShown && (this.bookSolved || !this.bookPick) ? [answerFrom, answerTo] : [];
+    const bad = pick && !this.bookSolved ? [pick.uci.slice(0, 2), pick.uci.slice(2, 4)] : [];
+    this.#paintMiniBoard(el.bookBoard, current.fen, flipped, '', new Set(), good, bad, `Book check board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`, false);
+    const move = moveNumberLabel(current.ply, current.side);
+    if (el.bookPrompt) {
+      el.bookPrompt.textContent = this.bookShown
+        ? `${this.bookSolved ? 'right! ' : 'your move was '}${current.answer}`
+        : `your move · ${move}${current.status === 'scheduled' ? ` · ${current.dueLabel}` : ''}`;
+    }
+    if (el.bookMsg) {
+      if (this.bookShown) {
+        el.bookMsg.textContent = `${this.bookSolved ? 'solved' : 'answer shown'} · ${current.opening} · ${current.games} game${current.games === 1 ? '' : 's'}`;
+        el.bookMsg.className = `retry-msg ${this.bookSolved ? 'good' : 'bad'}`;
+      } else if (this.bookPick) {
+        el.bookMsg.textContent = `wrong · try again (${this.bookMisses} wrong)`;
+        el.bookMsg.className = 'retry-msg bad';
+      } else {
+        el.bookMsg.textContent = 'pick your move';
+        el.bookMsg.className = 'retry-msg';
+      }
+    }
+    if (el.bookOptions) {
+      el.bookOptions.hidden = false;
+      const nodes = current.options.map((option) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'book-option';
+        btn.dataset.san = option.san;
+        btn.textContent = option.san;
+        btn.title = `Play ${option.san}`;
+        if (this.bookShown) {
+          btn.disabled = true;
+          if (option.san === current.answer) btn.classList.add('good');
+        } else if (option.san === this.bookPick) {
+          btn.classList.add('bad');
+        }
+        return btn;
+      });
+      el.bookOptions.replaceChildren(...nodes);
+    }
+  }
+
   // The small 8x8 board shared by the Retry, Threat check and Blunder check
   // cards: 64 cells with the filled piece glyphs, the selected square, the
   // legal targets as dots and the green / red answer squares. Only the Retry
@@ -14701,6 +15067,66 @@ class WraithPanel {
     this.safePick = '';
     this.safeKey = '';
     this.#safeRepaint();
+  }
+
+  #bookMark(id, action) {
+    const acct = this.lastView && this.lastView.account ? this.lastView.account : '';
+    const next = drillMark(readBookState(acct), id, action, Date.now());
+    saveBookState(acct, next);
+    this.bookKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #bookRepaint() {
+    this.bookKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #bookPick(san) {
+    const p = this.bookCurrent;
+    if (!p || this.bookShown) return;
+    const option = p.options.find((row) => row.san === san);
+    if (!option) return;
+    this.bookPick = san;
+    if (san === p.answer) {
+      this.bookShown = true;
+      this.bookSolved = true;
+      this.bookMisses = 0;
+      this.bookKey = '';
+      this.#bookMark(p.id, 'done');
+      if (this.el.bookNext && !this.el.bookNext.disabled) this.el.bookNext.focus();
+      return;
+    }
+    this.bookMisses += 1;
+    this.bookKey = '';
+    this.#bookMark(p.id, 'again');
+    const next = this.el.bookOptions ? this.el.bookOptions.querySelector('.book-option:not([disabled]):not(.bad)') : null;
+    if (next) next.focus();
+  }
+
+  #bookShowAnswer() {
+    const p = this.bookCurrent;
+    if (!p || this.bookShown) return;
+    this.bookShown = true;
+    this.bookSolved = false;
+    this.bookPick = '';
+    this.bookKey = '';
+    this.#bookMark(p.id, 'again');
+    if (this.el.bookNext && !this.el.bookNext.disabled) this.el.bookNext.focus();
+  }
+
+  #bookNextQuestion() {
+    const cards = this.bookCards || [];
+    if (!cards.length) return;
+    const idx = cards.findIndex((card) => card.id === this.bookId);
+    const next = cards[(idx + 1) % cards.length];
+    this.bookId = next.id;
+    this.bookShown = false;
+    this.bookSolved = false;
+    this.bookPick = '';
+    this.bookMisses = 0;
+    this.bookKey = '';
+    this.#bookRepaint();
   }
 
   #retryMark(id, action) {
@@ -15043,6 +15469,12 @@ class WraithPanel {
     on(this.el.safeBlunder, 'click', () => this.#safeAnswer('blunder'));
     on(this.el.safeShow, 'click', () => this.#safeShowAnswer());
     on(this.el.safeNext, 'click', () => this.#safeNextQuestion());
+    on(this.el.bookShow, 'click', () => this.#bookShowAnswer());
+    on(this.el.bookNext, 'click', () => this.#bookNextQuestion());
+    on(this.el.bookOptions, 'click', (event) => {
+      const btn = event.target && event.target.closest ? event.target.closest('.book-option') : null;
+      if (btn && btn.dataset.san) this.#bookPick(btn.dataset.san);
+    });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
     });
@@ -16619,6 +17051,7 @@ class WraithPanel {
     this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
+    this.paintMoveBands(history ? read('moveBands', () => reportMoveBands(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
@@ -16626,6 +17059,7 @@ class WraithPanel {
     this.paintRetry(history ? reportRetryQueue(read('retryPuzzles', () => reportRetryPuzzles(filtered)), readRetryState(v.account), drillNow) : null, v.account);
     this.paintThreat(history ? reportThreatQueue(read('threatPuzzles', () => reportThreatPuzzles(filtered)), readThreatState(v.account), drillNow) : null, v.account);
     this.paintSafe(history ? reportSafeQueue(read('safePuzzles', () => reportSafePuzzles(filtered)), readSafeState(v.account), drillNow) : null, v.account);
+    this.paintBook(history ? reportBookQueue(read('bookPuzzles', () => reportBookPuzzles(filtered)), readBookState(v.account), drillNow) : null, v.account);
     this.paintBestGames(history ? read('bestGames', () => reportBestGames(filtered)) : null, opening);
     this.paintTimeControls(history ? read('timeControls', () => reportTimeControls(filtered)) : null);
     this.paintRecords(history ? read('records', () => reportRecords(filtered)) : null);
