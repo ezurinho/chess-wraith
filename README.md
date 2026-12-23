@@ -3,17 +3,17 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.145.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.145.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.145.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.146.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.146.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.146.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.145.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.145.0) · 2026-12-23**
+**[1.146.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.146.0) · 2026-12-23**
 
-- **Retry card in Stats**: your own flagged moves come back as puzzles. The position before the move sits on a small 8x8 board (black at the bottom for a black move), the answer stays hidden until you click a piece and a legal target square or press **show answer**. Then the best move squares turn green, the played move square turns red and the plain reason sits under the board. Solving advances the puzzle 1, 3, 7, 14 and 30 days; show answer resets it to due now and counts a lapse. The card shows `N due · M scheduled`, the prompt (`find a better move · 3… · blunder · -200 cp`), the message line (`not the best · try again (1 wrong)`, `solved · misses the pin on b5`, `answer shown · leaves the pawn on e3 hanging`) and `show answer` / `next`. With no puzzles it says `no puzzles yet`.
-- **Game review**: flagged rows now keep the position, the move and the best move when the move log has them, and a flagged row with a position gets a small `retry` button that opens that puzzle in Stats. A row from an older game keeps its old shape and stays out of the puzzles.
-- **Docs**: `docs/research/round-1.145.0.md` records the sources; `docs/research.md` adds the round section and the new test count (97 files, 736 tests); `docs/ROUND81.md` is the round note; `docs/PANEL.md`, `README.md` and `docs/VERIFY.md` describe the Retry card and the retry button. All renders in `docs/renders/` and both 360 px screenshots in `docs/screenshots/` are refreshed; two new renders `retry-1440x900.png` and `retry-1920x1080.png` show the card.
-- **Tests**: new `tests/unit/round145.test.js` (6 checks) and a new headless Chrome check in `tests/live/run.js`; full `npm test` 739/739 pass and `npm run test:browser` 68/68 pass. The export PGN browser check now waits for the message instead of a fixed pause.
+- **Threat check card in Stats**: the position before your flagged move sits on the small 8x8 board (flipped for black) and asks `what does the opponent threaten?`. Click the opponent's attacker piece, then its target square (legal targets are marked with a dot), or press **no threat** when nothing is hanging. The answer squares turn green; a wrong move reads `not the threat · try again (1 wrong)` and a wrong `no threat` reads `there is a threat · try again (1 wrong)`. A solved capture reads `right! the rook on a8 threatens the rook on a1` and `solved · the rook on a1 is hanging`; a mate reads `right! the rook on e8 mates on e1` and `solved · mate in 1`; a quiet position reads `right! nothing is hanging`. Solving advances 1, 3, 7, 14 and 30 days, show answer resets it to due now and counts a lapse, and the schedule is saved per account. With no positions it says `no checks yet`.
+- **Threat read**: `threatCheck(fen, side)` reads mate in one first, else the opponent's best capture on your side; a position where you are in check stays out of the drill.
+- **Docs**: `docs/research/round-1.146.0.md` records the sources; `docs/research.md` adds the round section and the new test count (98 files, 740 tests); `docs/ROUND82.md` is the round note; `docs/PANEL.md`, `README.md` and `docs/VERIFY.md` describe the Threat check card. All renders in `docs/renders/` and both 360 px screenshots in `docs/screenshots/` are refreshed; two new renders `threatcheck-1440x900.png` and `threatcheck-1920x1080.png` show the card.
+- **Tests**: new `tests/unit/round146.test.js` (4 checks) and a new headless Chrome check in `tests/live/run.js`; full `npm test` 743/743 pass and `npm run test:browser` 69/69 pass.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
