@@ -448,6 +448,23 @@ const REVIEW_PIECE_NAMES = {
   rook: 'rook moves', queen: 'queen moves', king: 'king moves'
 };
 
+// A UCI move from the move log or from storage: four squares and an optional
+// promotion piece. Anything else is not a move and is dropped.
+function uciMoveText(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(text) ? text : '';
+}
+
+// A FEN from the move log or from storage: eight ranks, the side to move and
+// the rest of the fields. A position that cannot be replayed is dropped.
+function fenText(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || text.length > 100) return '';
+  const parts = text.split(/\s+/);
+  if (parts.length < 6 || parts[0].split('/').length !== 8) return '';
+  return /^[rnbqkpRNBQKP1-8\/]+ [wb] [KQkq-]+ [a-h1-8-]+ \d+ \d+$/.test(text) ? text : '';
+}
+
 // One game in a glance: counts per quality band, accuracy from the per-move
 // numbers already stored, the worst move, and the single costliest pattern
 // among three lenses: phase, piece and time pressure (30 seconds or less).
@@ -526,10 +543,19 @@ function gameReview(log, opts = {}) {
         label: quality.label,
         best: typeof item.best === 'string' ? item.best.slice(0, 12) : ''
       };
+      // The position before the move, the move and the best move, when the log
+      // kept them: the retry card replays the position and the why line reads
+      // it. A row without them keeps its old shape instead of empty keys.
+      const fen = typeof fenText === 'function' ? fenText(item.fen) : '';
+      const uci = typeof uciMoveText === 'function' ? uciMoveText(item.uci) : '';
+      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(item.bestUci) : '';
+      if (fen) row.fen = fen;
+      if (uci) row.uci = uci;
+      if (bestUci) row.bestUci = bestUci;
       // Why the move was bad, when the position before it was kept: a row
       // without a reason keeps its old shape instead of carrying an empty key.
-      const why = typeof mistakeWhy === 'function' && typeof item.fen === 'string' && typeof item.uci === 'string'
-        ? mistakeWhy(item.fen, item.uci, typeof item.bestUci === 'string' ? item.bestUci : '')
+      const why = typeof mistakeWhy === 'function' && fen && uci
+        ? mistakeWhy(fen, uci, bestUci)
         : '';
       if (why) row.why = why;
       flagged.push(row);

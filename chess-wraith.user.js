@@ -660,6 +660,23 @@ const REVIEW_PIECE_NAMES = {
   rook: 'rook moves', queen: 'queen moves', king: 'king moves'
 };
 
+// A UCI move from the move log or from storage: four squares and an optional
+// promotion piece. Anything else is not a move and is dropped.
+function uciMoveText(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(text) ? text : '';
+}
+
+// A FEN from the move log or from storage: eight ranks, the side to move and
+// the rest of the fields. A position that cannot be replayed is dropped.
+function fenText(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || text.length > 100) return '';
+  const parts = text.split(/\s+/);
+  if (parts.length < 6 || parts[0].split('/').length !== 8) return '';
+  return /^[rnbqkpRNBQKP1-8\/]+ [wb] [KQkq-]+ [a-h1-8-]+ \d+ \d+$/.test(text) ? text : '';
+}
+
 // One game in a glance: counts per quality band, accuracy from the per-move
 // numbers already stored, the worst move, and the single costliest pattern
 // among three lenses: phase, piece and time pressure (30 seconds or less).
@@ -738,10 +755,19 @@ function gameReview(log, opts = {}) {
         label: quality.label,
         best: typeof item.best === 'string' ? item.best.slice(0, 12) : ''
       };
+      // The position before the move, the move and the best move, when the log
+      // kept them: the retry card replays the position and the why line reads
+      // it. A row without them keeps its old shape instead of empty keys.
+      const fen = typeof fenText === 'function' ? fenText(item.fen) : '';
+      const uci = typeof uciMoveText === 'function' ? uciMoveText(item.uci) : '';
+      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(item.bestUci) : '';
+      if (fen) row.fen = fen;
+      if (uci) row.uci = uci;
+      if (bestUci) row.bestUci = bestUci;
       // Why the move was bad, when the position before it was kept: a row
       // without a reason keeps its old shape instead of carrying an empty key.
-      const why = typeof mistakeWhy === 'function' && typeof item.fen === 'string' && typeof item.uci === 'string'
-        ? mistakeWhy(item.fen, item.uci, typeof item.bestUci === 'string' ? item.bestUci : '')
+      const why = typeof mistakeWhy === 'function' && fen && uci
+        ? mistakeWhy(fen, uci, bestUci)
         : '';
       if (why) row.why = why;
       flagged.push(row);
@@ -7425,6 +7451,12 @@ function readReview(value) {
       };
       const why = reportLabel(row.why, '', 60);
       if (why) clean.why = why;
+      const fen = typeof fenText === 'function' ? fenText(row.fen) : '';
+      if (fen) clean.fen = fen;
+      const uci = typeof uciMoveText === 'function' ? uciMoveText(row.uci) : '';
+      if (uci) clean.uci = uci;
+      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(row.bestUci) : '';
+      if (bestUci) clean.bestUci = bestUci;
       flagged.push(clean);
       if (flagged.length >= 12) break;
     }
@@ -8961,6 +8993,158 @@ function drillQueueText(queue) {
   return lines.join('\n');
 }
 
+// Retry puzzles: the flagged moves of your own games come back as small
+// puzzles. Each one keeps the position before the move, the move played and
+// the best move; a row without them cannot be replayed and stays out. The
+// schedule is the drill queue's: done advances 1, 3, 7, 14 and 30 days and
+// show answer resets the puzzle to due now.
+const RETRY_PUZZLE_LIMIT = 20;
+
+function reportRetryPuzzles(list, limit = RETRY_PUZZLE_LIMIT) {
+  const rows = [];
+  const seen = new Set();
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    if (!mine) continue;
+    const opening = reportLabel(item.opening, 'unknown', 24);
+    const at = reportPositive(item.at, 0);
+    for (const f of review.flagged) {
+      if (!f || typeof f !== 'object' || f.side !== mine) continue;
+      const loss = reportCount(f.loss);
+      if (loss === null) continue;
+      const fen = typeof fenText === 'function' ? fenText(f.fen) : '';
+      const uci = typeof uciMoveText === 'function' ? uciMoveText(f.uci) : '';
+      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(f.bestUci) : '';
+      if (!fen || !uci || !bestUci || uci === bestUci) continue;
+      const ply = reportPositive(f.ply, 0);
+      const san = reportLabel(f.san, '', 12);
+      const id = `${at}:${ply}:${san}:${loss}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      rows.push({
+        id,
+        at,
+        opening,
+        ply,
+        side: f.side,
+        san,
+        label: ['inaccuracy', 'mistake', 'blunder'].includes(f.label) ? f.label : 'error',
+        loss,
+        best: reportLabel(f.best, '', 12),
+        why: reportLabel(f.why, '', 60),
+        fen,
+        uci,
+        bestUci
+      });
+    }
+  }
+  rows.sort((a, b) => b.loss - a.loss || b.at - a.at || a.ply - b.ply || a.san.localeCompare(b.san));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : RETRY_PUZZLE_LIMIT;
+  return rows.slice(0, cap);
+}
+
+function retryStateKey(user) {
+  const name = normalizeAccountName(user);
+  return `${STORAGE_KEY}:retry:${name || 'anonymous'}`;
+}
+
+function readRetryState(user) {
+  try {
+    const raw = localStorage.getItem(retryStateKey(user));
+    if (!raw) return {};
+    return cleanDrillState(JSON.parse(raw));
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveRetryState(user, state) {
+  try {
+    const clean = cleanDrillState(state);
+    if (!Object.keys(clean).length) localStorage.removeItem(retryStateKey(user));
+    else localStorage.setItem(retryStateKey(user), JSON.stringify(clean));
+  } catch (error) {
+    /* storage blocked: the card still works, without persistence */
+  }
+}
+
+function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
+  const list = Array.isArray(puzzles) ? puzzles : [];
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = list.map((p) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, p.id) ? saved[p.id] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      ...p,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return b.loss - a.loss || b.at - a.at || a.ply - b.ply;
+    return a.due - b.due || b.loss - a.loss;
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no puzzles yet',
+    detail: cards.length
+      ? `${cards.length} puzzle${cards.length === 1 ? '' : 's'} from your own flagged moves. Solve one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
+      : 'Finish a reviewed game with a flagged move to build retry puzzles.'
+  };
+}
+
+// The board of a retry puzzle as 64 cells in reading order: square, piece
+// letter (empty string for a free square) and square colour. Flipped puts
+// black at the bottom, the way the flagged side saw the board.
+function retryBoardCells(fen, flipped = false) {
+  const placement = String(fen || '').trim().split(/\s+/)[0] || '';
+  const rows = placement.split('/');
+  if (rows.length !== 8) return [];
+  const grid = [];
+  for (const row of rows) {
+    const cells = [];
+    for (const ch of row) {
+      if (ch >= '1' && ch <= '8') {
+        for (let i = 0; i < Number(ch); i += 1) cells.push('');
+      } else if ('PNBRQKpnbrqk'.includes(ch)) {
+        cells.push(ch);
+      } else {
+        return [];
+      }
+    }
+    if (cells.length !== 8) return [];
+    grid.push(cells);
+  }
+  const out = [];
+  for (let r = 0; r < 8; r += 1) {
+    for (let f = 0; f < 8; f += 1) {
+      const rank = 7 - r;
+      out.push({
+        square: 'abcdefgh'[f] + (rank + 1),
+        piece: grid[r][f],
+        light: (f + rank) % 2 === 1
+      });
+    }
+  }
+  return flipped ? out.reverse() : out;
+}
+
 const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];
 
 function reportTimeClass(value) {
@@ -10386,6 +10570,26 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .drill-btn:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-dim)}
 .drill-btn:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 @media (max-width:420px){.drill-row{grid-template-columns:minmax(0,1fr)}.drill-acts{justify-content:flex-start}}
+.retry-card .retry-prompt{font:600 11px/1.4 var(--font-ui);color:var(--ink-2);margin:2px 0 6px}
+.retry-board{display:grid;grid-template-columns:repeat(8,1fr);width:min(232px,100%);aspect-ratio:1/1;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;margin:0 auto 6px;background:var(--surface-2)}
+.retry-board[hidden]{display:none}
+.retry-cell{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;font:400 clamp(13px,4.2vw,21px)/1 "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",sans-serif;user-select:none}
+.retry-cell.light{background:#e9e2d0}
+.retry-cell.dark{background:#6f8f5f}
+.retry-cell:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.retry-cell.sel{outline:2px solid var(--acc);outline-offset:-2px}
+.retry-cell.target::after{content:'';position:absolute;width:26%;height:26%;border-radius:50%;background:rgba(20,26,22,.45)}
+.retry-cell.good{outline:3px solid #35ea86;outline-offset:-3px}
+.retry-cell.bad{outline:3px solid #ff6f6f;outline-offset:-3px}
+.retry-piece{line-height:1;pointer-events:none}
+.retry-piece.w{color:#fffdf8;-webkit-text-stroke:1px #1b211d}
+.retry-piece.b{color:#141a16}
+.retry-msg{font:500 10.5px/1.4 var(--font-ui);color:var(--dim);min-height:14px}
+.retry-msg.good{color:var(--acc)}
+.retry-msg.bad{color:var(--ink-bad)}
+.rfretry{all:unset;box-sizing:border-box;flex:none;padding:2px 6px;border-radius:5px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer}
+.rfretry:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-dim)}
+.rfretry:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .drill-forecast{display:grid;gap:4px;margin:0 0 7px}
 .drill-forecast-bars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;align-items:end;height:30px;padding:0 1px;border-bottom:1px solid var(--line-strong)}
 .drill-forecast-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%;min-width:0}
@@ -10661,6 +10865,8 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .panel[data-theme="paper"] .filter-line{border-bottom-color:var(--line)}
 .panel[data-theme="paper"] .doctor-line{background:#f5f0e4}
 .panel[data-theme="paper"] .card-actions .act{background:#fbf8f1;border-color:var(--line-strong)}
+.panel[data-theme="paper"] .rfretry{background:#fbf8f1;border-color:var(--line-strong)}
+.panel[data-theme="paper"] .retry-msg.bad{color:var(--bad)}
 .panel[data-theme="paper"] .stats-sum div{border-color:var(--line)}
 .panel[data-theme="paper"] .stats-record{color:var(--dim)}
 .panel[data-theme="paper"] .size-hint{background:#1c241f;color:#fbf8f1;border-color:#3b463f}
@@ -11572,6 +11778,17 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyDrills" title="Copy the drill queue as a plain-text checklist">copy plan</button>
           </div>
         </div>
+        <div class="card retry-card">
+          <div class="card-h"><span class="card-t">Retry</span><span class="card-s" data-el="retrySamples">your mistakes</span></div>
+          <div class="spread-cap"><span>puzzles from your games</span><b data-el="retrySummary">–</b></div>
+          <div class="retry-prompt" data-el="retryPrompt">–</div>
+          <div class="retry-board" data-el="retryBoard" role="group" aria-label="Retry board" hidden></div>
+          <div class="retry-msg" data-el="retryMsg" aria-live="polite"></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="retryShow" title="Show the best move and why">show answer</button>
+            <button class="act" type="button" data-el="retryNext" title="Skip to the next puzzle">next</button>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Clean games</span><span class="card-s" data-el="cleanSamples">reviewed games</span></div>
           <div class="spread-cap"><span>blunder-free streak</span><b data-el="cleanSummary">–</b></div>
@@ -11650,6 +11867,11 @@ function clockText(ms) {
 
 const THEME_NAMES = { paper: 'Paper', carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
 
+// Retry board glyphs: the filled shapes for both colours, white painted white
+// with a dark edge in CSS so the piece reads on light and dark squares.
+const RETRY_GLYPHS = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+const RETRY_NAMES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
+
 // @property inside a shadow root is ignored by Chrome: --nt-hue would jump
 // from 0 to 360 instead of easing, and the RGB skin would flash red to red.
 // CSS.registerProperty registers it on the document, where the shadow tree
@@ -11687,6 +11909,16 @@ class WraithPanel {
     for (const node of panel.querySelectorAll('[data-el]')) this.el[node.dataset.el] = node;
 
     this.hidden = false;
+    // Retry card state: the puzzle on screen, whether its answer is shown,
+    // the selected square and the wrong tries of the current puzzle.
+    this.retryId = '';
+    this.retryShown = false;
+    this.retrySolved = false;
+    this.retrySelected = '';
+    this.retryMisses = 0;
+    this.retryKey = '';
+    this.retryCards = [];
+    this.retryCurrent = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -12682,6 +12914,209 @@ class WraithPanel {
       : 'No drills yet');
   }
 
+  // Retry puzzles from your own flagged moves: the position before the move
+  // sits on a small board, the answer stays hidden until you pick a move or
+  // press show answer, and the schedule is the drill queue's. The board is
+  // rebuilt only when the puzzle, the selected square or the answer changes.
+  paintRetry(data, account) {
+    const q = data || reportRetryQueue([]);
+    const cards = Array.isArray(q.cards) ? q.cards : [];
+    const el = this.el;
+    if (el.retrySamples) el.retrySamples.textContent = q.total ? q.label : 'your mistakes';
+    if (el.retrySummary) {
+      const next = cards.find((card) => card.status === 'scheduled');
+      el.retrySummary.textContent = q.total
+        ? (q.due ? `${q.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      el.retrySummary.title = q.detail;
+    }
+    if (!el.retryBoard) return;
+    this.retryCards = cards;
+    if (!cards.length) {
+      this.retryCurrent = null;
+      const key = `empty|${account || ''}`;
+      if (this.retryKey !== key) {
+        this.retryKey = key;
+        el.retryBoard.replaceChildren();
+        el.retryBoard.hidden = true;
+        if (el.retryPrompt) el.retryPrompt.textContent = 'no puzzles yet';
+        if (el.retryMsg) {
+          el.retryMsg.textContent = 'finish a reviewed game with a flagged move to build retry puzzles';
+          el.retryMsg.className = 'retry-msg';
+        }
+        if (el.retryShow) el.retryShow.disabled = true;
+        if (el.retryNext) el.retryNext.disabled = true;
+      }
+      return;
+    }
+    let current = cards.find((card) => card.id === this.retryId) || null;
+    if (!current) {
+      current = cards.find((card) => card.status === 'due') || cards[0];
+      this.retryId = current.id;
+      this.retryShown = false;
+      this.retrySolved = false;
+      this.retrySelected = '';
+      this.retryMisses = 0;
+    }
+    this.retryCurrent = current;
+    if (el.retryShow) el.retryShow.disabled = this.retryShown;
+    if (el.retryNext) el.retryNext.disabled = cards.length < 2 && this.retryShown;
+    const flipped = current.side === 'b';
+    const selected = this.retrySelected;
+    const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', selected, this.retryShown ? 'shown' : 'ask', this.retryMisses].join('|');
+    if (this.retryKey !== key) {
+      this.retryKey = key;
+      const cells = retryBoardCells(current.fen, flipped);
+      const state = typeof Chess !== 'undefined' && Chess.parseFen ? Chess.parseFen(current.fen) : null;
+      const legal = state && Chess.generateLegalMoves ? Chess.generateLegalMoves(state) : [];
+      const bestFrom = current.bestUci.slice(0, 2);
+      const bestTo = current.bestUci.slice(2, 4);
+      const playedFrom = current.uci.slice(0, 2);
+      const playedTo = current.uci.slice(2, 4);
+      const targets = new Set();
+      if (selected && state) {
+        for (const move of legal) {
+          if (Chess.squareName(move.fromFile, move.fromRank) === selected) targets.add(Chess.squareName(move.toFile, move.toRank));
+        }
+      }
+      const nodes = [];
+      for (const cell of cells) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `retry-cell ${cell.light ? 'light' : 'dark'}`;
+        btn.dataset.sq = cell.square;
+        if (cell.piece) {
+          const glyph = document.createElement('span');
+          glyph.className = `retry-piece ${cell.piece === cell.piece.toUpperCase() ? 'w' : 'b'}`;
+          glyph.textContent = RETRY_GLYPHS[cell.piece.toUpperCase()] || '';
+          btn.appendChild(glyph);
+        }
+        if (selected === cell.square) btn.classList.add('sel');
+        if (targets.has(cell.square)) btn.classList.add('target');
+        if (this.retryShown) {
+          if (cell.square === bestFrom || cell.square === bestTo) btn.classList.add('good');
+          else if (cell.square === playedFrom || cell.square === playedTo) btn.classList.add('bad');
+        }
+        const side = cell.piece ? (cell.piece === cell.piece.toUpperCase() ? 'white ' : 'black ') : '';
+        const name = cell.piece ? `${side}${RETRY_NAMES[cell.piece.toUpperCase()] || 'piece'}` : 'empty';
+        btn.setAttribute('aria-label', `${cell.square} ${name}`);
+        nodes.push(btn);
+      }
+      el.retryBoard.replaceChildren(...nodes);
+      el.retryBoard.hidden = false;
+      el.retryBoard.setAttribute('aria-label', `Retry board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`);
+      if (el.retryPrompt) {
+        const move = moveNumberLabel(current.ply, current.side);
+        el.retryPrompt.textContent = this.retryShown
+          ? (this.retrySolved
+            ? `right! ${current.best || current.bestUci} is the best move · you played ${current.san}`
+            : `best ${current.best || current.bestUci} · you played ${current.san}`)
+          : `find a better move · ${move} · ${current.label} · -${current.loss} cp${current.status === 'scheduled' ? ` · ${current.dueLabel}` : ''}`;
+      }
+      if (el.retryMsg) {
+        const why = current.why ? ` · ${current.why}` : '';
+        if (this.retryShown) {
+          el.retryMsg.textContent = `${this.retrySolved ? 'solved' : 'answer shown'}${why}`;
+          el.retryMsg.className = `retry-msg ${this.retrySolved ? 'good' : 'bad'}`;
+        } else if (this.retryMisses) {
+          el.retryMsg.textContent = `not the best · try again (${this.retryMisses} wrong)`;
+          el.retryMsg.className = 'retry-msg bad';
+        } else {
+          el.retryMsg.textContent = 'click a piece, then its target square';
+          el.retryMsg.className = 'retry-msg';
+        }
+      }
+    }
+  }
+
+  #retryMark(id, action) {
+    const acct = this.lastView && this.lastView.account ? this.lastView.account : '';
+    const next = drillMark(readRetryState(acct), id, action, Date.now());
+    saveRetryState(acct, next);
+    this.retryKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #retryShowAnswer() {
+    const p = this.retryCurrent;
+    if (!p || this.retryShown) return;
+    this.retryShown = true;
+    this.retrySolved = false;
+    this.retrySelected = '';
+    this.retryKey = '';
+    this.#retryMark(p.id, 'again');
+  }
+
+  #retryNextPuzzle() {
+    const cards = this.retryCards || [];
+    if (!cards.length) return;
+    const idx = cards.findIndex((card) => card.id === this.retryId);
+    const next = cards[(idx + 1) % cards.length];
+    this.retryId = next.id;
+    this.retryShown = false;
+    this.retrySolved = false;
+    this.retrySelected = '';
+    this.retryMisses = 0;
+    this.retryKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #retryClick(sq) {
+    const p = this.retryCurrent;
+    if (!p || this.retryShown) return;
+    if (typeof Chess === 'undefined' || !Chess.parseFen) return;
+    const state = Chess.parseFen(p.fen);
+    if (!state) return;
+    const legal = Chess.generateLegalMoves(state);
+    const own = (square) => {
+      const file = 'abcdefgh'.indexOf(square[0]);
+      const rank = Number(square[1]) - 1;
+      const piece = state.grid[rank] ? state.grid[rank][file] : '';
+      return Boolean(piece) && (state.turn === 'w' ? piece === piece.toUpperCase() : piece === piece.toLowerCase());
+    };
+    const repaint = () => {
+      this.retryKey = '';
+      this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+    };
+    const from = this.retrySelected;
+    if (!from) {
+      if (own(sq)) {
+        this.retrySelected = sq;
+        repaint();
+      }
+      return;
+    }
+    if (sq === from) {
+      this.retrySelected = '';
+      repaint();
+      return;
+    }
+    if (own(sq)) {
+      this.retrySelected = sq;
+      repaint();
+      return;
+    }
+    const moves = legal.filter((move) => Chess.squareName(move.fromFile, move.fromRank) === from && Chess.squareName(move.toFile, move.toRank) === sq);
+    if (!moves.length) {
+      this.retrySelected = '';
+      repaint();
+      return;
+    }
+    const pick = moves.find((move) => Chess.moveToUci(move) === p.bestUci) || moves.find((move) => move.promotion === 'q') || moves[0];
+    const uci = Chess.moveToUci(pick);
+    this.retrySelected = '';
+    this.retryKey = '';
+    if (uci === p.bestUci) {
+      this.retryShown = true;
+      this.retrySolved = true;
+      this.retryMisses = 0;
+      this.#retryMark(p.id, 'done');
+      return;
+    }
+    this.retryMisses += 1;
+    repaint();
+  }
+
   // Blunder-free streak and best reviewed games in the filter. A best row with
   // a known opening is a filter button, matching the worst games above.
   paintBestGames(data, opening) {
@@ -12916,6 +13351,12 @@ class WraithPanel {
     });
     on(this.el.copyDrills, 'click', () => {
       if (this.handlers.copyDrills) this.handlers.copyDrills();
+    });
+    on(this.el.retryShow, 'click', () => this.#retryShowAnswer());
+    on(this.el.retryNext, 'click', () => this.#retryNextPuzzle());
+    on(this.el.retryBoard, 'click', (event) => {
+      const cell = event.target && event.target.closest ? event.target.closest('.retry-cell') : null;
+      if (cell && cell.dataset.sq) this.#retryClick(cell.dataset.sq);
     });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
@@ -13757,7 +14198,7 @@ class WraithPanel {
     const flagsBox = this.el.reviewFlags;
     if (flagsBox) {
       const flags = review && Array.isArray(review.flagged) ? review.flagged : [];
-      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}:${f.why || ''}`).join('|') || (review ? 'none' : 'noreview');
+      const flagKey = `${reportPositive(rep && rep.at, 0)}|` + (flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}:${f.why || ''}:${f.bestUci || ''}`).join('|') || (review ? 'none' : 'noreview'));
       if (this.reviewFlagsKey !== flagKey) {
         this.reviewFlagsKey = flagKey;
         if (!review) {
@@ -13795,6 +14236,27 @@ class WraithPanel {
             best.textContent = f.best ? `best ${f.best}` : '';
             row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}${f.why ? `; ${f.why}` : ''}.`;
             row.append(num, san, tag, cp, best);
+            if (f.fen && f.uci && f.bestUci && f.bestUci !== f.uci) {
+              const retry = document.createElement('button');
+              retry.type = 'button';
+              retry.className = 'rfretry';
+              retry.textContent = 'retry';
+              retry.title = 'Try this position again in Stats → Retry';
+              retry.setAttribute('aria-label', `Retry ${moveNumberLabel(f.ply, f.side)} ${f.san || ''}`);
+              retry.addEventListener('click', () => {
+                this.retryId = `${reportPositive(rep && rep.at, 0)}:${reportPositive(f.ply, 0)}:${reportLabel(f.san, '', 12)}:${reportCount(f.loss) ?? 0}`;
+                this.retryShown = false;
+                this.retrySolved = false;
+                this.retrySelected = '';
+                this.retryMisses = 0;
+                this.retryKey = '';
+                if (this.el.statsColor) this.el.statsColor.value = 'all';
+                if (this.el.statsOpening) this.el.statsOpening.value = 'all';
+                this.setTab('stats');
+                this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+              });
+              row.append(retry);
+            }
             if (f.why) {
               const why = document.createElement('span');
               why.className = 'rfw';
@@ -14441,6 +14903,7 @@ class WraithPanel {
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
     const drillNow = Date.now();
     this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);
+    this.paintRetry(history ? reportRetryQueue(reportRetryPuzzles(filtered), readRetryState(v.account), drillNow) : null, v.account);
     this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
     this.paintTimeControls(history ? reportTimeControls(filtered) : null);
     this.paintRecords(history ? reportRecords(filtered) : null);

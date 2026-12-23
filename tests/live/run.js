@@ -4964,6 +4964,227 @@ check('round 144: the threat arrow, the book moves and the why line paint', asyn
   await page.resetViewport();
 });
 
+check('round 145: the Retry card replays a flagged move and saves the schedule', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const ask = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    for (const key of Object.keys(localStorage)) {
+      if (key.includes(':retry:')) localStorage.removeItem(key);
+    }
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', best: 'e4', why: 'leaves the pawn on e3 hanging',
+        fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4'
+      }] } },
+      { result: 'loss', color: 'black', opening: 'd4', at: ${AT_B}, review: { errors: 1, flagged: [{
+        ply: 6, side: 'b', san: 'Kd7', loss: 200, label: 'blunder', best: 'Ke7', why: 'misses the pin on b5',
+        fen: '4k3/8/8/8/8/8/8/4K3 b - - 0 1', uci: 'e8d7', bestUci: 'e8e7'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const cells = () => [...el.retryBoard.querySelectorAll('.retry-cell')];
+    const first = {
+      samples: el.retrySamples.textContent,
+      summary: el.retrySummary.textContent,
+      prompt: el.retryPrompt.textContent,
+      msg: el.retryMsg.textContent,
+      hidden: el.retryBoard.hidden,
+      cells: cells().length,
+      firstSq: cells()[0].dataset.sq,
+      king: el.retryBoard.querySelector('.retry-cell[data-sq="e8"] .retry-piece').textContent,
+      showDisabled: el.retryShow.disabled
+    };
+    el.retryBoard.querySelector('.retry-cell[data-sq="e8"]').click();
+    const selected = {
+      sel: el.retryBoard.querySelector('.retry-cell[data-sq="e8"]').classList.contains('sel'),
+      targets: [...el.retryBoard.querySelectorAll('.retry-cell.target')].map((node) => node.dataset.sq).sort()
+    };
+    el.retryBoard.querySelector('.retry-cell[data-sq="d7"]').click();
+    const wrong = { msg: el.retryMsg.textContent, cls: el.retryMsg.className, prompt: el.retryPrompt.textContent };
+    el.retryBoard.querySelector('.retry-cell[data-sq="e8"]').click();
+    el.retryBoard.querySelector('.retry-cell[data-sq="e7"]').click();
+    const solved = {
+      prompt: el.retryPrompt.textContent,
+      msg: el.retryMsg.textContent,
+      cls: el.retryMsg.className,
+      good: [...el.retryBoard.querySelectorAll('.retry-cell.good')].map((node) => node.dataset.sq).sort(),
+      bad: [...el.retryBoard.querySelectorAll('.retry-cell.bad')].map((node) => node.dataset.sq).sort(),
+      samples: el.retrySamples.textContent,
+      summary: el.retrySummary.textContent,
+      saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:retry:tester') || '{}')
+    };
+    el.retryNext.click();
+    const next = {
+      prompt: el.retryPrompt.textContent,
+      msg: el.retryMsg.textContent,
+      firstSq: cells()[0].dataset.sq,
+      pawn: el.retryBoard.querySelector('.retry-cell[data-sq="e2"] .retry-piece').textContent
+    };
+    el.retryBoard.querySelector('.retry-cell[data-sq="e2"]').click();
+    const card = el.retryBoard.closest('.card');
+    const views = el.retryBoard.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { first, selected, wrong, solved, next };
+  })()`);
+  assert.equal(ask.first.samples, '2 due · 0 scheduled');
+  assert.equal(ask.first.summary, '2 due now');
+  assert.equal(ask.first.prompt, 'find a better move · 3… · blunder · -200 cp');
+  assert.equal(ask.first.msg, 'click a piece, then its target square');
+  assert.equal(ask.first.hidden, false, 'the retry board shows');
+  assert.equal(ask.first.cells, 64, 'the retry board has 64 cells');
+  assert.equal(ask.first.firstSq, 'h1', 'black to move is flipped');
+  assert.equal(ask.first.king, '♚');
+  assert.equal(ask.first.showDisabled, false);
+  assert.equal(ask.selected.sel, true, 'the clicked piece is selected');
+  assert.deepEqual(ask.selected.targets, ['d7', 'd8', 'e7', 'f7', 'f8'], 'the legal targets are marked');
+  assert.equal(ask.wrong.msg, 'not the best · try again (1 wrong)');
+  assert.equal(ask.wrong.cls, 'retry-msg bad');
+  assert.equal(ask.wrong.prompt, 'find a better move · 3… · blunder · -200 cp', 'the answer stays hidden after a wrong move');
+  assert.equal(ask.solved.prompt, 'right! Ke7 is the best move · you played Kd7');
+  assert.equal(ask.solved.msg, 'solved · misses the pin on b5');
+  assert.equal(ask.solved.cls, 'retry-msg good');
+  assert.deepEqual(ask.solved.good, ['e7', 'e8'], 'the best move squares are green');
+  assert.deepEqual(ask.solved.bad, ['d7'], 'the played move square is red');
+  assert.equal(ask.solved.samples, '1 due · 1 scheduled');
+  assert.equal(ask.solved.summary, '1 due now');
+  assert.equal(ask.solved.saved[`${AT_B}:6:Kd7:200`].box, 1, 'solving advances the box');
+  assert.ok(ask.solved.saved[`${AT_B}:6:Kd7:200`].due > Date.now() + 23 * 3600000, 'and schedules it one day out');
+  assert.equal(ask.next.prompt, 'find a better move · 3. · mistake · -120 cp');
+  assert.equal(ask.next.msg, 'click a piece, then its target square');
+  assert.equal(ask.next.firstSq, 'a8', 'white to move is not flipped');
+  assert.equal(ask.next.pawn, '♟');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'retry-1440x900.png'));
+  }
+
+  const shown = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.el.retryShow.click();
+    const el = p.el;
+    return {
+      prompt: el.retryPrompt.textContent,
+      msg: el.retryMsg.textContent,
+      cls: el.retryMsg.className,
+      good: [...el.retryBoard.querySelectorAll('.retry-cell.good')].map((node) => node.dataset.sq).sort(),
+      bad: [...el.retryBoard.querySelectorAll('.retry-cell.bad')].map((node) => node.dataset.sq).sort(),
+      samples: el.retrySamples.textContent,
+      summary: el.retrySummary.textContent,
+      saved: JSON.parse(localStorage.getItem('chess-wraith-settings-v1:retry:tester') || '{}')
+    };
+  })()`);
+  assert.equal(shown.prompt, 'best e4 · you played e3');
+  assert.equal(shown.msg, 'answer shown · leaves the pawn on e3 hanging');
+  assert.equal(shown.cls, 'retry-msg bad');
+  assert.deepEqual(shown.good, ['e2', 'e4'], 'the best move squares are green');
+  assert.deepEqual(shown.bad, ['e3'], 'the played move square is red');
+  assert.equal(shown.samples, '1 due · 1 scheduled');
+  assert.equal(shown.summary, '1 due now');
+  assert.equal(shown.saved[`${AT_A}:5:e3:120`].box, 0, 'show answer resets the box');
+  assert.equal(shown.saved[`${AT_A}:5:e3:120`].lapses, 1, 'and counts a lapse');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.retryBoard.closest('.card');
+      const views = p.el.retryBoard.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'retry-1920x1080.png'));
+  }
+  await page.resetViewport();
+
+  const fromReview = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    ChessWraith.state.lastReport = {
+      result: 'loss', at: ${AT_A},
+      review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', best: 'e4', why: 'leaves the pawn on e3 hanging',
+        fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4'
+      }] }
+    };
+    p.setTab('info', false);
+    ChessWraith.refresh();
+    const btn = p.el.reviewFlags.querySelector('.rfretry');
+    const before = { has: Boolean(btn), text: btn ? btn.textContent : '', tab: p.panel.dataset.tab };
+    if (btn) btn.click();
+    return { before, tab: p.panel.dataset.tab, prompt: p.el.retryPrompt.textContent };
+  })()`);
+  assert.equal(fromReview.before.has, true, 'the flagged row has a retry button');
+  assert.equal(fromReview.before.text, 'retry');
+  assert.equal(fromReview.before.tab, 'info');
+  assert.equal(fromReview.tab, 'stats', 'the retry button opens Stats');
+  assert.equal(fromReview.prompt, 'find a better move · 3. · mistake · -120 cp');
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_A}, review: { errors: 1, flagged: [{
+        ply: 5, side: 'w', san: 'e3', loss: 120, label: 'mistake', best: 'e4', why: 'leaves the pawn on e3 hanging',
+        fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', uci: 'e2e3', bestUci: 'e2e4'
+      }] } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const board = el.retryBoard;
+    const box = board.getBoundingClientRect();
+    const panel = p.panel.getBoundingClientRect();
+    const views = board.closest('.views');
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      cells: board.querySelectorAll('.retry-cell').length,
+      fits: board.scrollWidth <= board.clientWidth + 1,
+      inside: box.right <= panel.right + 0.5,
+      prompt: el.retryPrompt.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.cells, 64, 'the retry board stays 64 cells at 360 px');
+  assert.equal(narrow.fits, true, 'the retry board fits 328 px');
+  assert.ok(narrow.inside, 'the retry board stays inside the panel');
+  assert.equal(narrow.prompt, 'find a better move · 3. · mistake · -120 cp');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

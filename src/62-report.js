@@ -776,6 +776,12 @@ function readReview(value) {
       };
       const why = reportLabel(row.why, '', 60);
       if (why) clean.why = why;
+      const fen = typeof fenText === 'function' ? fenText(row.fen) : '';
+      if (fen) clean.fen = fen;
+      const uci = typeof uciMoveText === 'function' ? uciMoveText(row.uci) : '';
+      if (uci) clean.uci = uci;
+      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(row.bestUci) : '';
+      if (bestUci) clean.bestUci = bestUci;
       flagged.push(clean);
       if (flagged.length >= 12) break;
     }
@@ -2310,6 +2316,158 @@ function drillQueueText(queue) {
     lines.push(`[ ] ${card.title} · ${card.dueLabel} · box ${card.box}/${DRILL_INTERVALS.length}`);
   }
   return lines.join('\n');
+}
+
+// Retry puzzles: the flagged moves of your own games come back as small
+// puzzles. Each one keeps the position before the move, the move played and
+// the best move; a row without them cannot be replayed and stays out. The
+// schedule is the drill queue's: done advances 1, 3, 7, 14 and 30 days and
+// show answer resets the puzzle to due now.
+const RETRY_PUZZLE_LIMIT = 20;
+
+function reportRetryPuzzles(list, limit = RETRY_PUZZLE_LIMIT) {
+  const rows = [];
+  const seen = new Set();
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    if (!mine) continue;
+    const opening = reportLabel(item.opening, 'unknown', 24);
+    const at = reportPositive(item.at, 0);
+    for (const f of review.flagged) {
+      if (!f || typeof f !== 'object' || f.side !== mine) continue;
+      const loss = reportCount(f.loss);
+      if (loss === null) continue;
+      const fen = typeof fenText === 'function' ? fenText(f.fen) : '';
+      const uci = typeof uciMoveText === 'function' ? uciMoveText(f.uci) : '';
+      const bestUci = typeof uciMoveText === 'function' ? uciMoveText(f.bestUci) : '';
+      if (!fen || !uci || !bestUci || uci === bestUci) continue;
+      const ply = reportPositive(f.ply, 0);
+      const san = reportLabel(f.san, '', 12);
+      const id = `${at}:${ply}:${san}:${loss}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      rows.push({
+        id,
+        at,
+        opening,
+        ply,
+        side: f.side,
+        san,
+        label: ['inaccuracy', 'mistake', 'blunder'].includes(f.label) ? f.label : 'error',
+        loss,
+        best: reportLabel(f.best, '', 12),
+        why: reportLabel(f.why, '', 60),
+        fen,
+        uci,
+        bestUci
+      });
+    }
+  }
+  rows.sort((a, b) => b.loss - a.loss || b.at - a.at || a.ply - b.ply || a.san.localeCompare(b.san));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : RETRY_PUZZLE_LIMIT;
+  return rows.slice(0, cap);
+}
+
+function retryStateKey(user) {
+  const name = normalizeAccountName(user);
+  return `${STORAGE_KEY}:retry:${name || 'anonymous'}`;
+}
+
+function readRetryState(user) {
+  try {
+    const raw = localStorage.getItem(retryStateKey(user));
+    if (!raw) return {};
+    return cleanDrillState(JSON.parse(raw));
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveRetryState(user, state) {
+  try {
+    const clean = cleanDrillState(state);
+    if (!Object.keys(clean).length) localStorage.removeItem(retryStateKey(user));
+    else localStorage.setItem(retryStateKey(user), JSON.stringify(clean));
+  } catch (error) {
+    /* storage blocked: the card still works, without persistence */
+  }
+}
+
+function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
+  const list = Array.isArray(puzzles) ? puzzles : [];
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = list.map((p) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, p.id) ? saved[p.id] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      ...p,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return b.loss - a.loss || b.at - a.at || a.ply - b.ply;
+    return a.due - b.due || b.loss - a.loss;
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no puzzles yet',
+    detail: cards.length
+      ? `${cards.length} puzzle${cards.length === 1 ? '' : 's'} from your own flagged moves. Solve one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
+      : 'Finish a reviewed game with a flagged move to build retry puzzles.'
+  };
+}
+
+// The board of a retry puzzle as 64 cells in reading order: square, piece
+// letter (empty string for a free square) and square colour. Flipped puts
+// black at the bottom, the way the flagged side saw the board.
+function retryBoardCells(fen, flipped = false) {
+  const placement = String(fen || '').trim().split(/\s+/)[0] || '';
+  const rows = placement.split('/');
+  if (rows.length !== 8) return [];
+  const grid = [];
+  for (const row of rows) {
+    const cells = [];
+    for (const ch of row) {
+      if (ch >= '1' && ch <= '8') {
+        for (let i = 0; i < Number(ch); i += 1) cells.push('');
+      } else if ('PNBRQKpnbrqk'.includes(ch)) {
+        cells.push(ch);
+      } else {
+        return [];
+      }
+    }
+    if (cells.length !== 8) return [];
+    grid.push(cells);
+  }
+  const out = [];
+  for (let r = 0; r < 8; r += 1) {
+    for (let f = 0; f < 8; f += 1) {
+      const rank = 7 - r;
+      out.push({
+        square: 'abcdefgh'[f] + (rank + 1),
+        piece: grid[r][f],
+        light: (f + rank) % 2 === 1
+      });
+    }
+  }
+  return flipped ? out.reverse() : out;
 }
 
 const TIME_CLASSES = ['bullet', 'blitz', 'rapid', 'daily'];

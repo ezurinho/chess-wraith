@@ -8,6 +8,11 @@ function clockText(ms) {
 
 const THEME_NAMES = { paper: 'Paper', carbon: 'Carbon', aurora: 'Aurora', sunset: 'Sunset', ice: 'Ice', violet: 'Violet', rgb: 'RGB' };
 
+// Retry board glyphs: the filled shapes for both colours, white painted white
+// with a dark edge in CSS so the piece reads on light and dark squares.
+const RETRY_GLYPHS = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+const RETRY_NAMES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };
+
 // @property inside a shadow root is ignored by Chrome: --nt-hue would jump
 // from 0 to 360 instead of easing, and the RGB skin would flash red to red.
 // CSS.registerProperty registers it on the document, where the shadow tree
@@ -45,6 +50,16 @@ class WraithPanel {
     for (const node of panel.querySelectorAll('[data-el]')) this.el[node.dataset.el] = node;
 
     this.hidden = false;
+    // Retry card state: the puzzle on screen, whether its answer is shown,
+    // the selected square and the wrong tries of the current puzzle.
+    this.retryId = '';
+    this.retryShown = false;
+    this.retrySolved = false;
+    this.retrySelected = '';
+    this.retryMisses = 0;
+    this.retryKey = '';
+    this.retryCards = [];
+    this.retryCurrent = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -1040,6 +1055,209 @@ class WraithPanel {
       : 'No drills yet');
   }
 
+  // Retry puzzles from your own flagged moves: the position before the move
+  // sits on a small board, the answer stays hidden until you pick a move or
+  // press show answer, and the schedule is the drill queue's. The board is
+  // rebuilt only when the puzzle, the selected square or the answer changes.
+  paintRetry(data, account) {
+    const q = data || reportRetryQueue([]);
+    const cards = Array.isArray(q.cards) ? q.cards : [];
+    const el = this.el;
+    if (el.retrySamples) el.retrySamples.textContent = q.total ? q.label : 'your mistakes';
+    if (el.retrySummary) {
+      const next = cards.find((card) => card.status === 'scheduled');
+      el.retrySummary.textContent = q.total
+        ? (q.due ? `${q.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      el.retrySummary.title = q.detail;
+    }
+    if (!el.retryBoard) return;
+    this.retryCards = cards;
+    if (!cards.length) {
+      this.retryCurrent = null;
+      const key = `empty|${account || ''}`;
+      if (this.retryKey !== key) {
+        this.retryKey = key;
+        el.retryBoard.replaceChildren();
+        el.retryBoard.hidden = true;
+        if (el.retryPrompt) el.retryPrompt.textContent = 'no puzzles yet';
+        if (el.retryMsg) {
+          el.retryMsg.textContent = 'finish a reviewed game with a flagged move to build retry puzzles';
+          el.retryMsg.className = 'retry-msg';
+        }
+        if (el.retryShow) el.retryShow.disabled = true;
+        if (el.retryNext) el.retryNext.disabled = true;
+      }
+      return;
+    }
+    let current = cards.find((card) => card.id === this.retryId) || null;
+    if (!current) {
+      current = cards.find((card) => card.status === 'due') || cards[0];
+      this.retryId = current.id;
+      this.retryShown = false;
+      this.retrySolved = false;
+      this.retrySelected = '';
+      this.retryMisses = 0;
+    }
+    this.retryCurrent = current;
+    if (el.retryShow) el.retryShow.disabled = this.retryShown;
+    if (el.retryNext) el.retryNext.disabled = cards.length < 2 && this.retryShown;
+    const flipped = current.side === 'b';
+    const selected = this.retrySelected;
+    const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', selected, this.retryShown ? 'shown' : 'ask', this.retryMisses].join('|');
+    if (this.retryKey !== key) {
+      this.retryKey = key;
+      const cells = retryBoardCells(current.fen, flipped);
+      const state = typeof Chess !== 'undefined' && Chess.parseFen ? Chess.parseFen(current.fen) : null;
+      const legal = state && Chess.generateLegalMoves ? Chess.generateLegalMoves(state) : [];
+      const bestFrom = current.bestUci.slice(0, 2);
+      const bestTo = current.bestUci.slice(2, 4);
+      const playedFrom = current.uci.slice(0, 2);
+      const playedTo = current.uci.slice(2, 4);
+      const targets = new Set();
+      if (selected && state) {
+        for (const move of legal) {
+          if (Chess.squareName(move.fromFile, move.fromRank) === selected) targets.add(Chess.squareName(move.toFile, move.toRank));
+        }
+      }
+      const nodes = [];
+      for (const cell of cells) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `retry-cell ${cell.light ? 'light' : 'dark'}`;
+        btn.dataset.sq = cell.square;
+        if (cell.piece) {
+          const glyph = document.createElement('span');
+          glyph.className = `retry-piece ${cell.piece === cell.piece.toUpperCase() ? 'w' : 'b'}`;
+          glyph.textContent = RETRY_GLYPHS[cell.piece.toUpperCase()] || '';
+          btn.appendChild(glyph);
+        }
+        if (selected === cell.square) btn.classList.add('sel');
+        if (targets.has(cell.square)) btn.classList.add('target');
+        if (this.retryShown) {
+          if (cell.square === bestFrom || cell.square === bestTo) btn.classList.add('good');
+          else if (cell.square === playedFrom || cell.square === playedTo) btn.classList.add('bad');
+        }
+        const side = cell.piece ? (cell.piece === cell.piece.toUpperCase() ? 'white ' : 'black ') : '';
+        const name = cell.piece ? `${side}${RETRY_NAMES[cell.piece.toUpperCase()] || 'piece'}` : 'empty';
+        btn.setAttribute('aria-label', `${cell.square} ${name}`);
+        nodes.push(btn);
+      }
+      el.retryBoard.replaceChildren(...nodes);
+      el.retryBoard.hidden = false;
+      el.retryBoard.setAttribute('aria-label', `Retry board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`);
+      if (el.retryPrompt) {
+        const move = moveNumberLabel(current.ply, current.side);
+        el.retryPrompt.textContent = this.retryShown
+          ? (this.retrySolved
+            ? `right! ${current.best || current.bestUci} is the best move · you played ${current.san}`
+            : `best ${current.best || current.bestUci} · you played ${current.san}`)
+          : `find a better move · ${move} · ${current.label} · -${current.loss} cp${current.status === 'scheduled' ? ` · ${current.dueLabel}` : ''}`;
+      }
+      if (el.retryMsg) {
+        const why = current.why ? ` · ${current.why}` : '';
+        if (this.retryShown) {
+          el.retryMsg.textContent = `${this.retrySolved ? 'solved' : 'answer shown'}${why}`;
+          el.retryMsg.className = `retry-msg ${this.retrySolved ? 'good' : 'bad'}`;
+        } else if (this.retryMisses) {
+          el.retryMsg.textContent = `not the best · try again (${this.retryMisses} wrong)`;
+          el.retryMsg.className = 'retry-msg bad';
+        } else {
+          el.retryMsg.textContent = 'click a piece, then its target square';
+          el.retryMsg.className = 'retry-msg';
+        }
+      }
+    }
+  }
+
+  #retryMark(id, action) {
+    const acct = this.lastView && this.lastView.account ? this.lastView.account : '';
+    const next = drillMark(readRetryState(acct), id, action, Date.now());
+    saveRetryState(acct, next);
+    this.retryKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #retryShowAnswer() {
+    const p = this.retryCurrent;
+    if (!p || this.retryShown) return;
+    this.retryShown = true;
+    this.retrySolved = false;
+    this.retrySelected = '';
+    this.retryKey = '';
+    this.#retryMark(p.id, 'again');
+  }
+
+  #retryNextPuzzle() {
+    const cards = this.retryCards || [];
+    if (!cards.length) return;
+    const idx = cards.findIndex((card) => card.id === this.retryId);
+    const next = cards[(idx + 1) % cards.length];
+    this.retryId = next.id;
+    this.retryShown = false;
+    this.retrySolved = false;
+    this.retrySelected = '';
+    this.retryMisses = 0;
+    this.retryKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #retryClick(sq) {
+    const p = this.retryCurrent;
+    if (!p || this.retryShown) return;
+    if (typeof Chess === 'undefined' || !Chess.parseFen) return;
+    const state = Chess.parseFen(p.fen);
+    if (!state) return;
+    const legal = Chess.generateLegalMoves(state);
+    const own = (square) => {
+      const file = 'abcdefgh'.indexOf(square[0]);
+      const rank = Number(square[1]) - 1;
+      const piece = state.grid[rank] ? state.grid[rank][file] : '';
+      return Boolean(piece) && (state.turn === 'w' ? piece === piece.toUpperCase() : piece === piece.toLowerCase());
+    };
+    const repaint = () => {
+      this.retryKey = '';
+      this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+    };
+    const from = this.retrySelected;
+    if (!from) {
+      if (own(sq)) {
+        this.retrySelected = sq;
+        repaint();
+      }
+      return;
+    }
+    if (sq === from) {
+      this.retrySelected = '';
+      repaint();
+      return;
+    }
+    if (own(sq)) {
+      this.retrySelected = sq;
+      repaint();
+      return;
+    }
+    const moves = legal.filter((move) => Chess.squareName(move.fromFile, move.fromRank) === from && Chess.squareName(move.toFile, move.toRank) === sq);
+    if (!moves.length) {
+      this.retrySelected = '';
+      repaint();
+      return;
+    }
+    const pick = moves.find((move) => Chess.moveToUci(move) === p.bestUci) || moves.find((move) => move.promotion === 'q') || moves[0];
+    const uci = Chess.moveToUci(pick);
+    this.retrySelected = '';
+    this.retryKey = '';
+    if (uci === p.bestUci) {
+      this.retryShown = true;
+      this.retrySolved = true;
+      this.retryMisses = 0;
+      this.#retryMark(p.id, 'done');
+      return;
+    }
+    this.retryMisses += 1;
+    repaint();
+  }
+
   // Blunder-free streak and best reviewed games in the filter. A best row with
   // a known opening is a filter button, matching the worst games above.
   paintBestGames(data, opening) {
@@ -1274,6 +1492,12 @@ class WraithPanel {
     });
     on(this.el.copyDrills, 'click', () => {
       if (this.handlers.copyDrills) this.handlers.copyDrills();
+    });
+    on(this.el.retryShow, 'click', () => this.#retryShowAnswer());
+    on(this.el.retryNext, 'click', () => this.#retryNextPuzzle());
+    on(this.el.retryBoard, 'click', (event) => {
+      const cell = event.target && event.target.closest ? event.target.closest('.retry-cell') : null;
+      if (cell && cell.dataset.sq) this.#retryClick(cell.dataset.sq);
     });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
@@ -2115,7 +2339,7 @@ class WraithPanel {
     const flagsBox = this.el.reviewFlags;
     if (flagsBox) {
       const flags = review && Array.isArray(review.flagged) ? review.flagged : [];
-      const flagKey = flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}:${f.why || ''}`).join('|') || (review ? 'none' : 'noreview');
+      const flagKey = `${reportPositive(rep && rep.at, 0)}|` + (flags.map((f) => `${f.ply}:${f.loss}:${f.san}:${f.best}:${f.why || ''}:${f.bestUci || ''}`).join('|') || (review ? 'none' : 'noreview'));
       if (this.reviewFlagsKey !== flagKey) {
         this.reviewFlagsKey = flagKey;
         if (!review) {
@@ -2153,6 +2377,27 @@ class WraithPanel {
             best.textContent = f.best ? `best ${f.best}` : '';
             row.title = `${moveNumberLabel(f.ply, f.side)} ${f.san || ''} ${f.label}, ${f.loss} centipawns lost${f.best ? `; best move ${f.best}` : ''}${f.why ? `; ${f.why}` : ''}.`;
             row.append(num, san, tag, cp, best);
+            if (f.fen && f.uci && f.bestUci && f.bestUci !== f.uci) {
+              const retry = document.createElement('button');
+              retry.type = 'button';
+              retry.className = 'rfretry';
+              retry.textContent = 'retry';
+              retry.title = 'Try this position again in Stats → Retry';
+              retry.setAttribute('aria-label', `Retry ${moveNumberLabel(f.ply, f.side)} ${f.san || ''}`);
+              retry.addEventListener('click', () => {
+                this.retryId = `${reportPositive(rep && rep.at, 0)}:${reportPositive(f.ply, 0)}:${reportLabel(f.san, '', 12)}:${reportCount(f.loss) ?? 0}`;
+                this.retryShown = false;
+                this.retrySolved = false;
+                this.retrySelected = '';
+                this.retryMisses = 0;
+                this.retryKey = '';
+                if (this.el.statsColor) this.el.statsColor.value = 'all';
+                if (this.el.statsOpening) this.el.statsOpening.value = 'all';
+                this.setTab('stats');
+                this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+              });
+              row.append(retry);
+            }
             if (f.why) {
               const why = document.createElement('span');
               why.className = 'rfw';
@@ -2799,6 +3044,7 @@ class WraithPanel {
     this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
     const drillNow = Date.now();
     this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);
+    this.paintRetry(history ? reportRetryQueue(reportRetryPuzzles(filtered), readRetryState(v.account), drillNow) : null, v.account);
     this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
     this.paintTimeControls(history ? reportTimeControls(filtered) : null);
     this.paintRecords(history ? reportRecords(filtered) : null);

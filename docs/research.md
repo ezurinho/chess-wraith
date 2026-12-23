@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 96 files | 730 tests in 96 files (most of them boot the whole script) |
+| Tests | 97 files | 736 tests in 97 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1274,3 +1274,39 @@ named the opening from the offline book. 1.144.0 adds:
   from the position; `statusBookMoves` returns `e4, d4, Nf3, c4` at the start,
   `out of book` past the book, `end of book` at a leaf and `–` when there is no
   move list; the Session card has a **Book** row under Opening.
+
+## Retry puzzles from your own mistakes (2026-12-23)
+
+Read the chess.com forum thread "Retry missing in Game Review" (April 2026),
+the chess.com forum thread "I was tired of repeating the same blunders, so I
+built a tool that turns them into puzzles" (March 2026), Blunder Tutor, Retake,
+the Deblunder blunder trainer guide, GuessTheMove.net and the Reddit r/lichess
+puzzle-mode thread before 1.145.0 (links in
+`docs/research/round-1.145.0.md`). Chess.com removed its retry button and
+players miss it; the tools that grew in 2026 all replay the position before
+your own blunder, hide the answer, and bring the position back on a schedule.
+
+The Game review card listed every flagged move with its cost, the better move
+and the plain reason, and the Drill queue scheduled the leaks of the Study
+plan. 1.145.0 adds:
+
+- `fenText` and `uciMoveText` in `src/20-utils.js`; `gameReview` stores `fen`,
+  `uci` and `bestUci` on a flagged row when the move log has them, and
+  `readReview` in `src/62-report.js` keeps them from storage and drops junk. A
+  row from an older game keeps its old shape and stays out of the puzzles.
+- `reportRetryPuzzles(list, limit)` in `src/62-report.js` gathers your own
+  flagged moves that carry a position, a move and a different best move; the
+  id is `<at>:<ply>:<san>:<loss>` and puzzles sort by cost, then newest.
+  `reportRetryQueue(puzzles, state, now)` reuses the drill queue's shape and
+  `drillMark`: solve advances 1, 3, 7, 14 and 30 days, show answer resets the
+  puzzle to due now and counts a lapse. State is saved per account under
+  `chess-wraith-settings-v1:retry:<account>`.
+- `retryBoardCells(fen, flipped)` turns the FEN into 64 cells and flips for
+  black. The **Retry** card in Stats draws them as buttons with the filled
+  piece glyphs, marks the selected piece and its legal targets, and on solve
+  or show answer marks the best move squares green and the played move square
+  red. Clicks go through the rules engine, so only legal moves count. The
+  card shows `2 due · 0 scheduled`, the prompt (`find a better move · 3… ·
+  blunder · -200 cp`), the board, the message line and `show answer` / `next`;
+  the Game review card's flagged rows get a small `retry` button that opens
+  the same puzzle in Stats.
