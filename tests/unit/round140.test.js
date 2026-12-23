@@ -165,8 +165,11 @@ test('the archive summary is cached by its raw text and read again after a new g
 });
 
 test('engine progress repaints once per window and the final result paints at once', async () => {
-  const { api, stop } = boot();
+  const { api, stop, window } = boot();
   try {
+    // The 4 s update check repaints the panel when it finishes; keep it out of
+    // the paint count on a slow machine.
+    api.state.updateChecking = true;
     // Let the boot's own async work (engine ready, rating and repertoire reads,
     // the first scan) finish before counting paints.
     const deadline = Date.now() + 4000;
@@ -176,19 +179,16 @@ test('engine progress repaints once per window and the final result paints at on
     api.state.autoPlay = false;
     api.state.thinking = true;
     // A FEN that is not the boot board: the boot search's own progress lines
-    // are ignored, so only the lines this test sends reach the panel. With no
-    // board element the overlay does not touch the page, so the board observer
-    // does not schedule a scan in the middle of the burst.
+    // are ignored, so only the lines this test sends reach the panel.
     const fen = '4r2k/8/8/1p6/2N5/8/4B3/4K3 w - - 0 1';
     let paints = 0;
     let allPaints = 0;
     const original = api.panel.render.bind(api.panel);
     api.panel.render = (view) => {
       allPaints += 1;
-      // The boot's own async work can still paint after the wait above, and
-      // the 2 s scan tick repaints when it finds the fixture board. Only the
-      // paints for this test's FEN count, so a late boot paint cannot land in
-      // the burst window.
+      // The boot's own async work can still paint after the wait above. Only
+      // the paints for this test's FEN count, so a late boot paint cannot land
+      // in the burst window.
       if (api.state.snapshot && api.state.snapshot.fen === fen) paints += 1;
       return original(view);
     };
@@ -206,9 +206,16 @@ test('engine progress repaints once per window and the final result paints at on
         break;
       }
     }
+    // Take the fixture board out of the page. The 2 s scan tick would find it
+    // and replace this test's snapshot in the middle of the burst.
+    const fixture = window.document.querySelector('wc-chess-board');
+    if (fixture) fixture.remove();
     api.state.snapshot = { fen, turn: 'w', turnCertain: true, flipped: false, ply: 4, uciMoves: ['e2e4', 'e7e5'] };
     api.state.analysis = null;
     api.state.boardEl = null;
+    // Stop every page timer (scan tick, update check, heartbeat, a late boot
+    // search) so only the progress timer can paint during the burst.
+    api.clearTimers();
     const result = (depth) => ({
       fen,
       turn: 'w',

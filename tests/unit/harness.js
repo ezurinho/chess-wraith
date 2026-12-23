@@ -155,6 +155,10 @@ function bootSource(source, options = {}) {
     }
   };
   const context = vm.createContext({
+    __cwClearTimers: () => {
+      for (const id of timers) { clearTimeout(id); clearInterval(id); }
+      timers.clear();
+    },
     window,
     document: window.document,
     navigator: window.navigator,
@@ -189,7 +193,7 @@ function bootSource(source, options = {}) {
   // built bundle closes over its own IIFE and only leaves `ChessWraith` behind.
   const tail = options.export === false
     ? ''
-    : '\n;globalThis.__cw = { state, cfg, engine, panel, scanBoard, boardReport, isGameOverDom, adoptAccountSettings, resumeAuto, heartbeatTab, report: reportText, reportCsv, copyStats, openingShares, openingProbeTarget, statusView, autoSavePgn, selftest: ChessWraith.selftest, Chess, gradedMoveEntry, settleLandedMove, onNewGame, pushMyLoss, notePeakLead, bumpToday, readToday, todayKey, todayLine, probeOpeningMove, scheduleAutoMove, armAutoMove, refreshPanel, playNow, playMove, armMoveRetry, clearAutoTimer, clearMoveRetry, checkUpdate, readRelease, readTagManifest, downloadVerifiedUpdate, verifyUpdateArtifact, sha256Hex, parseAssetDigest, parseSha256Sums, releaseAssetDigest, VERSION, UPDATE_CACHE_KEY };';
+    : '\n;globalThis.__cw = { state, cfg, engine, panel, scanBoard, boardReport, isGameOverDom, adoptAccountSettings, resumeAuto, heartbeatTab, report: reportText, reportCsv, copyStats, openingShares, openingProbeTarget, statusView, autoSavePgn, selftest: ChessWraith.selftest, Chess, gradedMoveEntry, settleLandedMove, onNewGame, pushMyLoss, notePeakLead, bumpToday, readToday, todayKey, todayLine, probeOpeningMove, scheduleAutoMove, armAutoMove, refreshPanel, playNow, playMove, armMoveRetry, clearAutoTimer, clearMoveRetry, checkUpdate, readRelease, readTagManifest, downloadVerifiedUpdate, verifyUpdateArtifact, sha256Hex, parseAssetDigest, parseSha256Sums, releaseAssetDigest, VERSION, UPDATE_CACHE_KEY, clearTimers: __cwClearTimers };';
   vm.runInContext(`${source}\n${tail}`, context, {
     filename: options.filename || 'chess-wraith-boot.js'
   });
