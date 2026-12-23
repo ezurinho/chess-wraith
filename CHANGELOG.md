@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.151.0 - 2026-12-23
+
+- **Opening tree card in Stats**: right after Opening leaks, it walks the opening lines stored with your games: `N games`, the current line (`start of the tree` or `1. e4 e5 2. Nf3`), the node record (`3 games · 2W 1D 0L · 83% score`), `back` and `start` buttons, and one clickable row per next move with its score and game count (`Nc6  100%  2 games`). A branch with two or more games is green at 60% or more and red at 40% or less; clicking a row walks the tree and `end of line` marks a leaf. With no lines the card says `no lines yet` and `no opening lines yet`.
+- **Opening line read**: `reportLine(value)` keeps the first sixteen SAN moves, trims spaces and stops at the first bad item. `gameReport` stores `line`, `gameReport` gets it from `openingPrefix(snapshot, 16)`, and `readReport` / `readReportHistory` keep a valid line from storage while an older report stays null.
+- **Opening tree read**: `reportOpeningTree(list, path)` builds the tree from the stored lines: games, wins, draws, losses and score per node (a draw is half a point), children sorted by games then move name, and a missing or non-string step stops at the last valid node.
+- **Mistake squares card in Stats**: right after Mates, it shows where your flagged moves land: `N moves · M squares`, the top square (`e4 · 6 moves`), a small 8x8 heat board with the count on every hot square (three heat levels) and the top four squares with count and cost (`e4  6 moves  -710 cp`). With no flagged square the card says `from your reviews` and `no flagged moves yet`.
+- **Mistake squares read**: `reportMistakeSquares(list)` counts the flagged moves of the reviewed games by destination square from the stored UCI move, with the total centipawns lost per square, sorted by moves, then loss, then square name.
+- **Docs**: `docs/research/round-1.151.0.md` records the sources; `docs/research.md` adds the round section and the new test count (103 files, 769 tests); `docs/PANEL.md`, `README.md` and `docs/VERIFY.md` describe both cards. All renders in `docs/renders/` and both 360 px screenshots in `docs/screenshots/` are refreshed; four new renders `tree-1440x900.png`, `tree-1920x1080.png`, `squares-1440x900.png` and `squares-1920x1080.png` show the cards.
+- **Tests**: new `tests/unit/round151.test.js` (6 checks) and a new headless Chrome check in `tests/live/run.js`; full `npm test` 772/772 pass and `npm run test:browser` 74/74 pass.
+
 ## 1.150.0 - 2026-12-23
 
 - **Endgames card in Stats**: right after Castling, it reads the endgame type stored on each review (queen, rook, bishop, knight or pawn, from the first endgame FEN or the final FEN): `N reviewed`, `X% score` and one row per type with games and score, like `2 · 75%`. The best type with two or more games is green and the worst is red; a type with one game has no color. With no endgame data the card says `reviewed games` and `–`.
