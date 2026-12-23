@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 99 files | 744 tests in 99 files (most of them boot the whole script) |
+| Tests | 100 files | 750 tests in 100 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1386,3 +1386,56 @@ Chess). chess-wraith stored a plain reason on every flagged move since
   a button: click it and the Retry card opens that puzzle with the answer
   hidden and scrolls into view. A theme without a stored position is plain
   text. With no themes the card says `no themes yet`.
+
+## Blunder check, safe or blunder (2026-12-23)
+
+Read FlawChess, chess-analysis.org (Lwsed), chesser / chessy, Audit Chess,
+Chessage Insights, Zeitnot, mychessrating.app, Chess.com Insights and
+chessatlas before 1.148.0 (links in `docs/research/round-1.148.0.md`). The
+2026 trainers all add a quick judgement drill on your own positions:
+FlawChess "Blunder Check" asks you to call each move good or blunder before it
+is played, chess-analysis.org asks "Is this move safe?", and chesser asks
+"are you sure?" before the answer shows. chess-wraith already had Retry (find
+the best move) and Threat check (find what the opponent threatens), but it
+never asked the first question at the board. And on the code side, the Stats
+render recomputed every report on each paint, even on Live and on every 150 ms
+engine repaint, while several reports walk the whole archive and the threat
+read calls the rules engine.
+
+1.148.0 adds:
+
+- `reportSafePuzzles(list, limit)` in `src/62-report.js`: builds safe and
+  blunder questions from the flagged rows of the reviewed games in the
+  filter. A `blunder` row adds a blunder question with the played move
+  (`lost N cp` when no reason was stored); any flagged row with a best move
+  adds a safe question with the best move and the plain move words (`wins the
+  rook on a8 with check`, else `the best move here`). Rows with no position,
+  the same move as best, or an unknown label stay out. Half the cap is
+  blunders, half is safe moves, the rest fills from the other kind. Each kind
+  sorts by loss, then newest game, then earlier ply, then move name; the
+  final order is a stable hash of the question id (`safeQuestionOrder`).
+- `reportSafeQueue(puzzles, state, now)` in `src/62-report.js`: the drill
+  queue's spaced review for the new card: a right answer advances 1, 3, 7, 14
+  and 30 days, a wrong pick or show answer resets it to due now. The state is
+  saved per account under `chess-wraith-settings-v1:safe:<account>` via
+  `readSafeState` / `saveSafeState`. Due questions come first in hash order;
+  scheduled ones follow by due time, then hash order.
+- The **Blunder check** card in Stats, right under Threat check: `your moves`
+  or `N due · M scheduled`, the due count, the prompt `safe or blunder? · 3.
+  e4`, a read-only 8x8 board with the move marked from square to square
+  (flipped for a black move), the message `pick safe or blunder`, and the
+  `safe` / `blunder` / `show answer` / `next` buttons. After a pick the answer
+  squares turn green for a safe move or red for a blunder, the prompt reads
+  `right! it is safe` / `right! it is a blunder` or `it is safe` / `it is a
+  blunder`, and the message reads `solved · <reason>`, `wrong · <reason>` or
+  `answer shown · <reason>`. With no questions the card says `no questions
+  yet` and `finish a reviewed game with a flagged blunder to build safe or
+  blunder checks`.
+- **Stats memo**: the Stats render keeps its report results in `statsMemo`
+  keyed by the history array, the side filter, the opening filter and the
+  archive size line (the short Mistakes to review list still reads the
+  filtered rows each paint). A repaint on the same archive and filter reuses
+  them instead of walking the archive again, including the threat check read
+  that calls the rules engine. The drill queue gets the memoized ten-item
+  study plan instead of building a second one. A new game array or a filter
+  change starts a new pass.

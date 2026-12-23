@@ -72,6 +72,18 @@ class WraithPanel {
     this.threatKey = '';
     this.threatCards = [];
     this.threatCurrent = null;
+    // Blunder check card state: the question on screen, whether the answer is
+    // shown, the pick and whether it was right.
+    this.safeId = '';
+    this.safeShown = false;
+    this.safeSolved = false;
+    this.safePick = '';
+    this.safeKey = '';
+    this.safeCards = [];
+    this.safeCurrent = null;
+    // Stats report cache: the archive array, the filter and its size name one
+    // pass of the report reads, reused by every repaint that changes nothing.
+    this.statsMemo = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -1228,15 +1240,95 @@ class WraithPanel {
     }
   }
 
-  // The small 8x8 board shared by the Retry and Threat check cards: 64
-  // buttons with the filled piece glyphs, the selected square, the legal
-  // targets as dots and the green / red answer squares.
-  #paintMiniBoard(board, fen, flipped, selected, targets, good, bad, label) {
+  // Blunder check: one move from your reviewed games on the board before it
+  // was played, and the question is safe or blunder. The move is marked on the
+  // board; the answer stays hidden until a pick or show answer. The schedule
+  // is the drill queue's, saved per account.
+  paintSafe(data, account) {
+    const q = data || reportSafeQueue([]);
+    const cards = Array.isArray(q.cards) ? q.cards : [];
+    const el = this.el;
+    if (el.safeSamples) el.safeSamples.textContent = q.total ? q.label : 'your moves';
+    if (el.safeSummary) {
+      const next = cards.find((card) => card.status === 'scheduled');
+      el.safeSummary.textContent = q.total
+        ? (q.due ? `${q.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      el.safeSummary.title = q.detail;
+    }
+    if (!el.safeBoard) return;
+    this.safeCards = cards;
+    if (!cards.length) {
+      this.safeCurrent = null;
+      const key = `empty|${account || ''}`;
+      if (this.safeKey !== key) {
+        this.safeKey = key;
+        el.safeBoard.replaceChildren();
+        el.safeBoard.hidden = true;
+        if (el.safePrompt) el.safePrompt.textContent = 'no questions yet';
+        if (el.safeMsg) {
+          el.safeMsg.textContent = 'finish a reviewed game with a flagged blunder to build safe or blunder checks';
+          el.safeMsg.className = 'retry-msg';
+        }
+        if (el.safeSafe) el.safeSafe.disabled = true;
+        if (el.safeBlunder) el.safeBlunder.disabled = true;
+        if (el.safeShow) el.safeShow.disabled = true;
+        if (el.safeNext) el.safeNext.disabled = true;
+      }
+      return;
+    }
+    let current = cards.find((card) => card.id === this.safeId) || null;
+    if (!current) {
+      current = cards.find((card) => card.status === 'due') || cards[0];
+      this.safeId = current.id;
+      this.safeShown = false;
+      this.safeSolved = false;
+      this.safePick = '';
+    }
+    this.safeCurrent = current;
+    if (el.safeSafe) el.safeSafe.disabled = this.safeShown;
+    if (el.safeBlunder) el.safeBlunder.disabled = this.safeShown;
+    if (el.safeShow) el.safeShow.disabled = this.safeShown;
+    if (el.safeNext) el.safeNext.disabled = cards.length < 2 && this.safeShown;
+    const flipped = current.side === 'b';
+    const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', this.safeShown ? 'shown' : 'ask', this.safeSolved ? 'solved' : 'shown', this.safePick].join('|');
+    if (this.safeKey !== key) {
+      this.safeKey = key;
+      const from = current.moveUci.slice(0, 2);
+      const to = current.moveUci.slice(2, 4);
+      const good = this.safeShown && current.kind === 'safe' ? [from, to] : [];
+      const bad = this.safeShown && current.kind === 'blunder' ? [from, to] : [];
+      this.#paintMiniBoard(el.safeBoard, current.fen, flipped, this.safeShown ? '' : from, new Set(this.safeShown ? [] : [to]), good, bad, `Blunder check board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`, false);
+      const move = moveNumberLabel(current.ply, current.side);
+      const answer = current.kind === 'safe' ? 'it is safe' : 'it is a blunder';
+      if (el.safePrompt) {
+        el.safePrompt.textContent = this.safeShown
+          ? `${this.safeSolved ? 'right! ' : ''}${answer}`
+          : `safe or blunder? · ${move} ${current.move}${current.status === 'scheduled' ? ` · ${current.dueLabel}` : ''}`;
+      }
+      if (el.safeMsg) {
+        if (this.safeShown) {
+          el.safeMsg.textContent = `${this.safeSolved ? 'solved' : (this.safePick ? 'wrong' : 'answer shown')} · ${current.note}`;
+          el.safeMsg.className = `retry-msg ${this.safeSolved ? 'good' : 'bad'}`;
+        } else {
+          el.safeMsg.textContent = 'pick safe or blunder';
+          el.safeMsg.className = 'retry-msg';
+        }
+      }
+    }
+  }
+
+  // The small 8x8 board shared by the Retry, Threat check and Blunder check
+  // cards: 64 cells with the filled piece glyphs, the selected square, the
+  // legal targets as dots and the green / red answer squares. Only the Retry
+  // and Threat check cards are clickable; the Blunder check board is read only.
+  #paintMiniBoard(board, fen, flipped, selected, targets, good, bad, label, interactive = true) {
     const cells = retryBoardCells(fen, flipped);
     const nodes = [];
     for (const cell of cells) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
+      const btn = document.createElement(interactive ? 'button' : 'span');
+      if (interactive) btn.type = 'button';
+      else btn.setAttribute('aria-hidden', 'true');
       btn.className = `retry-cell ${cell.light ? 'light' : 'dark'}`;
       btn.dataset.sq = cell.square;
       if (cell.piece) {
@@ -1249,9 +1341,11 @@ class WraithPanel {
       if (targets.has(cell.square)) btn.classList.add('target');
       if (good.includes(cell.square)) btn.classList.add('good');
       else if (bad.includes(cell.square)) btn.classList.add('bad');
-      const side = cell.piece ? (cell.piece === cell.piece.toUpperCase() ? 'white ' : 'black ') : '';
-      const name = cell.piece ? `${side}${RETRY_NAMES[cell.piece.toUpperCase()] || 'piece'}` : 'empty';
-      btn.setAttribute('aria-label', `${cell.square} ${name}`);
+      if (interactive) {
+        const side = cell.piece ? (cell.piece === cell.piece.toUpperCase() ? 'white ' : 'black ') : '';
+        const name = cell.piece ? `${side}${RETRY_NAMES[cell.piece.toUpperCase()] || 'piece'}` : 'empty';
+        btn.setAttribute('aria-label', `${cell.square} ${name}`);
+      }
       nodes.push(btn);
     }
     board.replaceChildren(...nodes);
@@ -1482,6 +1576,52 @@ class WraithPanel {
     this.threatMisses += 1;
     this.threatMissKind = 'click';
     repaint();
+  }
+
+  #safeMark(id, action) {
+    const acct = this.lastView && this.lastView.account ? this.lastView.account : '';
+    const next = drillMark(readSafeState(acct), id, action, Date.now());
+    saveSafeState(acct, next);
+    this.safeKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #safeRepaint() {
+    this.safeKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #safeAnswer(pick) {
+    const p = this.safeCurrent;
+    if (!p || this.safeShown) return;
+    this.safePick = pick === 'blunder' ? 'blunder' : 'safe';
+    this.safeShown = true;
+    this.safeSolved = this.safePick === p.kind;
+    this.safeKey = '';
+    this.#safeMark(p.id, this.safeSolved ? 'done' : 'again');
+  }
+
+  #safeShowAnswer() {
+    const p = this.safeCurrent;
+    if (!p || this.safeShown) return;
+    this.safeShown = true;
+    this.safeSolved = false;
+    this.safePick = '';
+    this.safeKey = '';
+    this.#safeMark(p.id, 'again');
+  }
+
+  #safeNextQuestion() {
+    const cards = this.safeCards || [];
+    if (!cards.length) return;
+    const idx = cards.findIndex((card) => card.id === this.safeId);
+    const next = cards[(idx + 1) % cards.length];
+    this.safeId = next.id;
+    this.safeShown = false;
+    this.safeSolved = false;
+    this.safePick = '';
+    this.safeKey = '';
+    this.#safeRepaint();
   }
 
   #retryMark(id, action) {
@@ -1820,6 +1960,10 @@ class WraithPanel {
       const cell = event.target && event.target.closest ? event.target.closest('.retry-cell') : null;
       if (cell && cell.dataset.sq) this.#threatClick(cell.dataset.sq);
     });
+    on(this.el.safeSafe, 'click', () => this.#safeAnswer('safe'));
+    on(this.el.safeBlunder, 'click', () => this.#safeAnswer('blunder'));
+    on(this.el.safeShow, 'click', () => this.#safeShowAnswer());
+    on(this.el.safeNext, 'click', () => this.#safeNextQuestion());
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
     });
@@ -3230,7 +3374,26 @@ class WraithPanel {
     // the weekday, the hour, the day strip, the after-loss row, the rating
     // path and the pace: seven copies of the same walk over the archive.
     const filtered = history ? filterReports(history, color, opening) : [];
-    const sum = history ? reportSummary(filtered) : v.reportSummary;
+    // The report reads walk the archive and some call the rules engine (the
+    // threat read, the best-move words of the blunder check). A repaint on the
+    // same archive and filter (engine progress repaints every 150 ms) asks the
+    // same questions, so the answers are kept by the archive array, the filter
+    // and the archive size; a new game or a filter change starts a new pass.
+    const archiveKey = history
+      ? `${history.length}|${history[0] ? history[0].at : ''}|${history[history.length - 1] ? history[history.length - 1].at : ''}`
+      : 'none';
+    let stats = this.statsMemo;
+    if (!stats || stats.history !== history || stats.color !== color || stats.opening !== opening || stats.key !== archiveKey) {
+      stats = { history, color, opening, key: archiveKey, values: new Map() };
+      this.statsMemo = stats;
+    }
+    const read = (name, compute) => {
+      if (stats.values.has(name)) return stats.values.get(name);
+      const value = compute();
+      stats.values.set(name, value);
+      return value;
+    };
+    const sum = history ? read('summary', () => reportSummary(filtered)) : v.reportSummary;
     const has = Boolean(sum && sum.games);
     const noMatch = Boolean(history && history.length && !has);
     this.el.statsScore.textContent = has && Number.isFinite(sum.score) ? `${sum.score}%` : '–';
@@ -3244,7 +3407,7 @@ class WraithPanel {
       ? `${sum.blunders} · ${Number(sum.blundersPerGame).toFixed(1)}/game`
       : '–';
     this.el.statsBlunders.title = 'Moves that lost more than 100 centipawns, and the average per game over the games that recorded a count. A game with no assessed move has no count.';
-    const costly = has && history ? reportCostlyPattern(filtered) : null;
+    const costly = has && history ? read('costly', () => reportCostlyPattern(filtered)) : null;
     this.el.statsPattern.textContent = costly
       ? `${costly.label} · ${costly.games} game${costly.games === 1 ? '' : 's'} · ${costly.lost} cp`
       : '–';
@@ -3260,23 +3423,23 @@ class WraithPanel {
     this.el.statsTrend.textContent = has && Number.isFinite(sum.trend)
       ? (sum.trend > 0 ? `${sum.trend} cp better` : sum.trend < 0 ? `${-sum.trend} cp worse` : 'level')
       : '–';
-    const streak = reportStreak(filtered);
+    const streak = read('streak', () => reportStreak(filtered));
     this.el.statsStreak.textContent = has ? String(streak.current) : '–';
     this.el.statsStreak.title = 'Wins in a row at the newest end of this filter.';
     this.el.statsBestStreak.textContent = has ? String(streak.best) : '–';
     this.el.statsBestStreak.title = 'Longest run of wins in this filter.';
-    const weekday = history ? reportBestWeekday(filtered) : null;
+    const weekday = history ? read('weekday', () => reportBestWeekday(filtered)) : null;
     this.el.statsWeekday.textContent = weekday ? `${weekday.label} ${weekday.score}% · ${weekday.games} game${weekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWeekday.title = 'Local weekday with the best score in this filter. A draw is half a point.';
-    const worstWeekday = history ? reportWorstWeekday(filtered) : null;
+    const worstWeekday = history ? read('worstWeekday', () => reportWorstWeekday(filtered)) : null;
     this.el.statsWorstWeekday.textContent = worstWeekday ? `${worstWeekday.label} ${worstWeekday.score}% · ${worstWeekday.games} game${worstWeekday.games === 1 ? '' : 's'}` : '–';
     this.el.statsWorstWeekday.title = 'Local weekday with the lowest score in this filter. A draw is half a point. A day with one game is a small sample.';
-    const hour = history ? reportBestHour(filtered) : null;
+    const hour = history ? read('hour', () => reportBestHour(filtered)) : null;
     this.el.statsHour.textContent = hour
       ? `${String(hour.hour).padStart(2, '0')}:00 · ${hour.score}% · ${hour.games} game${hour.games === 1 ? '' : 's'}`
       : '–';
     this.el.statsHour.title = 'Local hour with the best score in this filter, from hours with at least two games. A draw is half a point.';
-    const worstHour = history ? reportWorstHour(filterReports(history, color, opening)) : null;
+    const worstHour = history ? read('worstHour', () => reportWorstHour(filtered)) : null;
     this.el.statsWorstHour.textContent = worstHour
       ? `${String(worstHour.hour).padStart(2, '0')}:00 · ${worstHour.score}% · ${worstHour.games} game${worstHour.games === 1 ? '' : 's'}`
       : '–';
@@ -3286,7 +3449,7 @@ class WraithPanel {
     // windows keep their slot, so the shape of the day stays readable.
     const hourBox = this.el.hourStrip;
     if (hourBox) {
-      const rows = history ? reportHourWindows(filtered) : [];
+      const rows = history ? read('hourWindows', () => reportHourWindows(filtered)) : [];
       const played = rows.filter((row) => row.games > 0);
       const best = played.slice().sort((a, b) => b.score - a.score || b.games - a.games)[0] || null;
       hourBox.setAttribute('aria-label', best
@@ -3310,25 +3473,25 @@ class WraithPanel {
         hourBox.replaceChildren(...nodes);
       }
     }
-    const afterLoss = history ? reportAfterLoss(filtered) : null;
+    const afterLoss = history ? read('afterLoss', () => reportAfterLoss(filtered)) : null;
     this.el.statsAfterLoss.textContent = afterLoss && afterLoss.games
       ? `${afterLoss.score}% · ${afterLoss.games} game${afterLoss.games === 1 ? '' : 's'}` : '–';
     this.el.statsAfterLoss.title = 'Score in the next game after a loss. A draw is half a point.';
-    const behind = has && history ? reportWhenBehind(filtered) : null;
+    const behind = has && history ? read('behind', () => reportWhenBehind(filtered)) : null;
     this.el.statsBehind.textContent = behind && behind.behind.games
       ? `${behind.behind.score}% · ${behind.behind.games} game${behind.behind.games === 1 ? '' : 's'}`
       : '–';
     this.el.statsBehind.title = behind && behind.ahead.games
       ? `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save. From winning (${REPORT_AHEAD_CP} cp or higher): ${behind.ahead.hold}% held in ${behind.ahead.games} game${behind.ahead.games === 1 ? '' : 's'}.`
       : `Score in games the engine never had level (best score ${REPORT_BEHIND_CP} cp or lower). A draw is half a save.`;
-    const stronger = has && history ? reportVsStronger(filtered) : null;
+    const stronger = has && history ? read('stronger', () => reportVsStronger(filtered)) : null;
     this.el.statsStronger.textContent = stronger && stronger.stronger.games
       ? `${stronger.stronger.score}% · ${stronger.stronger.games} game${stronger.stronger.games === 1 ? '' : 's'}`
       : '–';
     this.el.statsStronger.title = stronger && stronger.stronger.games
       ? `Score against opponents rated above the account on the page: ${stronger.stronger.wins}W ${stronger.stronger.draws}D ${stronger.stronger.losses}L. A draw is half a point. Against lower-rated opponents: ${stronger.weaker.score}% in ${stronger.weaker.games} game${stronger.weaker.games === 1 ? '' : 's'}.`
       : 'Score against opponents rated above the account. Games without both ratings stay out.';
-    const gap = has && history ? reportOppGap(filtered) : null;
+    const gap = has && history ? read('gap', () => reportOppGap(filtered)) : null;
     this.el.statsGap.textContent = gap && gap.games ? gap.label : '–';
     this.el.statsGap.title = gap && gap.games
       ? `Average opponent rating minus the account rating over rated games: ${gap.detail} A positive gap means a stronger field on average.`
@@ -3336,47 +3499,49 @@ class WraithPanel {
     this.el.statsForm.textContent = has
       ? `${sum.games} game${sum.games === 1 ? '' : 's'} · ${sum.winRate}% won`
       : noMatch ? 'no games match' : 'no games yet';
-    const recent = has && history ? filterReports(history, color, opening) : [];
-    const form = reportFormScore(recent);
+    const recent = has && history ? filtered : [];
+    const form = read('form', () => reportFormScore(recent));
     this.el.statsFormLine.textContent = has && history
-      ? [reportFormLine(recent), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
+      ? [read('formLine', () => reportFormLine(recent)), form ? `${form.points}/${form.games}` : ''].filter(Boolean).join(' · ') || '–'
       : '–';
     this.el.statsFormLine.title = 'Oldest to newest, the last ten games in this filter. W won, L lost, D draw. The second number is points out of games; a draw is half.';
 
     // Rating path: the value after each game in the same filter as the chart.
     // It answers whether the night is climbing, flat or sliding; the peak dot
     // shows the best point even when the last game is lower.
-    const ratingPath = history ? reportRatingPath(filtered) : null;
+    const ratingPath = history ? read('ratingPath', () => reportRatingPath(filtered)) : null;
     this.paintRatingPath(ratingPath);
-    this.paintRatingPace(history ? reportRatingPace(filtered, 5, ratingPath) : null);
-    this.paintSpread(history ? reportAcplSpread(filtered) : null);
-    this.paintLength(history ? reportLengthBuckets(filtered) : null);
-    this.paintBlocks(history ? reportBlocks(filtered) : null);
-    this.paintSessions(history ? reportSessions(filtered) : null);
-    this.paintLevel(history ? reportLevel(filtered) : null);
-    this.paintRivals(history ? reportRivals(filtered) : null);
-    this.paintConversion(history ? reportConversion(filtered) : null);
-    this.paintPhases(history ? reportPhases(filtered) : null);
-    this.paintPieces(history ? reportPieces(filtered) : null);
-    this.paintAccuracyCard(history ? reportAccuracy(filtered) : null);
-    this.paintTimePressure(history ? reportTimePressure(filtered) : null);
-    this.paintWorstGames(history ? reportWorstGames(filtered) : [], opening);
+    this.paintRatingPace(history ? read('ratingPace', () => reportRatingPace(filtered, 5, ratingPath)) : null);
+    this.paintSpread(history ? read('spread', () => reportAcplSpread(filtered)) : null);
+    this.paintLength(history ? read('length', () => reportLengthBuckets(filtered)) : null);
+    this.paintBlocks(history ? read('blocks', () => reportBlocks(filtered)) : null);
+    this.paintSessions(history ? read('sessions', () => reportSessions(filtered)) : null);
+    this.paintLevel(history ? read('level', () => reportLevel(filtered)) : null);
+    this.paintRivals(history ? read('rivals', () => reportRivals(filtered)) : null);
+    this.paintConversion(history ? read('conversion', () => reportConversion(filtered)) : null);
+    this.paintPhases(history ? read('phases', () => reportPhases(filtered)) : null);
+    this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
+    this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
+    this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
+    this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
-    this.paintThemes(history ? reportMistakeThemes(filtered) : null);
-    this.paintStudyPlan(history ? reportStudyPlan(filtered) : null, opening);
+    this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
+    this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
-    this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow) : null, opening, v.account, drillNow);
-    this.paintRetry(history ? reportRetryQueue(reportRetryPuzzles(filtered), readRetryState(v.account), drillNow) : null, v.account);
-    this.paintThreat(history ? reportThreatQueue(reportThreatPuzzles(filtered), readThreatState(v.account), drillNow) : null, v.account);
-    this.paintBestGames(history ? reportBestGames(filtered) : null, opening);
-    this.paintTimeControls(history ? reportTimeControls(filtered) : null);
-    this.paintRecords(history ? reportRecords(filtered) : null);
+    const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
+    this.paintDrills(history ? reportDrillQueue(filtered, readDrillState(v.account), drillNow, drillPlan) : null, opening, v.account, drillNow);
+    this.paintRetry(history ? reportRetryQueue(read('retryPuzzles', () => reportRetryPuzzles(filtered)), readRetryState(v.account), drillNow) : null, v.account);
+    this.paintThreat(history ? reportThreatQueue(read('threatPuzzles', () => reportThreatPuzzles(filtered)), readThreatState(v.account), drillNow) : null, v.account);
+    this.paintSafe(history ? reportSafeQueue(read('safePuzzles', () => reportSafePuzzles(filtered)), readSafeState(v.account), drillNow) : null, v.account);
+    this.paintBestGames(history ? read('bestGames', () => reportBestGames(filtered)) : null, opening);
+    this.paintTimeControls(history ? read('timeControls', () => reportTimeControls(filtered)) : null);
+    this.paintRecords(history ? read('records', () => reportRecords(filtered)) : null);
 
     // Two compact cards, one per side. They keep the side filter honest: the
     // chart shows the filtered games, while this row says how the archive
     // splits before the filter.
     const sideBox = this.el.statsSides;
-    const sideRows = history ? reportSideRows(history) : [];
+    const sideRows = history ? read('sideRows', () => reportSideRows(history)) : [];
     const sideKey = JSON.stringify(sideRows);
     if (this.sideKey !== sideKey) {
       this.sideKey = sideKey;
@@ -3406,7 +3571,7 @@ class WraithPanel {
     const colorBox = this.el.statsOpeningColors;
     if (colorBox) {
       const bestBySide = history
-        ? reportBestOpeningBySide(history)
+        ? read('bestBySide', () => reportBestOpeningBySide(history))
         : { white: null, black: null };
       const colorKey = JSON.stringify(bestBySide);
       if (this.openingColorKey !== colorKey) {
@@ -3443,7 +3608,7 @@ class WraithPanel {
       openingBox.setAttribute('aria-label', byScore
         ? 'Openings by score, best first. A draw is half a point. Each row is a filter button.'
         : 'Openings by loss per move, worst first. Each row is a filter button.');
-      const rows = history ? reportOpeningRows(history, byScore ? 'score' : 'leaks') : [];
+      const rows = history ? read(`openingRows:${byScore ? 'score' : 'leaks'}`, () => reportOpeningRows(history, byScore ? 'score' : 'leaks')) : [];
       const openingKey = `${byScore}|${opening}|${JSON.stringify(rows.slice(0, 4))}`;
       if (this.openingRowsKey !== openingKey) {
         this.openingRowsKey = openingKey;
@@ -3493,7 +3658,7 @@ class WraithPanel {
     // short action. A row also filters Stats, like the opening table above.
     const leakBox = this.el.openingLeaks;
     if (leakBox) {
-      const leaks = history ? reportOpeningLeaks(history) : [];
+      const leaks = history ? read('openingLeaks', () => reportOpeningLeaks(history)) : [];
       const leakKey = `${opening}|${leaks.slice(0, 3).map((row) => `${row.opening}:${row.games}:${row.losses}:${row.acpl}`).join(';')}`;
       if (this.openingLeaksKey !== leakKey) {
         this.openingLeaksKey = leakKey;

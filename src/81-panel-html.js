@@ -498,6 +498,19 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="threatNext" title="Skip to the next position">next</button>
           </div>
         </div>
+        <div class="card retry-card safe-card">
+          <div class="card-h"><span class="card-t">Blunder check</span><span class="card-s" data-el="safeSamples">your moves</span></div>
+          <div class="spread-cap"><span>safe or blunder?</span><b data-el="safeSummary">–</b></div>
+          <div class="retry-prompt" data-el="safePrompt">–</div>
+          <div class="retry-board safe-board" data-el="safeBoard" role="group" aria-label="Blunder check board" hidden></div>
+          <div class="retry-msg" data-el="safeMsg" aria-live="polite"></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="safeSafe" title="This move is safe">safe</button>
+            <button class="act" type="button" data-el="safeBlunder" title="This move is a blunder">blunder</button>
+            <button class="act" type="button" data-el="safeShow" title="Show the answer">show answer</button>
+            <button class="act" type="button" data-el="safeNext" title="Skip to the next check">next</button>
+          </div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Clean games</span><span class="card-s" data-el="cleanSamples">reviewed games</span></div>
           <div class="spread-cap"><span>blunder-free streak</span><b data-el="cleanSummary">–</b></div>

@@ -468,6 +468,8 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .retry-msg{font:500 10.5px/1.4 var(--font-ui);color:var(--dim);min-height:14px}
 .retry-msg.good{color:var(--acc)}
 .retry-msg.bad{color:var(--ink-bad)}
+.safe-card .card-actions{flex-wrap:wrap}
+.safe-board .retry-cell{cursor:default}
 .rfretry{all:unset;box-sizing:border-box;flex:none;padding:2px 6px;border-radius:5px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.06em;text-transform:lowercase;cursor:pointer}
 .rfretry:hover{border-color:var(--acc);color:var(--acc);background:var(--acc-dim)}
 .rfretry:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
