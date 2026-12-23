@@ -3,17 +3,17 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.146.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.146.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.146.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.147.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.147.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.147.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.146.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.146.0) · 2026-12-23**
+**[1.147.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.147.0) · 2026-12-23**
 
-- **Threat check card in Stats**: the position before your flagged move sits on the small 8x8 board (flipped for black) and asks `what does the opponent threaten?`. Click the opponent's attacker piece, then its target square (legal targets are marked with a dot), or press **no threat** when nothing is hanging. The answer squares turn green; a wrong move reads `not the threat · try again (1 wrong)` and a wrong `no threat` reads `there is a threat · try again (1 wrong)`. A solved capture reads `right! the rook on a8 threatens the rook on a1` and `solved · the rook on a1 is hanging`; a mate reads `right! the rook on e8 mates on e1` and `solved · mate in 1`; a quiet position reads `right! nothing is hanging`. Solving advances 1, 3, 7, 14 and 30 days, show answer resets it to due now and counts a lapse, and the schedule is saved per account. With no positions it says `no checks yet`.
-- **Threat read**: `threatCheck(fen, side)` reads mate in one first, else the opponent's best capture on your side; a position where you are in check stays out of the drill.
-- **Docs**: `docs/research/round-1.146.0.md` records the sources; `docs/research.md` adds the round section and the new test count (98 files, 740 tests); `docs/ROUND82.md` is the round note; `docs/PANEL.md`, `README.md` and `docs/VERIFY.md` describe the Threat check card. All renders in `docs/renders/` and both 360 px screenshots in `docs/screenshots/` are refreshed; two new renders `threatcheck-1440x900.png` and `threatcheck-1920x1080.png` show the card.
-- **Tests**: new `tests/unit/round146.test.js` (4 checks) and a new headless Chrome check in `tests/live/run.js`; full `npm test` 743/743 pass and `npm run test:browser` 69/69 pass.
+- **Mistake themes card in Stats**: the flagged moves of your reviewed games are grouped by the plain reason stored on each row: `leaves a piece hanging`, `misses a win`, `misses a fork`, `misses a pin`, `misses mate`, `allows mate in 1` and `misses the promotion`. The card shows `N themes`, `N tagged · M errors` and one row per theme with the game count, the move count and the total centipawns lost, like `leaves a piece hanging  2 games  -270 cp`. A theme with a retry puzzle is a button: click it and the Retry card opens the costliest puzzle of that theme with the answer hidden and scrolls into view. A theme without a stored position is plain text. With no themes it says `no themes yet`.
+- **Theme map**: `mistakeTheme(why)` maps a stored reason to one of seven named themes; any other text stays out. `reportMistakeThemes(list)` counts moves, games (two moves of the same theme in one game count one game), total loss and the costliest retry puzzle per theme; rows sort by count, then loss, then label.
+- **Docs**: `docs/research/round-1.147.0.md` records the sources; `docs/research.md` adds the round section and the new test count (99 files, 744 tests); `docs/ROUND83.md` is the round note; `docs/PANEL.md`, `README.md` and `docs/VERIFY.md` describe the Mistake themes card. All renders in `docs/renders/` and both 360 px screenshots in `docs/screenshots/` are refreshed; two new renders `themes-1440x900.png` and `themes-1920x1080.png` show the card.
+- **Tests**: new `tests/unit/round147.test.js` (4 checks) and a new headless Chrome check in `tests/live/run.js`; full `npm test` 747/747 pass and `npm run test:browser` 70/70 pass.
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
