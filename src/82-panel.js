@@ -593,6 +593,87 @@ class WraithPanel {
     }
   }
 
+  // Endgame profile across the reviewed games in the filter: the games that
+  // reached an endgame, split by the biggest piece left. A type with no game
+  // reads as a dash, never zero percent.
+  paintEndgames(data) {
+    const d = data || reportEndgames([]);
+    const el = this.el;
+    if (el.endgameSamples) el.endgameSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (el.endgameSummary) {
+      el.endgameSummary.textContent = d.games ? `${d.score}% score` : '–';
+      el.endgameSummary.title = d.detail;
+    }
+    const cells = [
+      [el.endgameQueen, d.rows[0]],
+      [el.endgameRook, d.rows[1]],
+      [el.endgameBishop, d.rows[2]],
+      [el.endgameKnight, d.rows[3]],
+      [el.endgamePawn, d.rows[4]]
+    ];
+    for (const [node, row] of cells) {
+      if (!node) continue;
+      if (!row || !row.games) {
+        node.textContent = '–';
+        node.className = '';
+        node.title = d.detail;
+        continue;
+      }
+      node.textContent = `${row.games} · ${row.score}%`;
+      const split = d.best && d.worst && d.best.key !== d.worst.key && d.best.score !== d.worst.score;
+      node.className = split && row.key === d.best.key ? 'good' : split && row.key === d.worst.key ? 'bad' : '';
+      node.title = `${row.label} endings: ${row.games} game${row.games === 1 ? '' : 's'}, ${row.score}% score.`;
+    }
+  }
+
+  // Punishing: opponent blunders and whether our next move kept the gain.
+  paintPunish(data) {
+    const d = data || reportPunish([]);
+    const el = this.el;
+    if (el.punishSamples) el.punishSamples.textContent = d.games ? `${d.games} reviewed` : 'opponent blunders';
+    if (el.punishSummary) {
+      el.punishSummary.textContent = d.chances ? `${d.share}% punished` : '–';
+      el.punishSummary.className = d.chances ? (d.share >= 60 ? 'good' : d.share <= 30 ? 'bad' : '') : '';
+      el.punishSummary.title = d.detail;
+    }
+    if (el.punishChances) {
+      el.punishChances.textContent = d.chances ? String(d.chances) : '–';
+      el.punishChances.title = d.detail;
+    }
+    if (el.punishDone) {
+      el.punishDone.textContent = d.chances ? `${d.punished} of ${d.chances}` : '–';
+      el.punishDone.title = d.detail;
+    }
+    if (el.punishBack) {
+      el.punishBack.textContent = d.chances ? String(d.gaveBack) : '–';
+      el.punishBack.title = d.detail;
+    }
+  }
+
+  // Mates from the stored reasons on the flagged rows.
+  paintMates(data) {
+    const d = data || reportMates([]);
+    const el = this.el;
+    if (el.mateSamples) el.mateSamples.textContent = d.games ? `${d.games} reviewed` : 'from your reviews';
+    if (el.mateSummary) {
+      el.mateSummary.textContent = d.total ? `${d.missed} missed · ${d.allowed} allowed` : '–';
+      el.mateSummary.className = d.total ? 'bad' : '';
+      el.mateSummary.title = d.detail;
+    }
+    if (el.mateMissed) {
+      el.mateMissed.textContent = d.total ? String(d.missed) : '–';
+      el.mateMissed.title = d.detail;
+    }
+    if (el.mateAllowed) {
+      el.mateAllowed.textContent = d.total ? String(d.allowed) : '–';
+      el.mateAllowed.title = d.detail;
+    }
+    if (el.mateOne) {
+      el.mateOne.textContent = d.total ? String(d.mateInOne) : '–';
+      el.mateOne.title = d.detail;
+    }
+  }
+
   // Errors by the piece that moved, added up across the reviewed games in the
   // filter. A piece with no graded move reads as no moves, never as a clean one.
   paintPieces(data) {
@@ -3594,14 +3675,17 @@ class WraithPanel {
     this.paintLevel(history ? read('level', () => reportLevel(filtered)) : null);
     this.paintRivals(history ? read('rivals', () => reportRivals(filtered)) : null);
     this.paintConversion(history ? read('conversion', () => reportConversion(filtered)) : null);
+    this.paintPunish(history ? read('punish', () => reportPunish(filtered)) : null);
     this.paintPhases(history ? read('phases', () => reportPhases(filtered)) : null);
     this.paintCastling(history ? read('castling', () => reportCastling(filtered)) : null);
+    this.paintEndgames(history ? read('endgames', () => reportEndgames(filtered)) : null);
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
     this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
     this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
+    this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;

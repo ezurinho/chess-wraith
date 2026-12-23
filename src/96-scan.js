@@ -130,6 +130,7 @@ function runScan() {
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
           moveLog: state.moveLog.slice(),
+          finalFen: snapshot.fen,
           rating: anchoredRating(),
           oppRating: state.opponentRating,
           peakCp: state.peakLead,

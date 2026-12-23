@@ -6091,6 +6091,289 @@ check('round 149: the Period report and Castling cards compare periods and read 
   await page.resetViewport();
 });
 
+check('round 150: the Endgames, Punishing and Mates cards read the new review fields', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const AT_E = 1766414400000;
+  const AT_F = 1766418000000;
+  const AT_G = 1766421600000;
+  const AT_H = 1766425200000;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'rook' }, punish: { chances: 2, punished: 1, gaveBack: 1 }, flagged: [{ why: 'misses mate' }, { why: 'allows mate in 1' }] } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'rook' }, punish: { chances: 1, punished: 1, gaveBack: 0 }, flagged: [{ why: 'misses mate in 3' }] } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 90, blunders: 2, review: { errors: 2, accuracy: 60, endgame: { type: 'pawn' }, punish: { chances: 0, punished: 0, gaveBack: 0 }, flagged: [{ why: 'leaves the knight on f6 hanging' }] } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'pawn' }, punish: { chances: 1, punished: 0, gaveBack: 0 }, flagged: [] } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_E}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80 } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_F}, myAcpl: 90, blunders: 2, review: { errors: 1, accuracy: 60, endgame: { type: 'queen' } } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_G}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'bishop' } } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_H}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'knight' } } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const read = {
+      endgameSamples: el.endgameSamples.textContent,
+      endgameSummary: el.endgameSummary.textContent,
+      endgameTitle: el.endgameSummary.title,
+      endgameQueen: el.endgameQueen.textContent,
+      endgameQueenClass: el.endgameQueen.className,
+      endgameRook: el.endgameRook.textContent,
+      endgameRookClass: el.endgameRook.className,
+      endgameBishop: el.endgameBishop.textContent,
+      endgameKnight: el.endgameKnight.textContent,
+      endgamePawn: el.endgamePawn.textContent,
+      endgamePawnClass: el.endgamePawn.className,
+      punishSamples: el.punishSamples.textContent,
+      punishSummary: el.punishSummary.textContent,
+      punishSummaryClass: el.punishSummary.className,
+      punishTitle: el.punishSummary.title,
+      punishChances: el.punishChances.textContent,
+      punishDone: el.punishDone.textContent,
+      punishBack: el.punishBack.textContent,
+      mateSamples: el.mateSamples.textContent,
+      mateSummary: el.mateSummary.textContent,
+      mateSummaryClass: el.mateSummary.className,
+      mateTitle: el.mateSummary.title,
+      mateMissed: el.mateMissed.textContent,
+      mateAllowed: el.mateAllowed.textContent,
+      mateOne: el.mateOne.textContent
+    };
+    const card = el.endgameSamples.closest('.card');
+    const views = el.endgameSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return read;
+  })()`);
+  assert.equal(first.endgameSamples, '7 reviewed');
+  assert.equal(first.endgameSummary, '57% score');
+  assert.equal(first.endgameTitle, 'You reached 7 endgames: 1 queen, 2 rook, 1 bishop, 1 knight, 2 pawn. Best: Rook 75% (2 games).');
+  assert.equal(first.endgameQueen, '1 · 0%');
+  assert.equal(first.endgameQueenClass, '');
+  assert.equal(first.endgameRook, '2 · 75%');
+  assert.equal(first.endgameRookClass, 'good');
+  assert.equal(first.endgameBishop, '1 · 50%');
+  assert.equal(first.endgameKnight, '1 · 100%');
+  assert.equal(first.endgamePawn, '2 · 50%');
+  assert.equal(first.endgamePawnClass, 'bad');
+  assert.equal(first.punishSamples, '4 reviewed');
+  assert.equal(first.punishSummary, '50% punished');
+  assert.equal(first.punishSummaryClass, '');
+  assert.equal(first.punishTitle, 'You punished 2 of 4 opponent blunders and gave back 1.');
+  assert.equal(first.punishChances, '4');
+  assert.equal(first.punishDone, '2 of 4');
+  assert.equal(first.punishBack, '1');
+  assert.equal(first.mateSamples, '2 reviewed');
+  assert.equal(first.mateSummary, '2 missed · 1 allowed');
+  assert.equal(first.mateSummaryClass, 'bad');
+  assert.equal(first.mateTitle, 'From stored reasons: you missed 2 mates and allowed 1 mate in 1 in 2 reviewed games.');
+  assert.equal(first.mateMissed, '2');
+  assert.equal(first.mateAllowed, '1');
+  assert.equal(first.mateOne, '1');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'endgames-1440x900.png'));
+  }
+
+  await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const card = p.el.punishSamples.closest('.card');
+    const views = p.el.punishSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'punishing-1440x900.png'));
+  }
+
+  await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const card = p.el.mateSamples.closest('.card');
+    const views = p.el.mateSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'mates-1440x900.png'));
+  }
+
+  const changed = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    ChessWraith.state.reportHistory = [
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'rook' }, punish: { chances: 1, punished: 1, gaveBack: 0 }, flagged: [{ why: 'misses mate in 3' }] } }
+    ];
+    ChessWraith.refresh();
+    const one = {
+      endgameSummary: el.endgameSummary.textContent,
+      endgameRook: el.endgameRook.textContent,
+      endgameRookClass: el.endgameRook.className,
+      punishSummary: el.punishSummary.textContent,
+      punishSummaryClass: el.punishSummary.className,
+      mateSummary: el.mateSummary.textContent,
+      mateSummaryClass: el.mateSummary.className
+    };
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'pawn' }, punish: { chances: 1, punished: 0, gaveBack: 0 }, flagged: [] } }
+    ];
+    ChessWraith.refresh();
+    const low = {
+      endgameSummary: el.endgameSummary.textContent,
+      punishSummary: el.punishSummary.textContent,
+      punishSummaryClass: el.punishSummary.className,
+      mateSummary: el.mateSummary.textContent
+    };
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const filtered = {
+      endgameSamples: el.endgameSamples.textContent,
+      endgameSummary: el.endgameSummary.textContent,
+      punishSamples: el.punishSamples.textContent,
+      punishSummary: el.punishSummary.textContent,
+      mateSamples: el.mateSamples.textContent,
+      mateSummary: el.mateSummary.textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'rook' }, punish: { chances: 2, punished: 1, gaveBack: 1 }, flagged: [{ why: 'misses mate' }, { why: 'allows mate in 1' }] } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'rook' }, punish: { chances: 1, punished: 1, gaveBack: 0 }, flagged: [{ why: 'misses mate in 3' }] } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 90, blunders: 2, review: { errors: 2, accuracy: 60, endgame: { type: 'pawn' }, punish: { chances: 0, punished: 0, gaveBack: 0 }, flagged: [{ why: 'leaves the knight on f6 hanging' }] } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'pawn' }, punish: { chances: 1, punished: 0, gaveBack: 0 }, flagged: [] } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_E}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80 } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_F}, myAcpl: 90, blunders: 2, review: { errors: 1, accuracy: 60, endgame: { type: 'queen' } } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_G}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'bishop' } } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_H}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'knight' } } }
+    ];
+    ChessWraith.refresh();
+    const card = el.endgameSamples.closest('.card');
+    const views = el.endgameSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return { one, low, filtered };
+  })()`);
+  assert.equal(changed.one.endgameSummary, '50% score');
+  assert.equal(changed.one.endgameRook, '1 · 50%');
+  assert.equal(changed.one.endgameRookClass, '');
+  assert.equal(changed.one.punishSummary, '100% punished');
+  assert.equal(changed.one.punishSummaryClass, 'good');
+  assert.equal(changed.one.mateSummary, '1 missed · 0 allowed');
+  assert.equal(changed.one.mateSummaryClass, 'bad');
+  assert.equal(changed.low.endgameSummary, '100% score');
+  assert.equal(changed.low.punishSummary, '0% punished');
+  assert.equal(changed.low.punishSummaryClass, 'bad');
+  assert.equal(changed.low.mateSummary, '–');
+  assert.equal(changed.filtered.endgameSamples, 'reviewed games');
+  assert.equal(changed.filtered.endgameSummary, '–');
+  assert.equal(changed.filtered.punishSamples, 'opponent blunders');
+  assert.equal(changed.filtered.punishSummary, '–');
+  assert.equal(changed.filtered.mateSamples, 'from your reviews');
+  assert.equal(changed.filtered.mateSummary, '–');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const card = p.el.endgameSamples.closest('.card');
+      const views = p.el.endgameSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'endgames-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'rook' }, punish: { chances: 2, punished: 1, gaveBack: 1 }, flagged: [{ why: 'misses mate' }, { why: 'allows mate in 1' }] } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'rook' }, punish: { chances: 1, punished: 1, gaveBack: 0 }, flagged: [{ why: 'misses mate in 3' }] } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 90, blunders: 2, review: { errors: 2, accuracy: 60, endgame: { type: 'pawn' }, punish: { chances: 0, punished: 0, gaveBack: 0 }, flagged: [{ why: 'leaves the knight on f6 hanging' }] } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'pawn' }, punish: { chances: 1, punished: 0, gaveBack: 0 }, flagged: [] } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_E}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80 } },
+      { result: 'loss', color: 'white', opening: 'e4', at: ${AT_F}, myAcpl: 90, blunders: 2, review: { errors: 1, accuracy: 60, endgame: { type: 'queen' } } },
+      { result: 'draw', color: 'white', opening: 'e4', at: ${AT_G}, myAcpl: 60, blunders: 1, review: { errors: 1, accuracy: 70, endgame: { type: 'bishop' } } },
+      { result: 'win', color: 'white', opening: 'e4', at: ${AT_H}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, endgame: { type: 'knight' } } }
+    ];
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.endgameSamples.closest('.views');
+    const endgameRows = [...el.endgameSamples.closest('.card').querySelectorAll('.row')];
+    const punishRows = [...el.punishSamples.closest('.card').querySelectorAll('.row')];
+    const mateRows = [...el.mateSamples.closest('.card').querySelectorAll('.row')];
+    const inside = (rows) => rows.every((row) => {
+      const box = row.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    });
+    const fits = (rows) => rows.every((row) => row.scrollWidth <= row.clientWidth + 1);
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      endgameRows: endgameRows.length,
+      punishRows: punishRows.length,
+      mateRows: mateRows.length,
+      endgameInside: inside(endgameRows),
+      punishInside: inside(punishRows),
+      mateInside: inside(mateRows),
+      endgameFits: fits(endgameRows),
+      punishFits: fits(punishRows),
+      mateFits: fits(mateRows),
+      endgameSummary: el.endgameSummary.textContent,
+      punishSummary: el.punishSummary.textContent,
+      mateSummary: el.mateSummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.endgameRows, 5);
+  assert.equal(narrow.punishRows, 3);
+  assert.equal(narrow.mateRows, 3);
+  assert.equal(narrow.endgameInside, true, 'the endgame rows stay inside the panel');
+  assert.equal(narrow.punishInside, true, 'the punishing rows stay inside the panel');
+  assert.equal(narrow.mateInside, true, 'the mate rows stay inside the panel');
+  assert.equal(narrow.endgameFits, true, 'the endgame rows fit 328 px');
+  assert.equal(narrow.punishFits, true, 'the punishing rows fit 328 px');
+  assert.equal(narrow.mateFits, true, 'the mate rows fit 328 px');
+  assert.equal(narrow.endgameSummary, '57% score');
+  assert.equal(narrow.punishSummary, '50% punished');
+  assert.equal(narrow.mateSummary, '2 missed · 1 allowed');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();
