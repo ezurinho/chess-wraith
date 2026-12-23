@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 101 files | 755 tests in 101 files (most of them boot the whole script) |
+| Tests | 102 files | 763 tests in 102 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1483,3 +1483,47 @@ already held our own moves with the SAN the board would show.
   `N reviewed`, `X% castled`, `Castled` (`2 of 4`), `Score castled` (`75%`),
   `Score not castled` (`0%`), `Short / long` (`1 / 1`) and `Average move`
   (`move 6`). With no castling data the card says `reviewed games` and `–`.
+
+## Endgames, punishing and mates (2026-12-23)
+
+Read Audit Chess, FlawChess, Zeitnot, Shahmat and Chess.com Insights before
+1.150.0 (links in `docs/research/round-1.150.0.md`). Audit Chess lists an
+endgame profile, missed mates and blown wins; FlawChess shows endgame
+analytics by endgame type; Zeitnot reports "Punishing: when your opponent
+blunders, you punish it 53% of the time" and "Endgames: which ones you reach
+and how you score"; Shahmat lists the same endgames card and "Mates: mate in
+one found vs missed". chess-wraith had weekday and hour stats, but no endgame
+profile, no punishing read and no mate count, while the review already stored
+the phase rows, the move log stored our loss on every move and the flagged
+rows stored a plain reason.
+
+1.150.0 adds:
+
+- `endgameTypeFromFen(fen)` in `src/20-utils.js`: reads the endgame type from
+  a FEN when there are ten men or fewer and the biggest piece is a queen,
+  rook, bishop, knight or pawn. Bare kings return an empty string.
+  `gameReview` stores `endgame: { type }` from the first endgame entry with a
+  valid FEN, or from the final FEN when the game ended in the endgame.
+- `gameReview` counts `punish: { chances, punished, gaveBack }` from the
+  opponent losses stored on our move log entries: a chance is an opponent
+  loss of 100 cp or more, punished is our next move losing 50 cp or less, and
+  gave back is our next move being a blunder. `gradedMoveEntry` in
+  `src/95-play.js` stores `oppLoss` on our next move when the opponent just
+  blundered, and `gameReport` passes `finalFen` from `src/96-scan.js`.
+- `readReview` in `src/62-report.js` keeps a valid `endgame` and `punish`
+  from storage, allows partial counts and drops junk.
+- `reportEndgames(list)`: reviewed games with an endgame, the score, one row
+  per type (queen, rook, bishop, knight, pawn) with games and score, and the
+  best and worst type with two or more games. The **Endgames** card in Stats,
+  right after Castling: `N reviewed`, `X% score`, `Queen` (`1 · 0%`), `Rook`
+  (`2 · 75%`), `Bishop`, `Knight` and `Pawn`, with the best row green and the
+  worst row red.
+- `reportPunish(list)`: games, chances, punished, gave back and the punished
+  share. The **Punishing** card in Stats, right after Conversion: `N
+  reviewed`, `X% punished`, `Chances`, `Punished` (`2 of 4`) and `Gave back`.
+- `mateCounts(flagged)` and `reportMates(list)`: missed mates, allowed mates
+  and mate in one from the stored reasons. The **Mates** card in Stats, right
+  after Mistake themes: `N reviewed`, `N missed · M allowed`, `Missed`,
+  `Allowed` and `Mate in 1`.
+- `reviewCsv` appends `endgame`, `punish_chances`, `punish_punished`,
+  `punish_gave_back`, `mates_missed` and `mates_allowed`.

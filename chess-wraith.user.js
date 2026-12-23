@@ -640,6 +640,24 @@ function gamePhaseFor(fen, ply) {
   return 'middle';
 }
 
+// Endgame types from the material on the board: the biggest piece left names
+// the ending. A position with more than ten men is not an endgame yet, and a
+// board with no men is not a type.
+const ENDGAME_TYPES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
+const ENDGAME_LABELS = { queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
+function endgameTypeFromFen(fen) {
+  const field = String(fen || '').split(' ')[0];
+  const men = field.match(/[prnbqkPRNBQK]/g) || [];
+  if (!men.length || men.length > 10) return '';
+  const text = men.join('').toLowerCase();
+  if (text.includes('q')) return 'queen';
+  if (text.includes('r')) return 'rook';
+  if (text.includes('b')) return 'bishop';
+  if (text.includes('n')) return 'knight';
+  if (text.includes('p')) return 'pawn';
+  return '';
+}
+
 // Which piece moved, from the SAN the Moves card already prints. Castling
 // starts with O and moves the king; pawn moves carry no leading piece letter.
 function gamePieceFor(san) {
@@ -739,6 +757,35 @@ function gameReview(log, opts = {}) {
   const curve = [];
   const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
   const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
+  // Endgame type from the first endgame position in the log, or from the final
+  // board when the game ended in an endgame. Punishing counts the opponent
+  // blunders we had a move to answer and what that move did.
+  let endgameFen = '';
+  const punish = { chances: 0, punished: 0, gaveBack: 0 };
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
+      ? item.phase
+      : (ply > 0 && ply <= 16 ? 'opening' : 'middle');
+    if (!endgameFen && phase === 'endgame') {
+      const fen = fenText(item.fen);
+      if (fen) endgameFen = fen;
+    }
+    const oppLoss = typeof item.oppLoss === 'number' && Number.isFinite(item.oppLoss) ? item.oppLoss : null;
+    if (oppLoss !== null && oppLoss >= 100) {
+      punish.chances += 1;
+      const answer = moveQuality(item.loss);
+      if (answer && (answer.label === 'clean' || answer.label === 'good' || answer.label === 'inaccuracy')) punish.punished += 1;
+      else if (answer && answer.label === 'blunder') punish.gaveBack += 1;
+    }
+  }
+  if (!endgameFen) {
+    const finalFen = fenText(extra.finalFen);
+    if (finalFen && gamePhaseFor(finalFen, 0) === 'endgame') endgameFen = finalFen;
+  }
+  const endgameType = endgameFen ? endgameTypeFromFen(endgameFen) : '';
+  const endgame = endgameType ? { type: endgameType } : null;
   for (const item of entries) {
     if (!item || typeof item !== 'object') continue;
     const quality = moveQuality(item.loss);
@@ -895,7 +942,9 @@ function gameReview(log, opts = {}) {
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null,
-    castle
+    castle,
+    endgame,
+    punish
   };
 }
 
@@ -6853,7 +6902,7 @@ function gameReport(input) {
   // The post-game review is built from the graded move log before a new game
   // clears it. A report built without a log keeps no review instead of zeroes.
   const review = Array.isArray(o.moveLog)
-    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine, color: o.color })
+    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine, color: o.color, finalFen: o.finalFen })
     : null;
   return {
     result: reportResult(o.result),
@@ -7562,6 +7611,21 @@ function readReview(value) {
       castle = { side: 'none', ply: 0 };
     }
   }
+  // Endgame type and punishing counts from storage: a known type stays, junk
+  // reads as no endgame; a review stored before these reads existed stays null.
+  let endgame = null;
+  if (value.endgame && typeof value.endgame === 'object' && !Array.isArray(value.endgame)) {
+    if (ENDGAME_TYPES.includes(value.endgame.type)) endgame = { type: value.endgame.type };
+  }
+  let punish = null;
+  if (value.punish && typeof value.punish === 'object' && !Array.isArray(value.punish)) {
+    const chances = reportCount(value.punish.chances);
+    const punished = reportCount(value.punish.punished);
+    const gaveBack = reportCount(value.punish.gaveBack);
+    if (chances !== null || punished !== null || gaveBack !== null) {
+      punish = { chances: chances ?? 0, punished: punished ?? 0, gaveBack: gaveBack ?? 0 };
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -7584,7 +7648,9 @@ function readReview(value) {
     pieces,
     timePressure,
     pattern,
-    castle
+    castle,
+    endgame,
+    punish
   };
 }
 
@@ -8575,6 +8641,123 @@ function reportCastling(list) {
   return { total, castled, short, long, none, share, castledScore, noneScore, avgMove, label, detail };
 }
 
+// Endgame profile: the reviewed games that reached an endgame, split by the
+// biggest piece left (queen, rook, bishop, knight or pawn). A review stored
+// before the endgame read existed is not a sample, and a type with no game
+// reads as a dash, never zero percent.
+function reportEndgames(list) {
+  const totals = {};
+  for (const key of ENDGAME_TYPES) totals[key] = { games: 0, wins: 0, draws: 0, losses: 0 };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const endgame = item.review && item.review.endgame;
+    if (!endgame || typeof endgame !== 'object') continue;
+    if (!ENDGAME_TYPES.includes(endgame.type)) continue;
+    games += 1;
+    const row = totals[endgame.type];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else row.losses += 1;
+  }
+  const rows = ENDGAME_TYPES.map((key) => {
+    const row = totals[key];
+    return {
+      key,
+      label: ENDGAME_LABELS[key],
+      games: row.games,
+      wins: row.wins,
+      draws: row.draws,
+      losses: row.losses,
+      score: row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : null
+    };
+  });
+  const reached = rows.filter((row) => row.games > 0);
+  const wins = reached.reduce((sum, row) => sum + row.wins, 0);
+  const draws = reached.reduce((sum, row) => sum + row.draws, 0);
+  const score = games ? Math.round(((wins + draws * 0.5) / games) * 100) : null;
+  const ranked = reached
+    .filter((row) => row.games >= 2)
+    .slice()
+    .sort((a, b) => b.score - a.score || b.games - a.games || ENDGAME_TYPES.indexOf(a.key) - ENDGAME_TYPES.indexOf(b.key));
+  const best = ranked[0] || null;
+  const worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
+  const label = games ? `${games} endgame${games === 1 ? '' : 's'} · ${score}% score` : 'no endgames yet';
+  const detail = games
+    ? `You reached ${games} endgame${games === 1 ? '' : 's'}: ${reached.map((row) => `${row.games} ${row.label.toLowerCase()}`).join(', ')}.${best ? ` Best: ${best.label} ${best.score}% (${best.games} games).` : ''}`
+    : 'Finish a reviewed game that reaches an endgame to see your endgame profile.';
+  return { games, score, rows, best, worst, label, detail };
+}
+
+// Punishing: when the opponent blunders (their move lost 100 cp or more), did
+// your next move keep the gain? A move that lost 50 cp or less counts as
+// punished; a blunder back counts as gave back. A review stored before this
+// read existed is not a sample.
+function reportPunish(list) {
+  let games = 0;
+  let chances = 0;
+  let punished = 0;
+  let gaveBack = 0;
+  for (const item of reportGames(list)) {
+    const p = item.review && item.review.punish;
+    if (!p || typeof p !== 'object') continue;
+    const c = reportCount(p.chances);
+    const d = reportCount(p.punished);
+    const g = reportCount(p.gaveBack);
+    if (c === null && d === null && g === null) continue;
+    games += 1;
+    chances += c ?? 0;
+    punished += d ?? 0;
+    gaveBack += g ?? 0;
+  }
+  const share = chances ? Math.round((punished / chances) * 100) : null;
+  const label = chances ? `${share}% punished · ${chances} chance${chances === 1 ? '' : 's'}` : 'no opponent blunders yet';
+  const detail = chances
+    ? `You punished ${punished} of ${chances} opponent blunder${chances === 1 ? '' : 's'}${gaveBack ? ` and gave back ${gaveBack}` : ''}.`
+    : 'When the opponent blunders, your next move is checked here.';
+  return { games, chances, punished, gaveBack, share, label, detail };
+}
+
+// Mate counts from the stored reasons on the flagged rows: a missed mate or a
+// mate in 1 allowed. The reason is already saved with the review, so the
+// archive only counts it; a review without flagged reasons is not a sample.
+function mateCounts(flagged) {
+  const out = { missed: 0, allowed: 0, mateInOne: 0 };
+  for (const f of Array.isArray(flagged) ? flagged : []) {
+    if (!f || typeof f !== 'object') continue;
+    const why = typeof f.why === 'string' ? f.why.trim() : '';
+    if (why === 'allows mate in 1') out.allowed += 1;
+    else if (why === 'misses mate' || /^misses mate in \d+$/.test(why)) {
+      out.missed += 1;
+      if (why === 'misses mate' || why === 'misses mate in 1') out.mateInOne += 1;
+    }
+  }
+  return out;
+}
+
+function reportMates(list) {
+  let games = 0;
+  let missed = 0;
+  let allowed = 0;
+  let mateInOne = 0;
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const counts = mateCounts(review.flagged);
+    if (!counts.missed && !counts.allowed) continue;
+    games += 1;
+    missed += counts.missed;
+    allowed += counts.allowed;
+    mateInOne += counts.mateInOne;
+  }
+  const total = missed + allowed;
+  const label = total ? `${missed} missed · ${allowed} allowed` : 'no mate chances yet';
+  const detail = total
+    ? `From stored reasons: you missed ${missed} mate${missed === 1 ? '' : 's'} and allowed ${allowed} mate${allowed === 1 ? '' : 's'} in 1 in ${games} reviewed game${games === 1 ? '' : 's'}.`
+    : 'A flagged move with a mate reason shows up here.';
+  return { games, missed, allowed, mateInOne, total, label, detail };
+}
+
 // Moves played with little time on the clock. The per-game review stores the
 // two buckets; the archive only adds them up across the reviewed games in the
 // filter. A game without timed moves is not a sample.
@@ -8768,7 +8951,8 @@ function reviewCsv(list) {
   const header = ['at', 'result', 'color', 'opening', 'accuracy', 'errors', 'inaccuracy', 'mistake', 'blunder',
     'worst_move', 'worst_loss', 'pattern', 'pattern_lost',
     'under30_moves', 'under30_errors', 'under30_blunders', 'under30_accuracy', 'under30_lost',
-    'under15_moves', 'under15_errors', 'under15_blunders', 'under15_accuracy', 'under15_lost'];
+    'under15_moves', 'under15_errors', 'under15_blunders', 'under15_accuracy', 'under15_lost',
+    'endgame', 'punish_chances', 'punish_punished', 'punish_gave_back', 'mates_missed', 'mates_allowed'];
   const rows = [header];
   for (const item of reportGames(list)) {
     const review = item.review;
@@ -8778,6 +8962,9 @@ function reviewCsv(list) {
     const tight = tp && tp.under15 && typeof tp.under15 === 'object' ? tp.under15 : {};
     const worst = review.worst && typeof review.worst === 'object' ? review.worst : null;
     const pattern = review.pattern && typeof review.pattern === 'object' ? review.pattern : null;
+    const endgame = review.endgame && typeof review.endgame === 'object' ? review.endgame.type ?? '' : '';
+    const punish = review.punish && typeof review.punish === 'object' ? review.punish : null;
+    const mates = mateCounts(review.flagged);
     rows.push([
       isoTimestamp(item.at),
       item.result,
@@ -8793,7 +8980,13 @@ function reviewCsv(list) {
       pattern ? pattern.label ?? '' : '',
       pattern ? pattern.lost ?? '' : '',
       low.moves ?? '', low.errors ?? '', low.blunders ?? '', low.accuracy ?? '', low.lost ?? '',
-      tight.moves ?? '', tight.errors ?? '', tight.blunders ?? '', tight.accuracy ?? '', tight.lost ?? ''
+      tight.moves ?? '', tight.errors ?? '', tight.blunders ?? '', tight.accuracy ?? '', tight.lost ?? '',
+      endgame,
+      punish ? punish.chances ?? '' : '',
+      punish ? punish.punished ?? '' : '',
+      punish ? punish.gaveBack ?? '' : '',
+      mates.missed,
+      mates.allowed
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');
@@ -12206,6 +12399,15 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Punishing</span><span class="card-s" data-el="punishSamples">opponent blunders</span></div>
+          <div class="spread-cap"><span>punished after a blunder</span><b data-el="punishSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Chances</span><b data-el="punishChances">–</b></div>
+            <div class="row"><span>Punished</span><b data-el="punishDone">–</b></div>
+            <div class="row"><span>Gave back</span><b data-el="punishBack">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Phases</span><span class="card-s" data-el="phaseSamples">opening · middle · endgame</span></div>
           <div class="spread-cap"><span>loss by phase</span><b data-el="phaseSummary">–</b></div>
           <div class="rows">
@@ -12223,6 +12425,17 @@ const PANEL_HTML = `
             <div class="row"><span>Score not castled</span><b data-el="castleNoneScore">–</b></div>
             <div class="row"><span>Short / long</span><b data-el="castleSides">–</b></div>
             <div class="row"><span>Average move</span><b data-el="castleMove">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Endgames</span><span class="card-s" data-el="endgameSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>score by endgame type</span><b data-el="endgameSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Queen</span><b data-el="endgameQueen">–</b></div>
+            <div class="row"><span>Rook</span><b data-el="endgameRook">–</b></div>
+            <div class="row"><span>Bishop</span><b data-el="endgameBishop">–</b></div>
+            <div class="row"><span>Knight</span><b data-el="endgameKnight">–</b></div>
+            <div class="row"><span>Pawn</span><b data-el="endgamePawn">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -12270,6 +12483,15 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Mistake themes</span><span class="card-s" data-el="themeSamples">from your reviews</span></div>
           <div class="spread-cap"><span>what you repeat</span><b data-el="themeSummary">–</b></div>
           <div class="worst-list" data-el="themeList" aria-label="No mistake themes yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Mates</span><span class="card-s" data-el="mateSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>missed and allowed</span><b data-el="mateSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Missed</span><b data-el="mateMissed">–</b></div>
+            <div class="row"><span>Allowed</span><b data-el="mateAllowed">–</b></div>
+            <div class="row"><span>Mate in 1</span><b data-el="mateOne">–</b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
@@ -12984,6 +13206,87 @@ class WraithPanel {
     if (el.castleMove) {
       el.castleMove.textContent = d.avgMove === null ? '–' : `move ${d.avgMove}`;
       el.castleMove.title = 'Average move number when you castled.';
+    }
+  }
+
+  // Endgame profile across the reviewed games in the filter: the games that
+  // reached an endgame, split by the biggest piece left. A type with no game
+  // reads as a dash, never zero percent.
+  paintEndgames(data) {
+    const d = data || reportEndgames([]);
+    const el = this.el;
+    if (el.endgameSamples) el.endgameSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (el.endgameSummary) {
+      el.endgameSummary.textContent = d.games ? `${d.score}% score` : '–';
+      el.endgameSummary.title = d.detail;
+    }
+    const cells = [
+      [el.endgameQueen, d.rows[0]],
+      [el.endgameRook, d.rows[1]],
+      [el.endgameBishop, d.rows[2]],
+      [el.endgameKnight, d.rows[3]],
+      [el.endgamePawn, d.rows[4]]
+    ];
+    for (const [node, row] of cells) {
+      if (!node) continue;
+      if (!row || !row.games) {
+        node.textContent = '–';
+        node.className = '';
+        node.title = d.detail;
+        continue;
+      }
+      node.textContent = `${row.games} · ${row.score}%`;
+      const split = d.best && d.worst && d.best.key !== d.worst.key && d.best.score !== d.worst.score;
+      node.className = split && row.key === d.best.key ? 'good' : split && row.key === d.worst.key ? 'bad' : '';
+      node.title = `${row.label} endings: ${row.games} game${row.games === 1 ? '' : 's'}, ${row.score}% score.`;
+    }
+  }
+
+  // Punishing: opponent blunders and whether our next move kept the gain.
+  paintPunish(data) {
+    const d = data || reportPunish([]);
+    const el = this.el;
+    if (el.punishSamples) el.punishSamples.textContent = d.games ? `${d.games} reviewed` : 'opponent blunders';
+    if (el.punishSummary) {
+      el.punishSummary.textContent = d.chances ? `${d.share}% punished` : '–';
+      el.punishSummary.className = d.chances ? (d.share >= 60 ? 'good' : d.share <= 30 ? 'bad' : '') : '';
+      el.punishSummary.title = d.detail;
+    }
+    if (el.punishChances) {
+      el.punishChances.textContent = d.chances ? String(d.chances) : '–';
+      el.punishChances.title = d.detail;
+    }
+    if (el.punishDone) {
+      el.punishDone.textContent = d.chances ? `${d.punished} of ${d.chances}` : '–';
+      el.punishDone.title = d.detail;
+    }
+    if (el.punishBack) {
+      el.punishBack.textContent = d.chances ? String(d.gaveBack) : '–';
+      el.punishBack.title = d.detail;
+    }
+  }
+
+  // Mates from the stored reasons on the flagged rows.
+  paintMates(data) {
+    const d = data || reportMates([]);
+    const el = this.el;
+    if (el.mateSamples) el.mateSamples.textContent = d.games ? `${d.games} reviewed` : 'from your reviews';
+    if (el.mateSummary) {
+      el.mateSummary.textContent = d.total ? `${d.missed} missed · ${d.allowed} allowed` : '–';
+      el.mateSummary.className = d.total ? 'bad' : '';
+      el.mateSummary.title = d.detail;
+    }
+    if (el.mateMissed) {
+      el.mateMissed.textContent = d.total ? String(d.missed) : '–';
+      el.mateMissed.title = d.detail;
+    }
+    if (el.mateAllowed) {
+      el.mateAllowed.textContent = d.total ? String(d.allowed) : '–';
+      el.mateAllowed.title = d.detail;
+    }
+    if (el.mateOne) {
+      el.mateOne.textContent = d.total ? String(d.mateInOne) : '–';
+      el.mateOne.title = d.detail;
     }
   }
 
@@ -15988,14 +16291,17 @@ class WraithPanel {
     this.paintLevel(history ? read('level', () => reportLevel(filtered)) : null);
     this.paintRivals(history ? read('rivals', () => reportRivals(filtered)) : null);
     this.paintConversion(history ? read('conversion', () => reportConversion(filtered)) : null);
+    this.paintPunish(history ? read('punish', () => reportPunish(filtered)) : null);
     this.paintPhases(history ? read('phases', () => reportPhases(filtered)) : null);
     this.paintCastling(history ? read('castling', () => reportCastling(filtered)) : null);
+    this.paintEndgames(history ? read('endgames', () => reportEndgames(filtered)) : null);
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
     this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
     this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
+    this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
@@ -18625,6 +18931,12 @@ function gradedMoveEntry(snap, move) {
     /* the row keeps its grade: a missing opening name is not a move error */
   }
   if (Number.isFinite(state.clockSeconds) && state.clockSeconds > 0) entry.clock = Math.round(state.clockSeconds);
+  // The opponent's last move was a blunder: keep its loss on this move so the
+  // review can say whether we punished it. A stale FEN is not this move's chance.
+  if (snap && snap.fen && state.lossRecordedFen === snap.fen && state.oppCpLosses.length) {
+    const oppLoss = Number(state.oppCpLosses[state.oppCpLosses.length - 1]);
+    if (Number.isFinite(oppLoss) && oppLoss >= 100) entry.oppLoss = Math.round(oppLoss);
+  }
   return entry;
 }
 
@@ -18939,6 +19251,7 @@ function runScan() {
           myLosses: state.myCpLosses,
           oppLosses: state.oppCpLosses,
           moveLog: state.moveLog.slice(),
+          finalFen: snapshot.fen,
           rating: anchoredRating(),
           oppRating: state.opponentRating,
           peakCp: state.peakLead,

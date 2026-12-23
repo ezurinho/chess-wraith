@@ -285,6 +285,12 @@ function gradedMoveEntry(snap, move) {
     /* the row keeps its grade: a missing opening name is not a move error */
   }
   if (Number.isFinite(state.clockSeconds) && state.clockSeconds > 0) entry.clock = Math.round(state.clockSeconds);
+  // The opponent's last move was a blunder: keep its loss on this move so the
+  // review can say whether we punished it. A stale FEN is not this move's chance.
+  if (snap && snap.fen && state.lossRecordedFen === snap.fen && state.oppCpLosses.length) {
+    const oppLoss = Number(state.oppCpLosses[state.oppCpLosses.length - 1]);
+    if (Number.isFinite(oppLoss) && oppLoss >= 100) entry.oppLoss = Math.round(oppLoss);
+  }
   return entry;
 }
 

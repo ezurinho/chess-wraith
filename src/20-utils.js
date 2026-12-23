@@ -428,6 +428,24 @@ function gamePhaseFor(fen, ply) {
   return 'middle';
 }
 
+// Endgame types from the material on the board: the biggest piece left names
+// the ending. A position with more than ten men is not an endgame yet, and a
+// board with no men is not a type.
+const ENDGAME_TYPES = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
+const ENDGAME_LABELS = { queen: 'Queen', rook: 'Rook', bishop: 'Bishop', knight: 'Knight', pawn: 'Pawn' };
+function endgameTypeFromFen(fen) {
+  const field = String(fen || '').split(' ')[0];
+  const men = field.match(/[prnbqkPRNBQK]/g) || [];
+  if (!men.length || men.length > 10) return '';
+  const text = men.join('').toLowerCase();
+  if (text.includes('q')) return 'queen';
+  if (text.includes('r')) return 'rook';
+  if (text.includes('b')) return 'bishop';
+  if (text.includes('n')) return 'knight';
+  if (text.includes('p')) return 'pawn';
+  return '';
+}
+
 // Which piece moved, from the SAN the Moves card already prints. Castling
 // starts with O and moves the king; pawn moves carry no leading piece letter.
 function gamePieceFor(san) {
@@ -527,6 +545,35 @@ function gameReview(log, opts = {}) {
   const curve = [];
   const timeBucket = () => ({ moves: 0, errors: 0, blunders: 0, lost: 0, accuracySum: 0, accuracyMoves: 0 });
   const timePressure = { timed: 0, under30: timeBucket(), under15: timeBucket() };
+  // Endgame type from the first endgame position in the log, or from the final
+  // board when the game ended in an endgame. Punishing counts the opponent
+  // blunders we had a move to answer and what that move did.
+  let endgameFen = '';
+  const punish = { chances: 0, punished: 0, gaveBack: 0 };
+  for (const item of entries) {
+    if (!item || typeof item !== 'object') continue;
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    const phase = Object.prototype.hasOwnProperty.call(REVIEW_PHASE_NAMES, item.phase)
+      ? item.phase
+      : (ply > 0 && ply <= 16 ? 'opening' : 'middle');
+    if (!endgameFen && phase === 'endgame') {
+      const fen = fenText(item.fen);
+      if (fen) endgameFen = fen;
+    }
+    const oppLoss = typeof item.oppLoss === 'number' && Number.isFinite(item.oppLoss) ? item.oppLoss : null;
+    if (oppLoss !== null && oppLoss >= 100) {
+      punish.chances += 1;
+      const answer = moveQuality(item.loss);
+      if (answer && (answer.label === 'clean' || answer.label === 'good' || answer.label === 'inaccuracy')) punish.punished += 1;
+      else if (answer && answer.label === 'blunder') punish.gaveBack += 1;
+    }
+  }
+  if (!endgameFen) {
+    const finalFen = fenText(extra.finalFen);
+    if (finalFen && gamePhaseFor(finalFen, 0) === 'endgame') endgameFen = finalFen;
+  }
+  const endgameType = endgameFen ? endgameTypeFromFen(endgameFen) : '';
+  const endgame = endgameType ? { type: endgameType } : null;
   for (const item of entries) {
     if (!item || typeof item !== 'object') continue;
     const quality = moveQuality(item.loss);
@@ -683,7 +730,9 @@ function gameReview(log, opts = {}) {
     pattern: pattern
       ? { key: pattern.key, label: pattern.label, lens: pattern.lens, lost: pattern.lost, errors: pattern.errors, moves: pattern.moves }
       : null,
-    castle
+    castle,
+    endgame,
+    punish
   };
 }
 

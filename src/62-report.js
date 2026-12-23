@@ -88,7 +88,7 @@ function gameReport(input) {
   // The post-game review is built from the graded move log before a new game
   // clears it. A report built without a log keeps no review instead of zeroes.
   const review = Array.isArray(o.moveLog)
-    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine, color: o.color })
+    ? gameReview(o.moveLog, { oppAccuracy: o.oppAccuracy, opening: o.openingLine, color: o.color, finalFen: o.finalFen })
     : null;
   return {
     result: reportResult(o.result),
@@ -797,6 +797,21 @@ function readReview(value) {
       castle = { side: 'none', ply: 0 };
     }
   }
+  // Endgame type and punishing counts from storage: a known type stays, junk
+  // reads as no endgame; a review stored before these reads existed stays null.
+  let endgame = null;
+  if (value.endgame && typeof value.endgame === 'object' && !Array.isArray(value.endgame)) {
+    if (ENDGAME_TYPES.includes(value.endgame.type)) endgame = { type: value.endgame.type };
+  }
+  let punish = null;
+  if (value.punish && typeof value.punish === 'object' && !Array.isArray(value.punish)) {
+    const chances = reportCount(value.punish.chances);
+    const punished = reportCount(value.punish.punished);
+    const gaveBack = reportCount(value.punish.gaveBack);
+    if (chances !== null || punished !== null || gaveBack !== null) {
+      punish = { chances: chances ?? 0, punished: punished ?? 0, gaveBack: gaveBack ?? 0 };
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -819,7 +834,9 @@ function readReview(value) {
     pieces,
     timePressure,
     pattern,
-    castle
+    castle,
+    endgame,
+    punish
   };
 }
 
@@ -1810,6 +1827,123 @@ function reportCastling(list) {
   return { total, castled, short, long, none, share, castledScore, noneScore, avgMove, label, detail };
 }
 
+// Endgame profile: the reviewed games that reached an endgame, split by the
+// biggest piece left (queen, rook, bishop, knight or pawn). A review stored
+// before the endgame read existed is not a sample, and a type with no game
+// reads as a dash, never zero percent.
+function reportEndgames(list) {
+  const totals = {};
+  for (const key of ENDGAME_TYPES) totals[key] = { games: 0, wins: 0, draws: 0, losses: 0 };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const endgame = item.review && item.review.endgame;
+    if (!endgame || typeof endgame !== 'object') continue;
+    if (!ENDGAME_TYPES.includes(endgame.type)) continue;
+    games += 1;
+    const row = totals[endgame.type];
+    row.games += 1;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else row.losses += 1;
+  }
+  const rows = ENDGAME_TYPES.map((key) => {
+    const row = totals[key];
+    return {
+      key,
+      label: ENDGAME_LABELS[key],
+      games: row.games,
+      wins: row.wins,
+      draws: row.draws,
+      losses: row.losses,
+      score: row.games ? Math.round(((row.wins + row.draws * 0.5) / row.games) * 100) : null
+    };
+  });
+  const reached = rows.filter((row) => row.games > 0);
+  const wins = reached.reduce((sum, row) => sum + row.wins, 0);
+  const draws = reached.reduce((sum, row) => sum + row.draws, 0);
+  const score = games ? Math.round(((wins + draws * 0.5) / games) * 100) : null;
+  const ranked = reached
+    .filter((row) => row.games >= 2)
+    .slice()
+    .sort((a, b) => b.score - a.score || b.games - a.games || ENDGAME_TYPES.indexOf(a.key) - ENDGAME_TYPES.indexOf(b.key));
+  const best = ranked[0] || null;
+  const worst = ranked.length > 1 ? ranked[ranked.length - 1] : null;
+  const label = games ? `${games} endgame${games === 1 ? '' : 's'} · ${score}% score` : 'no endgames yet';
+  const detail = games
+    ? `You reached ${games} endgame${games === 1 ? '' : 's'}: ${reached.map((row) => `${row.games} ${row.label.toLowerCase()}`).join(', ')}.${best ? ` Best: ${best.label} ${best.score}% (${best.games} games).` : ''}`
+    : 'Finish a reviewed game that reaches an endgame to see your endgame profile.';
+  return { games, score, rows, best, worst, label, detail };
+}
+
+// Punishing: when the opponent blunders (their move lost 100 cp or more), did
+// your next move keep the gain? A move that lost 50 cp or less counts as
+// punished; a blunder back counts as gave back. A review stored before this
+// read existed is not a sample.
+function reportPunish(list) {
+  let games = 0;
+  let chances = 0;
+  let punished = 0;
+  let gaveBack = 0;
+  for (const item of reportGames(list)) {
+    const p = item.review && item.review.punish;
+    if (!p || typeof p !== 'object') continue;
+    const c = reportCount(p.chances);
+    const d = reportCount(p.punished);
+    const g = reportCount(p.gaveBack);
+    if (c === null && d === null && g === null) continue;
+    games += 1;
+    chances += c ?? 0;
+    punished += d ?? 0;
+    gaveBack += g ?? 0;
+  }
+  const share = chances ? Math.round((punished / chances) * 100) : null;
+  const label = chances ? `${share}% punished · ${chances} chance${chances === 1 ? '' : 's'}` : 'no opponent blunders yet';
+  const detail = chances
+    ? `You punished ${punished} of ${chances} opponent blunder${chances === 1 ? '' : 's'}${gaveBack ? ` and gave back ${gaveBack}` : ''}.`
+    : 'When the opponent blunders, your next move is checked here.';
+  return { games, chances, punished, gaveBack, share, label, detail };
+}
+
+// Mate counts from the stored reasons on the flagged rows: a missed mate or a
+// mate in 1 allowed. The reason is already saved with the review, so the
+// archive only counts it; a review without flagged reasons is not a sample.
+function mateCounts(flagged) {
+  const out = { missed: 0, allowed: 0, mateInOne: 0 };
+  for (const f of Array.isArray(flagged) ? flagged : []) {
+    if (!f || typeof f !== 'object') continue;
+    const why = typeof f.why === 'string' ? f.why.trim() : '';
+    if (why === 'allows mate in 1') out.allowed += 1;
+    else if (why === 'misses mate' || /^misses mate in \d+$/.test(why)) {
+      out.missed += 1;
+      if (why === 'misses mate' || why === 'misses mate in 1') out.mateInOne += 1;
+    }
+  }
+  return out;
+}
+
+function reportMates(list) {
+  let games = 0;
+  let missed = 0;
+  let allowed = 0;
+  let mateInOne = 0;
+  for (const item of reportGames(list)) {
+    const review = item.review;
+    if (!review || typeof review !== 'object' || !Array.isArray(review.flagged)) continue;
+    const counts = mateCounts(review.flagged);
+    if (!counts.missed && !counts.allowed) continue;
+    games += 1;
+    missed += counts.missed;
+    allowed += counts.allowed;
+    mateInOne += counts.mateInOne;
+  }
+  const total = missed + allowed;
+  const label = total ? `${missed} missed · ${allowed} allowed` : 'no mate chances yet';
+  const detail = total
+    ? `From stored reasons: you missed ${missed} mate${missed === 1 ? '' : 's'} and allowed ${allowed} mate${allowed === 1 ? '' : 's'} in 1 in ${games} reviewed game${games === 1 ? '' : 's'}.`
+    : 'A flagged move with a mate reason shows up here.';
+  return { games, missed, allowed, mateInOne, total, label, detail };
+}
+
 // Moves played with little time on the clock. The per-game review stores the
 // two buckets; the archive only adds them up across the reviewed games in the
 // filter. A game without timed moves is not a sample.
@@ -2003,7 +2137,8 @@ function reviewCsv(list) {
   const header = ['at', 'result', 'color', 'opening', 'accuracy', 'errors', 'inaccuracy', 'mistake', 'blunder',
     'worst_move', 'worst_loss', 'pattern', 'pattern_lost',
     'under30_moves', 'under30_errors', 'under30_blunders', 'under30_accuracy', 'under30_lost',
-    'under15_moves', 'under15_errors', 'under15_blunders', 'under15_accuracy', 'under15_lost'];
+    'under15_moves', 'under15_errors', 'under15_blunders', 'under15_accuracy', 'under15_lost',
+    'endgame', 'punish_chances', 'punish_punished', 'punish_gave_back', 'mates_missed', 'mates_allowed'];
   const rows = [header];
   for (const item of reportGames(list)) {
     const review = item.review;
@@ -2013,6 +2148,9 @@ function reviewCsv(list) {
     const tight = tp && tp.under15 && typeof tp.under15 === 'object' ? tp.under15 : {};
     const worst = review.worst && typeof review.worst === 'object' ? review.worst : null;
     const pattern = review.pattern && typeof review.pattern === 'object' ? review.pattern : null;
+    const endgame = review.endgame && typeof review.endgame === 'object' ? review.endgame.type ?? '' : '';
+    const punish = review.punish && typeof review.punish === 'object' ? review.punish : null;
+    const mates = mateCounts(review.flagged);
     rows.push([
       isoTimestamp(item.at),
       item.result,
@@ -2028,7 +2166,13 @@ function reviewCsv(list) {
       pattern ? pattern.label ?? '' : '',
       pattern ? pattern.lost ?? '' : '',
       low.moves ?? '', low.errors ?? '', low.blunders ?? '', low.accuracy ?? '', low.lost ?? '',
-      tight.moves ?? '', tight.errors ?? '', tight.blunders ?? '', tight.accuracy ?? '', tight.lost ?? ''
+      tight.moves ?? '', tight.errors ?? '', tight.blunders ?? '', tight.accuracy ?? '', tight.lost ?? '',
+      endgame,
+      punish ? punish.chances ?? '' : '',
+      punish ? punish.punished ?? '' : '',
+      punish ? punish.gaveBack ?? '' : '',
+      mates.missed,
+      mates.allowed
     ]);
   }
   return rows.map((row) => row.map(cell).join(',')).join('\r\n');

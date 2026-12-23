@@ -415,6 +415,15 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Punishing</span><span class="card-s" data-el="punishSamples">opponent blunders</span></div>
+          <div class="spread-cap"><span>punished after a blunder</span><b data-el="punishSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Chances</span><b data-el="punishChances">–</b></div>
+            <div class="row"><span>Punished</span><b data-el="punishDone">–</b></div>
+            <div class="row"><span>Gave back</span><b data-el="punishBack">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Phases</span><span class="card-s" data-el="phaseSamples">opening · middle · endgame</span></div>
           <div class="spread-cap"><span>loss by phase</span><b data-el="phaseSummary">–</b></div>
           <div class="rows">
@@ -432,6 +441,17 @@ const PANEL_HTML = `
             <div class="row"><span>Score not castled</span><b data-el="castleNoneScore">–</b></div>
             <div class="row"><span>Short / long</span><b data-el="castleSides">–</b></div>
             <div class="row"><span>Average move</span><b data-el="castleMove">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Endgames</span><span class="card-s" data-el="endgameSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>score by endgame type</span><b data-el="endgameSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Queen</span><b data-el="endgameQueen">–</b></div>
+            <div class="row"><span>Rook</span><b data-el="endgameRook">–</b></div>
+            <div class="row"><span>Bishop</span><b data-el="endgameBishop">–</b></div>
+            <div class="row"><span>Knight</span><b data-el="endgameKnight">–</b></div>
+            <div class="row"><span>Pawn</span><b data-el="endgamePawn">–</b></div>
           </div>
         </div>
         <div class="card">
@@ -479,6 +499,15 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Mistake themes</span><span class="card-s" data-el="themeSamples">from your reviews</span></div>
           <div class="spread-cap"><span>what you repeat</span><b data-el="themeSummary">–</b></div>
           <div class="worst-list" data-el="themeList" aria-label="No mistake themes yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Mates</span><span class="card-s" data-el="mateSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>missed and allowed</span><b data-el="mateSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Missed</span><b data-el="mateMissed">–</b></div>
+            <div class="row"><span>Allowed</span><b data-el="mateAllowed">–</b></div>
+            <div class="row"><span>Mate in 1</span><b data-el="mateOne">–</b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
