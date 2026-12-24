@@ -58,7 +58,7 @@ npm run check
 npm run test:coverage   # unit tests with the coverage thresholds from package.json
 ```
 
-`npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English gate, the build check, lint, the unit tests, the README check, the browser harness and the release check. The browser harness needs a local Chrome or Chromium.
+`npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English gate, the build check, lint, the unit tests, the README check and the release check. `npm run test:browser` runs the browser harness and needs a local Chrome or Chromium.
 
 ## Features
 
