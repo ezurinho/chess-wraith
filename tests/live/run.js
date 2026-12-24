@@ -6654,6 +6654,317 @@ check('round 151: the Opening tree and Mistake squares cards walk the tree and p
   await page.resetViewport();
 });
 
+check('round 152: the Book check and Move number cards drill your own opening moves and move bands', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    localStorage.removeItem('chess-wraith-settings-v1:book:tester');
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const seed = `[
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, myAcpl: 50, blunders: 0, line: ['e4', 'e5', 'Nf3', 'Nc6'], review: { errors: 2, accuracy: 80, flagged: [{ ply: 1, loss: 120 }, { ply: 3, loss: 60 }] } },
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 50, blunders: 0, line: ['e4', 'e5', 'Bc4', 'Nf6'], review: { errors: 1, accuracy: 80, flagged: [{ ply: 21, loss: 200 }] } },
+    { result: 'draw', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 60, blunders: 1, line: ['e4', 'c5', 'Nf3', 'd6'], review: { errors: 1, accuracy: 70, flagged: [{ ply: 41, loss: 50 }] } },
+    { result: 'loss', color: 'white', opening: 'd4', at: ${AT_D}, myAcpl: 90, blunders: 2, line: ['d4', 'd5', 'c4'], review: { errors: 1, accuracy: 60, flagged: [{ ply: 11, loss: 80 }] } }
+  ]`;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const bandRows = [...el.bandRows.querySelectorAll('.heat-row')];
+    const card = el.bandSamples.closest('.card');
+    const views = el.bandSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    const cur = p.bookCurrent;
+    return {
+      bandSamples: el.bandSamples.textContent,
+      bandSummary: el.bandSummary.textContent,
+      bandTitle: el.bandSummary.title,
+      bandRows: bandRows.map((row) => [...row.children].map((node) => node.textContent)),
+      bookId: cur.id,
+      bookSamples: el.bookSamples.textContent,
+      bookSummary: el.bookSummary.textContent,
+      bookPrompt: el.bookPrompt.textContent,
+      bookMsg: el.bookMsg.textContent,
+      bookOptions: [...el.bookOptions.querySelectorAll('.book-option')].map((node) => node.dataset.san),
+      bookAnswer: cur.answer,
+      bookSide: cur.side,
+      bookPly: cur.ply,
+      bookOpening: cur.opening,
+      bookGames: cur.games,
+      bookBoardCells: el.bookBoard.querySelectorAll('.retry-cell').length,
+      bookShowDisabled: el.bookShow.disabled,
+      bookNextDisabled: el.bookNext.disabled
+    };
+  })()`);
+  assert.equal(first.bandSamples, '5 flagged moves');
+  assert.equal(first.bandSummary, 'moves 1-10');
+  assert.equal(first.bandTitle, 'Most loss in moves 1-10: 3 errors, -260 cp.');
+  assert.deepEqual(first.bandRows, [
+    ['Moves 1-10', '3 err · -260 cp', '60%'],
+    ['Moves 11-20', '1 err · -200 cp', '20%'],
+    ['Moves 21-30', '1 err · -50 cp', '20%']
+  ]);
+  assert.equal(first.bookSamples, '4 due · 0 scheduled');
+  assert.equal(first.bookSummary, '4 due now');
+  assert.equal(first.bookOptions.length, 3);
+  assert.equal(first.bookOptions.includes(first.bookAnswer), true);
+  assert.equal(first.bookBoardCells, 64);
+  assert.equal(first.bookShowDisabled, false);
+  assert.equal(first.bookNextDisabled, false);
+  const firstMove = `${Math.max(1, Math.ceil(first.bookPly / 2))}${first.bookSide === 'b' ? '…' : '.'}`;
+  assert.equal(first.bookPrompt, `your move · ${firstMove}`);
+  assert.equal(first.bookMsg, 'pick your move');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'bands-1440x900.png'));
+  }
+
+  const wrong = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const cur = p.bookCurrent;
+    const wrong = cur.options.find((o) => o.san !== cur.answer);
+    const card = el.bookSamples.closest('.card');
+    const views = el.bookSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    el.bookOptions.querySelector('.book-option[data-san="' + wrong.san + '"]').click();
+    return {
+      san: wrong.san,
+      uci: wrong.uci,
+      prompt: el.bookPrompt.textContent,
+      msg: el.bookMsg.textContent,
+      msgClass: el.bookMsg.className,
+      badCells: [...el.bookBoard.querySelectorAll('.retry-cell.bad')].map((c) => c.dataset.sq).sort(),
+      goodCells: el.bookBoard.querySelectorAll('.retry-cell.good').length,
+      badOption: el.bookOptions.querySelector('.book-option[data-san="' + wrong.san + '"]').classList.contains('bad'),
+      showDisabled: el.bookShow.disabled
+    };
+  })()`);
+  assert.equal(wrong.prompt, `your move · ${firstMove}`);
+  assert.equal(wrong.msg, 'wrong · try again (1 wrong)');
+  assert.equal(wrong.msgClass, 'retry-msg bad');
+  assert.deepEqual(wrong.badCells, [wrong.uci.slice(0, 2), wrong.uci.slice(2, 4)].sort());
+  assert.equal(wrong.goodCells, 0);
+  assert.equal(wrong.badOption, true);
+  assert.equal(wrong.showDisabled, false);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'book-1440x900.png'));
+  }
+
+  const played = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const cur = p.bookCurrent;
+    el.bookOptions.querySelector('.book-option[data-san="' + cur.answer + '"]').click();
+    const solved = {
+      prompt: el.bookPrompt.textContent,
+      msg: el.bookMsg.textContent,
+      msgClass: el.bookMsg.className,
+      goodCells: [...el.bookBoard.querySelectorAll('.retry-cell.good')].map((c) => c.dataset.sq).sort(),
+      badCells: el.bookBoard.querySelectorAll('.retry-cell.bad').length,
+      goodOption: el.bookOptions.querySelector('.book-option[data-san="' + cur.answer + '"]').classList.contains('good'),
+      allDisabled: [...el.bookOptions.querySelectorAll('.book-option')].every((b) => b.disabled),
+      showDisabled: el.bookShow.disabled,
+      nextDisabled: el.bookNext.disabled,
+      samples: el.bookSamples.textContent,
+      summary: el.bookSummary.textContent
+    };
+    el.bookNext.click();
+    const next = p.bookCurrent;
+    const asked = {
+      id: next.id,
+      answer: next.answer,
+      answerUci: next.answerUci,
+      opening: next.opening,
+      games: next.games,
+      side: next.side,
+      ply: next.ply,
+      prompt: el.bookPrompt.textContent,
+      msg: el.bookMsg.textContent,
+      options: [...el.bookOptions.querySelectorAll('.book-option')].map((node) => node.dataset.san)
+    };
+    el.bookShow.click();
+    const shown = {
+      prompt: el.bookPrompt.textContent,
+      msg: el.bookMsg.textContent,
+      msgClass: el.bookMsg.className,
+      goodCells: [...el.bookBoard.querySelectorAll('.retry-cell.good')].map((c) => c.dataset.sq).sort(),
+      badCells: el.bookBoard.querySelectorAll('.retry-cell.bad').length,
+      showDisabled: el.bookShow.disabled,
+      samples: el.bookSamples.textContent
+    };
+    return { solved, asked, shown, answerUci: cur.answerUci };
+  })()`);
+  assert.equal(played.solved.prompt, `right! ${first.bookAnswer}`);
+  assert.equal(played.solved.msg, `solved · ${first.bookOpening} · ${first.bookGames} game${first.bookGames === 1 ? '' : 's'}`);
+  assert.equal(played.solved.msgClass, 'retry-msg good');
+  assert.deepEqual(played.solved.goodCells, [played.answerUci.slice(0, 2), played.answerUci.slice(2, 4)].sort());
+  assert.equal(played.solved.badCells, 0);
+  assert.equal(played.solved.goodOption, true);
+  assert.equal(played.solved.allDisabled, true);
+  assert.equal(played.solved.showDisabled, true);
+  assert.equal(played.solved.nextDisabled, false);
+  assert.equal(played.solved.samples, '3 due · 1 scheduled');
+  assert.equal(played.solved.summary, '3 due now');
+  assert.notEqual(played.asked.id, first.bookId);
+  assert.equal(played.asked.options.length, 3);
+  assert.equal(played.asked.options.includes(played.asked.answer), true);
+  const askedMove = `${Math.max(1, Math.ceil(played.asked.ply / 2))}${played.asked.side === 'b' ? '…' : '.'}`;
+  assert.equal(played.asked.prompt, `your move · ${askedMove}`);
+  assert.equal(played.asked.msg, 'pick your move');
+  assert.equal(played.shown.prompt, `your move was ${played.asked.answer}`);
+  assert.equal(played.shown.msg, `answer shown · ${played.asked.opening} · ${played.asked.games} game${played.asked.games === 1 ? '' : 's'}`);
+  assert.equal(played.shown.msgClass, 'retry-msg bad');
+  assert.deepEqual(played.shown.goodCells, [played.asked.answerUci.slice(0, 2), played.asked.answerUci.slice(2, 4)].sort());
+  assert.equal(played.shown.badCells, 0);
+  assert.equal(played.shown.showDisabled, true);
+  assert.equal(played.shown.samples, '3 due · 1 scheduled');
+
+  const filtered = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const empty = {
+      bookSamples: el.bookSamples.textContent,
+      bookPrompt: el.bookPrompt.textContent,
+      bookMsg: el.bookMsg.textContent,
+      bookBoardHidden: el.bookBoard.hidden,
+      bookOptionsHidden: el.bookOptions.hidden,
+      bookOptions: el.bookOptions.children.length,
+      bookShowDisabled: el.bookShow.disabled,
+      bookNextDisabled: el.bookNext.disabled,
+      bandSamples: el.bandSamples.textContent,
+      bandSummary: el.bandSummary.textContent,
+      bandEmpty: el.bandRows.querySelector('.empty').textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.refresh();
+    const back = {
+      bookSamples: el.bookSamples.textContent,
+      bookSummary: el.bookSummary.textContent,
+      bookPrompt: el.bookPrompt.textContent,
+      bandSummary: el.bandSummary.textContent
+    };
+    return { empty, back };
+  })()`);
+  assert.equal(filtered.empty.bookSamples, 'your openings');
+  assert.equal(filtered.empty.bookPrompt, 'no questions yet');
+  assert.equal(filtered.empty.bookMsg, 'finish a game with a stored opening line to build book checks');
+  assert.equal(filtered.empty.bookBoardHidden, true);
+  assert.equal(filtered.empty.bookOptionsHidden, true);
+  assert.equal(filtered.empty.bookOptions, 0);
+  assert.equal(filtered.empty.bookShowDisabled, true);
+  assert.equal(filtered.empty.bookNextDisabled, true);
+  assert.equal(filtered.empty.bandSamples, 'from your reviews');
+  assert.equal(filtered.empty.bandSummary, '–');
+  assert.equal(filtered.empty.bandEmpty, 'no flagged moves yet');
+  assert.equal(filtered.back.bookSamples, '3 due · 1 scheduled');
+  assert.equal(filtered.back.bookSummary, '3 due now');
+  assert.equal(filtered.back.bookPrompt.startsWith('your move · '), true);
+  assert.equal(filtered.back.bandSummary, 'moves 1-10');
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.bandSamples.closest('.card');
+      const views = el.bandSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'bands-1920x1080.png'));
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.bookSamples.closest('.card');
+      const views = el.bookSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'book-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.evaluate(`localStorage.removeItem('chess-wraith-settings-v1:book:tester')`);
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.bookSamples.closest('.views');
+    const bandRows = [...el.bandRows.querySelectorAll('.heat-row')];
+    const options = [...el.bookOptions.querySelectorAll('.book-option')];
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      bandRows: bandRows.length,
+      options: options.length,
+      bandInside: bandRows.every(inside),
+      optionsInside: options.every(inside),
+      bandFits: bandRows.every(fits),
+      optionsFits: options.every(fits),
+      bookSamples: el.bookSamples.textContent,
+      bookPrompt: el.bookPrompt.textContent,
+      bandSummary: el.bandSummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.bandRows, 3);
+  assert.equal(narrow.options, 3);
+  assert.equal(narrow.bandInside, true, 'the move number rows stay inside the panel');
+  assert.equal(narrow.optionsInside, true, 'the book move buttons stay inside the panel');
+  assert.equal(narrow.bandFits, true, 'the move number rows fit 328 px');
+  assert.equal(narrow.optionsFits, true, 'the book move buttons fit 328 px');
+  assert.equal(narrow.bookSamples, '4 due · 0 scheduled');
+  assert.equal(narrow.bookPrompt.startsWith('your move · '), true);
+  assert.equal(narrow.bandSummary, 'moves 1-10');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

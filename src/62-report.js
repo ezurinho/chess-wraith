@@ -2059,6 +2059,51 @@ function reportMistakeSquares(list) {
   };
 }
 
+// Move number bands: the flagged moves of the reviewed games split by the
+// move they were played on. A row without a ply stays out; the share is the
+// part of all flagged moves in the band.
+const MOVE_BANDS = ['1-10', '11-20', '21-30', '31-40', '41+'];
+
+function reportMoveBands(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  const counts = new Map();
+  let moves = 0;
+  let totalLoss = 0;
+  for (const item of games) {
+    const flagged = Array.isArray(item.review.flagged) ? item.review.flagged : [];
+    for (const row of flagged) {
+      if (!row || typeof row !== 'object') continue;
+      const ply = reportPositive(row.ply, 0);
+      if (!ply) continue;
+      const moveNo = Math.ceil(ply / 2);
+      const band = moveNo <= 10 ? '1-10' : moveNo <= 20 ? '11-20' : moveNo <= 30 ? '21-30' : moveNo <= 40 ? '31-40' : '41+';
+      const loss = reportCount(row.loss) ?? 0;
+      const cur = counts.get(band) || { band, moves: 0, loss: 0 };
+      cur.moves += 1;
+      cur.loss += loss;
+      counts.set(band, cur);
+      moves += 1;
+      totalLoss += loss;
+    }
+  }
+  const rows = MOVE_BANDS.filter((band) => counts.has(band)).map((band) => {
+    const row = counts.get(band);
+    return { ...row, share: Math.round((row.moves / moves) * 100) };
+  });
+  const worst = rows.slice().sort((a, b) => b.loss - a.loss || b.moves - a.moves || a.band.localeCompare(b.band))[0] || null;
+  return {
+    games: games.length,
+    moves,
+    totalLoss,
+    rows,
+    worst,
+    label: moves ? `${moves} flagged move${moves === 1 ? '' : 's'}` : 'from your reviews',
+    detail: worst
+      ? `Most loss in moves ${worst.band}: ${worst.moves} error${worst.moves === 1 ? '' : 's'}, -${worst.loss} cp.`
+      : 'No flagged move with a move number yet.'
+  };
+}
+
 // Moves played with little time on the clock. The per-game review stores the
 // two buckets; the archive only adds them up across the reviewed games in the
 // filter. A game without timed moves is not a sample.
@@ -2894,6 +2939,18 @@ function saveSafeState(user, state) {
   saveDrillStateKey(safeStateKey(user), state);
 }
 
+function bookStateKey(user) {
+  return drillStateKeyFor(user, 'book');
+}
+
+function readBookState(user) {
+  return readDrillStateKey(bookStateKey(user));
+}
+
+function saveBookState(user, state) {
+  saveDrillStateKey(bookStateKey(user), state);
+}
+
 function reportRetryQueue(puzzles, state = {}, now = Date.now()) {
   const list = Array.isArray(puzzles) ? puzzles : [];
   const saved = cleanDrillState(state);
@@ -3078,6 +3135,131 @@ function reportSafeQueue(puzzles, state = {}, now = Date.now()) {
     detail: cards.length
       ? `${cards.length} one-move check${cards.length === 1 ? '' : 's'} from your own blunders and best moves. Answer one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
       : 'Finish a reviewed game with a flagged blunder to build safe or blunder checks.'
+  };
+}
+
+// Book check: the opening moves the account played in its own stored lines.
+// Each position before the account's move is one question; the most played
+// move is the answer and the other moves of the archive fill the options
+// first. A position with fewer than two options is a forced move and stays
+// out. A line that does not replay from the start position stops there.
+const BOOK_PUZZLE_LIMIT = 20;
+const BOOK_PUZZLE_PLIES = 8;
+
+function reportBookPuzzles(list, limit = BOOK_PUZZLE_LIMIT) {
+  const positions = new Map();
+  let index = 0;
+  for (const item of reportGames(list)) {
+    index += 1;
+    const line = reportLine(item.line);
+    if (!line) continue;
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    if (!mine) continue;
+    const opening = reportLabel(item.opening, 'unknown', 24);
+    const at = reportPositive(item.at, 0);
+    let state = Chess.parseFen(Chess.START_FEN);
+    for (let i = 0; i < line.length && i < BOOK_PUZZLE_PLIES; i += 1) {
+      const san = line[i];
+      const move = Chess.matchSanMove(state, san);
+      if (!move) break;
+      if (state.turn === mine) {
+        const fen = Chess.buildFen(state);
+        let entry = positions.get(fen);
+        if (!entry) {
+          entry = { fen, side: state.turn, ply: i + 1, opening, at, games: 0, answers: new Map(), seen: new Set() };
+          positions.set(fen, entry);
+        }
+        if (!entry.seen.has(index)) {
+          entry.seen.add(index);
+          entry.games += 1;
+        }
+        const uci = Chess.moveToUci(move);
+        const prev = entry.answers.get(uci);
+        if (prev) prev.count += 1;
+        else entry.answers.set(uci, { san, count: 1, uci });
+        if (at >= entry.at) {
+          entry.at = at;
+          entry.opening = opening;
+        }
+      }
+      state = move.nextState;
+    }
+  }
+  const questions = [];
+  for (const entry of positions.values()) {
+    const answers = [...entry.answers.values()].sort((a, b) => b.count - a.count || a.san.localeCompare(b.san));
+    const answer = answers[0];
+    const options = answers.map((row) => ({ san: row.san, uci: row.uci }));
+    if (options.length < 3) {
+      const state = Chess.parseFen(entry.fen);
+      const legal = Chess.generateLegalMoves(state);
+      const fillers = legal
+        .map((move) => ({ san: Chess.formatMoveSan(state, legal, move), uci: Chess.moveToUci(move) }))
+        .filter((row) => !options.some((option) => option.uci === row.uci))
+        .sort((a, b) => a.san.localeCompare(b.san));
+      for (const filler of fillers) {
+        if (options.length >= 3) break;
+        options.push(filler);
+      }
+    }
+    if (options.length < 2) continue;
+    const id = `b${safeQuestionOrder(`${entry.fen}|${answer.san}`)}`;
+    options.sort((a, b) => safeQuestionOrder(`${id}:${a.san}`) - safeQuestionOrder(`${id}:${b.san}`));
+    questions.push({
+      id,
+      fen: entry.fen,
+      side: entry.side,
+      ply: entry.ply,
+      answer: answer.san,
+      answerUci: answer.uci,
+      options,
+      opening: entry.opening,
+      games: entry.games,
+      at: entry.at
+    });
+  }
+  questions.sort((a, b) => b.games - a.games || b.at - a.at || a.id.localeCompare(b.id));
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : BOOK_PUZZLE_LIMIT;
+  return questions.slice(0, cap);
+}
+
+function reportBookQueue(puzzles, state = {}, now = Date.now()) {
+  const list = Array.isArray(puzzles) ? puzzles : [];
+  const saved = cleanDrillState(state);
+  const at = Number.isFinite(Number(now)) && Number(now) > 0 ? Math.trunc(Number(now)) : Date.now();
+  const cards = list.map((p) => {
+    const prev = Object.prototype.hasOwnProperty.call(saved, p.id) ? saved[p.id] : null;
+    const box = prev ? prev.box : 0;
+    const due = prev && prev.due > 0 ? prev.due : at;
+    const status = due <= at ? 'due' : 'scheduled';
+    const days = Math.max(1, Math.ceil((due - at) / DRILL_DAY_MS));
+    return {
+      ...p,
+      box,
+      due,
+      reps: prev ? prev.reps : 0,
+      lapses: prev ? prev.lapses : 0,
+      status,
+      dueLabel: status === 'due' ? 'due now' : `in ${days}d`,
+      order: safeQuestionOrder(p.id)
+    };
+  });
+  cards.sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'due' ? -1 : 1;
+    if (a.status === 'due') return a.order - b.order;
+    return a.due - b.due || a.order - b.order;
+  });
+  const due = cards.filter((card) => card.status === 'due').length;
+  const scheduled = cards.length - due;
+  return {
+    cards,
+    due,
+    scheduled,
+    total: cards.length,
+    label: cards.length ? `${due} due · ${scheduled} scheduled` : 'no questions yet',
+    detail: cards.length
+      ? `${cards.length} opening move${cards.length === 1 ? '' : 's'} from your own lines. Answer one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
+      : 'Finish a game with a stored opening line to build book checks.'
   };
 }
 

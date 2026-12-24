@@ -516,6 +516,11 @@ const PANEL_HTML = `
           <div class="heat-list" data-el="squareRows" aria-label="No flagged moves yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Move number</span><span class="card-s" data-el="bandSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>errors by move</span><b data-el="bandSummary">–</b></div>
+          <div class="heat-list" data-el="bandRows" aria-label="No flagged moves yet"></div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
@@ -566,6 +571,18 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="safeBlunder" title="This move is a blunder">blunder</button>
             <button class="act" type="button" data-el="safeShow" title="Show the answer">show answer</button>
             <button class="act" type="button" data-el="safeNext" title="Skip to the next check">next</button>
+          </div>
+        </div>
+        <div class="card retry-card safe-card book-card">
+          <div class="card-h"><span class="card-t">Book check</span><span class="card-s" data-el="bookSamples">your openings</span></div>
+          <div class="spread-cap"><span>your next move</span><b data-el="bookSummary">–</b></div>
+          <div class="retry-prompt" data-el="bookPrompt">–</div>
+          <div class="retry-board safe-board" data-el="bookBoard" role="group" aria-label="Book check board" hidden></div>
+          <div class="retry-msg" data-el="bookMsg" aria-live="polite"></div>
+          <div class="book-options" data-el="bookOptions" role="group" aria-label="Pick your next move" hidden></div>
+          <div class="card-actions">
+            <button class="act" type="button" data-el="bookShow" title="Show your move">show answer</button>
+            <button class="act" type="button" data-el="bookNext" title="Skip to the next position">next</button>
           </div>
         </div>
         <div class="card">

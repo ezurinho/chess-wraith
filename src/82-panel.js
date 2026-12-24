@@ -81,6 +81,16 @@ class WraithPanel {
     this.safeKey = '';
     this.safeCards = [];
     this.safeCurrent = null;
+    // Book check card state: the opening question on screen, whether the
+    // answer is shown, the picked move, the wrong tries and whether it was right.
+    this.bookId = '';
+    this.bookShown = false;
+    this.bookSolved = false;
+    this.bookPick = '';
+    this.bookMisses = 0;
+    this.bookKey = '';
+    this.bookCards = [];
+    this.bookCurrent = null;
     // Stats report cache: the archive array, the filter and its size name one
     // pass of the report reads, reused by every repaint that changes nothing.
     this.statsMemo = null;
@@ -90,6 +100,7 @@ class WraithPanel {
     this.treeKey = null;
     this.squareHeatKey = null;
     this.squareRowsKey = null;
+    this.bandRowsKey = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -750,6 +761,46 @@ class WraithPanel {
         list.replaceChildren(...nodes);
       }
     }
+  }
+
+  // Move number: the flagged moves split by the move they were played on.
+  // Each row is one band with its errors, cost and share of all flagged moves.
+  paintMoveBands(data) {
+    const d = data || reportMoveBands([]);
+    const el = this.el;
+    if (el.bandSamples) el.bandSamples.textContent = d.label;
+    if (el.bandSummary) {
+      el.bandSummary.textContent = d.worst ? `moves ${d.worst.band}` : '–';
+      el.bandSummary.title = d.detail;
+    }
+    const list = el.bandRows;
+    if (!list) return;
+    const key = d.rows.map((row) => `${row.band}:${row.moves}:${row.loss}:${row.share}`).join(';');
+    if (this.bandRowsKey === key) return;
+    this.bandRowsKey = key;
+    const nodes = [];
+    for (const row of d.rows) {
+      const line = document.createElement('div');
+      line.className = 'heat-row';
+      const name = document.createElement('span');
+      name.textContent = `Moves ${row.band}`;
+      const count = document.createElement('b');
+      count.textContent = `${row.moves} err · -${row.loss} cp`;
+      const share = document.createElement('i');
+      share.textContent = `${row.share}%`;
+      line.append(name, count, share);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no flagged moves yet';
+      nodes.push(empty);
+    }
+    list.replaceChildren(...nodes);
+    list.setAttribute('aria-label', d.worst
+      ? `Errors by move number: most loss in moves ${d.worst.band}, ${d.worst.moves} error${d.worst.moves === 1 ? '' : 's'}.`
+      : 'No flagged moves yet');
   }
 
   // Opening tree: walk the stored opening lines one move at a time. Each row
@@ -1611,6 +1662,111 @@ class WraithPanel {
     }
   }
 
+  // Book check: the account's own opening moves. The board shows the position
+  // before the move and three move buttons hold the answer and two other
+  // moves. A wrong pick stays for another try; a right pick or show answer
+  // reveals the move and marks the card.
+  paintBook(data, account) {
+    const q = data || reportBookQueue([]);
+    const cards = Array.isArray(q.cards) ? q.cards : [];
+    const el = this.el;
+    if (el.bookSamples) el.bookSamples.textContent = q.total ? q.label : 'your openings';
+    if (el.bookSummary) {
+      const next = cards.find((card) => card.status === 'scheduled');
+      el.bookSummary.textContent = q.total
+        ? (q.due ? `${q.due} due now` : (next ? `next ${next.dueLabel}` : '–'))
+        : '–';
+      el.bookSummary.title = q.detail;
+    }
+    if (!el.bookBoard) return;
+    this.bookCards = cards;
+    if (!cards.length) {
+      this.bookCurrent = null;
+      this.bookId = '';
+      this.bookShown = false;
+      this.bookSolved = false;
+      this.bookPick = '';
+      this.bookMisses = 0;
+      const key = `empty|${account || ''}`;
+      if (this.bookKey !== key) {
+        this.bookKey = key;
+        el.bookBoard.replaceChildren();
+        el.bookBoard.hidden = true;
+        if (el.bookOptions) {
+          el.bookOptions.replaceChildren();
+          el.bookOptions.hidden = true;
+        }
+        if (el.bookPrompt) el.bookPrompt.textContent = 'no questions yet';
+        if (el.bookMsg) {
+          el.bookMsg.textContent = 'finish a game with a stored opening line to build book checks';
+          el.bookMsg.className = 'retry-msg';
+        }
+        if (el.bookShow) el.bookShow.disabled = true;
+        if (el.bookNext) el.bookNext.disabled = true;
+      }
+      return;
+    }
+    let current = cards.find((card) => card.id === this.bookId) || null;
+    if (!current) {
+      current = cards.find((card) => card.status === 'due') || cards[0];
+      this.bookId = current.id;
+      this.bookShown = false;
+      this.bookSolved = false;
+      this.bookPick = '';
+      this.bookMisses = 0;
+    }
+    this.bookCurrent = current;
+    if (el.bookShow) el.bookShow.disabled = this.bookShown;
+    if (el.bookNext) el.bookNext.disabled = cards.length < 2 && this.bookShown;
+    const flipped = current.side === 'b';
+    const key = [current.id, current.box, current.due, flipped ? 'b' : 'w', this.bookShown ? 'shown' : 'ask', this.bookSolved ? 'solved' : 'shown', this.bookPick, this.bookMisses].join('|');
+    if (this.bookKey === key) return;
+    this.bookKey = key;
+    const answerFrom = current.answerUci.slice(0, 2);
+    const answerTo = current.answerUci.slice(2, 4);
+    const pick = current.options.find((option) => option.san === this.bookPick) || null;
+    const good = this.bookShown && (this.bookSolved || !this.bookPick) ? [answerFrom, answerTo] : [];
+    const bad = pick && !this.bookSolved ? [pick.uci.slice(0, 2), pick.uci.slice(2, 4)] : [];
+    this.#paintMiniBoard(el.bookBoard, current.fen, flipped, '', new Set(), good, bad, `Book check board: ${current.side === 'w' ? 'white' : 'black'} to move, move ${Math.max(1, Math.ceil(current.ply / 2))}`, false);
+    const move = moveNumberLabel(current.ply, current.side);
+    if (el.bookPrompt) {
+      el.bookPrompt.textContent = this.bookShown
+        ? `${this.bookSolved ? 'right! ' : 'your move was '}${current.answer}`
+        : `your move · ${move}${current.status === 'scheduled' ? ` · ${current.dueLabel}` : ''}`;
+    }
+    if (el.bookMsg) {
+      if (this.bookShown) {
+        el.bookMsg.textContent = `${this.bookSolved ? 'solved' : 'answer shown'} · ${current.opening} · ${current.games} game${current.games === 1 ? '' : 's'}`;
+        el.bookMsg.className = `retry-msg ${this.bookSolved ? 'good' : 'bad'}`;
+      } else if (this.bookPick) {
+        el.bookMsg.textContent = `wrong · try again (${this.bookMisses} wrong)`;
+        el.bookMsg.className = 'retry-msg bad';
+      } else {
+        el.bookMsg.textContent = 'pick your move';
+        el.bookMsg.className = 'retry-msg';
+      }
+    }
+    if (el.bookOptions) {
+      el.bookOptions.hidden = false;
+      const nodes = current.options.map((option) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'book-option';
+        btn.dataset.san = option.san;
+        btn.textContent = option.san;
+        btn.title = `Play ${option.san}`;
+        if (this.bookShown) {
+          btn.disabled = true;
+          if (option.san === current.answer) btn.classList.add('good');
+        } else if (option.san === this.bookPick) {
+          btn.classList.add('bad');
+        }
+        return btn;
+      });
+      el.bookOptions.replaceChildren(...nodes);
+    }
+  }
+
   // The small 8x8 board shared by the Retry, Threat check and Blunder check
   // cards: 64 cells with the filled piece glyphs, the selected square, the
   // legal targets as dots and the green / red answer squares. Only the Retry
@@ -1915,6 +2071,66 @@ class WraithPanel {
     this.safePick = '';
     this.safeKey = '';
     this.#safeRepaint();
+  }
+
+  #bookMark(id, action) {
+    const acct = this.lastView && this.lastView.account ? this.lastView.account : '';
+    const next = drillMark(readBookState(acct), id, action, Date.now());
+    saveBookState(acct, next);
+    this.bookKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #bookRepaint() {
+    this.bookKey = '';
+    this.render(Object.assign({}, this.lastView || {}, { reportHistory: (this.lastView && this.lastView.reportHistory) || [] }));
+  }
+
+  #bookPick(san) {
+    const p = this.bookCurrent;
+    if (!p || this.bookShown) return;
+    const option = p.options.find((row) => row.san === san);
+    if (!option) return;
+    this.bookPick = san;
+    if (san === p.answer) {
+      this.bookShown = true;
+      this.bookSolved = true;
+      this.bookMisses = 0;
+      this.bookKey = '';
+      this.#bookMark(p.id, 'done');
+      if (this.el.bookNext && !this.el.bookNext.disabled) this.el.bookNext.focus();
+      return;
+    }
+    this.bookMisses += 1;
+    this.bookKey = '';
+    this.#bookMark(p.id, 'again');
+    const next = this.el.bookOptions ? this.el.bookOptions.querySelector('.book-option:not([disabled]):not(.bad)') : null;
+    if (next) next.focus();
+  }
+
+  #bookShowAnswer() {
+    const p = this.bookCurrent;
+    if (!p || this.bookShown) return;
+    this.bookShown = true;
+    this.bookSolved = false;
+    this.bookPick = '';
+    this.bookKey = '';
+    this.#bookMark(p.id, 'again');
+    if (this.el.bookNext && !this.el.bookNext.disabled) this.el.bookNext.focus();
+  }
+
+  #bookNextQuestion() {
+    const cards = this.bookCards || [];
+    if (!cards.length) return;
+    const idx = cards.findIndex((card) => card.id === this.bookId);
+    const next = cards[(idx + 1) % cards.length];
+    this.bookId = next.id;
+    this.bookShown = false;
+    this.bookSolved = false;
+    this.bookPick = '';
+    this.bookMisses = 0;
+    this.bookKey = '';
+    this.#bookRepaint();
   }
 
   #retryMark(id, action) {
@@ -2257,6 +2473,12 @@ class WraithPanel {
     on(this.el.safeBlunder, 'click', () => this.#safeAnswer('blunder'));
     on(this.el.safeShow, 'click', () => this.#safeShowAnswer());
     on(this.el.safeNext, 'click', () => this.#safeNextQuestion());
+    on(this.el.bookShow, 'click', () => this.#bookShowAnswer());
+    on(this.el.bookNext, 'click', () => this.#bookNextQuestion());
+    on(this.el.bookOptions, 'click', (event) => {
+      const btn = event.target && event.target.closest ? event.target.closest('.book-option') : null;
+      if (btn && btn.dataset.san) this.#bookPick(btn.dataset.san);
+    });
     on(this.el.copyReviews, 'click', () => {
       if (this.handlers.copyReviews) this.handlers.copyReviews();
     });
@@ -3833,6 +4055,7 @@ class WraithPanel {
     this.paintThemes(history ? read('themes', () => reportMistakeThemes(filtered)) : null);
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
+    this.paintMoveBands(history ? read('moveBands', () => reportMoveBands(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
@@ -3840,6 +4063,7 @@ class WraithPanel {
     this.paintRetry(history ? reportRetryQueue(read('retryPuzzles', () => reportRetryPuzzles(filtered)), readRetryState(v.account), drillNow) : null, v.account);
     this.paintThreat(history ? reportThreatQueue(read('threatPuzzles', () => reportThreatPuzzles(filtered)), readThreatState(v.account), drillNow) : null, v.account);
     this.paintSafe(history ? reportSafeQueue(read('safePuzzles', () => reportSafePuzzles(filtered)), readSafeState(v.account), drillNow) : null, v.account);
+    this.paintBook(history ? reportBookQueue(read('bookPuzzles', () => reportBookPuzzles(filtered)), readBookState(v.account), drillNow) : null, v.account);
     this.paintBestGames(history ? read('bestGames', () => reportBestGames(filtered)) : null, opening);
     this.paintTimeControls(history ? read('timeControls', () => reportTimeControls(filtered)) : null);
     this.paintRecords(history ? read('records', () => reportRecords(filtered)) : null);

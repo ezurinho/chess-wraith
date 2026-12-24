@@ -1180,6 +1180,17 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .heat-row i{font:600 9.5px/1.45 var(--font-mono);font-style:normal;color:var(--dim-2)}
 .panel[data-theme="paper"] .tree-move:hover{background:var(--acc-dim)}
 
+/* 1.152: the book check move buttons. */
+.book-options{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.book-options[hidden]{display:none}
+.book-option{all:unset;box-sizing:border-box;flex:1 1 0;min-width:64px;min-height:32px;display:flex;align-items:center;justify-content:center;padding:5px 10px;border:1px solid var(--line-strong);border-radius:7px;background:var(--surface-2);color:var(--ink);font:600 12px/1.2 var(--font-mono);cursor:pointer;text-align:center}
+.book-option:not([disabled]):hover{border-color:var(--acc);color:var(--acc)}
+.book-option:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.book-option[disabled]{opacity:.55;cursor:default}
+.book-option.good{border-color:var(--acc);color:var(--acc);opacity:1}
+.book-option.bad{border-color:var(--ink-bad);color:var(--ink-bad);opacity:1}
+.panel[data-theme="paper"] .book-option.bad{border-color:var(--bad);color:var(--bad)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
