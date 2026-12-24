@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 104 files | 774 tests in 104 files (most of them boot the whole script) |
+| Tests | 106 files | 784 tests in 106 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1613,3 +1613,106 @@ already stored its ply.
   moves`, the worst band (`moves 1-10`) and one row per band with errors,
   cost and share (`Moves 1-10  3 err · -260 cp  60%`). With no flagged move
   the card says `from your reviews` and `no flagged moves yet`.
+
+## Book exit and tricky moves (2026-12-23)
+
+Read Out of Book, Chess Second, ChessAtlas, OpenBook Chess, RepertoireLab and
+the Chess.com Game Review help page before 1.153.0 (links in
+`docs/research/round-1.153.0.md`). Out of Book "checks every game against your
+preparation" and counts the games that stayed in book. Chess Second "walks
+each game through all your books and stops at the first move that isn't in
+them" and compares "your score when you stayed in book with your score when
+you left early". ChessAtlas "flags the first move where you deviated". The
+Chess.com help page lists the new `Tricky` label: "An OK move that is
+difficult to play against", added on 15 December 2026 for "good moves and
+inaccuracies that put the opponent in a hard spot". chess-wraith had the
+offline book and the stored lines, but no read of where games leave the book
+or what leaving costs, and no tricky read, while the move log already kept
+the opponent blunder loss on our next entry.
+
+1.153.0 adds:
+
+- `reportBookExit(list)` in `src/62-report.js`: walks every stored line
+  through `openingTrack`; plies in book are the line length when the line
+  stayed in book, else `leftAt - 1`. Deep games (six or more plies in book)
+  are compared with early exits (left before six plies in book); a short game
+  that stayed in book stays out of both buckets. The read also names the
+  average exit ply, the earliest exit, the last exit (opening, ply, move and
+  the book moves from `openingBookNext`) and one row per opening with exits
+  (left count, average exit ply, score in the games that left), capped at
+  five rows.
+- The **Book exit** card in Stats, right after Opening tree: `N games`,
+  `avg X plies in book`, rows `Stayed 6+ plies`, `Left early`, `Average exit`
+  and `Last exit`, then the exit rows (`Sicilian, Najdorf Variation  1 left ·
+  ply 11  50%`).
+- `trickyMoves(log)` in `src/20-utils.js`: our move with quality clean, good
+  or inaccuracy followed by an entry whose `oppLoss` is 100 cp or more. It
+  returns the count and the best trap (largest opponent loss, tie to the
+  earlier ply).
+- `gameReview` stores `tricky: { count, best }`; `moveLogSummary` returns
+  `tricky`; `readReview` keeps a valid tricky read and drops junk;
+  `reportTricky(list)` adds up the reviews: games, games with a trap, tricky
+  moves and the best trap (largest opponent loss, tie to the newer game).
+- The Moves card summary adds `· N tricky` when a good move tricked the
+  opponent, and the title explains the word.
+- The **Tricky moves** card in Stats, right after Move number: `N reviewed`,
+  `N tricky · M games`, rows `Tricky moves`, `Games with a trap` (`M of K`)
+  and `Best trap` (`4. Qh5 · -320 cp`).
+
+## UI pass: Simple is truly simple (2026-12-23)
+
+Read the design skills before the pass: `ui-ux-pro-max`, `frontend-design`,
+`anti-slop-ui`, `impeccable`, `better-interface`, `better-ui`, `better-layout`,
+`better-typography`, `better-colors`, `better-motion`, `baseline-ui`,
+`critique-ui-screen` and `polish`. The rules that shaped this round: one
+primary action per view, a readable type floor (labels 11 px or more, body
+12 px or more), tap targets of 24 px or more, visible 2 px focus rings, no
+color-only meaning, empty states with one clear next action, no gradients or
+shadows, and a Simple mode that really is simple.
+
+What the audit found in the 1.152.0 panel:
+
+- Simple mode still showed a one-item tab rail (a dead control), the AFK chip,
+  the two-line log dock and the copy row under the Lines card.
+- The verdict read `White` in the header and `clearly better` under the bar,
+  so the sentence needed a second look to know who was better.
+- Many labels sat at 8-10 px (card sub-lines, chart axes, chips, footer,
+  opening rows, drill meta, heat rows) and the switches were 40 x 22 px.
+- The Stats view has more than thirty cards in one scroll with no way to jump
+  to a group.
+- Empty states said `waiting for a board…` and `–` instead of naming the next
+  action, and three row labels read `Looks like`, `Rival loss` and `Saves from
+  lost`.
+
+1.153.0 adds:
+
+- Simple mode hides the tab rail, the AFK chip, the log dock and the Lines
+  copy row (`.panel[data-mode="simple"] .tabs`, `.chip.afk`, `.history`,
+  `.v-live .card-actions`). It keeps the move strip, the verdict, the eval and
+  best move hero, the Lines card with confidence and chances, AUTO, LEGIT and
+  the clock.
+- The verdict is one plain sentence: `White is a little better`, `White is
+  clearly better`, `Black is winning`, `White mates in 3` or `Level position`.
+  The side word and the score stay in the header.
+- A type floor on every screen: card titles 12 px, card sub-lines 11 px, body
+  rows 12.5 px, verdict side 23 px, verdict bar 16 px, hero numbers 36 px and
+  26 px, chips 28 px high, text buttons 30 px, tabs 12 px, switches 42 x 24 px,
+  number inputs 32 px, theme swatches 30 px, action buttons 32 px, the Next
+  study button 36 px and the jump pills 28 px. The narrow 440 px and 380 px
+  blocks keep their pinned sizes.
+- A **Stats jump row** under the view head: `Form`, `Openings`, `Mistakes`,
+  `Drills` and `Records`. A click scrolls that card to the top of the view
+  (`jumpStats(name)` in `src/82-panel.js`); an unknown name does nothing.
+- Empty states with one next action: the Lines card says `Open a game to see
+  the best moves.` (or `thinking…`), the Stats record says `no games yet ·
+  play one game` (or `no games match` when a filter is empty).
+- Plain copy: `Plays like` with a plain number, `Rival loss / move`, `Saved
+  from lost`, the Tune view head says `changes save as you go`, and the Play
+  while hidden switch starts checked because it is on by default.
+- `tests/unit/round154.test.js` (5 tests) and the round 154 browser check
+  cover the Simple rules, the verdict sentences, the jump row, the empty
+  states, the copy, the type floor, the flat tokens and the 360 px fit, and
+  refresh the renders `ui-simple-1440x900.png`, `ui-simple-390x844.png`,
+  `ui-stats-390x844.png`, `ui-advanced-live-1440x900.png`,
+  `ui-tune-1440x900.png`, `ui-info-1440x900.png` and
+  `ui-stats-1440x900.png`.

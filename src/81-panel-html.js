@@ -76,7 +76,7 @@ const PANEL_HTML = `
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Lines</span><span class="card-s live" data-el="engineTag">waiting</span><span class="card-age" data-el="depth">–</span></div>
-          <div class="lines" data-el="lines"><div class="empty">waiting for a board…</div></div>
+          <div class="lines" data-el="lines"><div class="empty">Open a game to see the best moves.</div></div>
           <div class="conf" data-el="confidence" data-state="empty" role="status" aria-live="polite">confidence · waiting for a second line</div>
           <div class="wdl" data-el="wdl" data-state="empty" role="status" aria-live="polite">chances · waiting for the engine</div>
           <div class="card-actions">
@@ -90,7 +90,7 @@ const PANEL_HTML = `
             <div class="mlacc-row"><span>accuracy · you</span><b data-el="accYou">–</b></div>
             <div class="mlacc-row"><span>accuracy · rival</span><b data-el="accOpp">–</b></div>
           </div>
-          <div class="mlsum" data-el="moveLogSummary" data-state="empty" role="status" aria-live="polite" title="clean 10 cp or less, good 11 to 25, inaccuracy 26 to 50, mistake 51 to 100, blunder over 100. The worst move is the one that lost the most.">no graded move yet</div>
+          <div class="mlsum" data-el="moveLogSummary" data-state="empty" role="status" aria-live="polite" title="clean 10 cp or less, good 11 to 25, inaccuracy 26 to 50, mistake 51 to 100, blunder over 100. Tricky: a good move that the opponent answered with a blunder. The worst move is the one that lost the most.">no graded move yet</div>
           <div class="movelog" data-el="moveLog" role="list" aria-label="Your graded moves in this game"></div>
           <div class="card-actions">
             <button class="act" type="button" data-el="copyAnnotated" title="Copy the game as PGN with the centipawns and mark of every graded move">copy annotated PGN</button>
@@ -153,7 +153,7 @@ const PANEL_HTML = `
         </div>
       </div>
       <div class="view v-tune">
-        <div class="view-head"><span>Tune</span><b>legit · engine · panel</b></div>
+        <div class="view-head"><span>Tune</span><b>changes save as you go</b></div>
         <div class="card">
           <div class="card-h"><span class="card-t">Engine</span><span class="card-s">local, no server</span></div>
           <div class="set"><span class="set-lbl">Target Elo<i>0 = your own rating</i></span><span class="set-val"><input class="num" type="number" data-el="elo" min="0" max="3190" step="10"></span></div>
@@ -183,7 +183,7 @@ const PANEL_HTML = `
           <div class="set"><span class="set-lbl">AUTO<i>always on; Stop pauses this tab only</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Next game<i>automatic when a game ends</i></span><span class="set-val"><span class="set-on">ON</span></span></div>
           <div class="set"><span class="set-lbl">Keep-alive<i>near-silent audio, starts on the first click</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="afkKeepAlive" aria-checked="false" aria-label="Keep alive"></button></span></div>
-          <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="false" aria-label="Play while hidden"></button></span></div>
+          <div class="set"><span class="set-lbl">Play while hidden<i>on by default; Chrome may freeze tabs</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="playHidden" aria-checked="true" aria-label="Play while hidden"></button></span></div>
           <div class="set"><span class="set-lbl">Auto-save PGN<i>every finished game is saved in this browser</i></span><span class="set-val"><button class="sw" type="button" role="switch" data-toggle="autoSavePgn" aria-checked="true" aria-label="Auto-save PGN"></button></span></div>
           <div class="mlsum" data-el="fullAuto" data-state="playing" role="status" aria-live="polite">full auto · next game armed</div>
         </div>
@@ -302,6 +302,13 @@ const PANEL_HTML = `
       </div>
       <div class="view v-stats">
         <div class="view-head"><span>Stats</span><b>last 20 games</b></div>
+        <nav class="stats-nav" data-el="statsNav" aria-label="Jump to a stats group">
+          <button class="stats-jump" type="button" data-jump="form">Form</button>
+          <button class="stats-jump" type="button" data-jump="openings">Openings</button>
+          <button class="stats-jump" type="button" data-jump="mistakes">Mistakes</button>
+          <button class="stats-jump" type="button" data-jump="drills">Drills</button>
+          <button class="stats-jump" type="button" data-jump="records">Records</button>
+        </nav>
         <div class="stats-sum" role="group" aria-label="Stats summary">
           <div><b data-el="statsScore">–</b><span>score</span></div>
           <div><b data-el="statsAcpl">–</b><span>loss / move</span></div>
@@ -335,8 +342,8 @@ const PANEL_HTML = `
           <div class="chart-cap hour-cap"><span>score by time window</span><span>local</span></div>
           <div class="hour-strip" data-el="hourStrip" role="img" aria-label="No games yet"></div>
           <div class="rows">
-            <div class="row"><span>Rival loss</span><b data-el="statsOpp">–</b></div>
-            <div class="row"><span>Looks like</span><b data-el="statsPerf">–</b></div>
+            <div class="row"><span>Rival loss / move</span><b data-el="statsOpp">–</b></div>
+            <div class="row"><span>Plays like</span><b data-el="statsPerf">–</b></div>
             <div class="row"><span>Best game</span><b data-el="statsBest">–</b></div>
             <div class="row"><span>Blunders</span><b data-el="statsBlunders">–</b></div>
             <div class="row"><span>Costly pattern</span><b data-el="statsPattern">–</b></div>
@@ -350,7 +357,7 @@ const PANEL_HTML = `
             <div class="row"><span>Best hour</span><b data-el="statsHour">–</b></div>
             <div class="row"><span>Worst hour</span><b data-el="statsWorstHour">–</b></div>
             <div class="row"><span>After a loss</span><b data-el="statsAfterLoss">–</b></div>
-            <div class="row"><span>Saves from lost</span><b data-el="statsBehind">–</b></div>
+            <div class="row"><span>Saved from lost</span><b data-el="statsBehind">–</b></div>
             <div class="row"><span>Vs higher rated</span><b data-el="statsStronger">–</b></div>
             <div class="row"><span>Rated gap</span><b data-el="statsGap">–</b></div>
             <div class="row"><span>Move avg</span><b data-el="statsMove">–</b></div>
@@ -521,6 +528,15 @@ const PANEL_HTML = `
           <div class="heat-list" data-el="bandRows" aria-label="No flagged moves yet"></div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Tricky moves</span><span class="card-s" data-el="trickySamples">from your reviews</span></div>
+          <div class="spread-cap"><span>moves that tricked the opponent</span><b data-el="trickySummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Tricky moves</span><b data-el="trickyMoves">–</b></div>
+            <div class="row"><span>Games with a trap</span><b data-el="trickyGames">–</b></div>
+            <div class="row"><span>Best trap</span><b data-el="trickyBest">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Study plan</span><span class="card-s" data-el="planSamples">from your games</span></div>
           <div class="spread-cap"><span>next actions</span><b data-el="planSummary">–</b></div>
           <div class="plan-list" data-el="studyPlan" aria-label="No study plan yet"></div>
@@ -653,6 +669,17 @@ const PANEL_HTML = `
             <span class="tree-hint">click a move to walk the tree</span>
           </div>
           <div class="tree-moves" data-el="treeMoves" aria-label="No opening lines yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Book exit</span><span class="card-s" data-el="exitSamples">no lines yet</span></div>
+          <div class="spread-cap"><span>where you leave the book</span><b data-el="exitSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Stayed 6+ plies</span><b data-el="exitDeep">–</b></div>
+            <div class="row"><span>Left early</span><b data-el="exitEarly">–</b></div>
+            <div class="row"><span>Average exit</span><b data-el="exitAvg">–</b></div>
+            <div class="row"><span>Last exit</span><b data-el="exitLast">–</b></div>
+          </div>
+          <div class="heat-list" data-el="exitRows" aria-label="No book exits yet"></div>
         </div>
       </div>
     </div>

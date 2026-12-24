@@ -109,7 +109,7 @@ async function launch() {
   if (!binary) return { missing: true };
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'chess-wraith-chrome-'));
-  const child = spawn(binary, buildArgs(profile), { stdio: 'ignore', detached: true });
+  const child = spawn(binary, buildArgs(profile), { stdio: 'ignore', detached: true, windowsHide: true });
   const portFile = path.join(profile, 'DevToolsActivePort');
   const until = Date.now() + READY_MS;
 
