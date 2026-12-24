@@ -6965,6 +6965,530 @@ check('round 152: the Book check and Move number cards drill your own opening mo
   await page.resetViewport();
 });
 
+check('round 153: the Tricky moves and Book exit cards read traps and book exits', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const seed = `[
+    { result: 'loss', color: 'white', opening: 'a3', at: ${AT_A}, myAcpl: 90, blunders: 2, line: ['a3', 'e5'], review: { errors: 1, accuracy: 60, tricky: { count: 0, best: null } } },
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 50, blunders: 0, line: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'], review: { errors: 1, accuracy: 80, tricky: { count: 2, best: { ply: 7, side: 'w', san: 'Qh5', oppLoss: 320 } } } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 70, blunders: 1, line: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6'], review: { errors: 1, accuracy: 70, tricky: { count: 1, best: { ply: 3, side: 'w', san: 'Nf3', oppLoss: 150 } } } },
+    { result: 'draw', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 60, blunders: 0, line: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3'], review: { errors: 1, accuracy: 70, tricky: { count: 0, best: null } } }
+  ]`;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const exitRows = [...el.exitRows.querySelectorAll('.exit-row')];
+    const card = el.trickySamples.closest('.card');
+    const views = el.trickySamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return {
+      trickySamples: el.trickySamples.textContent,
+      trickySummary: el.trickySummary.textContent,
+      trickyTitle: el.trickySummary.title,
+      trickyMoves: el.trickyMoves.textContent,
+      trickyGames: el.trickyGames.textContent,
+      trickyBest: el.trickyBest.textContent,
+      trickyBestTitle: el.trickyBest.title,
+      exitSamples: el.exitSamples.textContent,
+      exitSummary: el.exitSummary.textContent,
+      exitTitle: el.exitSummary.title,
+      exitDeep: el.exitDeep.textContent,
+      exitEarly: el.exitEarly.textContent,
+      exitAvg: el.exitAvg.textContent,
+      exitAvgTitle: el.exitAvg.title,
+      exitLast: el.exitLast.textContent,
+      exitLastTitle: el.exitLast.title,
+      exitRows: exitRows.map((row) => [...row.children].map((node) => node.textContent)),
+      exitAria: el.exitRows.getAttribute('aria-label')
+    };
+  })()`);
+  assert.equal(first.trickySamples, '4 reviewed');
+  assert.equal(first.trickySummary, '3 tricky · 2 games');
+  assert.equal(first.trickyTitle, 'You tricked the opponent 3 times in 2 of 4 reviewed games.');
+  assert.equal(first.trickyMoves, '3');
+  assert.equal(first.trickyGames, '2 of 4');
+  assert.equal(first.trickyBest, '4. Qh5 · -320 cp');
+  assert.equal(first.trickyBestTitle, 'Best trap: 4. Qh5 in e4, the opponent lost 320 centipawns.');
+  assert.equal(first.exitSamples, '4 games');
+  assert.equal(first.exitSummary, 'avg 5.5 plies in book');
+  assert.equal(first.exitTitle, 'Stayed 6+ plies in book: 3 games (50% score). Left early: 1 game (0% score). Earliest exit: a3 at ply 1.');
+  assert.equal(first.exitDeep, '3 games · 50%');
+  assert.equal(first.exitEarly, '1 game · 0%');
+  assert.equal(first.exitAvg, 'ply 6');
+  assert.equal(first.exitAvgTitle, 'Average ply where the line left the book across 3 games.');
+  assert.equal(first.exitLast, 'Sicilian, Najdorf Variation · 6. Be3');
+  assert.equal(first.exitLastTitle, 'Last exit: left the book at ply 11 with Be3. No book move here.');
+  assert.deepEqual(first.exitRows, [
+    ['a3', '1 left · ply 1', '0%'],
+    ['Italian Game, Giuoco Piano', '1 left · ply 7', '0%'],
+    ['Sicilian, Najdorf Variation', '1 left · ply 11', '50%']
+  ]);
+  assert.equal(first.exitAria, 'Book exits by opening: a3 left 1 time at ply 1; Italian Game, Giuoco Piano left 1 time at ply 7; Sicilian, Najdorf Variation left 1 time at ply 11.');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'tricky-1440x900.png'));
+  }
+
+  const second = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const card = el.exitSamples.closest('.card');
+    const views = el.exitSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    ChessWraith.state.moveLog = [
+      { ply: 1, side: 'w', san: 'e4', loss: 4 },
+      { ply: 3, side: 'w', san: 'Nf3', loss: 20, oppLoss: 150 },
+      { ply: 5, side: 'w', san: 'Ng5', loss: 180 }
+    ];
+    ChessWraith.refresh();
+    return {
+      summary: el.moveLogSummary.textContent,
+      aria: el.moveLogSummary.getAttribute('aria-label')
+    };
+  })()`);
+  assert.equal(second.summary, '1 clean · 1 good · 1 blunder · 1 tricky · worst 3. Ng5 · 180 cp');
+  assert.equal(second.aria, 'Game quality: 1 clean, 1 good, 1 blunder, 1 tricky. Worst move 3. Ng5 lost 180 centipawns.');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'exit-1440x900.png'));
+  }
+
+  const filtered = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const empty = {
+      trickySamples: el.trickySamples.textContent,
+      trickySummary: el.trickySummary.textContent,
+      trickyMoves: el.trickyMoves.textContent,
+      trickyGames: el.trickyGames.textContent,
+      trickyBest: el.trickyBest.textContent,
+      exitSamples: el.exitSamples.textContent,
+      exitSummary: el.exitSummary.textContent,
+      exitDeep: el.exitDeep.textContent,
+      exitEarly: el.exitEarly.textContent,
+      exitAvg: el.exitAvg.textContent,
+      exitLast: el.exitLast.textContent,
+      exitEmpty: el.exitRows.querySelector('.empty').textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.refresh();
+    const back = {
+      trickySummary: el.trickySummary.textContent,
+      exitSummary: el.exitSummary.textContent,
+      exitRows: el.exitRows.querySelectorAll('.exit-row').length
+    };
+    return { empty, back };
+  })()`);
+  assert.equal(filtered.empty.trickySamples, 'from your reviews');
+  assert.equal(filtered.empty.trickySummary, '–');
+  assert.equal(filtered.empty.trickyMoves, '–');
+  assert.equal(filtered.empty.trickyGames, '–');
+  assert.equal(filtered.empty.trickyBest, '–');
+  assert.equal(filtered.empty.exitSamples, 'no lines yet');
+  assert.equal(filtered.empty.exitSummary, '–');
+  assert.equal(filtered.empty.exitDeep, '–');
+  assert.equal(filtered.empty.exitEarly, '–');
+  assert.equal(filtered.empty.exitAvg, '–');
+  assert.equal(filtered.empty.exitLast, '–');
+  assert.equal(filtered.empty.exitEmpty, 'no book exits yet');
+  assert.equal(filtered.back.trickySummary, '3 tricky · 2 games');
+  assert.equal(filtered.back.exitSummary, 'avg 5.5 plies in book');
+  assert.equal(filtered.back.exitRows, 3);
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.trickySamples.closest('.card');
+      const views = el.trickySamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'tricky-1920x1080.png'));
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.exitSamples.closest('.card');
+      const views = el.exitSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'exit-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.exitSamples.closest('.views');
+    const exitRows = [...el.exitRows.querySelectorAll('.exit-row')];
+    const trickyRows = [...el.trickySamples.closest('.card').querySelectorAll('.row')];
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      exitRows: exitRows.length,
+      exitInside: exitRows.every(inside),
+      exitFits: exitRows.every(fits),
+      trickyInside: trickyRows.every(inside),
+      trickyFits: trickyRows.every(fits),
+      exitLastFits: fits(el.exitLast),
+      trickyBestFits: fits(el.trickyBest),
+      trickySummary: el.trickySummary.textContent,
+      exitSummary: el.exitSummary.textContent,
+      exitLast: el.exitLast.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.exitRows, 3);
+  assert.equal(narrow.exitInside, true, 'the book exit rows stay inside the panel');
+  assert.equal(narrow.exitFits, true, 'the book exit rows fit 328 px');
+  assert.equal(narrow.trickyInside, true, 'the tricky rows stay inside the panel');
+  assert.equal(narrow.trickyFits, true, 'the tricky rows fit 328 px');
+  assert.equal(narrow.exitLastFits, true, 'the last exit fits 328 px');
+  assert.equal(narrow.trickyBestFits, true, 'the best trap fits 328 px');
+  assert.equal(narrow.trickySummary, '3 tricky · 2 games');
+  assert.equal(narrow.exitSummary, 'avg 5.5 plies in book');
+  assert.equal(narrow.exitLast, 'Sicilian, Najdorf Variation · 6. Be3');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
+check('round 154: simple mode is calm, the verdict is a sentence and the stats jump row scrolls', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const simple = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = true;
+    ChessWraith.state.thinking = false;
+    p.render({
+      analysis: {
+        depth: 18,
+        lines: [
+          { evalText: '+1.40', bestSan: 'Nf3', bestUci: 'g1f3', depth: 18, sanLine: 'Nf3 d5 c4' },
+          { evalText: '+0.60', bestSan: 'd4', bestUci: 'd2d4', depth: 18, sanLine: 'd4 d5 c4' }
+        ]
+      },
+      ply: 5, autoPlay: true, status: 'idle', warn: '', turn: 'w', myTurn: true, turnCertain: true, clock: 300,
+      explain: 'develops the knight to f3',
+      events: [{ at: Date.now(), text: 'resumed: 1 games, 0 min' }]
+    });
+    const vis = (el) => getComputedStyle(el).display !== 'none';
+    const views = p.el.verdict.closest('.views');
+    const panel = p.panel.getBoundingClientRect();
+    return {
+      mode: p.panel.dataset.mode,
+      rail: vis(p.el.rail),
+      history: vis(p.el.history),
+      afk: vis(p.el.afk),
+      legit: vis(p.el.styleChip),
+      actions: vis(p.el.copyFen.closest('.card-actions')),
+      verdict: vis(p.el.verdict),
+      lines: vis(p.el.lines),
+      verdictSide: p.el.verdictSide.textContent,
+      verdictText: p.el.verdictText.textContent,
+      verdictCp: p.el.verdictCp.textContent,
+      evalText: p.el.eval.textContent,
+      best: p.el.best.textContent,
+      lineCount: p.el.lines.querySelectorAll('.line').length,
+      moveState: p.el.moveState.textContent,
+      moveDetail: p.el.moveDetail.textContent,
+      overflow: views.scrollWidth - views.clientWidth,
+      panelHeight: Math.round(panel.height),
+      panelRight: panel.right,
+      vw: window.innerWidth
+    };
+  })()`);
+  assert.equal(simple.mode, 'simple');
+  assert.equal(simple.rail, false, 'the single live tab rail is hidden in simple');
+  assert.equal(simple.history, false, 'the log dock is hidden in simple');
+  assert.equal(simple.afk, false, 'the AFK chip is hidden in simple');
+  assert.equal(simple.legit, true, 'the LEGIT badge stays');
+  assert.equal(simple.actions, false, 'the copy row is hidden in simple');
+  assert.equal(simple.verdict, true);
+  assert.equal(simple.lines, true);
+  assert.equal(simple.verdictSide, 'White');
+  assert.equal(simple.verdictText, 'White is clearly better');
+  assert.equal(simple.verdictCp, '+1.40');
+  assert.equal(simple.evalText, '+1.40');
+  assert.equal(simple.best, 'Nf3');
+  assert.equal(simple.lineCount, 2);
+  assert.equal(simple.moveState, 'your move');
+  assert.equal(simple.moveDetail, 'move 3 · 300s left');
+  assert.ok(simple.overflow <= 1, `no simple overflow: ${simple.overflow}`);
+  assert.ok(simple.panelRight <= simple.vw, 'the panel fits the screen');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'ui-simple-1440x900.png'));
+  }
+
+  const advanced = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.render({
+      analysis: {
+        depth: 18,
+        lines: [
+          { evalText: '+1.40', bestSan: 'Nf3', bestUci: 'g1f3', depth: 18, sanLine: 'Nf3 d5 c4' },
+          { evalText: '+0.60', bestSan: 'd4', bestUci: 'd2d4', depth: 18, sanLine: 'd4 d5 c4' }
+        ]
+      },
+      ply: 5, autoPlay: true, status: 'idle', warn: '', turn: 'w', myTurn: true, turnCertain: true, clock: 300,
+      explain: 'develops the knight to f3',
+      events: [{ at: Date.now(), text: 'resumed: 1 games, 0 min' }]
+    });
+    const vis = (el) => getComputedStyle(el).display !== 'none';
+    const views = p.el.verdict.closest('.views');
+    return {
+      mode: p.panel.dataset.mode,
+      rail: vis(p.el.rail),
+      history: vis(p.el.history),
+      afk: vis(p.el.afk),
+      actions: vis(p.el.copyFen.closest('.card-actions')),
+      verdictText: p.el.verdictText.textContent,
+      overflow: views.scrollWidth - views.clientWidth,
+      panelHeight: Math.round(p.panel.getBoundingClientRect().height)
+    };
+  })()`);
+  assert.equal(advanced.mode, 'advanced');
+  assert.equal(advanced.rail, true, 'the rail is back in advanced');
+  assert.equal(advanced.history, true, 'the log dock is back in advanced');
+  assert.equal(advanced.afk, true, 'the AFK chip is back in advanced');
+  assert.equal(advanced.actions, true, 'the copy row is back in advanced');
+  assert.equal(advanced.verdictText, 'White is clearly better');
+  assert.ok(advanced.overflow <= 1, `no advanced overflow: ${advanced.overflow}`);
+  assert.ok(advanced.panelHeight > simple.panelHeight, 'simple is shorter than advanced');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'ui-advanced-live-1440x900.png'));
+  }
+
+  for (const [tab, name] of [['tune', 'ui-tune-1440x900.png'], ['info', 'ui-info-1440x900.png']]) {
+    const fit = await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      p.setTab(${JSON.stringify(tab)}, false);
+      const views = p.el.verdict.closest('.views');
+      views.scrollTop = 0;
+      return { overflow: views.scrollWidth - views.clientWidth, tab: p.panel.dataset.tab };
+    })()`);
+    assert.equal(fit.tab, tab);
+    assert.ok(fit.overflow <= 1, `no ${tab} overflow: ${fit.overflow}`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', name));
+    }
+  }
+
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const seed = `[
+    { result: 'loss', color: 'white', opening: 'a3', at: ${AT_A}, myAcpl: 90, blunders: 2, line: ['a3', 'e5'], review: { errors: 1, accuracy: 60 } },
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 50, blunders: 0, line: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'], review: { errors: 1, accuracy: 80 } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 70, blunders: 1, line: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6'], review: { errors: 1, accuracy: 70 } },
+    { result: 'draw', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 60, blunders: 0, line: ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3'], review: { errors: 1, accuracy: 70 } }
+  ]`;
+  const stats = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const views = el.chart.closest('.views');
+    const nav = el.statsNav;
+    const buttons = [...nav.querySelectorAll('[data-jump]')];
+    const targets = {
+      form: el.chart,
+      openings: el.statsOpenings,
+      mistakes: el.mistakeFeed,
+      drills: el.drillList,
+      records: el.recSummary
+    };
+    const jumps = [];
+    for (const btn of buttons) {
+      views.scrollTop = 0;
+      btn.click();
+      const card = targets[btn.dataset.jump].closest('.card');
+      const gap = Math.round(card.getBoundingClientRect().top - views.getBoundingClientRect().top);
+      jumps.push({ name: btn.dataset.jump, gap, scroll: Math.round(views.scrollTop) });
+    }
+    views.scrollTop = 0;
+    const navBox = nav.getBoundingClientRect();
+    const panelBox = p.panel.getBoundingClientRect();
+    return {
+      labels: buttons.map((btn) => btn.textContent),
+      jumps,
+      navInside: navBox.left >= panelBox.left - 0.5 && navBox.right <= panelBox.right + 0.5,
+      navOverflow: nav.scrollWidth - nav.clientWidth,
+      record: el.statsRecord.textContent,
+      perf: el.statsPerf.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.deepEqual(stats.labels, ['Form', 'Openings', 'Mistakes', 'Drills', 'Records']);
+  for (const jump of stats.jumps) {
+    assert.ok(jump.gap >= -2 && jump.gap <= 12, `jump ${jump.name} lands near the top: ${jump.gap}`);
+  }
+  assert.ok(stats.jumps.find((j) => j.name === 'records').scroll > 0, 'the records jump scrolls down');
+  assert.equal(stats.navInside, true, 'the jump row stays inside the panel');
+  assert.ok(stats.navOverflow <= 1, `the jump row fits: ${stats.navOverflow}`);
+  assert.equal(stats.record, '1W · 2L · 1D · 25%');
+  assert.equal(stats.perf, '–');
+  assert.ok(stats.overflow <= 1, `no stats overflow: ${stats.overflow}`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'ui-stats-1440x900.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrowSimple = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('simple', false);
+    p.setTab('live', false);
+    ChessWraith.state.autoPlay = true;
+    ChessWraith.state.thinking = false;
+    p.render({
+      analysis: { depth: 18, lines: [{ evalText: '+1.40', bestSan: 'Nf3', bestUci: 'g1f3', depth: 18, sanLine: 'Nf3 d5 c4' }] },
+      ply: 5, autoPlay: true, status: 'idle', warn: '', turn: 'w', myTurn: true, turnCertain: true, clock: 300
+    });
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.verdict.closest('.views');
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    const verdictText = el.verdictText.getBoundingClientRect();
+    return {
+      vw: window.innerWidth,
+      panelWidth: Math.round(panel.width),
+      overflow: views.scrollWidth - views.clientWidth,
+      verdictText: el.verdictText.textContent,
+      verdictInside: inside(el.verdictText),
+      verdictFits: fits(el.verdictText),
+      verdictHeight: Math.round(verdictText.height),
+      evalInside: inside(el.eval),
+      bestInside: inside(el.best),
+      linesInside: inside(el.lines),
+      mode: p.panel.dataset.mode
+    };
+  })()`);
+  assert.equal(narrowSimple.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrowSimple.panelWidth, 328, 'the panel keeps the seeded width');
+  assert.equal(narrowSimple.mode, 'simple');
+  assert.equal(narrowSimple.verdictText, 'White is clearly better');
+  assert.equal(narrowSimple.verdictInside, true, 'the verdict sentence stays inside the panel');
+  assert.equal(narrowSimple.verdictFits, true, 'the verdict sentence fits 328 px');
+  assert.ok(narrowSimple.verdictHeight <= 40, `the verdict sentence stays on one line: ${narrowSimple.verdictHeight}`);
+  assert.equal(narrowSimple.evalInside, true, 'the eval stays inside the panel');
+  assert.equal(narrowSimple.bestInside, true, 'the best move stays inside the panel');
+  assert.equal(narrowSimple.linesInside, true, 'the lines stay inside the panel');
+  assert.ok(narrowSimple.overflow <= 1, `no simple overflow at 360: ${narrowSimple.overflow}`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'ui-simple-390x844.png'));
+  }
+
+  const narrowStats = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.verdict.closest('.views');
+    const nav = el.statsNav;
+    const navBox = nav.getBoundingClientRect();
+    return {
+      navInside: navBox.left >= panel.left - 0.5 && navBox.right <= panel.right + 0.5,
+      navOverflow: nav.scrollWidth - nav.clientWidth,
+      navHeight: Math.round(navBox.height),
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrowStats.navInside, true, 'the jump row stays inside the 328 px panel');
+  assert.ok(narrowStats.navOverflow <= 1, `the jump row fits 328 px: ${narrowStats.navOverflow}`);
+  assert.ok(narrowStats.overflow <= 1, `no stats overflow at 360: ${narrowStats.overflow}`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'ui-stats-390x844.png'));
+  }
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

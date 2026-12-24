@@ -832,6 +832,23 @@ function readReview(value) {
       punish = { chances: chances ?? 0, punished: punished ?? 0, gaveBack: gaveBack ?? 0 };
     }
   }
+  // Tricky moves from storage: the count and the best trap. A review stored
+  // before this read existed stays null, never "no tricky move".
+  let tricky = null;
+  if (value.tricky && typeof value.tricky === 'object' && !Array.isArray(value.tricky)) {
+    const count = reportCount(value.tricky.count);
+    if (count !== null) {
+      const source = value.tricky.best && typeof value.tricky.best === 'object' && !Array.isArray(value.tricky.best) ? value.tricky.best : null;
+      const oppLoss = source ? reportCount(source.oppLoss) : null;
+      const san = source ? reportLabel(source.san, '', 12) : '';
+      tricky = {
+        count,
+        best: oppLoss !== null && san
+          ? { ply: reportPositive(source.ply, 0), side: source.side === 'b' ? 'b' : 'w', san, oppLoss }
+          : null
+      };
+    }
+  }
   const errors = errorsCount !== null
     ? errorsCount
     : (inaccuracy || 0) + (mistake || 0) + (blunder || 0);
@@ -856,7 +873,8 @@ function readReview(value) {
     pattern,
     castle,
     endgame,
-    punish
+    punish,
+    tricky
   };
 }
 
@@ -1963,6 +1981,49 @@ function reportMates(list) {
     ? `From stored reasons: you missed ${missed} mate${missed === 1 ? '' : 's'} and allowed ${allowed} mate${allowed === 1 ? '' : 's'} in 1 in ${games} reviewed game${games === 1 ? '' : 's'}.`
     : 'A flagged move with a mate reason shows up here.';
   return { games, missed, allowed, mateInOne, total, label, detail };
+}
+
+// Tricky moves: our good move (clean, good or inaccuracy) that the opponent
+// answered with a blunder. The review keeps the count and the best trap of
+// every game; a review stored before this read existed is not a sample. The
+// best trap is the one where the opponent lost the most; a tie goes to the
+// newer game.
+function reportTricky(list) {
+  let games = 0;
+  let withTrap = 0;
+  let moves = 0;
+  let best = null;
+  let bestAt = 0;
+  for (const item of reportGames(list)) {
+    const t = item.review && item.review.tricky;
+    if (!t || typeof t !== 'object') continue;
+    const count = reportCount(t.count);
+    if (count === null) continue;
+    games += 1;
+    moves += count;
+    if (count > 0) withTrap += 1;
+    const b = t.best;
+    if (!b || typeof b !== 'object') continue;
+    const oppLoss = reportCount(b.oppLoss);
+    const san = reportLabel(b.san, '', 12);
+    if (oppLoss === null || !san) continue;
+    const at = reportPositive(item.at, 0);
+    if (!best || oppLoss > best.oppLoss || (oppLoss === best.oppLoss && at > bestAt)) {
+      best = {
+        ply: reportPositive(b.ply, 0),
+        side: b.side === 'b' ? 'b' : 'w',
+        san,
+        oppLoss,
+        opening: reportLabel(item.opening, 'unknown', 24)
+      };
+      bestAt = at;
+    }
+  }
+  const label = moves ? `${moves} tricky · ${withTrap} game${withTrap === 1 ? '' : 's'}` : 'no tricky move yet';
+  const detail = moves
+    ? `You tricked the opponent ${moves} time${moves === 1 ? '' : 's'} in ${withTrap} of ${games} reviewed game${games === 1 ? '' : 's'}.`
+    : (games ? 'No good move was answered with a blunder yet.' : 'Finish a reviewed game to see moves that tricked the opponent.');
+  return { games, withTrap, moves, best, label, detail };
 }
 
 // Opening tree from the stored opening lines: every move branches from the
@@ -3260,6 +3321,100 @@ function reportBookQueue(puzzles, state = {}, now = Date.now()) {
     detail: cards.length
       ? `${cards.length} opening move${cards.length === 1 ? '' : 's'} from your own lines. Answer one to advance 1, 3, 7, 14 and 30 days; show answer resets it to due now.`
       : 'Finish a game with a stored opening line to build book checks.'
+  };
+}
+
+// Book exit: where each stored opening line leaves the offline book, and what
+// leaving costs. Every game with a stored line is walked through openingTrack;
+// plies played inside the book are counted, deep games (six or more plies in
+// book) are compared with early exits, and the openings that leave the book
+// most are ranked. A game with no stored line stays out instead of reading as
+// an early exit.
+const BOOK_EXIT_PLIES = 6;
+const BOOK_EXIT_ROWS = 5;
+
+function reportBookExit(list) {
+  const byOpening = new Map();
+  let games = 0;
+  let inBookSum = 0;
+  let leftGames = 0;
+  let exitSum = 0;
+  const deep = { games: 0, wins: 0, draws: 0, losses: 0 };
+  const early = { games: 0, wins: 0, draws: 0, losses: 0 };
+  let earliest = null;
+  let last = null;
+  for (const item of reportGames(list)) {
+    const line = reportLine(item.line);
+    if (!line) continue;
+    const track = openingTrack(line);
+    if (!track.plies) continue;
+    games += 1;
+    const inBook = track.book ? line.length : Math.max(0, track.leftAt - 1);
+    inBookSum += inBook;
+    const left = !track.book && track.leftAt > 0;
+    const opening = track.name === 'unknown' ? reportLabel(item.opening, 'unknown', 24) : track.name;
+    // A game that stayed in book but ended before six plies is a short game,
+    // not an early exit: it stays out of both buckets instead of reading as one.
+    const bucket = inBook >= BOOK_EXIT_PLIES ? deep : (left ? early : null);
+    if (bucket) {
+      bucket.games += 1;
+      if (item.result === 'win') bucket.wins += 1;
+      else if (item.result === 'draw') bucket.draws += 1;
+      else bucket.losses += 1;
+    }
+    let row = byOpening.get(opening);
+    if (!row) {
+      row = { opening, left: 0, exitSum: 0, wins: 0, draws: 0, losses: 0 };
+      byOpening.set(opening, row);
+    }
+    if (!left) continue;
+    leftGames += 1;
+    exitSum += track.leftAt;
+    row.left += 1;
+    row.exitSum += track.leftAt;
+    if (item.result === 'win') row.wins += 1;
+    else if (item.result === 'draw') row.draws += 1;
+    else row.losses += 1;
+    const at = reportPositive(item.at, 0);
+    const ply = track.leftAt;
+    const san = line[ply - 1] || '';
+    const book = openingBookNext(line.slice(0, ply - 1));
+    if (!earliest || ply < earliest.ply) {
+      earliest = { opening, ply, san, at };
+    }
+    if (!last || at >= last.at) last = { opening, ply, san, book, at };
+  }
+  const pct = (bucket) => (bucket.games ? Math.round(((bucket.wins + bucket.draws * 0.5) / bucket.games) * 100) : null);
+  const deepScore = pct(deep);
+  const earlyScore = pct(early);
+  const avgInBook = games ? Math.round((inBookSum / games) * 10) / 10 : null;
+  const avgExit = leftGames ? Math.round(exitSum / leftGames) : null;
+  const rows = [...byOpening.values()]
+    .filter((row) => row.left > 0)
+    .map((row) => ({
+      opening: row.opening,
+      left: row.left,
+      avgExit: Math.round(row.exitSum / row.left),
+      score: Math.round(((row.wins + row.draws * 0.5) / row.left) * 100)
+    }))
+    .sort((a, b) => b.left - a.left || a.avgExit - b.avgExit || a.opening.localeCompare(b.opening))
+    .slice(0, BOOK_EXIT_ROWS);
+  const label = games ? `${games} game${games === 1 ? '' : 's'} · avg ${avgInBook} plies in book` : 'no opening lines yet';
+  const detail = games
+    ? `Stayed ${BOOK_EXIT_PLIES}+ plies in book: ${deep.games} game${deep.games === 1 ? '' : 's'}${deepScore === null ? '' : ` (${deepScore}% score)`}. Left early: ${early.games} game${early.games === 1 ? '' : 's'}${earlyScore === null ? '' : ` (${earlyScore}% score)`}.${earliest ? ` Earliest exit: ${earliest.opening} at ply ${earliest.ply}.` : ''}`
+    : 'Finish a game with a stored opening line to see where you leave the book.';
+  return {
+    games,
+    avgInBook,
+    leftGames,
+    avgExit,
+    deep: { games: deep.games, score: deepScore },
+    early: { games: early.games, score: earlyScore },
+    earliest: earliest ? { opening: earliest.opening, ply: earliest.ply, san: earliest.san } : null,
+    last: last ? { opening: last.opening, ply: last.ply, san: last.san, book: last.book } : null,
+    rows,
+    label,
+    detail
   };
 }
 

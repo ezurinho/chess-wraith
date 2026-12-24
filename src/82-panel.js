@@ -101,6 +101,7 @@ class WraithPanel {
     this.squareHeatKey = null;
     this.squareRowsKey = null;
     this.bandRowsKey = null;
+    this.exitRowsKey = null;
     this.#wire();
     this.setTab(cfg.panelTab, false);
     this.setMode(cfg.panelMode, false);
@@ -803,6 +804,34 @@ class WraithPanel {
       : 'No flagged moves yet');
   }
 
+  // Tricky moves: our good moves that the opponent answered with a blunder.
+  // The card counts them across the reviewed games and names the best trap.
+  paintTricky(data) {
+    const d = data || reportTricky([]);
+    const el = this.el;
+    if (el.trickySamples) el.trickySamples.textContent = d.games ? `${d.games} reviewed` : 'from your reviews';
+    if (el.trickySummary) {
+      el.trickySummary.textContent = d.moves ? d.label : '–';
+      el.trickySummary.title = d.detail;
+    }
+    if (el.trickyMoves) {
+      el.trickyMoves.textContent = d.moves ? String(d.moves) : '–';
+      el.trickyMoves.title = d.detail;
+    }
+    if (el.trickyGames) {
+      el.trickyGames.textContent = d.moves ? `${d.withTrap} of ${d.games}` : '–';
+      el.trickyGames.title = d.detail;
+    }
+    if (el.trickyBest) {
+      el.trickyBest.textContent = d.best
+        ? `${moveNumberLabel(d.best.ply, d.best.side)} ${d.best.san || '–'} · -${d.best.oppLoss} cp`
+        : '–';
+      el.trickyBest.title = d.best
+        ? `Best trap: ${moveNumberLabel(d.best.ply, d.best.side)} ${d.best.san || 'move'} in ${d.best.opening}, the opponent lost ${d.best.oppLoss} centipawns.`
+        : 'No tricky move yet.';
+    }
+  }
+
   // Opening tree: walk the stored opening lines one move at a time. Each row
   // is a branch with its games and score; back and start move the walk.
   paintOpeningTree(data) {
@@ -861,6 +890,71 @@ class WraithPanel {
     box.setAttribute('aria-label', d.children.length
       ? `Next moves in your opening tree: ${d.children.slice(0, 4).map((c) => `${c.san} ${c.games} games ${c.score}%`).join(', ')}`
       : d.games ? 'End of the stored opening line' : 'No opening lines yet');
+  }
+
+  // Book exit: where the stored opening lines leave the offline book. The rows
+  // compare deep games with early exits, and the list names the openings that
+  // leave the book most.
+  paintBookExit(data) {
+    const d = data || reportBookExit([]);
+    const el = this.el;
+    if (el.exitSamples) el.exitSamples.textContent = d.games ? `${d.games} game${d.games === 1 ? '' : 's'}` : 'no lines yet';
+    if (el.exitSummary) {
+      el.exitSummary.textContent = d.games ? `avg ${d.avgInBook} plies in book` : '–';
+      el.exitSummary.title = d.detail;
+    }
+    const scoreText = (row) => (row.games
+      ? `${row.games} game${row.games === 1 ? '' : 's'}${row.score === null ? '' : ` · ${row.score}%`}`
+      : '0 games');
+    if (el.exitDeep) {
+      el.exitDeep.textContent = d.games ? scoreText(d.deep) : '–';
+      el.exitDeep.title = d.detail;
+    }
+    if (el.exitEarly) {
+      el.exitEarly.textContent = d.games ? scoreText(d.early) : '–';
+      el.exitEarly.title = d.detail;
+    }
+    if (el.exitAvg) {
+      el.exitAvg.textContent = d.avgExit === null ? '–' : `ply ${d.avgExit}`;
+      el.exitAvg.title = d.leftGames
+        ? `Average ply where the line left the book across ${d.leftGames} game${d.leftGames === 1 ? '' : 's'}.`
+        : 'No game left the book yet.';
+    }
+    if (el.exitLast) {
+      const side = d.last && d.last.ply % 2 === 1 ? 'w' : 'b';
+      el.exitLast.textContent = d.last ? `${d.last.opening} · ${moveNumberLabel(d.last.ply, side)} ${d.last.san || '–'}` : '–';
+      el.exitLast.title = d.last
+        ? `Last exit: left the book at ply ${d.last.ply} with ${d.last.san || 'a move'}.${d.last.book.length ? ` Book moves: ${d.last.book.join(', ')}.` : ' No book move here.'}`
+        : 'No game left the book yet.';
+    }
+    const list = el.exitRows;
+    if (!list) return;
+    const key = d.rows.map((row) => `${row.opening}:${row.left}:${row.avgExit}:${row.score}`).join(';');
+    if (this.exitRowsKey === key) return;
+    this.exitRowsKey = key;
+    const nodes = [];
+    for (const row of d.rows) {
+      const line = document.createElement('div');
+      line.className = 'heat-row exit-row';
+      const name = document.createElement('span');
+      name.textContent = row.opening;
+      const count = document.createElement('b');
+      count.textContent = `${row.left} left · ply ${row.avgExit}`;
+      const score = document.createElement('i');
+      score.textContent = `${row.score}%`;
+      line.append(name, count, score);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no book exits yet';
+      nodes.push(empty);
+    }
+    list.replaceChildren(...nodes);
+    list.setAttribute('aria-label', d.rows.length
+      ? `Book exits by opening: ${d.rows.map((row) => `${row.opening} left ${row.left} time${row.left === 1 ? '' : 's'} at ply ${row.avgExit}`).join('; ')}.`
+      : 'No book exits yet');
   }
 
   // Errors by the piece that moved, added up across the reviewed games in the
@@ -2426,6 +2520,10 @@ class WraithPanel {
       this.el.statsOpening.focus();
     });
     on(this.el.mode, 'click', () => this.setMode(this.cfg.panelMode === 'advanced' ? 'simple' : 'advanced'));
+    on(this.el.statsNav, 'click', (event) => {
+      const btn = event.target && event.target.closest ? event.target.closest('[data-jump]') : null;
+      if (btn) this.jumpStats(btn.dataset.jump);
+    });
     on(this.el.auto, 'click', () => this.handlers.resumeAuto());
     on(this.el.stop, 'click', () => this.handlers.stop());
     on(this.el.afk, 'click', () => this.handlers.toggleAfk());
@@ -2962,9 +3060,19 @@ class WraithPanel {
         phrase = 'open a game to read the position';
       }
     }
+    // A ready verdict reads as one plain sentence: "White is clearly better",
+    // "Black is winning", "White mates in 3" or "Level position". The side
+    // word stays in the header, so the sentence never needs a second look.
+    let sentence = phrase;
+    if (read.state === 'ready') {
+      if (side === 'Level') sentence = 'Level position';
+      else if (side === 'White' || side === 'Black') {
+        sentence = phrase.startsWith('mates in') ? `${side} ${phrase}` : `${side} is ${phrase}`;
+      }
+    }
     this.el.verdict.dataset.state = state;
     this.el.verdictSide.textContent = side;
-    this.el.verdictText.textContent = phrase;
+    this.el.verdictText.textContent = sentence;
     this.el.verdictCp.textContent = score;
     this.el.verdictFill.style.width = `${read.state === 'ready' ? read.share : 50}%`;
     this.el.verdict.setAttribute('aria-label',
@@ -3037,14 +3145,16 @@ class WraithPanel {
     const bands = ['clean', 'good', 'inaccuracy', 'mistake', 'blunder']
       .filter((key) => summary[key] > 0)
       .map((key) => `${summary[key]} ${key}`);
+    const tricky = summary.tricky ? `${summary.tricky} tricky` : '';
     const worst = summary.worst
       ? `worst ${moveNumberLabel(summary.worst.ply, summary.worst.side)} ${summary.worst.san || '–'} · ${summary.worst.loss} cp`
       : '';
-    box.textContent = [...bands, worst].filter(Boolean).join(' · ');
+    box.textContent = [...bands, tricky, worst].filter(Boolean).join(' · ');
     box.dataset.state = 'rated';
+    const spoken = [...bands, tricky].filter(Boolean).join(', ');
     box.setAttribute('aria-label', summary.worst
-      ? `Game quality: ${bands.join(', ')}. Worst move ${moveNumberLabel(summary.worst.ply, summary.worst.side)} ${summary.worst.san || 'unrated'} lost ${summary.worst.loss} centipawns.`
-      : `Game quality: ${bands.join(', ')}.`);
+      ? `Game quality: ${spoken}. Worst move ${moveNumberLabel(summary.worst.ply, summary.worst.side)} ${summary.worst.san || 'unrated'} lost ${summary.worst.loss} centipawns.`
+      : `Game quality: ${spoken}.`);
   }
 
   // How much better the best move is than the second line, under the lines it
@@ -3439,6 +3549,25 @@ class WraithPanel {
     if (persist) this.handlers.settingsApplied(this.cfg);
   }
 
+  // The Stats view is long, so the jump row scrolls one card to the top of the
+  // view. It returns the card so a test can name the target without layout.
+  jumpStats(name) {
+    const anchors = {
+      form: this.el.chart,
+      openings: this.el.statsOpenings,
+      mistakes: this.el.mistakeFeed,
+      drills: this.el.drillList,
+      records: this.el.recSummary
+    };
+    const anchor = Object.prototype.hasOwnProperty.call(anchors, name) ? anchors[name] : null;
+    const card = anchor && anchor.closest ? anchor.closest('.card') : null;
+    const views = this.el.chart && this.el.chart.closest ? this.el.chart.closest('.views') : null;
+    if (!card || !views) return null;
+    const top = card.getBoundingClientRect().top - views.getBoundingClientRect().top + views.scrollTop;
+    views.scrollTop = Math.max(0, top - 6);
+    return card;
+  }
+
   // Simple is the default: the eval, the best move, the lines and the on/off
   // chips. Advanced opens the other tabs and every card. The choice is saved
   // with the rest of the settings, and a simple view never sits on a hidden tab.
@@ -3529,7 +3658,7 @@ class WraithPanel {
       empty.className = 'empty';
       empty.textContent = engineOffline
         ? `waiting for the engine${retry ? ` · retry ${retry[1]}s` : ''}`
-        : v.status === 'thinking' ? 'thinking…' : 'waiting for a board…';
+        : v.status === 'thinking' ? 'thinking…' : 'Open a game to see the best moves.';
       this.el.lines.appendChild(empty);
     }
     const evalNow = this.el.eval.textContent;
@@ -3921,10 +4050,12 @@ class WraithPanel {
     const noMatch = Boolean(history && history.length && !has);
     this.el.statsScore.textContent = has && Number.isFinite(sum.score) ? `${sum.score}%` : '–';
     this.el.statsGames.textContent = has ? String(sum.games) : '–';
-    this.el.statsRecord.textContent = has ? `${sum.wins}W · ${sum.losses}L · ${sum.draws}D · ${sum.winRate}%` : '–';
+    this.el.statsRecord.textContent = has
+      ? `${sum.wins}W · ${sum.losses}L · ${sum.draws}D · ${sum.winRate}%`
+      : noMatch ? 'no games match' : 'no games yet · play one game';
     this.el.statsAcpl.textContent = has && Number.isFinite(sum.acpl) ? `${sum.acpl} cp` : '–';
     this.el.statsOpp.textContent = has && Number.isFinite(sum.oppAcpl) ? `${sum.oppAcpl} cp` : '–';
-    this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? `like ${sum.perf}` : '–';
+    this.el.statsPerf.textContent = has && Number.isFinite(sum.perf) ? String(sum.perf) : '–';
     this.el.statsBest.textContent = has && Number.isFinite(sum.best) ? `${sum.best} cp` : '–';
     this.el.statsBlunders.textContent = has && Number.isFinite(sum.blunders)
       ? `${sum.blunders} · ${Number(sum.blundersPerGame).toFixed(1)}/game`
@@ -4056,6 +4187,7 @@ class WraithPanel {
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
     this.paintMoveBands(history ? read('moveBands', () => reportMoveBands(filtered)) : null);
+    this.paintTricky(history ? read('tricky', () => reportTricky(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
     const drillPlan = history ? read('drillPlan', () => reportStudyPlan(filtered, 10)) : null;
@@ -4235,6 +4367,7 @@ class WraithPanel {
     // a time. The path lives on the panel, so a repaint keeps the branch.
     const treePath = Array.isArray(this.treePath) ? this.treePath : [];
     this.paintOpeningTree(history ? read(`openingTree:${treePath.join(' ')}`, () => reportOpeningTree(filtered, treePath)) : null);
+    this.paintBookExit(history ? read('bookExit', () => reportBookExit(filtered)) : null);
     // Rebuild the bars only when the sequence changed: this renders every 2 s.
     const formKey = JSON.stringify(has ? sum.form : []);
     if (this.chartKey !== formKey) {

@@ -11,5 +11,5 @@ if (process.env.CI) {
   console.log('CI: the coverage step runs the unit tests; skipping the duplicate run');
   process.exit(0);
 }
-const run = spawnSync('npm', ['test'], { stdio: 'inherit', shell: true });
+const run = spawnSync('npm', ['test'], { stdio: 'inherit', shell: true, windowsHide: true });
 process.exit(run.status === null ? 1 : run.status);

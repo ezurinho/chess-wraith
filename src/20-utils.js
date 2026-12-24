@@ -385,6 +385,36 @@ function moveNumberLabel(ply, side) {
   return side === 'b' ? `${n}…` : `${n}.`;
 }
 
+// Tricky moves: our good move (clean, good or inaccuracy) that the opponent
+// answered with a blunder. The opponent's reply loss is kept on our next entry
+// as oppLoss; a reply that lost 100 cp or more is a blunder. The best trap is
+// the one where the opponent lost the most; a tie goes to the earlier ply.
+function trickyMoves(log) {
+  const entries = Array.isArray(log) ? log : [];
+  let count = 0;
+  let best = null;
+  for (let i = 0; i < entries.length - 1; i += 1) {
+    const item = entries[i];
+    if (!item || typeof item !== 'object') continue;
+    const quality = moveQuality(item.loss);
+    if (!quality || (quality.label !== 'clean' && quality.label !== 'good' && quality.label !== 'inaccuracy')) continue;
+    const next = entries[i + 1];
+    if (!next || typeof next !== 'object') continue;
+    const oppLoss = typeof next.oppLoss === 'number' && Number.isFinite(next.oppLoss) ? next.oppLoss : null;
+    if (oppLoss === null || oppLoss < 100) continue;
+    count += 1;
+    const ply = Math.max(0, Math.round(Number(item.ply) || 0));
+    const row = {
+      ply,
+      side: item.side === 'b' ? 'b' : 'w',
+      san: typeof item.san === 'string' ? item.san.slice(0, 12) : '',
+      oppLoss: Math.round(oppLoss)
+    };
+    if (!best || row.oppLoss > best.oppLoss || (row.oppLoss === best.oppLoss && row.ply < best.ply)) best = row;
+  }
+  return { count, best };
+}
+
 // One line of game review over the graded moves: how many landed in each
 // quality band and which move cost the most. A move with no loss is a missing
 // sample, not a clean move, so it stays out of every band and is counted as
@@ -413,7 +443,7 @@ function moveLogSummary(log) {
       };
     }
   }
-  return { moves: entries.length, scored, unrated: entries.length - scored, ...bands, worst };
+  return { moves: entries.length, scored, unrated: entries.length - scored, ...bands, tricky: trickyMoves(entries).count, worst };
 }
 
 // The phase a move belongs to, from material first and the move number second.
@@ -732,7 +762,8 @@ function gameReview(log, opts = {}) {
       : null,
     castle,
     endgame,
-    punish
+    punish,
+    tricky: trickyMoves(entries)
   };
 }
 

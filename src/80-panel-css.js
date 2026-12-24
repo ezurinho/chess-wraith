@@ -1191,6 +1191,141 @@ button.drill-title[aria-current="true"]{color:var(--acc)}
 .book-option.bad{border-color:var(--ink-bad);color:var(--ink-bad);opacity:1}
 .panel[data-theme="paper"] .book-option.bad{border-color:var(--bad);color:var(--bad)}
 
+/* 1.153: book exit rows keep a long opening name on one line. */
+.exit-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 1.153 UI pass: Simple is truly simple and every screen gets a readable
+   type floor. Simple keeps the move strip, the verdict, the eval and best
+   move hero and the Lines card; the tab rail, the log dock, the AFK chip and
+   the copy row stay in Advanced. Labels never drop below 11 px and body rows
+   sit at 12 px. Flat surfaces, no shadow. */
+.panel[data-mode="simple"] .tabs,
+.panel[data-mode="simple"] .chip.afk,
+.panel[data-mode="simple"] .history,
+.panel[data-mode="simple"] .v-live .card-actions{display:none}
+.card-t{font-size:12px}
+.card-s{font-size:11px}
+.card-age{font-size:11px}
+.view-head span{font-size:12px}
+.view-head b{font-size:11px}
+.move-status{font-size:12px}
+.move-status b{font-size:12.5px}
+.move-status .move-detail{font-size:11px}
+.verdict-h span{font-size:11px}
+.verdict-h b{font-size:23px}
+.verdict-h b.verdict-cp{font-size:16px}
+.verdict-bar{height:16px}
+.verdict-ends{font-size:11px}
+.verdict-f{font-size:12.5px}
+.verdict-x{font-size:12px}
+.eg-h span{font-size:11px}
+.stat b{font-size:36px}
+.stat b.mid{font-size:26px}
+.stat span{font-size:11px}
+.band-h{font-size:11px}
+.band-f{font-size:11px}
+.line{font-size:13px}
+.empty{font-size:12px}
+.row{font-size:12.5px}
+.row b{font-size:12.5px;min-width:0;overflow-wrap:anywhere;text-align:right}
+.info-row{font-size:12.5px}
+.info-row b{font-size:12px}
+.set{padding:4px 0}
+.set-lbl{font-size:12.5px}
+.set-lbl i{font-size:11px}
+.set-on{font-size:10.5px}
+.num{height:32px}
+.sw{width:42px;height:24px}
+.sw::after{width:18px;height:18px}
+.sw[aria-checked="true"]::after{transform:translateX(20px)}
+.theme{height:30px}
+.theme-tools .theme-toggle{height:32px}
+.chip{height:28px;font-size:11px}
+.txtbtn{height:30px;font-size:11px}
+.tab{font-size:12px}
+.mode-hint{font-size:10.5px}
+.pace{font-size:11px}
+.card-actions .act{min-height:32px;font-size:11px}
+.next-kicker{font-size:11px}
+.next-meta{font-size:12px}
+.next-act{min-height:36px;font-size:11px}
+.stats-sum span{font-size:11px}
+.stats-record{font-size:11px}
+.spread-cap{font-size:11px}
+.spread-cap b{font-size:12px}
+.chart-cap,.chart-x,.block-axis,.spread-axis,.length-axis{font-size:11px}
+.chart-y{font-size:11px}
+.spread-cell b,.length-cell b,.block-cell b{font-size:11px}
+.hour-cell span{font-size:10px}
+.opening-row{font-size:11.5px}
+.opening-row b{font-size:11.5px}
+.opening-row i{font-size:10.5px}
+.opening-cap{font-size:10.5px}
+.opening-sort{font-size:10.5px;min-height:24px}
+.side-row{font-size:11.5px}
+.side-row span{font-size:10.5px}
+.side-row i{font-size:10.5px}
+.stats-filter label{font-size:10.5px}
+.stats-filter select{font-size:12px;min-height:28px}
+.rating-head span{font-size:11px}
+.rating-meta{font-size:10.5px}
+.rating-pace{font-size:11px}
+.rating-pace .rp-k{font-size:10.5px}
+.drill-row{font-size:12px}
+.drill-title{font-size:12px}
+.drill-detail{font-size:11.5px}
+.drill-meta{font-size:10.5px}
+.drill-btn{font-size:10.5px;min-height:26px}
+.drill-forecast-col b{font-size:10px}
+.drill-forecast-caption{font-size:10px}
+.mlrow b{font-size:11px}
+.mlrow .mop{font-size:11px}
+.mlrow .mq{font-size:10px}
+.mlrow .mcp{font-size:11px}
+.mlacc-row{font-size:11.5px}
+.mlacc-row b{font-size:11.5px}
+.mlsum{font-size:11.5px}
+.conf,.wdl{font-size:11px}
+.foot{font-size:11px}
+.history{font-size:11px}
+.foot .made{font-size:11px}
+.kbd{font-size:10.5px}
+.upd span{font-size:10.5px}
+.upd-note{font-size:11.5px}
+.doctor-line{font-size:11.5px}
+.tree-hint{font-size:10.5px}
+.tree-move b{font-size:11px}
+.tree-move i{font-size:10.5px}
+.tree-bar .act{font-size:10.5px;min-height:28px}
+.heat-cell{font-size:10px}
+.heat-row{font-size:11.5px}
+.heat-row b{font-size:11px}
+.heat-row i{font-size:10.5px}
+.rfrow{font-size:12px}
+.rfrow .mq{font-size:10px}
+.opening-leak .ol-top{font-size:11.5px}
+.opening-leak .ol-top b{font-size:11.5px}
+.opening-leak i{font-size:12px}
+.worst-row{font-size:12px}
+.worst-row .wr-head b{font-size:12px}
+.worst-row .wr-head span{font-size:11px}
+.worst-row .wr-meta{font-size:11px}
+.worst-row i{font-size:11px}
+.retry-msg{font-size:11.5px}
+.filter-line{font-size:11px}
+.filter-clear{font-size:10.5px;min-height:24px}
+.rfretry{font-size:10px;min-height:26px}
+.book-option{min-height:34px}
+
+/* Stats jump row: one quiet pill per group so a long report is easy to walk. */
+.stats-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.stats-jump{all:unset;box-sizing:border-box;min-height:28px;display:inline-flex;align-items:center;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);font:700 11px/1 var(--font-ui);letter-spacing:.02em;text-transform:lowercase;cursor:pointer;transition:color .15s,background .15s,border-color .15s,transform .12s}
+.stats-jump:hover{color:var(--acc-2);border-color:var(--line-strong);background:var(--acc-dim)}
+.stats-jump:active{transform:scale(.97)}
+.stats-jump:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel[data-theme="paper"] .stats-jump{background:var(--surface-2);border-color:var(--line)}
+.panel[data-theme="paper"] .stats-jump:hover{background:var(--acc-dim);color:var(--acc);border-color:var(--line-strong)}
+
 /* A 390-440 px window is still a small screen: the state pill hides and the
    chips shrink so the row and the title keep their room. */
 @media (max-width:440px){
