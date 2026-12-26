@@ -37,7 +37,15 @@ jobs:
       # The unit report measures src/ fragments; this measures the built file
       # users actually paste, which is lower (72.5% lines today).
       - name: Coverage of the published userscript
-        run: npm run test:coverage
+        run: |
+          set -o pipefail
+          npm run test:coverage 2>&1 | tee coverage.tap
+      # The TAP lines of a failed test can sit thousands of lines above the end
+      # of the log. Printing them again as the last lines keeps the failing test
+      # name where a reader (or the job summary) finds it at a glance.
+      - name: Show the failing tests
+        if: failure()
+        run: grep -E '^not ok ' coverage.tap || true
 
   # The unit suite runs in jsdom, which has no layout, no closed shadow root
   # focus and no native clicks. This job boots the built userscript in a real
