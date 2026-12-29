@@ -804,6 +804,48 @@ class WraithPanel {
       : 'No flagged moves yet');
   }
 
+  // First mistake: when the first flagged error of each reviewed game lands,
+  // the first blunder and the score when the game slips early or late.
+  paintFirstMistake(data) {
+    const d = data || reportFirstMistake([]);
+    const el = this.el;
+    if (el.firstSamples) el.firstSamples.textContent = d.games ? `${d.games} reviewed` : 'from your reviews';
+    if (el.firstSummary) {
+      el.firstSummary.textContent = d.games ? d.label : '–';
+      el.firstSummary.title = d.detail;
+    }
+    if (el.firstAvg) {
+      el.firstAvg.textContent = d.games ? `move ${d.avgMove}` : '–';
+      el.firstAvg.title = d.games
+        ? `Average move number of the first flagged error over ${d.games} reviewed game${d.games === 1 ? '' : 's'}.`
+        : 'No flagged move with a move number yet.';
+    }
+    if (el.firstBlunder) {
+      el.firstBlunder.textContent = d.blunderGames ? `move ${d.avgBlunder}` : '–';
+      el.firstBlunder.title = d.blunderGames
+        ? `Average move number of the first blunder over ${d.blunderGames} reviewed game${d.blunderGames === 1 ? '' : 's'}.`
+        : 'No blunder in your reviewed games yet.';
+    }
+    if (el.firstEarly) {
+      el.firstEarly.textContent = d.early.games ? `${d.early.games} game${d.early.games === 1 ? '' : 's'} · ${d.early.score}%` : '–';
+      el.firstEarly.title = d.early.games
+        ? `First error on move 10 or sooner: ${d.early.games} game${d.early.games === 1 ? '' : 's'}, ${d.early.score}% score.`
+        : 'No game slipped on move 10 or sooner yet.';
+    }
+    if (el.firstLate) {
+      el.firstLate.textContent = d.late.games ? `${d.late.games} game${d.late.games === 1 ? '' : 's'} · ${d.late.score}%` : '–';
+      el.firstLate.title = d.late.games
+        ? `First error after move 10: ${d.late.games} game${d.late.games === 1 ? '' : 's'}, ${d.late.score}% score.`
+        : 'No game kept the first error past move 10 yet.';
+    }
+    if (el.firstLatest) {
+      el.firstLatest.textContent = d.latest ? `move ${d.latest.move} · ${d.latest.san || '–'}` : '–';
+      el.firstLatest.title = d.latest
+        ? `Latest first error: move ${d.latest.move} (${d.latest.san || 'move'}, ${d.latest.label}, -${d.latest.loss} cp) in ${d.latest.opening}, ${d.latest.result}.`
+        : 'No flagged move with a move number yet.';
+    }
+  }
+
   // Tricky moves: our good moves that the opponent answered with a blunder.
   // The card counts them across the reviewed games and names the best trap.
   paintTricky(data) {
@@ -1153,6 +1195,47 @@ class WraithPanel {
       this.el.statAccWorst.textContent = d.worst ? `${d.worst.accuracy}% · ${d.worst.result}` : '–';
       this.el.statAccWorst.title = d.worst
         ? `Least accurate reviewed game: ${d.worst.accuracy}%, ${d.worst.result}.` : 'No reviewed game yet.';
+    }
+  }
+
+  // Accuracy edge: your accuracy against the rival's accuracy in the same
+  // reviewed games. Both numbers come from the review; a game missing either
+  // one stays out instead of reading as a zero.
+  paintAccuracyEdge(data) {
+    const d = data || reportAccuracyEdge([]);
+    const el = this.el;
+    const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+    if (el.edgeSamples) el.edgeSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (el.edgeSummary) {
+      el.edgeSummary.textContent = d.edge === null ? '–' : d.label;
+      el.edgeSummary.className = d.edge === null ? '' : (d.edge < 0 ? 'bad' : d.edge === 0 ? 'even' : '');
+      el.edgeSummary.title = d.detail;
+    }
+    if (el.edgeMine) {
+      el.edgeMine.textContent = d.meanMine === null ? '–' : `${d.meanMine}%`;
+      el.edgeMine.title = 'Mean of your accuracy over the reviewed games with both accuracies.';
+    }
+    if (el.edgeRival) {
+      el.edgeRival.textContent = d.meanRival === null ? '–' : `${d.meanRival}%`;
+      el.edgeRival.title = 'Mean of the rival accuracy over the reviewed games with both accuracies.';
+    }
+    if (el.edgeWon) {
+      el.edgeWon.textContent = d.games ? `${d.outplayed} of ${d.games}` : '–';
+      el.edgeWon.title = d.games
+        ? `Your accuracy beat the rival in ${d.outplayed} of ${d.games} reviewed games; the rival beat you in ${d.behind} and ${d.tied} were even.`
+        : 'No reviewed game has both accuracies yet.';
+    }
+    if (el.edgeBest) {
+      el.edgeBest.textContent = d.best ? `${signed(d.best.gap)} · ${d.best.result}` : '–';
+      el.edgeBest.title = d.best
+        ? `Best accuracy edge: ${signed(d.best.gap)} (${d.best.mine}% vs ${d.best.rival}%) in ${d.best.opening}, ${d.best.result}.`
+        : 'No reviewed game has both accuracies yet.';
+    }
+    if (el.edgeWorst) {
+      el.edgeWorst.textContent = d.worst ? `${signed(d.worst.gap)} · ${d.worst.result}` : '–';
+      el.edgeWorst.title = d.worst
+        ? `Worst accuracy edge: ${signed(d.worst.gap)} (${d.worst.mine}% vs ${d.worst.rival}%) in ${d.worst.opening}, ${d.worst.result}.`
+        : 'No reviewed game has both accuracies yet.';
     }
   }
 
@@ -4180,6 +4263,7 @@ class WraithPanel {
     this.paintEndgames(history ? read('endgames', () => reportEndgames(filtered)) : null);
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
+    this.paintAccuracyEdge(history ? read('accuracyEdge', () => reportAccuracyEdge(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
     this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
@@ -4187,6 +4271,7 @@ class WraithPanel {
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
     this.paintMoveBands(history ? read('moveBands', () => reportMoveBands(filtered)) : null);
+    this.paintFirstMistake(history ? read('firstMistake', () => reportFirstMistake(filtered)) : null);
     this.paintTricky(history ? read('tricky', () => reportTricky(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();

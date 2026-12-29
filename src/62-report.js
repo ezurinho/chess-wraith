@@ -1726,6 +1726,72 @@ function reportAccuracy(list) {
   return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
 }
 
+// One accuracy from storage: a real percentage only. A missing rival accuracy
+// is not a zero, so a game without both numbers stays out of the edge read.
+function accuracyValue(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+    ? Math.round(value * 10) / 10
+    : null;
+}
+
+// Accuracy edge: your accuracy against the rival's accuracy in the same
+// reviewed game. Both numbers are stored on the review; a game missing either
+// one is not a sample. The best and worst edges break a tie to the newer game.
+function reportAccuracyEdge(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  let count = 0;
+  let sumMine = 0;
+  let sumRival = 0;
+  let sumGap = 0;
+  let outplayed = 0;
+  let behind = 0;
+  let tied = 0;
+  let best = null;
+  let worst = null;
+  let bestAt = 0;
+  let worstAt = 0;
+  for (const item of games) {
+    const mine = accuracyValue(item.review.accuracy);
+    const rival = accuracyValue(item.review.accuracyOpp);
+    if (mine === null || rival === null) continue;
+    const gap = Math.round((mine - rival) * 10) / 10;
+    count += 1;
+    sumMine += mine;
+    sumRival += rival;
+    sumGap += gap;
+    if (gap > 0) outplayed += 1;
+    else if (gap < 0) behind += 1;
+    else tied += 1;
+    const at = reportPositive(item.at, 0);
+    const row = {
+      gap,
+      mine,
+      rival,
+      result: item.result,
+      opening: reportLabel(item.opening, 'unknown', 24)
+    };
+    if (!best || gap > best.gap || (gap === best.gap && at > bestAt)) {
+      best = row;
+      bestAt = at;
+    }
+    if (!worst || gap < worst.gap || (gap === worst.gap && at > worstAt)) {
+      worst = row;
+      worstAt = at;
+    }
+  }
+  const meanMine = count ? Math.round((sumMine / count) * 10) / 10 : null;
+  const meanRival = count ? Math.round((sumRival / count) * 10) / 10 : null;
+  const edge = count ? Math.round((sumGap / count) * 10) / 10 : null;
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+  const label = edge === null
+    ? 'no paired reviews'
+    : edge > 0 ? `${signed(edge)} edge` : edge < 0 ? `${signed(edge)} behind` : 'even';
+  const detail = edge === null
+    ? 'Finish a reviewed game with both accuracies to compare you with the rival.'
+    : `Your accuracy beat the rival in ${outplayed} of ${count} reviewed game${count === 1 ? '' : 's'}. Mean ${meanMine}% vs ${meanRival}%, edge ${signed(edge)}.`;
+  return { games: count, outplayed, behind, tied, meanMine, meanRival, edge, best, worst, label, detail };
+}
+
 // Period report: the last N games against the N before them, the way a coach
 // reads a month against the month before. The archive keeps twenty games, so
 // the default split is ten against ten; with fewer games both halves shrink
@@ -2163,6 +2229,85 @@ function reportMoveBands(list) {
       ? `Most loss in moves ${worst.band}: ${worst.moves} error${worst.moves === 1 ? '' : 's'}, -${worst.loss} cp.`
       : 'No flagged move with a move number yet.'
   };
+}
+
+// First mistake: when the first flagged error of each reviewed game lands.
+// The flagged rows are our own marked errors; a row without a ply is skipped,
+// and a review with no flagged list (an older review) is not a sample. A clean
+// game has no first error and stays out of the average.
+const FIRST_MISTAKE_EARLY_MOVE = 10;
+
+function reportFirstMistake(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  let count = 0;
+  let sumMove = 0;
+  let blunderGames = 0;
+  let sumBlunder = 0;
+  const early = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  const late = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  let latest = null;
+  let latestAt = 0;
+  const addResult = (bucket, result) => {
+    bucket.games += 1;
+    if (result === 'win') bucket.wins += 1;
+    else if (result === 'draw') bucket.draws += 1;
+    else bucket.losses += 1;
+  };
+  for (const item of games) {
+    const flagged = Array.isArray(item.review.flagged) ? item.review.flagged : null;
+    if (!flagged) continue;
+    let first = null;
+    let firstBlunder = null;
+    for (const row of flagged) {
+      if (!row || typeof row !== 'object') continue;
+      const ply = reportPositive(row.ply, 0);
+      if (!ply) continue;
+      const label = ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error';
+      const clean = {
+        ply,
+        move: Math.ceil(ply / 2),
+        san: reportLabel(row.san, '', 12),
+        label,
+        loss: reportCount(row.loss) ?? 0
+      };
+      if (!first || clean.ply < first.ply) first = clean;
+      if (label === 'blunder' && (!firstBlunder || clean.ply < firstBlunder.ply)) firstBlunder = clean;
+    }
+    if (!first) continue;
+    count += 1;
+    sumMove += first.move;
+    addResult(first.move <= FIRST_MISTAKE_EARLY_MOVE ? early : late, item.result);
+    if (firstBlunder) {
+      blunderGames += 1;
+      sumBlunder += firstBlunder.move;
+    }
+    const at = reportPositive(item.at, 0);
+    if (!latest || first.move > latest.move || (first.move === latest.move && at > latestAt)) {
+      latest = {
+        move: first.move,
+        ply: first.ply,
+        san: first.san,
+        label: first.label,
+        loss: first.loss,
+        result: item.result,
+        opening: reportLabel(item.opening, 'unknown', 24)
+      };
+      latestAt = at;
+    }
+  }
+  const avgMove = count ? Math.round((sumMove / count) * 10) / 10 : null;
+  const avgBlunder = blunderGames ? Math.round((sumBlunder / blunderGames) * 10) / 10 : null;
+  const scoreOf = (bucket) => {
+    bucket.score = bucket.games ? Math.round(((bucket.wins + bucket.draws * 0.5) / bucket.games) * 100) : 0;
+  };
+  scoreOf(early);
+  scoreOf(late);
+  const label = count ? `${count} game${count === 1 ? '' : 's'} · avg move ${avgMove}` : 'from your reviews';
+  const detail = count
+    ? `First error lands on move ${avgMove} on average over ${count} reviewed game${count === 1 ? '' : 's'}. Early (move ${FIRST_MISTAKE_EARLY_MOVE} or sooner): ${early.games} game${early.games === 1 ? '' : 's'} (${early.score}% score). Late: ${late.games} game${late.games === 1 ? '' : 's'} (${late.score}% score).`
+      + (blunderGames ? ` First blunder: avg move ${avgBlunder} over ${blunderGames} game${blunderGames === 1 ? '' : 's'}.` : ' No blunder yet.')
+    : 'Finish a reviewed game with a flagged move to see when the first mistake lands.';
+  return { games: count, avgMove, blunderGames, avgBlunder, early, late, latest, label, detail };
 }
 
 // Moves played with little time on the clock. The per-game review stores the

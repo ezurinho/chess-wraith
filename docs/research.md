@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 106 files | 784 tests in 106 files (most of them boot the whole script) |
+| Tests | 107 files | 788 tests in 107 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1716,3 +1716,48 @@ What the audit found in the 1.152.0 panel:
   `ui-stats-390x844.png`, `ui-advanced-live-1440x900.png`,
   `ui-tune-1440x900.png`, `ui-info-1440x900.png` and
   `ui-stats-1440x900.png`.
+
+## Accuracy edge and first mistake (2026-12-29)
+
+Read RookSac's review guide, the Chess.com accuracy help page, ChessGoals,
+the Chess.com forum thread on Insights accuracy, Chessage Insights and The
+Blunder Curve before 1.154.0 (links in `docs/research/round-1.154.0.md`).
+RookSac puts "You vs. your opponents" in its report dashboard: "Your accuracy
+edge over the specific players you faced, their average rating, and a scatter
+of your accuracy against opponent strength." Chess.com's help page says each
+game review shows "an accuracy score" for the player, and ChessGoals noticed
+"more accurate than opposing players across nearly all aspects of the game".
+The Blunder Curve says "It is not how many, it is when": "As players improve,
+they push their first major mistake deeper and deeper into the game. At the
+400-600 level, the average first blunder occurs on Move 16. By the time
+players reach 1500-1700, they are surviving until Move 30 before making a
+catastrophic error." chess-wraith stored both accuracies on every review and
+the flagged rows with their ply, but no card compared you with the rival and
+no card read when the first mistake landed.
+
+1.154.0 adds:
+
+- `accuracyValue(value)` and `reportAccuracyEdge(list)` in `src/62-report.js`:
+  pairs your accuracy with the rival accuracy on each reviewed game, counts
+  the games you outplayed, the games the rival outplayed and the ties, and
+  names the mean of both, the mean edge, the best edge and the worst edge
+  (ties go to the newer game). A game missing either accuracy stays out.
+- The **Accuracy edge** card in Stats, right after Accuracy: `N reviewed`,
+  the edge word (`+4.2% edge`, `-1.7% behind` or `even`), rows `Your
+  accuracy`, `Rival accuracy`, `Outplayed rival` (`3 of 5`), `Best edge`
+  (`+10.0% · win`) and `Worst edge` (`-15.0% · loss`). With no paired review
+  the card says `reviewed games` and `–`.
+- `reportFirstMistake(list)` in `src/62-report.js`: takes the first flagged
+  error of each reviewed game (a row without a ply is skipped, an older
+  review without a flagged list and a clean game stay out), names the average
+  move of the first error and the first blunder, splits the games into early
+  (move 10 or sooner) and late (move 11 or later) with their score, and names
+  the latest first error (ties go to the newer game).
+- The **First mistake** card in Stats, right after Move number: `N reviewed`,
+  `N games · avg move 6.7`, rows `First error`, `First blunder`, `Early
+  (1-10)`, `Late (11+)` and `Latest first error` (`move 13 · Bb5`). With no
+  flagged move the card says `from your reviews` and `–`.
+- `tests/unit/round155.test.js` (4 tests) and the round 155 browser check
+  cover both reads, the panel cards, the empty states, the filter, the 360 px
+  fit and the renders `edge-1440x900.png`, `edge-1920x1080.png`,
+  `first-1440x900.png` and `first-1920x1080.png`.

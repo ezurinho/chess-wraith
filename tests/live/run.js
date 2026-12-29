@@ -7489,6 +7489,236 @@ check('round 154: simple mode is calm, the verdict is a sentence and the stats j
   await page.resetViewport();
 });
 
+check('round 155: the Accuracy edge and First mistake cards compare accuracy and read the first slip', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const seed = `[
+    { result: 'loss', color: 'white', opening: 'a3', at: ${AT_A}, myAcpl: 90, blunders: 2, review: { errors: 1, accuracy: 60, accuracyOpp: 75, flagged: [{ ply: 5, san: 'a3', label: 'inaccuracy', loss: 30 }] } },
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_B}, myAcpl: 50, blunders: 0, review: { errors: 1, accuracy: 80, accuracyOpp: 70, flagged: [{ ply: 7, san: 'Qh5', label: 'blunder', loss: 180 }] } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_C}, myAcpl: 70, blunders: 1, review: { errors: 2, accuracy: 60, accuracyOpp: 75, flagged: [{ ply: 21, san: 'Nf3', label: 'mistake', loss: 80 }, { ply: 5, san: 'e4', label: 'inaccuracy', loss: 30 }] } },
+    { result: 'draw', color: 'white', opening: 'e4', at: ${AT_D}, myAcpl: 60, blunders: 0, review: { errors: 1, accuracy: 90, accuracyOpp: 90, flagged: [{ ply: 25, san: 'Bb5', label: 'mistake', loss: 60 }] } }
+  ]`;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const card = el.edgeSamples.closest('.card');
+    const views = el.edgeSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return {
+      edgeSamples: el.edgeSamples.textContent,
+      edgeSummary: el.edgeSummary.textContent,
+      edgeClass: el.edgeSummary.className,
+      edgeTitle: el.edgeSummary.title,
+      edgeMine: el.edgeMine.textContent,
+      edgeRival: el.edgeRival.textContent,
+      edgeWon: el.edgeWon.textContent,
+      edgeWonTitle: el.edgeWon.title,
+      edgeBest: el.edgeBest.textContent,
+      edgeBestTitle: el.edgeBest.title,
+      edgeWorst: el.edgeWorst.textContent,
+      edgeWorstTitle: el.edgeWorst.title,
+      firstSamples: el.firstSamples.textContent,
+      firstSummary: el.firstSummary.textContent,
+      firstTitle: el.firstSummary.title,
+      firstAvg: el.firstAvg.textContent,
+      firstBlunder: el.firstBlunder.textContent,
+      firstEarly: el.firstEarly.textContent,
+      firstLate: el.firstLate.textContent,
+      firstLatest: el.firstLatest.textContent,
+      firstLatestTitle: el.firstLatest.title
+    };
+  })()`);
+  assert.equal(first.edgeSamples, '4 reviewed');
+  assert.equal(first.edgeSummary, '-5.0% behind');
+  assert.equal(first.edgeClass, 'bad');
+  assert.equal(first.edgeTitle, 'Your accuracy beat the rival in 1 of 4 reviewed games. Mean 72.5% vs 77.5%, edge -5.0%.');
+  assert.equal(first.edgeMine, '72.5%');
+  assert.equal(first.edgeRival, '77.5%');
+  assert.equal(first.edgeWon, '1 of 4');
+  assert.equal(first.edgeWonTitle, 'Your accuracy beat the rival in 1 of 4 reviewed games; the rival beat you in 2 and 1 were even.');
+  assert.equal(first.edgeBest, '+10.0% · win');
+  assert.equal(first.edgeBestTitle, 'Best accuracy edge: +10.0% (80% vs 70%) in e4, win.');
+  assert.equal(first.edgeWorst, '-15.0% · loss');
+  assert.equal(first.edgeWorstTitle, 'Worst accuracy edge: -15.0% (60% vs 75%) in e4, loss.');
+  assert.equal(first.firstSamples, '4 reviewed');
+  assert.equal(first.firstSummary, '4 games · avg move 5.8');
+  assert.equal(first.firstTitle, 'First error lands on move 5.8 on average over 4 reviewed games. Early (move 10 or sooner): 3 games (33% score). Late: 1 game (50% score). First blunder: avg move 4 over 1 game.');
+  assert.equal(first.firstAvg, 'move 5.8');
+  assert.equal(first.firstBlunder, 'move 4');
+  assert.equal(first.firstEarly, '3 games · 33%');
+  assert.equal(first.firstLate, '1 game · 50%');
+  assert.equal(first.firstLatest, 'move 13 · Bb5');
+  assert.equal(first.firstLatestTitle, 'Latest first error: move 13 (Bb5, mistake, -60 cp) in e4, draw.');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'edge-1440x900.png'));
+  }
+
+  await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const card = el.firstSamples.closest('.card');
+    const views = el.firstSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'first-1440x900.png'));
+  }
+
+  const filtered = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const empty = {
+      edgeSamples: el.edgeSamples.textContent,
+      edgeSummary: el.edgeSummary.textContent,
+      edgeClass: el.edgeSummary.className,
+      edgeMine: el.edgeMine.textContent,
+      edgeRival: el.edgeRival.textContent,
+      edgeWon: el.edgeWon.textContent,
+      edgeBest: el.edgeBest.textContent,
+      edgeWorst: el.edgeWorst.textContent,
+      firstSamples: el.firstSamples.textContent,
+      firstSummary: el.firstSummary.textContent,
+      firstAvg: el.firstAvg.textContent,
+      firstBlunder: el.firstBlunder.textContent,
+      firstEarly: el.firstEarly.textContent,
+      firstLate: el.firstLate.textContent,
+      firstLatest: el.firstLatest.textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.refresh();
+    const back = {
+      edgeSummary: el.edgeSummary.textContent,
+      firstSummary: el.firstSummary.textContent
+    };
+    return { empty, back };
+  })()`);
+  assert.equal(filtered.empty.edgeSamples, 'reviewed games');
+  assert.equal(filtered.empty.edgeSummary, '–');
+  assert.equal(filtered.empty.edgeClass, '');
+  assert.equal(filtered.empty.edgeMine, '–');
+  assert.equal(filtered.empty.edgeRival, '–');
+  assert.equal(filtered.empty.edgeWon, '–');
+  assert.equal(filtered.empty.edgeBest, '–');
+  assert.equal(filtered.empty.edgeWorst, '–');
+  assert.equal(filtered.empty.firstSamples, 'from your reviews');
+  assert.equal(filtered.empty.firstSummary, '–');
+  assert.equal(filtered.empty.firstAvg, '–');
+  assert.equal(filtered.empty.firstBlunder, '–');
+  assert.equal(filtered.empty.firstEarly, '–');
+  assert.equal(filtered.empty.firstLate, '–');
+  assert.equal(filtered.empty.firstLatest, '–');
+  assert.equal(filtered.back.edgeSummary, '-5.0% behind');
+  assert.equal(filtered.back.firstSummary, '4 games · avg move 5.8');
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.edgeSamples.closest('.card');
+      const views = el.edgeSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'edge-1920x1080.png'));
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.firstSamples.closest('.card');
+      const views = el.firstSamples.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'first-1920x1080.png'));
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.edgeSamples.closest('.views');
+    const edgeRows = [...el.edgeSamples.closest('.card').querySelectorAll('.row')];
+    const firstRows = [...el.firstSamples.closest('.card').querySelectorAll('.row')];
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      edgeRows: edgeRows.length,
+      edgeInside: edgeRows.every(inside),
+      edgeFits: edgeRows.every(fits),
+      firstRows: firstRows.length,
+      firstInside: firstRows.every(inside),
+      firstFits: firstRows.every(fits),
+      edgeWorstFits: fits(el.edgeWorst),
+      firstLatestFits: fits(el.firstLatest),
+      edgeSummary: el.edgeSummary.textContent,
+      firstSummary: el.firstSummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.edgeRows, 5);
+  assert.equal(narrow.edgeInside, true, 'the accuracy edge rows stay inside the panel');
+  assert.equal(narrow.edgeFits, true, 'the accuracy edge rows fit 328 px');
+  assert.equal(narrow.firstRows, 5);
+  assert.equal(narrow.firstInside, true, 'the first mistake rows stay inside the panel');
+  assert.equal(narrow.firstFits, true, 'the first mistake rows fit 328 px');
+  assert.equal(narrow.edgeWorstFits, true, 'the worst edge fits 328 px');
+  assert.equal(narrow.firstLatestFits, true, 'the latest first error fits 328 px');
+  assert.equal(narrow.edgeSummary, '-5.0% behind');
+  assert.equal(narrow.firstSummary, '4 games · avg move 5.8');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

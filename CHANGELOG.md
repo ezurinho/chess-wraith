@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.154.0 - 2026-12-29
+
+- Accuracy edge card in Stats, right after Accuracy: compares your accuracy with the rival accuracy in the same reviewed games: N reviewed, the edge word (+4.2% edge, -1.7% behind or even), rows Your accuracy, Rival accuracy, Outplayed rival (3 of 5), Best edge (+10.0% · win) and Worst edge (-15.0% · loss); a game missing either accuracy stays out, a tie in edge goes to the newer game, and with no paired review the card says reviewed games and –
+- reportAccuracyEdge(list) in src/62-report.js pairs review.accuracy with review.accuracyOpp, counts the games you outplayed, the rival outplayed and the ties, and names both means, the mean edge, the best edge and the worst edge; accuracyValue(value) keeps a real 0..100 percentage and drops junk
+- First mistake card in Stats, right after Move number: reads when the first flagged error of each reviewed game lands: N reviewed, N games · avg move 6.7, rows First error, First blunder, Early (1-10), Late (11+), Latest first error (move 13 · Bb5); a row without a ply is skipped, a clean game and an older review without a flagged list stay out, and a tie in the latest first error goes to the newer game
+- reportFirstMistake(list) in src/62-report.js takes the first flagged error of each game, names the average move of the first error and the first blunder, splits the games into early (move 10 or sooner) and late (move 11 or later) with their score, and names the latest first error
+- Docs: research note round 1.154.0, research.md section and test count (107 files, 788 tests), PANEL.md, README, VERIFY
+- Tests: round155.test.js (4 checks) and the round 155 browser check pass, with renders edge-1440x900.png, edge-1920x1080.png, first-1440x900.png and first-1920x1080.png; lint, build check, English check, README check and release check pass; all 107 unit test files pass (788 tests) and browser 78/78 pass
+
 ## 1.153.0 - 2026-12-28
 
 - Book exit card in Stats, right after Opening tree: reads where the stored opening lines leave the offline book: N games, avg X plies in book, rows Stayed 6+ plies, Left early, Average exit and Last exit (Sicilian, Najdorf Variation · 6. Be3), then one row per opening with exits (1 left · ply 11  50%); a short game that stayed in book stays out of both buckets, the last exit title names the move played and the book moves from that position, and with no stored line the card says no lines yet and no book exits yet

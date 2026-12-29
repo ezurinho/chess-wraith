@@ -484,6 +484,17 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Accuracy edge</span><span class="card-s" data-el="edgeSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>you vs the rival</span><b data-el="edgeSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Your accuracy</span><b data-el="edgeMine">–</b></div>
+            <div class="row"><span>Rival accuracy</span><b data-el="edgeRival">–</b></div>
+            <div class="row"><span>Outplayed rival</span><b data-el="edgeWon">–</b></div>
+            <div class="row"><span>Best edge</span><b data-el="edgeBest">–</b></div>
+            <div class="row"><span>Worst edge</span><b data-el="edgeWorst">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Time trouble</span><span class="card-s" data-el="timePressureSamples">timed moves</span></div>
           <div class="spread-cap time-cap"><span>under 30 seconds</span><b data-el="timePressureSummary">–</b></div>
           <div class="rows">
@@ -526,6 +537,17 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Move number</span><span class="card-s" data-el="bandSamples">from your reviews</span></div>
           <div class="spread-cap"><span>errors by move</span><b data-el="bandSummary">–</b></div>
           <div class="heat-list" data-el="bandRows" aria-label="No flagged moves yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">First mistake</span><span class="card-s" data-el="firstSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>when the game first slips</span><b data-el="firstSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>First error</span><b data-el="firstAvg">–</b></div>
+            <div class="row"><span>First blunder</span><b data-el="firstBlunder">–</b></div>
+            <div class="row"><span>Early (1-10)</span><b data-el="firstEarly">–</b></div>
+            <div class="row"><span>Late (11+)</span><b data-el="firstLate">–</b></div>
+            <div class="row"><span>Latest first error</span><b data-el="firstLatest">–</b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Tricky moves</span><span class="card-s" data-el="trickySamples">from your reviews</span></div>

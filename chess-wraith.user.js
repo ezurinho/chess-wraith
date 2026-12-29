@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.153.0
+// @version      1.154.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.153.0';
+const VERSION = '1.154.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -189,7 +189,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.153.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.154.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -8571,6 +8571,72 @@ function reportAccuracy(list) {
   return { games: rows.length, mean: overall, recent, prior, trend, direction, best, worst, label, detail };
 }
 
+// One accuracy from storage: a real percentage only. A missing rival accuracy
+// is not a zero, so a game without both numbers stays out of the edge read.
+function accuracyValue(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+    ? Math.round(value * 10) / 10
+    : null;
+}
+
+// Accuracy edge: your accuracy against the rival's accuracy in the same
+// reviewed game. Both numbers are stored on the review; a game missing either
+// one is not a sample. The best and worst edges break a tie to the newer game.
+function reportAccuracyEdge(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  let count = 0;
+  let sumMine = 0;
+  let sumRival = 0;
+  let sumGap = 0;
+  let outplayed = 0;
+  let behind = 0;
+  let tied = 0;
+  let best = null;
+  let worst = null;
+  let bestAt = 0;
+  let worstAt = 0;
+  for (const item of games) {
+    const mine = accuracyValue(item.review.accuracy);
+    const rival = accuracyValue(item.review.accuracyOpp);
+    if (mine === null || rival === null) continue;
+    const gap = Math.round((mine - rival) * 10) / 10;
+    count += 1;
+    sumMine += mine;
+    sumRival += rival;
+    sumGap += gap;
+    if (gap > 0) outplayed += 1;
+    else if (gap < 0) behind += 1;
+    else tied += 1;
+    const at = reportPositive(item.at, 0);
+    const row = {
+      gap,
+      mine,
+      rival,
+      result: item.result,
+      opening: reportLabel(item.opening, 'unknown', 24)
+    };
+    if (!best || gap > best.gap || (gap === best.gap && at > bestAt)) {
+      best = row;
+      bestAt = at;
+    }
+    if (!worst || gap < worst.gap || (gap === worst.gap && at > worstAt)) {
+      worst = row;
+      worstAt = at;
+    }
+  }
+  const meanMine = count ? Math.round((sumMine / count) * 10) / 10 : null;
+  const meanRival = count ? Math.round((sumRival / count) * 10) / 10 : null;
+  const edge = count ? Math.round((sumGap / count) * 10) / 10 : null;
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+  const label = edge === null
+    ? 'no paired reviews'
+    : edge > 0 ? `${signed(edge)} edge` : edge < 0 ? `${signed(edge)} behind` : 'even';
+  const detail = edge === null
+    ? 'Finish a reviewed game with both accuracies to compare you with the rival.'
+    : `Your accuracy beat the rival in ${outplayed} of ${count} reviewed game${count === 1 ? '' : 's'}. Mean ${meanMine}% vs ${meanRival}%, edge ${signed(edge)}.`;
+  return { games: count, outplayed, behind, tied, meanMine, meanRival, edge, best, worst, label, detail };
+}
+
 // Period report: the last N games against the N before them, the way a coach
 // reads a month against the month before. The archive keeps twenty games, so
 // the default split is ten against ten; with fewer games both halves shrink
@@ -9008,6 +9074,85 @@ function reportMoveBands(list) {
       ? `Most loss in moves ${worst.band}: ${worst.moves} error${worst.moves === 1 ? '' : 's'}, -${worst.loss} cp.`
       : 'No flagged move with a move number yet.'
   };
+}
+
+// First mistake: when the first flagged error of each reviewed game lands.
+// The flagged rows are our own marked errors; a row without a ply is skipped,
+// and a review with no flagged list (an older review) is not a sample. A clean
+// game has no first error and stays out of the average.
+const FIRST_MISTAKE_EARLY_MOVE = 10;
+
+function reportFirstMistake(list) {
+  const games = reportGames(list).filter((item) => item.review && typeof item.review === 'object');
+  let count = 0;
+  let sumMove = 0;
+  let blunderGames = 0;
+  let sumBlunder = 0;
+  const early = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  const late = { games: 0, wins: 0, draws: 0, losses: 0, score: 0 };
+  let latest = null;
+  let latestAt = 0;
+  const addResult = (bucket, result) => {
+    bucket.games += 1;
+    if (result === 'win') bucket.wins += 1;
+    else if (result === 'draw') bucket.draws += 1;
+    else bucket.losses += 1;
+  };
+  for (const item of games) {
+    const flagged = Array.isArray(item.review.flagged) ? item.review.flagged : null;
+    if (!flagged) continue;
+    let first = null;
+    let firstBlunder = null;
+    for (const row of flagged) {
+      if (!row || typeof row !== 'object') continue;
+      const ply = reportPositive(row.ply, 0);
+      if (!ply) continue;
+      const label = ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error';
+      const clean = {
+        ply,
+        move: Math.ceil(ply / 2),
+        san: reportLabel(row.san, '', 12),
+        label,
+        loss: reportCount(row.loss) ?? 0
+      };
+      if (!first || clean.ply < first.ply) first = clean;
+      if (label === 'blunder' && (!firstBlunder || clean.ply < firstBlunder.ply)) firstBlunder = clean;
+    }
+    if (!first) continue;
+    count += 1;
+    sumMove += first.move;
+    addResult(first.move <= FIRST_MISTAKE_EARLY_MOVE ? early : late, item.result);
+    if (firstBlunder) {
+      blunderGames += 1;
+      sumBlunder += firstBlunder.move;
+    }
+    const at = reportPositive(item.at, 0);
+    if (!latest || first.move > latest.move || (first.move === latest.move && at > latestAt)) {
+      latest = {
+        move: first.move,
+        ply: first.ply,
+        san: first.san,
+        label: first.label,
+        loss: first.loss,
+        result: item.result,
+        opening: reportLabel(item.opening, 'unknown', 24)
+      };
+      latestAt = at;
+    }
+  }
+  const avgMove = count ? Math.round((sumMove / count) * 10) / 10 : null;
+  const avgBlunder = blunderGames ? Math.round((sumBlunder / blunderGames) * 10) / 10 : null;
+  const scoreOf = (bucket) => {
+    bucket.score = bucket.games ? Math.round(((bucket.wins + bucket.draws * 0.5) / bucket.games) * 100) : 0;
+  };
+  scoreOf(early);
+  scoreOf(late);
+  const label = count ? `${count} game${count === 1 ? '' : 's'} · avg move ${avgMove}` : 'from your reviews';
+  const detail = count
+    ? `First error lands on move ${avgMove} on average over ${count} reviewed game${count === 1 ? '' : 's'}. Early (move ${FIRST_MISTAKE_EARLY_MOVE} or sooner): ${early.games} game${early.games === 1 ? '' : 's'} (${early.score}% score). Late: ${late.games} game${late.games === 1 ? '' : 's'} (${late.score}% score).`
+      + (blunderGames ? ` First blunder: avg move ${avgBlunder} over ${blunderGames} game${blunderGames === 1 ? '' : 's'}.` : ' No blunder yet.')
+    : 'Finish a reviewed game with a flagged move to see when the first mistake lands.';
+  return { games: count, avgMove, blunderGames, avgBlunder, early, late, latest, label, detail };
 }
 
 // Moves played with little time on the clock. The per-game review stores the
@@ -13135,6 +13280,17 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Accuracy edge</span><span class="card-s" data-el="edgeSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>you vs the rival</span><b data-el="edgeSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Your accuracy</span><b data-el="edgeMine">–</b></div>
+            <div class="row"><span>Rival accuracy</span><b data-el="edgeRival">–</b></div>
+            <div class="row"><span>Outplayed rival</span><b data-el="edgeWon">–</b></div>
+            <div class="row"><span>Best edge</span><b data-el="edgeBest">–</b></div>
+            <div class="row"><span>Worst edge</span><b data-el="edgeWorst">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Time trouble</span><span class="card-s" data-el="timePressureSamples">timed moves</span></div>
           <div class="spread-cap time-cap"><span>under 30 seconds</span><b data-el="timePressureSummary">–</b></div>
           <div class="rows">
@@ -13177,6 +13333,17 @@ const PANEL_HTML = `
           <div class="card-h"><span class="card-t">Move number</span><span class="card-s" data-el="bandSamples">from your reviews</span></div>
           <div class="spread-cap"><span>errors by move</span><b data-el="bandSummary">–</b></div>
           <div class="heat-list" data-el="bandRows" aria-label="No flagged moves yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">First mistake</span><span class="card-s" data-el="firstSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>when the game first slips</span><b data-el="firstSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>First error</span><b data-el="firstAvg">–</b></div>
+            <div class="row"><span>First blunder</span><b data-el="firstBlunder">–</b></div>
+            <div class="row"><span>Early (1-10)</span><b data-el="firstEarly">–</b></div>
+            <div class="row"><span>Late (11+)</span><b data-el="firstLate">–</b></div>
+            <div class="row"><span>Latest first error</span><b data-el="firstLatest">–</b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Tricky moves</span><span class="card-s" data-el="trickySamples">from your reviews</span></div>
@@ -14148,6 +14315,48 @@ class WraithPanel {
       : 'No flagged moves yet');
   }
 
+  // First mistake: when the first flagged error of each reviewed game lands,
+  // the first blunder and the score when the game slips early or late.
+  paintFirstMistake(data) {
+    const d = data || reportFirstMistake([]);
+    const el = this.el;
+    if (el.firstSamples) el.firstSamples.textContent = d.games ? `${d.games} reviewed` : 'from your reviews';
+    if (el.firstSummary) {
+      el.firstSummary.textContent = d.games ? d.label : '–';
+      el.firstSummary.title = d.detail;
+    }
+    if (el.firstAvg) {
+      el.firstAvg.textContent = d.games ? `move ${d.avgMove}` : '–';
+      el.firstAvg.title = d.games
+        ? `Average move number of the first flagged error over ${d.games} reviewed game${d.games === 1 ? '' : 's'}.`
+        : 'No flagged move with a move number yet.';
+    }
+    if (el.firstBlunder) {
+      el.firstBlunder.textContent = d.blunderGames ? `move ${d.avgBlunder}` : '–';
+      el.firstBlunder.title = d.blunderGames
+        ? `Average move number of the first blunder over ${d.blunderGames} reviewed game${d.blunderGames === 1 ? '' : 's'}.`
+        : 'No blunder in your reviewed games yet.';
+    }
+    if (el.firstEarly) {
+      el.firstEarly.textContent = d.early.games ? `${d.early.games} game${d.early.games === 1 ? '' : 's'} · ${d.early.score}%` : '–';
+      el.firstEarly.title = d.early.games
+        ? `First error on move 10 or sooner: ${d.early.games} game${d.early.games === 1 ? '' : 's'}, ${d.early.score}% score.`
+        : 'No game slipped on move 10 or sooner yet.';
+    }
+    if (el.firstLate) {
+      el.firstLate.textContent = d.late.games ? `${d.late.games} game${d.late.games === 1 ? '' : 's'} · ${d.late.score}%` : '–';
+      el.firstLate.title = d.late.games
+        ? `First error after move 10: ${d.late.games} game${d.late.games === 1 ? '' : 's'}, ${d.late.score}% score.`
+        : 'No game kept the first error past move 10 yet.';
+    }
+    if (el.firstLatest) {
+      el.firstLatest.textContent = d.latest ? `move ${d.latest.move} · ${d.latest.san || '–'}` : '–';
+      el.firstLatest.title = d.latest
+        ? `Latest first error: move ${d.latest.move} (${d.latest.san || 'move'}, ${d.latest.label}, -${d.latest.loss} cp) in ${d.latest.opening}, ${d.latest.result}.`
+        : 'No flagged move with a move number yet.';
+    }
+  }
+
   // Tricky moves: our good moves that the opponent answered with a blunder.
   // The card counts them across the reviewed games and names the best trap.
   paintTricky(data) {
@@ -14497,6 +14706,47 @@ class WraithPanel {
       this.el.statAccWorst.textContent = d.worst ? `${d.worst.accuracy}% · ${d.worst.result}` : '–';
       this.el.statAccWorst.title = d.worst
         ? `Least accurate reviewed game: ${d.worst.accuracy}%, ${d.worst.result}.` : 'No reviewed game yet.';
+    }
+  }
+
+  // Accuracy edge: your accuracy against the rival's accuracy in the same
+  // reviewed games. Both numbers come from the review; a game missing either
+  // one stays out instead of reading as a zero.
+  paintAccuracyEdge(data) {
+    const d = data || reportAccuracyEdge([]);
+    const el = this.el;
+    const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+    if (el.edgeSamples) el.edgeSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (el.edgeSummary) {
+      el.edgeSummary.textContent = d.edge === null ? '–' : d.label;
+      el.edgeSummary.className = d.edge === null ? '' : (d.edge < 0 ? 'bad' : d.edge === 0 ? 'even' : '');
+      el.edgeSummary.title = d.detail;
+    }
+    if (el.edgeMine) {
+      el.edgeMine.textContent = d.meanMine === null ? '–' : `${d.meanMine}%`;
+      el.edgeMine.title = 'Mean of your accuracy over the reviewed games with both accuracies.';
+    }
+    if (el.edgeRival) {
+      el.edgeRival.textContent = d.meanRival === null ? '–' : `${d.meanRival}%`;
+      el.edgeRival.title = 'Mean of the rival accuracy over the reviewed games with both accuracies.';
+    }
+    if (el.edgeWon) {
+      el.edgeWon.textContent = d.games ? `${d.outplayed} of ${d.games}` : '–';
+      el.edgeWon.title = d.games
+        ? `Your accuracy beat the rival in ${d.outplayed} of ${d.games} reviewed games; the rival beat you in ${d.behind} and ${d.tied} were even.`
+        : 'No reviewed game has both accuracies yet.';
+    }
+    if (el.edgeBest) {
+      el.edgeBest.textContent = d.best ? `${signed(d.best.gap)} · ${d.best.result}` : '–';
+      el.edgeBest.title = d.best
+        ? `Best accuracy edge: ${signed(d.best.gap)} (${d.best.mine}% vs ${d.best.rival}%) in ${d.best.opening}, ${d.best.result}.`
+        : 'No reviewed game has both accuracies yet.';
+    }
+    if (el.edgeWorst) {
+      el.edgeWorst.textContent = d.worst ? `${signed(d.worst.gap)} · ${d.worst.result}` : '–';
+      el.edgeWorst.title = d.worst
+        ? `Worst accuracy edge: ${signed(d.worst.gap)} (${d.worst.mine}% vs ${d.worst.rival}%) in ${d.worst.opening}, ${d.worst.result}.`
+        : 'No reviewed game has both accuracies yet.';
     }
   }
 
@@ -17524,6 +17774,7 @@ class WraithPanel {
     this.paintEndgames(history ? read('endgames', () => reportEndgames(filtered)) : null);
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
+    this.paintAccuracyEdge(history ? read('accuracyEdge', () => reportAccuracyEdge(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
     this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
@@ -17531,6 +17782,7 @@ class WraithPanel {
     this.paintMates(history ? read('mates', () => reportMates(filtered)) : null);
     this.paintMistakeSquares(history ? read('mistakeSquares', () => reportMistakeSquares(filtered)) : null);
     this.paintMoveBands(history ? read('moveBands', () => reportMoveBands(filtered)) : null);
+    this.paintFirstMistake(history ? read('firstMistake', () => reportFirstMistake(filtered)) : null);
     this.paintTricky(history ? read('tricky', () => reportTricky(filtered)) : null);
     this.paintStudyPlan(history ? read('studyPlan', () => reportStudyPlan(filtered)) : null, opening);
     const drillNow = Date.now();
