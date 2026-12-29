@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 107 files | 788 tests in 107 files (most of them boot the whole script) |
+| Tests | 108 files | 794 tests in 108 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1761,3 +1761,58 @@ no card read when the first mistake landed.
   cover both reads, the panel cards, the empty states, the filter, the 360 px
   fit and the renders `edge-1440x900.png`, `edge-1920x1080.png`,
   `first-1440x900.png` and `first-1920x1080.png`.
+
+## Accuracy by result, composure and move quality (2026-12-29)
+
+A fresh web search hit the shared daily limit on 2026-12-29, so this round
+reuses the sources read for 1.154.0 (links in `docs/research/round-1.154.0.md`):
+the Chess.com forum thread on Insights accuracy ("my average accuracy is 84%
+when I won and 75.4 when I lost"), RookSac's review guide ("If your accuracy
+collapses against higher-rated opponents, that is a composure and
+time-management signal, not a knowledge gap"), Chess.com's accuracy help page
+and Chessage Insights ("Insights look across all the games you have analyzed
+and find what keeps happening"). The archive stored accuracy, the result, both
+ratings and the five move-quality counts on every review, but Stats did not
+split accuracy by result, split it by rival strength, or add up the graded
+move bands across games. The accuracy reads also disagreed on junk: the edge
+card dropped a value outside 0..100 while the other reads kept it.
+
+1.155.0 adds:
+
+- `reportAccuracyByResult(list)` in `src/62-report.js`: averages the stored
+  review accuracy per result (win, draw, loss), names the overall mean, the
+  win gap against losses and the most accurate band (a tie goes to the band
+  with more games, then wins, draws, losses). A game with no review or no real
+  0..100 accuracy stays out.
+- The **Accuracy by result** card in Stats, right after Accuracy edge:
+  `N reviewed`, the win gap (`wins +5.0%`, `wins -3.2%` or `even`), rows
+  `Wins`, `Draws`, `Losses`, `Wins vs losses` and `Most accurate`
+  (`draws · 90%`). With no reviewed game the card says `reviewed games` and
+  `–`.
+- `reportComposure(list)`: groups reviewed games by opponent rating minus
+  account rating with the Rivals bands (stronger is +100 or more, even is
+  within 99, weaker is -100 or less), averages accuracy per band and compares
+  the stronger band with every other rated reviewed game. A game needs both
+  ratings and a real accuracy.
+- The **Composure** card in Stats, right after Accuracy by result: `N rated`,
+  the gap (`-10.0% vs stronger`), rows `Vs stronger`, `Vs even`,
+  `Vs weaker`, `Stronger vs rest` and `Best band`. With no rated review the
+  card says `rated reviews` and `–`.
+- `reportMoveQuality(list)`: adds the clean, good, inaccuracy, mistake and
+  blunder counts stored on every review, computes each band's share of graded
+  moves, the error share and the most common error (a tie keeps the fixed
+  clean, good, inaccuracy, mistake, blunder order). A review with no graded
+  move stays out.
+- The **Move quality** card in Stats, right after Composure: `N moves`,
+  `74% clean`, rows `Clean`, `Good`, `Inaccuracy`, `Mistake`, `Blunder`
+  (count and share) and `Top error` (`inaccuracy · 4`). With no graded move
+  the card says `graded moves` and `–`.
+- Accuracy bounds fix: `reportAccuracy`, `reportTimeControls`,
+  `reportRecords` and `reportPeriod` now use `accuracyValue`, so a stored
+  accuracy outside 0..100 is dropped instead of winning a best mark or pulling
+  a mean.
+- `tests/unit/round156.test.js` (6 tests) and the round 156 browser check
+  cover the three reads, the bounds fix, the panel cards, the empty states,
+  the filter, the 360 px fit and the renders `result-1440x900.png`,
+  `result-1920x1080.png`, `comp-1440x900.png`, `comp-1920x1080.png`,
+  `quality-1440x900.png` and `quality-1920x1080.png`.

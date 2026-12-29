@@ -495,6 +495,40 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Accuracy by result</span><span class="card-s" data-el="resultSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>mean accuracy in wins and losses</span><b data-el="resultSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Wins</span><b data-el="resultWins">–</b></div>
+            <div class="row"><span>Draws</span><b data-el="resultDraws">–</b></div>
+            <div class="row"><span>Losses</span><b data-el="resultLosses">–</b></div>
+            <div class="row"><span>Wins vs losses</span><b data-el="resultGap">–</b></div>
+            <div class="row"><span>Most accurate</span><b data-el="resultBest">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Composure</span><span class="card-s" data-el="compSamples">rated reviews</span></div>
+          <div class="spread-cap"><span>accuracy by rival strength</span><b data-el="compSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Vs stronger</span><b data-el="compStronger">–</b></div>
+            <div class="row"><span>Vs even</span><b data-el="compEven">–</b></div>
+            <div class="row"><span>Vs weaker</span><b data-el="compWeaker">–</b></div>
+            <div class="row"><span>Stronger vs rest</span><b data-el="compGap">–</b></div>
+            <div class="row"><span>Best band</span><b data-el="compBest">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Move quality</span><span class="card-s" data-el="qualitySamples">graded moves</span></div>
+          <div class="spread-cap"><span>share of graded moves</span><b data-el="qualitySummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Clean</span><b data-el="qualityClean">–</b></div>
+            <div class="row"><span>Good</span><b data-el="qualityGood">–</b></div>
+            <div class="row"><span>Inaccuracy</span><b data-el="qualityInaccuracy">–</b></div>
+            <div class="row"><span>Mistake</span><b data-el="qualityMistake">–</b></div>
+            <div class="row"><span>Blunder</span><b data-el="qualityBlunder">–</b></div>
+            <div class="row"><span>Top error</span><b data-el="qualityTop">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Time trouble</span><span class="card-s" data-el="timePressureSamples">timed moves</span></div>
           <div class="spread-cap time-cap"><span>under 30 seconds</span><b data-el="timePressureSummary">–</b></div>
           <div class="rows">

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.155.0 - 2026-12-29
+
+- Accuracy by result card in Stats, right after Accuracy edge: compares your accuracy in the games you won, drew and lost: N reviewed, the win gap (wins +5.0%, wins -3.2% or even), rows Wins, Draws, Losses, Wins vs losses and Most accurate (draws · 90%); a game missing an accuracy stays out, a tie in mean accuracy goes to the band with more games, and with no reviewed game the card says reviewed games and –
+- reportAccuracyByResult(list) in src/62-report.js averages the stored review accuracy per result, names the overall mean, the win gap against losses and the most accurate band (a tie goes to more games, then wins, draws, losses), and asks for a win and a loss when one side is missing; accuracyValue(value) keeps a real 0..100 percentage and drops junk
+- Composure card in Stats, right after Accuracy by result: reads your accuracy by rival strength with the same bands as the Rivals card: N rated, the gap against the rest (-10.0% vs stronger), rows Vs stronger, Vs even, Vs weaker, Stronger vs rest and Best band; a game needs both ratings and an accuracy, and with no rated review the card says rated reviews and –
+- reportComposure(list) in src/62-report.js groups reviewed games by opponent rating minus account rating (stronger +100 or more, even within 99, weaker -100 or less), averages accuracy per band and compares the stronger band with every other rated reviewed game
+- Move quality card in Stats, right after Composure: adds up the clean, good, inaccuracy, mistake and blunder counts stored on every review: N moves, 74% clean, rows Clean, Good, Inaccuracy, Mistake, Blunder (count · share) and Top error (inaccuracy · 4); a review with no graded move stays out, and with no graded move the card says graded moves and –
+- reportMoveQuality(list) in src/62-report.js adds the five review bands, computes each share of graded moves, the error share and the most common error (a tie keeps the fixed clean, good, inaccuracy, mistake, blunder order)
+- Accuracy bounds fix: reportAccuracy, reportTimeControls, reportRecords and reportPeriod now use accuracyValue, so a stored accuracy outside 0..100 is dropped instead of winning a best mark or pulling a mean
+- Docs: research note round 1.155.0, research.md section and test count (108 files, 794 tests), PANEL.md, README, VERIFY
+- Tests: round156.test.js (6 checks) and the round 156 browser check pass, with renders result-1440x900.png, result-1920x1080.png, comp-1440x900.png, comp-1920x1080.png, quality-1440x900.png and quality-1920x1080.png; lint, build check, English check, README check and release check pass; all 108 unit test files pass (794 tests) and browser 79/79 pass
+
 ## 1.154.0 - 2026-12-29
 
 - Accuracy edge card in Stats, right after Accuracy: compares your accuracy with the rival accuracy in the same reviewed games: N reviewed, the edge word (+4.2% edge, -1.7% behind or even), rows Your accuracy, Rival accuracy, Outplayed rival (3 of 5), Best edge (+10.0% · win) and Worst edge (-15.0% · loss); a game missing either accuracy stays out, a tie in edge goes to the newer game, and with no paired review the card says reviewed games and –

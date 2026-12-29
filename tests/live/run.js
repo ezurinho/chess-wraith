@@ -7719,6 +7719,314 @@ check('round 155: the Accuracy edge and First mistake cards compare accuracy and
   await page.resetViewport();
 });
 
+check('round 156: the Accuracy by result, Composure and Move quality cards read results, rival strength and graded moves', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const seed = `[
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, rating: 1500, oppRating: 1600, review: { errors: 1, accuracy: 60, clean: 10, good: 2, inaccuracy: 1, mistake: 1, blunder: 0 } },
+    { result: 'loss', color: 'white', opening: 'e4', at: ${AT_B}, rating: 1500, oppRating: 1400, review: { errors: 2, accuracy: 60, clean: 20, good: 3, inaccuracy: 2, mistake: 1, blunder: 2 } },
+    { result: 'draw', color: 'white', opening: 'd4', at: ${AT_C}, rating: 1500, oppRating: 1500, review: { errors: 0, accuracy: 90, clean: 5, good: 1, inaccuracy: 0, mistake: 0, blunder: 0 } },
+    { result: 'win', color: 'white', opening: 'd4', at: ${AT_D}, rating: 1500, oppRating: 1700, review: { errors: 1, accuracy: 70, clean: 7, good: 1, inaccuracy: 1, mistake: 0, blunder: 0 } }
+  ]`;
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const card = el.resultSamples.closest('.card');
+    const views = el.resultSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return {
+      resultSamples: el.resultSamples.textContent,
+      resultSummary: el.resultSummary.textContent,
+      resultClass: el.resultSummary.className,
+      resultTitle: el.resultSummary.title,
+      resultWins: el.resultWins.textContent,
+      resultWinsTitle: el.resultWins.title,
+      resultDraws: el.resultDraws.textContent,
+      resultLosses: el.resultLosses.textContent,
+      resultGap: el.resultGap.textContent,
+      resultGapClass: el.resultGap.className,
+      resultGapTitle: el.resultGap.title,
+      resultBest: el.resultBest.textContent,
+      resultBestTitle: el.resultBest.title,
+      compSamples: el.compSamples.textContent,
+      compSummary: el.compSummary.textContent,
+      compClass: el.compSummary.className,
+      compTitle: el.compSummary.title,
+      compStronger: el.compStronger.textContent,
+      compStrongerTitle: el.compStronger.title,
+      compEven: el.compEven.textContent,
+      compEvenTitle: el.compEven.title,
+      compWeaker: el.compWeaker.textContent,
+      compWeakerTitle: el.compWeaker.title,
+      compGap: el.compGap.textContent,
+      compGapClass: el.compGap.className,
+      compGapTitle: el.compGap.title,
+      compBest: el.compBest.textContent,
+      compBestTitle: el.compBest.title,
+      qualitySamples: el.qualitySamples.textContent,
+      qualitySummary: el.qualitySummary.textContent,
+      qualityTitle: el.qualitySummary.title,
+      qualityClean: el.qualityClean.textContent,
+      qualityCleanTitle: el.qualityClean.title,
+      qualityGood: el.qualityGood.textContent,
+      qualityInaccuracy: el.qualityInaccuracy.textContent,
+      qualityMistake: el.qualityMistake.textContent,
+      qualityBlunder: el.qualityBlunder.textContent,
+      qualityTop: el.qualityTop.textContent,
+      qualityTopTitle: el.qualityTop.title
+    };
+  })()`);
+  assert.equal(first.resultSamples, '4 reviewed');
+  assert.equal(first.resultSummary, 'wins +5.0%');
+  assert.equal(first.resultClass, '');
+  assert.equal(first.resultTitle, 'Mean accuracy: 65% in wins (2 games), 90% in draws (1 game), 60% in losses (1 game). Accuracy in wins is 5 points higher than in losses.');
+  assert.equal(first.resultWins, '65% · 2 games');
+  assert.equal(first.resultWinsTitle, 'Mean accuracy in wins: 65% over 2 games.');
+  assert.equal(first.resultDraws, '90% · 1 game');
+  assert.equal(first.resultLosses, '60% · 1 game');
+  assert.equal(first.resultGap, '+5.0%');
+  assert.equal(first.resultGapClass, 'good');
+  assert.equal(first.resultGapTitle, 'Accuracy in wins is 5 points higher than in losses.');
+  assert.equal(first.resultBest, 'draws · 90%');
+  assert.equal(first.resultBestTitle, 'Most accurate result: draws at 90% over 1 game.');
+  assert.equal(first.compSamples, '4 rated');
+  assert.equal(first.compSummary, '-10.0% vs stronger');
+  assert.equal(first.compClass, 'bad');
+  assert.equal(first.compTitle, 'Mean accuracy: 65% vs stronger (2 games), 90% vs even (1 game), 60% vs weaker (1 game). Against the rest: 75%, so accuracy is 10 points lower against stronger rivals.');
+  assert.equal(first.compStronger, '65% · 2 games');
+  assert.equal(first.compStrongerTitle, 'Stronger rivals (100 or more above your rating): 65% mean accuracy over 2 games.');
+  assert.equal(first.compEven, '90% · 1 game');
+  assert.equal(first.compEvenTitle, 'Even rivals (within 99 points of your rating): 90% mean accuracy over 1 game.');
+  assert.equal(first.compWeaker, '60% · 1 game');
+  assert.equal(first.compWeakerTitle, 'Weaker rivals (100 or more below your rating): 60% mean accuracy over 1 game.');
+  assert.equal(first.compGap, '-10.0%');
+  assert.equal(first.compGapClass, 'bad');
+  assert.equal(first.compGapTitle, 'Accuracy against stronger rivals is 10 points lower than against the rest.');
+  assert.equal(first.compBest, 'even · 90%');
+  assert.equal(first.compBestTitle, 'Best band: even rivals at 90% over 1 game.');
+  assert.equal(first.qualitySamples, '57 moves');
+  assert.equal(first.qualitySummary, '74% clean');
+  assert.equal(first.qualityTitle, '57 graded moves over 4 reviewed games: 74% clean, 14% errors (4 inaccuracies, 2 mistakes, 2 blunders).');
+  assert.equal(first.qualityClean, '42 · 74%');
+  assert.equal(first.qualityCleanTitle, 'Clean: 42 of 57 graded moves (74%).');
+  assert.equal(first.qualityGood, '7 · 12%');
+  assert.equal(first.qualityInaccuracy, '4 · 7%');
+  assert.equal(first.qualityMistake, '2 · 4%');
+  assert.equal(first.qualityBlunder, '2 · 4%');
+  assert.equal(first.qualityTop, 'inaccuracy · 4');
+  assert.equal(first.qualityTopTitle, 'Most common error: 4 inaccuracies (7% of graded moves).');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'result-1440x900.png'));
+  }
+
+  await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const card = el.compSamples.closest('.card');
+    const views = el.compSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'comp-1440x900.png'));
+  }
+
+  await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    const card = el.qualitySamples.closest('.card');
+    const views = el.qualitySamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return true;
+  })()`);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'quality-1440x900.png'));
+  }
+
+  const filtered = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const empty = {
+      resultSamples: el.resultSamples.textContent,
+      resultSummary: el.resultSummary.textContent,
+      resultClass: el.resultSummary.className,
+      resultWins: el.resultWins.textContent,
+      resultDraws: el.resultDraws.textContent,
+      resultLosses: el.resultLosses.textContent,
+      resultGap: el.resultGap.textContent,
+      resultBest: el.resultBest.textContent,
+      compSamples: el.compSamples.textContent,
+      compSummary: el.compSummary.textContent,
+      compStronger: el.compStronger.textContent,
+      compEven: el.compEven.textContent,
+      compWeaker: el.compWeaker.textContent,
+      compGap: el.compGap.textContent,
+      compBest: el.compBest.textContent,
+      qualitySamples: el.qualitySamples.textContent,
+      qualitySummary: el.qualitySummary.textContent,
+      qualityClean: el.qualityClean.textContent,
+      qualityGood: el.qualityGood.textContent,
+      qualityInaccuracy: el.qualityInaccuracy.textContent,
+      qualityMistake: el.qualityMistake.textContent,
+      qualityBlunder: el.qualityBlunder.textContent,
+      qualityTop: el.qualityTop.textContent
+    };
+    el.statsColor.value = 'all';
+    ChessWraith.refresh();
+    const back = {
+      resultSummary: el.resultSummary.textContent,
+      compSummary: el.compSummary.textContent,
+      qualitySummary: el.qualitySummary.textContent
+    };
+    return { empty, back };
+  })()`);
+  assert.equal(filtered.empty.resultSamples, 'reviewed games');
+  assert.equal(filtered.empty.resultSummary, '–');
+  assert.equal(filtered.empty.resultClass, '');
+  assert.equal(filtered.empty.resultWins, '–');
+  assert.equal(filtered.empty.resultDraws, '–');
+  assert.equal(filtered.empty.resultLosses, '–');
+  assert.equal(filtered.empty.resultGap, '–');
+  assert.equal(filtered.empty.resultBest, '–');
+  assert.equal(filtered.empty.compSamples, 'rated reviews');
+  assert.equal(filtered.empty.compSummary, '–');
+  assert.equal(filtered.empty.compStronger, '–');
+  assert.equal(filtered.empty.compEven, '–');
+  assert.equal(filtered.empty.compWeaker, '–');
+  assert.equal(filtered.empty.compGap, '–');
+  assert.equal(filtered.empty.compBest, '–');
+  assert.equal(filtered.empty.qualitySamples, 'graded moves');
+  assert.equal(filtered.empty.qualitySummary, '–');
+  assert.equal(filtered.empty.qualityClean, '–');
+  assert.equal(filtered.empty.qualityGood, '–');
+  assert.equal(filtered.empty.qualityInaccuracy, '–');
+  assert.equal(filtered.empty.qualityMistake, '–');
+  assert.equal(filtered.empty.qualityBlunder, '–');
+  assert.equal(filtered.empty.qualityTop, '–');
+  assert.equal(filtered.back.resultSummary, 'wins +5.0%');
+  assert.equal(filtered.back.compSummary, '-10.0% vs stronger');
+  assert.equal(filtered.back.qualitySummary, '74% clean');
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    for (const shot of [
+      ['resultSamples', 'result-1920x1080.png'],
+      ['compSamples', 'comp-1920x1080.png'],
+      ['qualitySamples', 'quality-1920x1080.png']
+    ]) {
+      await page.evaluate(`(() => {
+        const p = ChessWraith.panel;
+        const el = p.el;
+        const card = el.${shot[0]}.closest('.card');
+        const views = el.${shot[0]}.closest('.views');
+        if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+        return true;
+      })()`);
+      await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', shot[1]));
+    }
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.resultSamples.closest('.views');
+    const resultRows = [...el.resultSamples.closest('.card').querySelectorAll('.row')];
+    const compRows = [...el.compSamples.closest('.card').querySelectorAll('.row')];
+    const qualityRows = [...el.qualitySamples.closest('.card').querySelectorAll('.row')];
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      resultRows: resultRows.length,
+      resultInside: resultRows.every(inside),
+      resultFits: resultRows.every(fits),
+      compRows: compRows.length,
+      compInside: compRows.every(inside),
+      compFits: compRows.every(fits),
+      qualityRows: qualityRows.length,
+      qualityInside: qualityRows.every(inside),
+      qualityFits: qualityRows.every(fits),
+      resultGapFits: fits(el.resultGap),
+      resultBestFits: fits(el.resultBest),
+      compGapFits: fits(el.compGap),
+      compBestFits: fits(el.compBest),
+      qualityTopFits: fits(el.qualityTop),
+      resultSummary: el.resultSummary.textContent,
+      compSummary: el.compSummary.textContent,
+      qualitySummary: el.qualitySummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.resultRows, 5);
+  assert.equal(narrow.resultInside, true, 'the accuracy by result rows stay inside the panel');
+  assert.equal(narrow.resultFits, true, 'the accuracy by result rows fit 328 px');
+  assert.equal(narrow.compRows, 5);
+  assert.equal(narrow.compInside, true, 'the composure rows stay inside the panel');
+  assert.equal(narrow.compFits, true, 'the composure rows fit 328 px');
+  assert.equal(narrow.qualityRows, 6);
+  assert.equal(narrow.qualityInside, true, 'the move quality rows stay inside the panel');
+  assert.equal(narrow.qualityFits, true, 'the move quality rows fit 328 px');
+  assert.equal(narrow.resultGapFits, true, 'the win gap fits 328 px');
+  assert.equal(narrow.resultBestFits, true, 'the most accurate result fits 328 px');
+  assert.equal(narrow.compGapFits, true, 'the stronger gap fits 328 px');
+  assert.equal(narrow.compBestFits, true, 'the best band fits 328 px');
+  assert.equal(narrow.qualityTopFits, true, 'the top error fits 328 px');
+  assert.equal(narrow.resultSummary, 'wins +5.0%');
+  assert.equal(narrow.compSummary, '-10.0% vs stronger');
+  assert.equal(narrow.qualitySummary, '74% clean');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

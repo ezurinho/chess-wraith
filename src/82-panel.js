@@ -1239,6 +1239,122 @@ class WraithPanel {
     }
   }
 
+  // Accuracy by result: wins, draws and losses each get their mean accuracy.
+  // A game without a reviewed accuracy stays out; the gap compares wins with
+  // losses and needs a sample in both.
+  paintAccuracyByResult(data) {
+    const d = data || reportAccuracyByResult([]);
+    const el = this.el;
+    const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+    if (el.resultSamples) el.resultSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (el.resultSummary) {
+      el.resultSummary.textContent = d.games ? d.label : '–';
+      el.resultSummary.className = d.gap === null ? '' : d.gap < 0 ? 'bad' : d.gap === 0 ? 'even' : '';
+      el.resultSummary.title = d.detail;
+    }
+    const cells = [
+      [el.resultWins, d.win],
+      [el.resultDraws, d.draw],
+      [el.resultLosses, d.loss]
+    ];
+    for (const [node, row] of cells) {
+      if (!node) continue;
+      node.textContent = row.games ? `${row.accuracy}% · ${row.games} game${row.games === 1 ? '' : 's'}` : '–';
+      node.title = row.games
+        ? `Mean accuracy in ${row.label}: ${row.accuracy}% over ${row.games} game${row.games === 1 ? '' : 's'}.`
+        : `No reviewed ${row.label} yet.`;
+    }
+    if (el.resultGap) {
+      el.resultGap.textContent = d.gap === null ? '–' : signed(d.gap);
+      el.resultGap.className = d.gap === null ? '' : d.gap < 0 ? 'bad' : d.gap === 0 ? 'even' : 'good';
+      el.resultGap.title = d.gap === null
+        ? 'A win and a loss with a reviewed accuracy are needed to compare them.'
+        : d.gap === 0
+          ? 'Accuracy is the same in wins and losses.'
+          : `Accuracy in wins is ${Math.abs(d.gap)} points ${d.gap > 0 ? 'higher' : 'lower'} than in losses.`;
+    }
+    if (el.resultBest) {
+      el.resultBest.textContent = d.best ? `${d.best.label} · ${d.best.accuracy}%` : '–';
+      el.resultBest.title = d.best
+        ? `Most accurate result: ${d.best.label} at ${d.best.accuracy}% over ${d.best.games} game${d.best.games === 1 ? '' : 's'}.`
+        : 'No reviewed game with an accuracy yet.';
+    }
+  }
+
+  // Composure: accuracy against stronger, even and weaker rivals. The bands
+  // match the Rivals card; a game without both ratings or an accuracy stays out.
+  paintComposure(data) {
+    const d = data || reportComposure([]);
+    const el = this.el;
+    const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+    if (el.compSamples) el.compSamples.textContent = d.games ? `${d.games} rated` : 'rated reviews';
+    if (el.compSummary) {
+      el.compSummary.textContent = d.games ? d.label : '–';
+      el.compSummary.className = d.gap === null ? '' : d.gap < 0 ? 'bad' : d.gap === 0 ? 'even' : '';
+      el.compSummary.title = d.detail;
+    }
+    const cells = [
+      [el.compStronger, d.stronger, 'Stronger rivals (100 or more above your rating)'],
+      [el.compEven, d.even, 'Even rivals (within 99 points of your rating)'],
+      [el.compWeaker, d.weaker, 'Weaker rivals (100 or more below your rating)']
+    ];
+    for (const [node, row, title] of cells) {
+      if (!node) continue;
+      node.textContent = row.games ? `${row.accuracy}% · ${row.games} game${row.games === 1 ? '' : 's'}` : '–';
+      node.title = row.games
+        ? `${title}: ${row.accuracy}% mean accuracy over ${row.games} game${row.games === 1 ? '' : 's'}.`
+        : `${title}: no reviewed game yet.`;
+    }
+    if (el.compGap) {
+      el.compGap.textContent = d.gap === null ? '–' : signed(d.gap);
+      el.compGap.className = d.gap === null ? '' : d.gap < 0 ? 'bad' : d.gap === 0 ? 'even' : 'good';
+      el.compGap.title = d.gap === null
+        ? 'A reviewed game against a stronger rival and another rated rival are needed to compare.'
+        : d.gap === 0
+          ? 'Accuracy is the same against stronger rivals as against the rest.'
+          : `Accuracy against stronger rivals is ${Math.abs(d.gap)} points ${d.gap > 0 ? 'higher' : 'lower'} than against the rest.`;
+    }
+    if (el.compBest) {
+      el.compBest.textContent = d.best ? `${d.best.label} · ${d.best.accuracy}%` : '–';
+      el.compBest.title = d.best
+        ? `Best band: ${d.best.label} rivals at ${d.best.accuracy}% over ${d.best.games} game${d.best.games === 1 ? '' : 's'}.`
+        : 'No rated reviewed game yet.';
+    }
+  }
+
+  // Move quality: the clean, good, inaccuracy, mistake and blunder counts of
+  // every reviewed game in the filter, with each band's share of graded moves.
+  paintMoveQuality(data) {
+    const d = data || reportMoveQuality([]);
+    const el = this.el;
+    if (el.qualitySamples) el.qualitySamples.textContent = d.moves ? `${d.moves} moves` : 'graded moves';
+    if (el.qualitySummary) {
+      el.qualitySummary.textContent = d.moves ? d.label : '–';
+      el.qualitySummary.title = d.detail;
+    }
+    const cells = [
+      [el.qualityClean, d.rows[0]],
+      [el.qualityGood, d.rows[1]],
+      [el.qualityInaccuracy, d.rows[2]],
+      [el.qualityMistake, d.rows[3]],
+      [el.qualityBlunder, d.rows[4]]
+    ];
+    for (const [node, row] of cells) {
+      if (!node) continue;
+      node.textContent = d.moves ? `${row.moves} · ${row.share}%` : '–';
+      node.title = d.moves
+        ? `${row.label}: ${row.moves} of ${d.moves} graded moves (${row.share}%).`
+        : 'No graded moves in your reviewed games yet.';
+    }
+    if (el.qualityTop) {
+      const plural = { inaccuracy: 'inaccuracies', mistake: 'mistakes', blunder: 'blunders' };
+      el.qualityTop.textContent = d.top ? `${d.top.label.toLowerCase()} · ${d.top.moves}` : '–';
+      el.qualityTop.title = d.top
+        ? `Most common error: ${d.top.moves} ${d.top.moves === 1 ? d.top.label.toLowerCase() : plural[d.top.key]} (${d.top.share}% of graded moves).`
+        : 'No flagged error in your reviewed games yet.';
+    }
+  }
+
   // Time trouble across the reviewed games in the filter. Moves under 30 s
   // and under 15 s show their count, accuracy and errors; no timed moves reads
   // as an honest empty state instead of a perfect score.
@@ -4264,6 +4380,9 @@ class WraithPanel {
     this.paintPieces(history ? read('pieces', () => reportPieces(filtered)) : null);
     this.paintAccuracyCard(history ? read('accuracy', () => reportAccuracy(filtered)) : null);
     this.paintAccuracyEdge(history ? read('accuracyEdge', () => reportAccuracyEdge(filtered)) : null);
+    this.paintAccuracyByResult(history ? read('accuracyByResult', () => reportAccuracyByResult(filtered)) : null);
+    this.paintComposure(history ? read('composure', () => reportComposure(filtered)) : null);
+    this.paintMoveQuality(history ? read('moveQuality', () => reportMoveQuality(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
     this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);

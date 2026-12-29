@@ -1689,10 +1689,12 @@ function reportPieces(list) {
 // needs two blocks of five, so a short archive reads a mean and no direction.
 const ACCURACY_WINDOW = 5;
 function reportAccuracy(list) {
+  // Round 156: the same 0..100 rule as the other accuracy reads. A stored 120
+  // or -5 is junk, not a game that drags the mean or wins the best mark.
   const rows = reportGames(list).filter((item) => item.review
-    && typeof item.review.accuracy === 'number'
-    && Number.isFinite(item.review.accuracy));
-  const scores = rows.map((item) => item.review.accuracy);
+    && typeof item.review === 'object'
+    && accuracyValue(item.review.accuracy) !== null);
+  const scores = rows.map((item) => accuracyValue(item.review.accuracy));
   const mean = (values) => (values.length
     ? Math.round((values.reduce((total, value) => total + value, 0) / values.length) * 10) / 10
     : null);
@@ -1707,7 +1709,7 @@ function reportAccuracy(list) {
   let best = null;
   let worst = null;
   for (const item of rows) {
-    const accuracy = item.review.accuracy;
+    const accuracy = accuracyValue(item.review.accuracy);
     if (!best || accuracy > best.accuracy) best = { accuracy, result: item.result };
     if (!worst || accuracy < worst.accuracy) worst = { accuracy, result: item.result };
   }
@@ -1792,6 +1794,177 @@ function reportAccuracyEdge(list) {
   return { games: count, outplayed, behind, tied, meanMine, meanRival, edge, best, worst, label, detail };
 }
 
+// Accuracy by result: how well you played in the games you won, drew and lost.
+// Only a reviewed game with a real 0..100 accuracy is a sample; a game with no
+// review or no accuracy stays out instead of pulling a bucket to zero. The gap
+// compares wins with losses and needs at least one game in each.
+function reportAccuracyByResult(list) {
+  const keys = ['win', 'draw', 'loss'];
+  const labels = { win: 'wins', draw: 'draws', loss: 'losses' };
+  const totals = {
+    win: { games: 0, sum: 0 },
+    draw: { games: 0, sum: 0 },
+    loss: { games: 0, sum: 0 }
+  };
+  let games = 0;
+  let sum = 0;
+  for (const item of reportGames(list)) {
+    const accuracy = item.review && typeof item.review === 'object' ? accuracyValue(item.review.accuracy) : null;
+    if (accuracy === null) continue;
+    totals[item.result].games += 1;
+    totals[item.result].sum += accuracy;
+    games += 1;
+    sum += accuracy;
+  }
+  const rows = keys.map((key) => ({
+    result: key,
+    label: labels[key],
+    games: totals[key].games,
+    accuracy: totals[key].games ? Math.round((totals[key].sum / totals[key].games) * 10) / 10 : null
+  }));
+  const win = rows[0];
+  const draw = rows[1];
+  const loss = rows[2];
+  const mean = games ? Math.round((sum / games) * 10) / 10 : null;
+  const gap = win.games && loss.games ? Math.round((win.accuracy - loss.accuracy) * 10) / 10 : null;
+  const best = rows.filter((row) => row.games > 0)
+    .sort((a, b) => b.accuracy - a.accuracy || b.games - a.games || keys.indexOf(a.result) - keys.indexOf(b.result))[0] || null;
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+  const label = gap === null
+    ? (best ? `${best.label} ${best.accuracy}%` : 'no reviewed games')
+    : gap === 0 ? 'even' : `wins ${signed(gap)}`;
+  const parts = rows.map((row) => (row.games
+    ? `${row.accuracy}% in ${row.label} (${row.games} game${row.games === 1 ? '' : 's'})`
+    : `no ${row.label}`));
+  const detail = !games
+    ? 'Finish a game with graded moves to compare accuracy in wins and losses.'
+    : `Mean accuracy: ${parts.join(', ')}.`
+      + (gap === null
+        ? ' Play at least one win and one loss to compare them.'
+        : gap === 0
+          ? ' Accuracy is the same in wins and losses.'
+          : ` Accuracy in wins is ${Math.abs(gap)} points ${gap > 0 ? 'higher' : 'lower'} than in losses.`);
+  return { games, mean, rows, win, draw, loss, gap, best, label, detail };
+}
+
+// Composure: accuracy against stronger, even and weaker rivals, using the same
+// bands as the Rivals card. A game needs both ratings and a real accuracy, so
+// an unrated game or a game with no review stays out. The gap compares the
+// stronger band with every other rated reviewed game; a negative gap means
+// accuracy drops against stronger opponents.
+function reportComposure(list) {
+  const totals = RIVAL_BANDS.map((band) => ({ key: band.key, label: band.label, games: 0, sum: 0 }));
+  let games = 0;
+  let strongerSum = 0;
+  let restGames = 0;
+  let restSum = 0;
+  for (const item of reportGames(list)) {
+    const accuracy = item.review && typeof item.review === 'object' ? accuracyValue(item.review.accuracy) : null;
+    const mine = reportPositive(item.rating, null);
+    const theirs = reportPositive(item.oppRating, null);
+    if (accuracy === null || mine === null || theirs === null) continue;
+    const diff = theirs - mine;
+    const index = RIVAL_BANDS.findIndex((band) => diff >= band.from && diff <= band.to);
+    if (index < 0) continue;
+    totals[index].games += 1;
+    totals[index].sum += accuracy;
+    games += 1;
+    if (index === 0) strongerSum += accuracy;
+    else {
+      restGames += 1;
+      restSum += accuracy;
+    }
+  }
+  const rows = totals.map((row) => ({
+    key: row.key,
+    label: row.label,
+    games: row.games,
+    accuracy: row.games ? Math.round((row.sum / row.games) * 10) / 10 : null
+  }));
+  const stronger = rows[0];
+  const even = rows[1];
+  const weaker = rows[2];
+  const gap = stronger.games && restGames
+    ? Math.round((strongerSum / stronger.games - restSum / restGames) * 10) / 10
+    : null;
+  const best = rows.filter((row) => row.games > 0)
+    .sort((a, b) => b.accuracy - a.accuracy || b.games - a.games
+      || RIVAL_BANDS.findIndex((band) => band.key === a.key) - RIVAL_BANDS.findIndex((band) => band.key === b.key))[0] || null;
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+  const label = gap !== null
+    ? `${signed(gap)} vs stronger`
+    : stronger.games
+      ? `stronger ${stronger.accuracy}%`
+      : best ? `${best.label} ${best.accuracy}%` : 'no rated reviews';
+  const parts = rows.map((row) => (row.games
+    ? `${row.accuracy}% vs ${row.label} (${row.games} game${row.games === 1 ? '' : 's'})`
+    : `no ${row.label} rival`));
+  const restAccuracy = restGames ? Math.round((restSum / restGames) * 10) / 10 : null;
+  const detail = !games
+    ? 'Finish a reviewed game with both ratings to see accuracy by rival strength.'
+    : `Mean accuracy: ${parts.join(', ')}.`
+      + (gap === null
+        ? ' Play both a stronger rival and another rated rival to compare.'
+        : gap === 0
+          ? ' Accuracy is the same against stronger rivals as against the rest.'
+          : ` Against the rest: ${restAccuracy}%, so accuracy is ${Math.abs(gap)} points ${gap > 0 ? 'higher' : 'lower'} against stronger rivals.`);
+  return { games, rows, stronger, even, weaker, gap, restAccuracy, best, label, detail };
+}
+
+// Move quality across the reviewed games in the filter: every review stores
+// its own clean, good, inaccuracy, mistake and blunder counts, so the archive
+// only adds them up. A review with no graded move is not a sample.
+const QUALITY_BANDS = [
+  { key: 'clean', label: 'Clean' },
+  { key: 'good', label: 'Good' },
+  { key: 'inaccuracy', label: 'Inaccuracy' },
+  { key: 'mistake', label: 'Mistake' },
+  { key: 'blunder', label: 'Blunder' }
+];
+
+function reportMoveQuality(list) {
+  const totals = { clean: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const review = item.review && typeof item.review === 'object' ? item.review : null;
+    if (!review) continue;
+    const clean = reportCount(review.clean) ?? 0;
+    const good = reportCount(review.good) ?? 0;
+    const inaccuracy = reportCount(review.inaccuracy) ?? 0;
+    const mistake = reportCount(review.mistake) ?? 0;
+    const blunder = reportCount(review.blunder) ?? 0;
+    const graded = clean + good + inaccuracy + mistake + blunder;
+    if (graded <= 0) continue;
+    games += 1;
+    totals.clean += clean;
+    totals.good += good;
+    totals.inaccuracy += inaccuracy;
+    totals.mistake += mistake;
+    totals.blunder += blunder;
+  }
+  const moves = QUALITY_BANDS.reduce((total, band) => total + totals[band.key], 0);
+  const rows = QUALITY_BANDS.map((band) => ({
+    key: band.key,
+    label: band.label,
+    moves: totals[band.key],
+    share: moves ? Math.round((totals[band.key] / moves) * 100) : 0
+  }));
+  const errors = totals.inaccuracy + totals.mistake + totals.blunder;
+  const errorShare = moves ? Math.round((errors / moves) * 100) : 0;
+  const top = rows.filter((row) => row.key !== 'clean' && row.key !== 'good' && row.moves > 0)
+    .sort((a, b) => b.moves - a.moves
+      || QUALITY_BANDS.findIndex((band) => band.key === a.key) - QUALITY_BANDS.findIndex((band) => band.key === b.key))[0] || null;
+  const label = moves ? `${rows[0].share}% clean` : 'no graded moves';
+  const detail = moves
+    ? `${moves} graded move${moves === 1 ? '' : 's'} over ${games} reviewed game${games === 1 ? '' : 's'}: ${rows[0].share}% clean, ${errorShare}% errors (${totals.inaccuracy} inaccurac${totals.inaccuracy === 1 ? 'y' : 'ies'}, ${totals.mistake} mistake${totals.mistake === 1 ? '' : 's'}, ${totals.blunder} blunder${totals.blunder === 1 ? '' : 's'}).`
+    : 'Finish a reviewed game with graded moves to see your move quality.';
+  return {
+    games, moves, rows,
+    clean: totals.clean, good: totals.good, inaccuracy: totals.inaccuracy, mistake: totals.mistake, blunder: totals.blunder,
+    errors, errorShare, top, label, detail
+  };
+}
+
 // Period report: the last N games against the N before them, the way a coach
 // reads a month against the month before. The archive keeps twenty games, so
 // the default split is ten against ten; with fewer games both halves shrink
@@ -1806,7 +1979,7 @@ function periodStats(rows) {
   const pick = (read) => rows.map(read).filter((value) => typeof value === 'number' && Number.isFinite(value));
   const mean = (values) => (values.length ? meanOf(values) : null);
   const round1 = (value) => (value === null ? null : Math.round(value * 10) / 10);
-  const accuracy = pick((item) => item.review && item.review.accuracy);
+  const accuracy = pick((item) => (item.review && typeof item.review === 'object' ? accuracyValue(item.review.accuracy) : null));
   const acpl = pick((item) => item.myAcpl);
   const blunders = pick((item) => item.blunders);
   const errors = pick((item) => item.review && item.review.errors);
@@ -3624,9 +3797,10 @@ function reportTimeControls(list) {
     if (item.result === 'win') row.wins += 1;
     else if (item.result === 'draw') row.draws += 1;
     else row.losses += 1;
-    if (item.review && typeof item.review.accuracy === 'number' && Number.isFinite(item.review.accuracy)) {
+    const accuracy = item.review && typeof item.review === 'object' ? accuracyValue(item.review.accuracy) : null;
+    if (accuracy !== null) {
       if (!acc.has(cls)) acc.set(cls, []);
-      acc.get(cls).push(item.review.accuracy);
+      acc.get(cls).push(accuracy);
     }
     if (typeof item.myAcpl === 'number' && Number.isFinite(item.myAcpl)) {
       if (!acpl.has(cls)) acpl.set(cls, []);
@@ -3724,9 +3898,9 @@ function reportRecords(list) {
       && (bestAcpl === null || item.myAcpl < bestAcpl.acpl)) {
       bestAcpl = { acpl: Math.round(item.myAcpl), opening: reportLabel(item.opening, 'unknown', 24), result: item.result };
     }
-    if (item.review && typeof item.review.accuracy === 'number' && Number.isFinite(item.review.accuracy)
-      && (bestAccuracy === null || item.review.accuracy > bestAccuracy.accuracy)) {
-      bestAccuracy = { accuracy: item.review.accuracy, opening: reportLabel(item.opening, 'unknown', 24), result: item.result };
+    const accuracy = item.review && typeof item.review === 'object' ? accuracyValue(item.review.accuracy) : null;
+    if (accuracy !== null && (bestAccuracy === null || accuracy > bestAccuracy.accuracy)) {
+      bestAccuracy = { accuracy, opening: reportLabel(item.opening, 'unknown', 24), result: item.result };
     }
     const at = Number(item.at);
     if (Number.isFinite(at) && at > 0) {
