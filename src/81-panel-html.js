@@ -529,6 +529,40 @@ const PANEL_HTML = `
           </div>
         </div>
         <div class="card">
+          <div class="card-h"><span class="card-t">Worst moves</span><span class="card-s" data-el="worstMoveSamples">from your reviews</span></div>
+          <div class="spread-cap"><span>costliest move each game</span><b data-el="worstMoveSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Worst move</span><b data-el="worstMoveTop">–</b></div>
+            <div class="row"><span>Average worst</span><b data-el="worstMoveAvg">–</b></div>
+            <div class="row"><span>Over 100 cp</span><b data-el="worstMoveOver">–</b></div>
+            <div class="row"><span>Clean worst</span><b data-el="worstMoveClean">–</b></div>
+            <div class="row"><span>Last worst</span><b data-el="worstMoveLast">–</b></div>
+          </div>
+          <div class="worst-list" data-el="worstMoveList" aria-label="No reviewed moves yet"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Eval swings</span><span class="card-s" data-el="swingSamples">eval curves</span></div>
+          <div class="spread-cap"><span>your biggest eval drop each game</span><b data-el="swingSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Biggest swing</span><b data-el="swingTop">–</b></div>
+            <div class="row"><span>Average swing</span><b data-el="swingAvg">–</b></div>
+            <div class="row"><span>Games 300+</span><b data-el="swingOver">–</b></div>
+            <div class="row"><span>Calm games</span><b data-el="swingCalm">–</b></div>
+            <div class="row"><span>Deepest hole</span><b data-el="swingDeep">–</b></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><span class="card-t">Stamina</span><span class="card-s" data-el="staminaSamples">reviewed games</span></div>
+          <div class="spread-cap"><span>accuracy by game length</span><b data-el="staminaSummary">–</b></div>
+          <div class="rows">
+            <div class="row"><span>Under 20</span><b data-el="staminaShort">–</b></div>
+            <div class="row"><span>20–39</span><b data-el="staminaMid">–</b></div>
+            <div class="row"><span>40+</span><b data-el="staminaLong">–</b></div>
+            <div class="row"><span>Long vs short</span><b data-el="staminaGap">–</b></div>
+            <div class="row"><span>Best band</span><b data-el="staminaBest">–</b></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-h"><span class="card-t">Time trouble</span><span class="card-s" data-el="timePressureSamples">timed moves</span></div>
           <div class="spread-cap time-cap"><span>under 30 seconds</span><b data-el="timePressureSummary">–</b></div>
           <div class="rows">

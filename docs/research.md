@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 108 files | 794 tests in 108 files (most of them boot the whole script) |
+| Tests | 109 files | 801 tests in 109 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1816,3 +1816,68 @@ card dropped a value outside 0..100 while the other reads kept it.
   the filter, the 360 px fit and the renders `result-1440x900.png`,
   `result-1920x1080.png`, `comp-1440x900.png`, `comp-1920x1080.png`,
   `quality-1440x900.png` and `quality-1920x1080.png`.
+
+## Worst moves, eval swings and stamina (2026-12-29)
+
+A fresh web search hit the shared daily limit on 2026-12-29, so this round
+reuses the sources read for 1.154.0 (links in `docs/research/round-1.154.0.md`):
+RookSac's review guide, the Chess.com move classification help page (a move
+is classified from the loss it costs), Chess.com's accuracy help page,
+Chessage Insights ("Insights look across all the games you have analyzed and
+find what keeps happening") and The Blunder Curve ("It Is Not How Many, It Is
+When"). Every review stored `worst` and the eval `curve`, but Stats only
+read them for the last game inside Info: no card answered what your own worst
+move costs per game, how big your own-move eval swings are, or whether your
+accuracy holds up in long games. The accuracy bounds rule from 1.155.0 also
+missed `reportWorstGames`, `reportBestGames`, `reportSideRows`,
+`reportRecentReviews` and `reviewCsv`.
+
+1.156.0 adds:
+
+- `reportWorstMoves(list, limit = 5)` in `src/62-report.js`: takes the
+  costliest move of your own side in each reviewed game. The stored `worst`
+  counts only when its side is the side you played; when the rival made it,
+  the costliest flagged row of your side is the fallback, and a game with no
+  colour stays out. It names the average loss, the games over 100 cp, the
+  clean or good worst moves (25 cp or less), the costliest move (a tie goes
+  to the newer game) and the last worst move.
+- The **Worst moves** card in Stats, right after Move quality: `N reviewed`,
+  `avg -91 cp`, rows `Worst move` (`4… Nf6 · -150 cp`), `Average worst`,
+  `Over 100 cp`, `Clean worst` and `Last worst`, then the five costliest
+  worst moves as rows that filter Stats by their opening when clicked. With
+  no reviewed move the card says `from your reviews`,
+  `no reviewed moves yet` and `–`.
+- `reportSwings(list)`: walks every stored eval curve, takes the largest
+  loss on your own moves (read from before and after when the loss is
+  missing), flips White's centipawns for a black game to find the deepest
+  hole, and counts games at 300 cp or more and calm games under 100 cp; a
+  tie goes to the newer game.
+- The **Eval swings** card in Stats, right after Worst moves: `N curves`,
+  `avg 92 cp swing`, rows `Biggest swing` (`4… Nf6 · 150 cp`),
+  `Average swing`, `Games 300+`, `Calm games` and `Deepest hole`
+  (`-4.4 · 4… Nf6`). With no curve the card says `eval curves` and `–`.
+- `reportStamina(list)`: groups reviewed games by full moves (under 20,
+  20–39 and 40+ from the stored plies, the same bands as the Length card),
+  averages the accuracy per band, compares long games with short ones and
+  names the best band (a tie goes to the band with more games, then the
+  fixed order). A game needs a positive move count and a real 0..100
+  accuracy.
+- The **Stamina** card in Stats, right after Eval swings: `N reviewed`, the
+  gap (`long -20.0% vs short`, colored good or bad), rows `Under 20`,
+  `20–39`, `40+` (accuracy and games), `Long vs short` and `Best band`
+  (`20–39 · 80%`). With no reviewed game the card says `reviewed games`
+  and `–`.
+- Accuracy bounds fix: `reportWorstGames`, `reportBestGames`,
+  `reportSideRows`, `reportRecentReviews`, `reviewCsv` and the `statsJson`
+  rows now use `accuracyValue`, so a stored accuracy outside 0..100 is
+  dropped everywhere instead of winning a best mark or showing in an export.
+- Stats JSON export: `copy json` now carries `accuracy_edge`,
+  `accuracy_by_result`, `composure`, `move_quality`, `worst_moves`,
+  `swings`, `stamina`, `first_mistake`, `tricky`, `mistake_squares`,
+  `move_bands` and `book_exit` next to the older reads.
+- `tests/unit/round157.test.js` (7 tests) and the round 157 browser check
+  cover the three reads, the bounds fix, the JSON export, the panel cards,
+  the empty states, the filter, the list click, the 360 px fit and the
+  renders `worstmove-1440x900.png`, `worstmove-1920x1080.png`,
+  `swings-1440x900.png`, `swings-1920x1080.png`, `stamina-1440x900.png`
+  and `stamina-1920x1080.png`.

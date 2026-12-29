@@ -158,7 +158,9 @@ function reportSideRows(list) {
       // that carry the number count; a side with no engine scores keeps null
       // instead of a perfect zero.
       const acpls = games.map((item) => item.myAcpl).filter((value) => typeof value === 'number' && Number.isFinite(value));
-      const accs = games.map((item) => (item.review && typeof item.review.accuracy === 'number' ? item.review.accuracy : NaN)).filter((value) => Number.isFinite(value));
+      const accs = games
+        .map((item) => (item.review && typeof item.review === 'object' ? accuracyValue(item.review.accuracy) : null))
+        .filter((value) => value !== null);
       rows.push({
         color,
         games: games.length,
@@ -1026,7 +1028,7 @@ function reportRecentReviews(list, count = 8) {
       result: item.result,
       at: item.at,
       errors: item.review.errors,
-      accuracy: item.review.accuracy,
+      accuracy: accuracyValue(item.review.accuracy),
       pattern: item.review.pattern || null
     }));
 }
@@ -1965,6 +1967,230 @@ function reportMoveQuality(list) {
   };
 }
 
+// Worst moves: the costliest move of your own side in each reviewed game.
+// `worst` on the review covers both sides, so it counts only when its side is
+// the side you played; when the rival made the worst move, the costliest
+// flagged row of your side is the fallback. A game with no stored colour has
+// no side to blame and stays out instead of guessing.
+const WORST_MOVE_LIST = 5;
+
+function worstMoveText(row) {
+  if (!row) return '';
+  const san = row.san || '–';
+  return row.ply > 0 ? `${moveNumberLabel(row.ply, row.side)} ${san}` : san;
+}
+
+function worstLossText(loss) {
+  return loss > 0 ? `-${loss} cp` : '0 cp';
+}
+
+function reportWorstMoves(list, limit = WORST_MOVE_LIST) {
+  const rows = [];
+  for (const item of reportGames(list)) {
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    const review = item.review && typeof item.review === 'object' && !Array.isArray(item.review) ? item.review : null;
+    if (!mine || !review) continue;
+    let pick = null;
+    const stored = review.worst && typeof review.worst === 'object' && !Array.isArray(review.worst) ? review.worst : null;
+    if (stored && stored.side === mine) {
+      const loss = reportCount(stored.loss);
+      if (loss !== null) {
+        pick = {
+          ply: reportPositive(stored.ply, 0),
+          side: mine,
+          san: reportLabel(stored.san, '', 12),
+          loss,
+          label: reportLabel(stored.label, 'move', 12)
+        };
+      }
+    }
+    if (!pick && Array.isArray(review.flagged)) {
+      for (const row of review.flagged) {
+        if (!row || typeof row !== 'object' || Array.isArray(row) || row.side !== mine) continue;
+        const loss = reportCount(row.loss);
+        if (loss === null) continue;
+        const ply = reportPositive(row.ply, 0);
+        if (!pick || loss > pick.loss || (loss === pick.loss && ply < pick.ply)) {
+          pick = {
+            ply,
+            side: mine,
+            san: reportLabel(row.san, '', 12),
+            loss,
+            label: ['inaccuracy', 'mistake', 'blunder'].includes(row.label) ? row.label : 'error'
+          };
+        }
+      }
+    }
+    if (!pick) continue;
+    rows.push({
+      at: reportPositive(item.at, 0),
+      result: item.result,
+      opening: reportLabel(item.opening, 'unknown', 24),
+      ...pick
+    });
+  }
+  const games = rows.length;
+  const sum = rows.reduce((total, row) => total + row.loss, 0);
+  const avgLoss = games ? Math.round(sum / games) : null;
+  const over100 = rows.filter((row) => row.loss > 100).length;
+  const cleanWorst = rows.filter((row) => row.loss <= 25).length;
+  let top = null;
+  let topAt = 0;
+  let last = null;
+  for (const row of rows) {
+    if (!top || row.loss > top.loss || (row.loss === top.loss && row.at > topAt)) {
+      top = row;
+      topAt = row.at;
+    }
+    if (!last || row.at >= last.at) last = row;
+  }
+  const cap = Number.isFinite(Number(limit)) ? Math.max(1, Math.trunc(Number(limit))) : WORST_MOVE_LIST;
+  const sorted = rows.slice().sort((a, b) => b.loss - a.loss || b.at - a.at || a.ply - b.ply);
+  const label = games ? `avg ${worstLossText(avgLoss)}` : 'no reviewed moves';
+  const detail = games
+    ? `${games} reviewed game${games === 1 ? '' : 's'}: the worst move of your side averages ${avgLoss} cp, ${over100} over 100 cp and ${cleanWorst} still clean or good. Costliest: ${worstMoveText(top)} · ${worstLossText(top.loss)}.`
+    : 'Finish a reviewed game with a graded move to see your worst moves.';
+  return {
+    games,
+    avgLoss,
+    over100,
+    cleanWorst,
+    top,
+    last,
+    rows: sorted.slice(0, cap),
+    label,
+    detail
+  };
+}
+
+// Eval swings: the biggest single eval drop on your own moves in each
+// reviewed game, read from the stored eval curve. `before` and `after` are
+// White's centipawns, so the sign flips for a black game; the deepest hole is
+// the lowest point the curve reached for your side. A game with no colour or
+// no curve is not a sample.
+const SWING_BIG_CP = 300;
+const SWING_CALM_CP = 100;
+
+function reportSwings(list) {
+  const rows = [];
+  for (const item of reportGames(list)) {
+    const mine = item.color === 'white' ? 'w' : item.color === 'black' ? 'b' : '';
+    const review = item.review && typeof item.review === 'object' && !Array.isArray(item.review) ? item.review : null;
+    if (!mine || !review || !Array.isArray(review.curve)) continue;
+    const sign = mine === 'b' ? -1 : 1;
+    let biggest = null;
+    let low = null;
+    for (const row of review.curve) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const before = reportNumberOrNull(row.before);
+      const after = reportNumberOrNull(row.after);
+      if (before === null || after === null) continue;
+      const b = Math.max(-1000, Math.min(1000, Math.round(before)));
+      const a = Math.max(-1000, Math.min(1000, Math.round(after)));
+      const side = row.side === 'b' ? 'b' : 'w';
+      const ply = reportPositive(row.ply, 0);
+      const san = reportLabel(row.san, '', 12);
+      for (const value of [b, a]) {
+        const cp = value * sign;
+        if (!low || cp < low.cp) low = { cp, ply, side, san };
+      }
+      if (side !== mine) continue;
+      const stored = reportCount(row.loss);
+      const loss = stored !== null ? stored : Math.abs(a - b);
+      if (!biggest || loss > biggest.loss || (loss === biggest.loss && ply < biggest.ply)) {
+        biggest = { ply, side, san, loss };
+      }
+    }
+    if (!biggest) continue;
+    rows.push({
+      at: reportPositive(item.at, 0),
+      result: item.result,
+      opening: reportLabel(item.opening, 'unknown', 24),
+      biggest,
+      low
+    });
+  }
+  const games = rows.length;
+  const sum = rows.reduce((total, row) => total + row.biggest.loss, 0);
+  const avgSwing = games ? Math.round(sum / games) : null;
+  const over300 = rows.filter((row) => row.biggest.loss >= SWING_BIG_CP).length;
+  const calm = rows.filter((row) => row.biggest.loss < SWING_CALM_CP).length;
+  let top = null;
+  let topAt = 0;
+  let deepest = null;
+  let deepAt = 0;
+  for (const row of rows) {
+    const swing = { at: row.at, result: row.result, opening: row.opening, ...row.biggest };
+    if (!top || swing.loss > top.loss || (swing.loss === top.loss && row.at > topAt)) {
+      top = swing;
+      topAt = row.at;
+    }
+    if (row.low) {
+      const hole = { at: row.at, result: row.result, opening: row.opening, ...row.low };
+      if (!deepest || hole.cp < deepest.cp || (hole.cp === deepest.cp && row.at > deepAt)) {
+        deepest = hole;
+        deepAt = row.at;
+      }
+    }
+  }
+  const label = games ? `avg ${avgSwing} cp swing` : 'no eval curves';
+  const detail = games
+    ? `${games} reviewed game${games === 1 ? '' : 's'} with an eval curve: your biggest swing averages ${avgSwing} cp, ${over300} at ${SWING_BIG_CP} cp or more, ${calm} calm under ${SWING_CALM_CP} cp.`
+      + (deepest ? ` Deepest hole: ${leadText(deepest.cp)} (${deepest.result}).` : '')
+    : 'Finish a reviewed game with an eval curve to see your swings.';
+  return { games, avgSwing, over300, calm, top, deepest, label, detail };
+}
+
+// Stamina: accuracy by game length, with the same three bands as the Length
+// card (under 20, 20-39 and 40+ full moves). A game needs a positive move
+// count and a real 0..100 accuracy; the gap compares long games with short
+// ones and needs a sample in both.
+function reportStamina(list) {
+  const totals = LENGTH_BANDS.map((band) => ({ key: band.key, label: band.label, games: 0, sum: 0 }));
+  let games = 0;
+  for (const item of reportGames(list)) {
+    const plies = Number(item.moves);
+    const accuracy = item.review && typeof item.review === 'object' && !Array.isArray(item.review)
+      ? accuracyValue(item.review.accuracy)
+      : null;
+    if (!Number.isFinite(plies) || plies <= 0 || accuracy === null) continue;
+    const moves = Math.ceil(plies / 2);
+    const index = moves <= LENGTH_BANDS[0].max ? 0 : moves <= LENGTH_BANDS[1].max ? 1 : 2;
+    totals[index].games += 1;
+    totals[index].sum += accuracy;
+    games += 1;
+  }
+  const rows = totals.map((row) => ({
+    key: row.key,
+    label: row.label,
+    games: row.games,
+    accuracy: row.games ? Math.round((row.sum / row.games) * 10) / 10 : null
+  }));
+  const short = rows[0];
+  const mid = rows[1];
+  const long = rows[2];
+  const gap = long.games && short.games ? Math.round((long.accuracy - short.accuracy) * 10) / 10 : null;
+  const best = rows.filter((row) => row.games > 0)
+    .sort((a, b) => b.accuracy - a.accuracy || b.games - a.games
+      || LENGTH_BANDS.findIndex((band) => band.key === a.key) - LENGTH_BANDS.findIndex((band) => band.key === b.key))[0] || null;
+  const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+  const label = gap !== null
+    ? `long ${signed(gap)} vs short`
+    : best ? `${best.label} ${best.accuracy}%` : 'no reviewed games';
+  const parts = rows.map((row) => (row.games
+    ? `${row.accuracy}% in ${row.label} moves (${row.games} game${row.games === 1 ? '' : 's'})`
+    : `no ${row.label} games`));
+  const detail = !games
+    ? 'Finish a reviewed game with a move count and an accuracy to compare short and long games.'
+    : `Mean accuracy: ${parts.join(', ')}.`
+      + (gap === null
+        ? ' Play both a short game and a long game to compare.'
+        : gap === 0
+          ? ' Accuracy is the same in long games as in short games.'
+          : ` Accuracy in long games is ${Math.abs(gap)} points ${gap > 0 ? 'higher' : 'lower'} than in short games.`);
+  return { games, rows, short, mid, long, gap, best, label, detail };
+}
+
 // Period report: the last N games against the N before them, the way a coach
 // reads a month against the month before. The archive keeps twenty games, so
 // the default split is ten against ten; with fewer games both halves shrink
@@ -2545,9 +2771,7 @@ function reportWorstGames(list, limit = 5) {
     const review = item.review;
     if (!review || typeof review !== 'object') continue;
     const errors = reportCount(review.errors) ?? 0;
-    const accuracy = typeof review.accuracy === 'number' && Number.isFinite(review.accuracy)
-      ? review.accuracy
-      : null;
+    const accuracy = accuracyValue(review.accuracy);
     rows.push({
       result: reportResult(item.result),
       color: item.color === 'black' ? 'black' : item.color === 'white' ? 'white' : 'unknown',
@@ -2695,7 +2919,7 @@ function reviewCsv(list) {
       item.result,
       item.color ?? '',
       item.opening ?? '',
-      review.accuracy ?? '',
+      accuracyValue(review.accuracy) ?? '',
       review.errors ?? '',
       review.inaccuracy ?? '',
       review.mistake ?? '',
@@ -2872,9 +3096,7 @@ function reportBestGames(list, limit = 3) {
     const review = item.review;
     const blunders = reportCount(review.blunder) ?? 0;
     const errors = reportCount(review.errors) ?? 0;
-    const accuracy = typeof review.accuracy === 'number' && Number.isFinite(review.accuracy)
-      ? review.accuracy
-      : null;
+    const accuracy = accuracyValue(review.accuracy);
     if (blunders === 0) {
       current += 1;
       if (current > best) best = current;
@@ -3959,6 +4181,18 @@ function statsJson(list, meta = {}) {
     sides: clean(reportSideRows(games)),
     opening_leaks: clean(reportOpeningLeaks(games)),
     accuracy: clean(reportAccuracy(games)),
+    accuracy_edge: clean(reportAccuracyEdge(games)),
+    accuracy_by_result: clean(reportAccuracyByResult(games)),
+    composure: clean(reportComposure(games)),
+    move_quality: clean(reportMoveQuality(games)),
+    worst_moves: clean(reportWorstMoves(games)),
+    swings: clean(reportSwings(games)),
+    stamina: clean(reportStamina(games)),
+    first_mistake: clean(reportFirstMistake(games)),
+    tricky: clean(reportTricky(games)),
+    mistake_squares: clean(reportMistakeSquares(games)),
+    move_bands: clean(reportMoveBands(games)),
+    book_exit: clean(reportBookExit(games)),
     time_pressure: clean(reportTimePressure(games)),
     conversion: clean(reportConversion(games)),
     phases: clean(reportPhases(games)),
@@ -3980,7 +4214,7 @@ function statsJson(list, meta = {}) {
       opp_rating: item.oppRating,
       peak_cp: item.peakCp,
       blunders: item.blunders,
-      accuracy: item.review ? item.review.accuracy : null,
+      accuracy: accuracyValue(item.review ? item.review.accuracy : null),
       errors: item.review ? item.review.errors : null,
       review_blunders: item.review ? item.review.blunder : null,
       pattern: item.review && item.review.pattern ? item.review.pattern.label : null

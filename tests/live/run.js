@@ -8027,6 +8027,382 @@ check('round 156: the Accuracy by result, Composure and Move quality cards read 
   await page.resetViewport();
 });
 
+check('round 157: the Worst moves, Eval swings and Stamina cards read the stored moves, curves and game length', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const AT_A = 1766400000000;
+  const AT_B = 1766403600000;
+  const AT_C = 1766407200000;
+  const AT_D = 1766410800000;
+  const seed = `[
+    { result: 'win', color: 'white', opening: 'e4', at: ${AT_A}, moves: 30, rating: 1500, oppRating: 1600, review: {
+      errors: 1, accuracy: 80, clean: 8, good: 1, inaccuracy: 0, mistake: 0, blunder: 1,
+      worst: { ply: 9, side: 'w', san: 'Qh5', loss: 120, label: 'blunder' },
+      curve: [
+        { ply: 1, side: 'w', san: 'e4', before: 20, after: 30, loss: 10, label: 'clean' },
+        { ply: 9, side: 'w', san: 'Qh5', before: 40, after: -80, loss: 120, label: 'blunder' },
+        { ply: 10, side: 'b', san: 'g6', before: -80, after: 20, loss: 100, label: 'blunder' }
+      ]
+    } },
+    { result: 'loss', color: 'black', opening: 'd4', at: ${AT_B}, moves: 80, rating: 1500, oppRating: 1500, review: {
+      errors: 2, accuracy: 60, clean: 10, good: 1, inaccuracy: 0, mistake: 1, blunder: 0,
+      worst: { ply: 3, side: 'w', san: 'Bc4', loss: 400, label: 'blunder' },
+      flagged: [{ ply: 8, side: 'b', san: 'Nf6', loss: 150, label: 'mistake' }],
+      curve: [
+        { ply: 2, side: 'b', san: 'e5', before: 20, after: 40, loss: 20, label: 'good' },
+        { ply: 8, side: 'b', san: 'Nf6', before: 40, after: 440, loss: 150, label: 'mistake' },
+        { ply: 12, side: 'w', san: 'Qh5', before: 440, after: 380, loss: 60, label: 'mistake' }
+      ]
+    } },
+    { result: 'draw', color: 'white', opening: 'e4', at: ${AT_C}, moves: 60, rating: 1500, oppRating: 1400, review: {
+      errors: 0, accuracy: 90, clean: 12, good: 2, inaccuracy: 0, mistake: 0, blunder: 0,
+      worst: { ply: 7, side: 'w', san: 'd4', loss: 5, label: 'clean' },
+      curve: [
+        { ply: 1, side: 'w', san: 'e4', before: 20, after: 25, loss: 5, label: 'clean' },
+        { ply: 7, side: 'w', san: 'd4', before: 25, after: 20, loss: 5, label: 'clean' }
+      ]
+    } },
+    { result: 'win', color: 'white', opening: 'd4', at: ${AT_D}, moves: 70, rating: 1500, oppRating: 1700, review: {
+      errors: 1, accuracy: 70, clean: 9, good: 1, inaccuracy: 0, mistake: 1, blunder: 0,
+      worst: { ply: 23, side: 'w', san: 'Nf3', loss: 90, label: 'mistake' }
+    } },
+    { result: 'loss', color: 'unknown', opening: 'c4', at: ${AT_D + 3600000}, moves: 40, review: null }
+  ]`;
+  const empty = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = [];
+    ChessWraith.refresh();
+    const el = p.el;
+    return {
+      worstMoveSamples: el.worstMoveSamples.textContent,
+      worstMoveSummary: el.worstMoveSummary.textContent,
+      worstMoveList: el.worstMoveList.textContent,
+      swingSamples: el.swingSamples.textContent,
+      swingSummary: el.swingSummary.textContent,
+      staminaSamples: el.staminaSamples.textContent,
+      staminaSummary: el.staminaSummary.textContent
+    };
+  })()`);
+  assert.equal(empty.worstMoveSamples, 'from your reviews');
+  assert.equal(empty.worstMoveSummary, '–');
+  assert.equal(empty.worstMoveList, 'no reviewed moves yet');
+  assert.equal(empty.swingSamples, 'eval curves');
+  assert.equal(empty.swingSummary, '–');
+  assert.equal(empty.staminaSamples, 'reviewed games');
+  assert.equal(empty.staminaSummary, '–');
+
+  const first = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const card = el.worstMoveSamples.closest('.card');
+    const views = el.worstMoveSamples.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return {
+      worstMoveSamples: el.worstMoveSamples.textContent,
+      worstMoveSummary: el.worstMoveSummary.textContent,
+      worstMoveTitle: el.worstMoveSummary.title,
+      worstMoveTop: el.worstMoveTop.textContent,
+      worstMoveTopTitle: el.worstMoveTop.title,
+      worstMoveAvg: el.worstMoveAvg.textContent,
+      worstMoveAvgTitle: el.worstMoveAvg.title,
+      worstMoveOver: el.worstMoveOver.textContent,
+      worstMoveOverTitle: el.worstMoveOver.title,
+      worstMoveClean: el.worstMoveClean.textContent,
+      worstMoveCleanTitle: el.worstMoveClean.title,
+      worstMoveLast: el.worstMoveLast.textContent,
+      worstMoveLastTitle: el.worstMoveLast.title,
+      moveRows: [...el.worstMoveList.querySelectorAll('.worst-row')].map((row) => [
+        row.querySelector('.wr-head b').textContent,
+        row.querySelector('.wr-head span').textContent,
+        row.querySelector('i').textContent,
+        row.querySelector('.wr-meta').textContent
+      ]),
+      worstMoveListLabel: el.worstMoveList.getAttribute('aria-label'),
+      swingSamples: el.swingSamples.textContent,
+      swingSummary: el.swingSummary.textContent,
+      swingTitle: el.swingSummary.title,
+      swingTop: el.swingTop.textContent,
+      swingTopTitle: el.swingTop.title,
+      swingAvg: el.swingAvg.textContent,
+      swingAvgTitle: el.swingAvg.title,
+      swingOver: el.swingOver.textContent,
+      swingOverTitle: el.swingOver.title,
+      swingCalm: el.swingCalm.textContent,
+      swingCalmTitle: el.swingCalm.title,
+      swingDeep: el.swingDeep.textContent,
+      swingDeepTitle: el.swingDeep.title,
+      staminaSamples: el.staminaSamples.textContent,
+      staminaSummary: el.staminaSummary.textContent,
+      staminaClass: el.staminaSummary.className,
+      staminaTitle: el.staminaSummary.title,
+      staminaShort: el.staminaShort.textContent,
+      staminaShortTitle: el.staminaShort.title,
+      staminaMid: el.staminaMid.textContent,
+      staminaLong: el.staminaLong.textContent,
+      staminaGap: el.staminaGap.textContent,
+      staminaGapClass: el.staminaGap.className,
+      staminaGapTitle: el.staminaGap.title,
+      staminaBest: el.staminaBest.textContent,
+      staminaBestTitle: el.staminaBest.title
+    };
+  })()`);
+  assert.equal(first.worstMoveSamples, '4 reviewed');
+  assert.equal(first.worstMoveSummary, 'avg -91 cp');
+  assert.equal(first.worstMoveTitle, '4 reviewed games: the worst move of your side averages 91 cp, 2 over 100 cp and 1 still clean or good. Costliest: 4… Nf6 · -150 cp.');
+  assert.equal(first.worstMoveTop, '4… Nf6 · -150 cp');
+  assert.equal(first.worstMoveTopTitle, 'Costliest worst move: 4… Nf6 lost 150 centipawns (mistake) in d4, loss.');
+  assert.equal(first.worstMoveAvg, '-91 cp');
+  assert.equal(first.worstMoveAvgTitle, 'Mean loss of the worst move of your side over 4 reviewed games: 91 centipawns.');
+  assert.equal(first.worstMoveOver, '2 of 4');
+  assert.equal(first.worstMoveOverTitle, '2 of 4 reviewed games had a worst move over 100 centipawns (a blunder).');
+  assert.equal(first.worstMoveClean, '1 of 4');
+  assert.equal(first.worstMoveCleanTitle, '1 of 4 reviewed games had a worst move of 25 centipawns or less (clean or good).');
+  assert.equal(first.worstMoveLast, '12. Nf3 · -90 cp');
+  assert.equal(first.worstMoveLastTitle, 'Worst move of your side in the newest reviewed game: 12. Nf3 lost 90 centipawns in d4, win.');
+  assert.deepEqual(first.moveRows, [
+    ['4… Nf6', 'd4 · loss', 'mistake', '-150 cp'],
+    ['5. Qh5', 'e4 · win', 'blunder', '-120 cp'],
+    ['12. Nf3', 'd4 · win', 'mistake', '-90 cp'],
+    ['4. d4', 'e4 · draw', 'clean', '-5 cp']
+  ]);
+  assert.equal(first.worstMoveListLabel, 'Costliest worst moves: 4… Nf6 150 centipawns, 5. Qh5 120 centipawns, 12. Nf3 90 centipawns');
+  assert.equal(first.swingSamples, '3 curves');
+  assert.equal(first.swingSummary, 'avg 92 cp swing');
+  assert.equal(first.swingTitle, '3 reviewed games with an eval curve: your biggest swing averages 92 cp, 0 at 300 cp or more, 1 calm under 100 cp. Deepest hole: -4.4 (loss).');
+  assert.equal(first.swingTop, '4… Nf6 · 150 cp');
+  assert.equal(first.swingTopTitle, 'Biggest own-move swing: 4… Nf6 lost 150 centipawns in d4, loss.');
+  assert.equal(first.swingAvg, '92 cp');
+  assert.equal(first.swingAvgTitle, 'Mean of the biggest own-move swing per reviewed game: 92 centipawns.');
+  assert.equal(first.swingOver, '0 of 3');
+  assert.equal(first.swingOverTitle, '0 of 3 reviewed games had an own-move swing of 300 centipawns or more.');
+  assert.equal(first.swingCalm, '1 of 3');
+  assert.equal(first.swingCalmTitle, '1 of 3 reviewed games stayed calm: biggest own-move swing under 100 centipawns.');
+  assert.equal(first.swingDeep, '-4.4 · 4… Nf6');
+  assert.equal(first.swingDeepTitle, 'Deepest hole: -4.4 after 4… Nf6 in d4, loss.');
+  assert.equal(first.staminaSamples, '4 reviewed');
+  assert.equal(first.staminaSummary, 'long -20.0% vs short');
+  assert.equal(first.staminaClass, 'bad');
+  assert.equal(first.staminaTitle, 'Mean accuracy: 80% in under 20 moves (1 game), 80% in 20–39 moves (2 games), 60% in 40+ moves (1 game). Accuracy in long games is 20 points lower than in short games.');
+  assert.equal(first.staminaShort, '80% · 1 game');
+  assert.equal(first.staminaShortTitle, 'Mean accuracy in games of under 20 moves: 80% over 1 game.');
+  assert.equal(first.staminaMid, '80% · 2 games');
+  assert.equal(first.staminaLong, '60% · 1 game');
+  assert.equal(first.staminaGap, '-20.0%');
+  assert.equal(first.staminaGapClass, 'bad');
+  assert.equal(first.staminaGapTitle, 'Accuracy in long games (40+ moves) is 20 points lower than in short games (under 20 moves).');
+  assert.equal(first.staminaBest, '20–39 · 80%');
+  assert.equal(first.staminaBestTitle, 'Best length band: 20–39 moves at 80% over 2 games.');
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'worstmove-1440x900.png'));
+  }
+
+  for (const shot of [['swingSamples', 'swings'], ['staminaSamples', 'stamina']]) {
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.${shot[0]}.closest('.card');
+      const views = el.${shot[0]}.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    if (SHOTS) {
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', `${shot[1]}-1440x900.png`));
+    }
+  }
+
+  const filtered = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    const el = p.el;
+    el.statsColor.value = 'black';
+    ChessWraith.refresh();
+    const black = {
+      worstMoveSamples: el.worstMoveSamples.textContent,
+      worstMoveSummary: el.worstMoveSummary.textContent,
+      worstMoveTop: el.worstMoveTop.textContent,
+      worstMoveClean: el.worstMoveClean.textContent,
+      swingSamples: el.swingSamples.textContent,
+      swingSummary: el.swingSummary.textContent,
+      swingDeep: el.swingDeep.textContent,
+      staminaSamples: el.staminaSamples.textContent,
+      staminaSummary: el.staminaSummary.textContent,
+      staminaShort: el.staminaShort.textContent,
+      staminaLong: el.staminaLong.textContent,
+      staminaGap: el.staminaGap.textContent,
+      staminaBest: el.staminaBest.textContent
+    };
+    el.statsOpening.value = 'e4';
+    ChessWraith.refresh();
+    const none = {
+      worstMoveSamples: el.worstMoveSamples.textContent,
+      worstMoveSummary: el.worstMoveSummary.textContent,
+      worstMoveList: el.worstMoveList.textContent,
+      swingSamples: el.swingSamples.textContent,
+      swingSummary: el.swingSummary.textContent,
+      staminaSamples: el.staminaSamples.textContent,
+      staminaSummary: el.staminaSummary.textContent,
+      staminaGap: el.staminaGap.textContent
+    };
+    el.statsColor.value = 'all';
+    el.statsOpening.value = 'all';
+    ChessWraith.refresh();
+    const back = {
+      worstMoveSummary: el.worstMoveSummary.textContent,
+      swingSummary: el.swingSummary.textContent,
+      staminaSummary: el.staminaSummary.textContent
+    };
+    return { black, none, back };
+  })()`);
+  assert.equal(filtered.black.worstMoveSamples, '1 reviewed');
+  assert.equal(filtered.black.worstMoveSummary, 'avg -150 cp');
+  assert.equal(filtered.black.worstMoveTop, '4… Nf6 · -150 cp');
+  assert.equal(filtered.black.worstMoveClean, '0 of 1');
+  assert.equal(filtered.black.swingSamples, '1 curve');
+  assert.equal(filtered.black.swingSummary, 'avg 150 cp swing');
+  assert.equal(filtered.black.swingDeep, '-4.4 · 4… Nf6');
+  assert.equal(filtered.black.staminaSamples, '1 reviewed');
+  assert.equal(filtered.black.staminaSummary, '40+ 60%');
+  assert.equal(filtered.black.staminaShort, '–');
+  assert.equal(filtered.black.staminaLong, '60% · 1 game');
+  assert.equal(filtered.black.staminaGap, '–');
+  assert.equal(filtered.black.staminaBest, '40+ · 60%');
+  assert.equal(filtered.none.worstMoveSamples, 'from your reviews');
+  assert.equal(filtered.none.worstMoveSummary, '–');
+  assert.equal(filtered.none.worstMoveList, 'no reviewed moves yet');
+  assert.equal(filtered.none.swingSamples, 'eval curves');
+  assert.equal(filtered.none.swingSummary, '–');
+  assert.equal(filtered.none.staminaSamples, 'reviewed games');
+  assert.equal(filtered.none.staminaSummary, '–');
+  assert.equal(filtered.none.staminaGap, '–');
+  assert.equal(filtered.back.worstMoveSummary, 'avg -91 cp');
+  assert.equal(filtered.back.swingSummary, 'avg 92 cp swing');
+  assert.equal(filtered.back.staminaSummary, 'long -20.0% vs short');
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    for (const shot of [
+      ['worstMoveSamples', 'worstmove-1920x1080.png'],
+      ['swingSamples', 'swings-1920x1080.png'],
+      ['staminaSamples', 'stamina-1920x1080.png']
+    ]) {
+      await page.evaluate(`(() => {
+        const p = ChessWraith.panel;
+        const el = p.el;
+        const card = el.${shot[0]}.closest('.card');
+        const views = el.${shot[0]}.closest('.views');
+        if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+        return true;
+      })()`);
+      await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+      await page.screenshot(path.join(ROOT, 'docs', 'renders', shot[1]));
+    }
+  }
+
+  await page.viewport(360, 800);
+  const seeded = await page.seedPanelSize(328, 700);
+  assert.ok(seeded > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('stats', false);
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.state.reportHistory = ${seed};
+    ChessWraith.refresh();
+    const el = p.el;
+    const panel = p.panel.getBoundingClientRect();
+    const views = el.worstMoveSamples.closest('.views');
+    const worstRows = [...el.worstMoveSamples.closest('.card').querySelectorAll('.rows .row')];
+    const swingRows = [...el.swingSamples.closest('.card').querySelectorAll('.rows .row')];
+    const staminaRows = [...el.staminaSamples.closest('.card').querySelectorAll('.rows .row')];
+    const moveRows = [...el.worstMoveList.querySelectorAll('.worst-row')];
+    const inside = (node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5;
+    };
+    const fits = (node) => node.scrollWidth <= node.clientWidth + 1;
+    return {
+      vw: window.innerWidth,
+      mode: p.panel.dataset.mode,
+      worstRows: worstRows.length,
+      worstInside: worstRows.every(inside),
+      worstFits: worstRows.every(fits),
+      swingRows: swingRows.length,
+      swingInside: swingRows.every(inside),
+      swingFits: swingRows.every(fits),
+      staminaRows: staminaRows.length,
+      staminaInside: staminaRows.every(inside),
+      staminaFits: staminaRows.every(fits),
+      moveRows: moveRows.length,
+      moveRowsInside: moveRows.every(inside),
+      moveRowsFit: moveRows.every(fits),
+      worstTopFits: fits(el.worstMoveTop),
+      worstLastFits: fits(el.worstMoveLast),
+      swingTopFits: fits(el.swingTop),
+      swingDeepFits: fits(el.swingDeep),
+      staminaGapFits: fits(el.staminaGap),
+      staminaBestFits: fits(el.staminaBest),
+      worstMoveSummary: el.worstMoveSummary.textContent,
+      swingSummary: el.swingSummary.textContent,
+      staminaSummary: el.staminaSummary.textContent,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.mode, 'advanced');
+  assert.equal(narrow.worstRows, 5);
+  assert.equal(narrow.worstInside, true, 'the worst moves rows stay inside the panel');
+  assert.equal(narrow.worstFits, true, 'the worst moves rows fit 328 px');
+  assert.equal(narrow.swingRows, 5);
+  assert.equal(narrow.swingInside, true, 'the eval swings rows stay inside the panel');
+  assert.equal(narrow.swingFits, true, 'the eval swings rows fit 328 px');
+  assert.equal(narrow.staminaRows, 5);
+  assert.equal(narrow.staminaInside, true, 'the stamina rows stay inside the panel');
+  assert.equal(narrow.staminaFits, true, 'the stamina rows fit 328 px');
+  assert.equal(narrow.moveRows, 4);
+  assert.equal(narrow.moveRowsInside, true, 'the worst move list rows stay inside the panel');
+  assert.equal(narrow.moveRowsFit, true, 'the worst move list rows fit 328 px');
+  assert.equal(narrow.worstTopFits, true, 'the worst move fits 328 px');
+  assert.equal(narrow.worstLastFits, true, 'the last worst move fits 328 px');
+  assert.equal(narrow.swingTopFits, true, 'the biggest swing fits 328 px');
+  assert.equal(narrow.swingDeepFits, true, 'the deepest hole fits 328 px');
+  assert.equal(narrow.staminaGapFits, true, 'the long vs short gap fits 328 px');
+  assert.equal(narrow.staminaBestFits, true, 'the best length band fits 328 px');
+  assert.equal(narrow.worstMoveSummary, 'avg -91 cp');
+  assert.equal(narrow.swingSummary, 'avg 92 cp swing');
+  assert.equal(narrow.staminaSummary, 'long -20.0% vs short');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

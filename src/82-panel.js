@@ -1355,6 +1355,196 @@ class WraithPanel {
     }
   }
 
+  // Worst moves: the costliest move of your own side in each reviewed game.
+  // The list ranks the costliest worst moves across the filter; a row with a
+  // known opening filters Stats by it, like the Worst games rows.
+  paintWorstMoves(data, opening) {
+    const d = data || reportWorstMoves([]);
+    const el = this.el;
+    const moveText = (row) => (row
+      ? `${row.ply > 0 ? `${moveNumberLabel(row.ply, row.side)} ` : ''}${row.san || '–'}`
+      : '–');
+    const lossText = (loss) => (loss > 0 ? `-${loss} cp` : '0 cp');
+    if (el.worstMoveSamples) el.worstMoveSamples.textContent = d.games ? `${d.games} reviewed` : 'from your reviews';
+    if (el.worstMoveSummary) {
+      el.worstMoveSummary.textContent = d.games ? d.label : '–';
+      el.worstMoveSummary.title = d.detail;
+    }
+    if (el.worstMoveTop) {
+      el.worstMoveTop.textContent = d.top ? `${moveText(d.top)} · ${lossText(d.top.loss)}` : '–';
+      el.worstMoveTop.title = d.top
+        ? `Costliest worst move: ${moveText(d.top)} lost ${d.top.loss} centipawns (${d.top.label}) in ${d.top.opening}, ${d.top.result}.`
+        : 'No reviewed move of your side yet.';
+    }
+    if (el.worstMoveAvg) {
+      el.worstMoveAvg.textContent = d.avgLoss === null ? '–' : lossText(d.avgLoss);
+      el.worstMoveAvg.title = d.avgLoss === null
+        ? 'No reviewed move of your side yet.'
+        : `Mean loss of the worst move of your side over ${d.games} reviewed game${d.games === 1 ? '' : 's'}: ${d.avgLoss} centipawns.`;
+    }
+    if (el.worstMoveOver) {
+      el.worstMoveOver.textContent = d.games ? `${d.over100} of ${d.games}` : '–';
+      el.worstMoveOver.title = d.games
+        ? `${d.over100} of ${d.games} reviewed games had a worst move over 100 centipawns (a blunder).`
+        : 'No reviewed game yet.';
+    }
+    if (el.worstMoveClean) {
+      el.worstMoveClean.textContent = d.games ? `${d.cleanWorst} of ${d.games}` : '–';
+      el.worstMoveClean.title = d.games
+        ? `${d.cleanWorst} of ${d.games} reviewed games had a worst move of 25 centipawns or less (clean or good).`
+        : 'No reviewed game yet.';
+    }
+    if (el.worstMoveLast) {
+      el.worstMoveLast.textContent = d.last ? `${moveText(d.last)} · ${lossText(d.last.loss)}` : '–';
+      el.worstMoveLast.title = d.last
+        ? `Worst move of your side in the newest reviewed game: ${moveText(d.last)} lost ${d.last.loss} centipawns in ${d.last.opening}, ${d.last.result}.`
+        : 'No reviewed move of your side yet.';
+    }
+    const box = el.worstMoveList;
+    if (!box) return;
+    const rows = Array.isArray(d.rows) ? d.rows : [];
+    const key = `${opening || 'all'}|${JSON.stringify(rows)}`;
+    if (this.worstMoveKey === key) return;
+    this.worstMoveKey = key;
+    const nodes = [];
+    for (const row of rows) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'worst-row';
+      line.dataset.opening = row.opening;
+      line.dataset.label = row.label;
+      const known = row.opening && row.opening !== 'unknown';
+      if (!known) line.dataset.unknown = 'true';
+      if (known && opening === row.opening) line.setAttribute('aria-current', 'true');
+      const move = moveText(row);
+      line.title = `${move} ${row.label}, ${row.loss} centipawns lost in ${row.opening}, ${row.result}${known ? ` · click to filter by ${row.opening}` : ''}`;
+      const main = document.createElement('span');
+      main.className = 'wr-main';
+      const head = document.createElement('span');
+      head.className = 'wr-head';
+      const name = document.createElement('b');
+      name.textContent = move;
+      const detail = document.createElement('span');
+      detail.textContent = `${row.opening} · ${row.result}`;
+      head.append(name, detail);
+      main.appendChild(head);
+      const hint = document.createElement('i');
+      hint.textContent = row.label;
+      main.appendChild(hint);
+      const meta = document.createElement('span');
+      meta.className = 'wr-meta';
+      meta.textContent = lossText(row.loss);
+      line.append(main, meta);
+      if (known) {
+        line.addEventListener('click', () => {
+          if (!this.el.statsOpening) return;
+          this.el.statsOpening.value = opening === row.opening ? 'all' : row.opening;
+          this.render(this.lastView);
+        });
+      }
+      line.setAttribute('aria-label', `${move}, ${row.label}, ${row.loss} centipawns lost, ${row.opening}, ${row.result}${known ? ', click to filter' : ''}`);
+      nodes.push(line);
+    }
+    if (!nodes.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = 'no reviewed moves yet';
+      nodes.push(empty);
+    }
+    box.replaceChildren(...nodes);
+    box.setAttribute('aria-label', rows.length
+      ? `Costliest worst moves: ${rows.slice(0, 3).map((row) => `${moveText(row)} ${row.loss} centipawns`).join(', ')}`
+      : 'No reviewed moves yet');
+  }
+
+  // Eval swings: the biggest single drop on your own moves in each reviewed
+  // game, read from the stored eval curve, and the lowest point the curve
+  // reached for your side.
+  paintSwings(data) {
+    const d = data || reportSwings([]);
+    const el = this.el;
+    const moveText = (row) => (row
+      ? `${row.ply > 0 ? `${moveNumberLabel(row.ply, row.side)} ` : ''}${row.san || '–'}`
+      : '–');
+    if (el.swingSamples) el.swingSamples.textContent = d.games ? `${d.games} curve${d.games === 1 ? '' : 's'}` : 'eval curves';
+    if (el.swingSummary) {
+      el.swingSummary.textContent = d.games ? d.label : '–';
+      el.swingSummary.title = d.detail;
+    }
+    if (el.swingTop) {
+      el.swingTop.textContent = d.top ? `${moveText(d.top)} · ${d.top.loss} cp` : '–';
+      el.swingTop.title = d.top
+        ? `Biggest own-move swing: ${moveText(d.top)} lost ${d.top.loss} centipawns in ${d.top.opening}, ${d.top.result}.`
+        : 'No reviewed game with an eval curve yet.';
+    }
+    if (el.swingAvg) {
+      el.swingAvg.textContent = d.avgSwing === null ? '–' : `${d.avgSwing} cp`;
+      el.swingAvg.title = d.avgSwing === null
+        ? 'No reviewed game with an eval curve yet.'
+        : `Mean of the biggest own-move swing per reviewed game: ${d.avgSwing} centipawns.`;
+    }
+    if (el.swingOver) {
+      el.swingOver.textContent = d.games ? `${d.over300} of ${d.games}` : '–';
+      el.swingOver.title = d.games
+        ? `${d.over300} of ${d.games} reviewed games had an own-move swing of 300 centipawns or more.`
+        : 'No reviewed game with an eval curve yet.';
+    }
+    if (el.swingCalm) {
+      el.swingCalm.textContent = d.games ? `${d.calm} of ${d.games}` : '–';
+      el.swingCalm.title = d.games
+        ? `${d.calm} of ${d.games} reviewed games stayed calm: biggest own-move swing under 100 centipawns.`
+        : 'No reviewed game with an eval curve yet.';
+    }
+    if (el.swingDeep) {
+      el.swingDeep.textContent = d.deepest ? `${leadText(d.deepest.cp)} · ${moveText(d.deepest)}` : '–';
+      el.swingDeep.title = d.deepest
+        ? `Deepest hole: ${leadText(d.deepest.cp)} after ${moveText(d.deepest)} in ${d.deepest.opening}, ${d.deepest.result}.`
+        : 'No reviewed game with an eval curve yet.';
+    }
+  }
+
+  // Stamina: mean accuracy by game length with the same bands as the Length
+  // card. A game needs a move count and a real accuracy; the gap compares
+  // long games with short ones.
+  paintStamina(data) {
+    const d = data || reportStamina([]);
+    const el = this.el;
+    const signed = (value) => `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
+    if (el.staminaSamples) el.staminaSamples.textContent = d.games ? `${d.games} reviewed` : 'reviewed games';
+    if (el.staminaSummary) {
+      el.staminaSummary.textContent = d.games ? d.label : '–';
+      el.staminaSummary.className = d.gap === null ? '' : d.gap < 0 ? 'bad' : d.gap === 0 ? 'even' : '';
+      el.staminaSummary.title = d.detail;
+    }
+    const cells = [
+      [el.staminaShort, d.short],
+      [el.staminaMid, d.mid],
+      [el.staminaLong, d.long]
+    ];
+    for (const [node, row] of cells) {
+      if (!node) continue;
+      node.textContent = row.games ? `${row.accuracy}% · ${row.games} game${row.games === 1 ? '' : 's'}` : '–';
+      node.title = row.games
+        ? `Mean accuracy in games of ${row.label} moves: ${row.accuracy}% over ${row.games} game${row.games === 1 ? '' : 's'}.`
+        : `No reviewed game of ${row.label} moves yet.`;
+    }
+    if (el.staminaGap) {
+      el.staminaGap.textContent = d.gap === null ? '–' : signed(d.gap);
+      el.staminaGap.className = d.gap === null ? '' : d.gap < 0 ? 'bad' : d.gap === 0 ? 'even' : 'good';
+      el.staminaGap.title = d.gap === null
+        ? 'A short game and a long game with a reviewed accuracy are needed to compare them.'
+        : d.gap === 0
+          ? 'Accuracy is the same in long games as in short games.'
+          : `Accuracy in long games (40+ moves) is ${Math.abs(d.gap)} points ${d.gap > 0 ? 'higher' : 'lower'} than in short games (under 20 moves).`;
+    }
+    if (el.staminaBest) {
+      el.staminaBest.textContent = d.best ? `${d.best.label} · ${d.best.accuracy}%` : '–';
+      el.staminaBest.title = d.best
+        ? `Best length band: ${d.best.label} moves at ${d.best.accuracy}% over ${d.best.games} game${d.best.games === 1 ? '' : 's'}.`
+        : 'No reviewed game with a move count and an accuracy yet.';
+    }
+  }
+
   // Time trouble across the reviewed games in the filter. Moves under 30 s
   // and under 15 s show their count, accuracy and errors; no timed moves reads
   // as an honest empty state instead of a perfect score.
@@ -4383,6 +4573,9 @@ class WraithPanel {
     this.paintAccuracyByResult(history ? read('accuracyByResult', () => reportAccuracyByResult(filtered)) : null);
     this.paintComposure(history ? read('composure', () => reportComposure(filtered)) : null);
     this.paintMoveQuality(history ? read('moveQuality', () => reportMoveQuality(filtered)) : null);
+    this.paintWorstMoves(history ? read('worstMoves', () => reportWorstMoves(filtered)) : null, opening);
+    this.paintSwings(history ? read('swings', () => reportSwings(filtered)) : null);
+    this.paintStamina(history ? read('stamina', () => reportStamina(filtered)) : null);
     this.paintTimePressure(history ? read('timePressure', () => reportTimePressure(filtered)) : null);
     this.paintWorstGames(history ? read('worstGames', () => reportWorstGames(filtered)) : [], opening);
     this.paintMistakeFeed(history ? reportMistakeFeed(filtered) : [], opening);
