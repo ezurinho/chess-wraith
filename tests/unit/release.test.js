@@ -160,7 +160,7 @@ function afterTagScriptChange(fixture) {
   fixture.write('chess-wraith.user.js', `// ==UserScript==\n// @version      ${VERSION}\n` +
     '// ==/UserScript==\n// fix: an illegal move is never played\n');
   fixture.git('add', '-A');
-  fixture.git('commit', '-q', '-m', 'fix: un movimiento ilegal no se juega');
+  fixture.git('commit', '-q', '-m', 'fix: an illegal move is never played');
 }
 
 // A test-only commit lands after the tag: it must not reach the notes.
@@ -254,7 +254,7 @@ test('a changed script bumps and republishes the notes', (t) => {
   const after = fs.readFileSync(fixture.notes, 'utf8');
   assert.notEqual(after, before, 'a changed script republishes the notes');
   assert.match(after, /^# CHESS WRAITH 1\.0\.1$/m);
-  assert.ok(after.includes('- fix: un movimiento ilegal no se juega'), 'the notes list the new commit');
+  assert.ok(after.includes('- fix: an illegal move is never played'), 'the notes list the new commit');
   assert.ok(
     fs.readFileSync(fixture.changelog, 'utf8').includes('## 1.0.1 '),
     'a bump adds its changelog entry'
@@ -271,7 +271,7 @@ test('test commits stay out of the release notes', (t) => {
   afterTagTestChange(fixture);
   prepareOk(fixture);
   const notes = fs.readFileSync(fixture.notes, 'utf8');
-  assert.ok(notes.includes('- fix: un movimiento ilegal no se juega'));
+  assert.ok(notes.includes('- fix: an illegal move is never played'));
   assert.ok(!notes.includes('keep renders out of the tree'),
     'test: commits must not be listed as release changes');
 });
