@@ -235,6 +235,10 @@ const PANEL_HTML = `
             <button class="act" type="button" data-el="copyReport">copy report</button>
           </div>
         </div>
+        <div class="card agent-card" data-el="agentCard">
+          <div class="card-h"><span class="card-t">Repo agent</span><span class="card-s" data-el="agentMeta" role="status" aria-live="polite">no runs yet</span></div>
+          <div class="agent-line" data-el="agentLine" data-state="idle" role="status" aria-live="polite">agent: nothing to do · hit rate 0% (0/0) · 0 blocked</div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Backup</span><span class="card-s" data-el="backupState" role="status" aria-live="polite">reading…</span></div>
           <p class="upd-note" data-el="backupHint" title="Every saved chess-wraith key as one JSON object. Restore adds the keys of a valid backup and never deletes what is already stored.">Copy or restore every saved key as JSON. Restore keeps what is already stored; reload the tab to apply.</p>

@@ -321,6 +321,7 @@ function boot() {
   }, 2000);
 
   registerButler();
+  if (typeof agentBootBrowser === 'function') agentBootBrowser();
 }
 
 boot();

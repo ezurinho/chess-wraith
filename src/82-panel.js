@@ -4275,6 +4275,19 @@ class WraithPanel {
             : 'AUTO paused · press AUTO';
     this.el.build.textContent = v.version || VERSION;
     this.el.installed.textContent = v.version || VERSION;
+    const agentView = v.agent && typeof v.agent === 'object'
+      ? v.agent
+      : (typeof agentPanelView === 'function' ? agentPanelView() : null);
+    if (this.el.agentLine && agentView) {
+      const agentText = String(agentView.line || '');
+      if (this.el.agentLine.textContent !== agentText) this.el.agentLine.textContent = agentText;
+      this.el.agentLine.dataset.state = String(agentView.state || 'idle');
+      this.el.agentLine.title = String(agentView.title || agentText);
+      if (this.el.agentMeta) {
+        this.el.agentMeta.textContent = String(agentView.meta || 'no runs yet');
+        this.el.agentMeta.dataset.state = String(agentView.state || 'idle');
+      }
+    }
     const latest = String(v.updateLatest || '');
     const installed = String(v.version || VERSION);
     const newer = versionNewer(latest, installed);

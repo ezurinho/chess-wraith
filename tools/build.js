@@ -37,6 +37,7 @@ const MODULES = [
   '62-report.js',
   '65-afk.js',
   '70-input.js',
+  'agent.js',
   '80-panel-css.js',
   '81-panel-html.js',
   '82-panel.js',

@@ -1,6 +1,6 @@
 # src/
 
-One IIFE, twenty-five fragments, concatenated in this order by `tools/build.js`.
+One IIFE, twenty-six fragments, concatenated in this order by `tools/build.js`.
 
 | Fragment | Owns | Does not |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ One IIFE, twenty-five fragments, concatenated in this order by `tools/build.js`.
 | `62-report.js` | Per-account game report and the twenty-game history. | Decide moves. |
 | `65-afk.js` | Rematch choice, next-game delay, keep-alive audio. | Know the game state. |
 | `70-input.js` | Synthetic pointer input (click and drag) and the landed-move check. | Decide legal moves. |
+| `agent.js` | Repo agent core: observe, decide, act, learn, run cycle, status and the browser memory. | Read files or run a build. |
 | `80-panel-css.js` | Panel styles: tokens, seven themes, layout, motion. | Read the board or hold state. |
 | `81-panel-html.js` | Panel icons and markup. | Read the board or hold state. |
 | `82-panel.js` | Closed Shadow DOM panel: views, paint, settings handlers, drag and resize. | Read the board. |

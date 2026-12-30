@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 109 files | 801 tests in 109 files (most of them boot the whole script) |
+| Tests | 110 files | 813 tests in 110 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1881,3 +1881,55 @@ missed `reportWorstGames`, `reportBestGames`, `reportSideRows`,
   renders `worstmove-1440x900.png`, `worstmove-1920x1080.png`,
   `swings-1440x900.png`, `swings-1920x1080.png`, `stamina-1440x900.png`
   and `stamina-1920x1080.png`.
+
+## Repo agent (2026-12-29)
+
+A fresh web search hit the shared daily limit on 2026-12-29, so this round
+uses the shared repo agent spec (Esteban, 2026-12-29 19:26Z and 19:28Z), the
+ezur-bot research agent pattern and the checks this repo already owns
+(`tools/build.js`, `tools/release.js`, `tools/readme.js`,
+`tools/check-english.js`, the docs test count and the integrity tests). The
+repo had strong release checks, but nothing ran them on its own, fixed the
+cheap drift or remembered what worked.
+
+1.157.0 adds:
+
+- `src/agent.js`: the pure repo agent core built into the userscript and
+  exposed as `window.ChessWraithAgent`, with the shared contract
+  `observe`, `decide`, `act`, `learn`, `run_cycle` (also `runCycle`) and
+  `status`. No LLM, no network calls of its own.
+- OBSERVE builds the shared observation: version, quick test result, real
+  checks, CI state, up to ten recent errors, dependency signals and an ISO
+  UTC timestamp. DECIDE turns each failing check into a ranked candidate
+  `{id, kind, context, title, reason, base, score, expected}` with
+  `score = base * (0.25 + 0.75 * rate(kind))` and the Laplace rate
+  `(wins + 1) / (wins + losses + 2)`. ACT runs one safe idempotent action
+  (or computes it under `--dry-run`). LEARN appends the outcome to
+  `.agent/memory.json` (newest 200 records), moves the kind rate, blocks a
+  kind and context after two failures in a row and clears the block on a
+  later success.
+- Real actions: `sync_version_markers`, `rebuild_bundle`,
+  `refresh_update_manifest`, `refresh_checksums`, `sync_readme_release`,
+  `fix_docs_index`, `repair_memory`, `rerun_tests` and the low-priority
+  keep-alive `record_observation` so the agent never sits idle when every
+  check passes.
+- `tools/agent-cli.mjs` imports the same core and adds the real probes:
+  version consistency across twelve markers, build freshness, `update.json`,
+  `SHA256SUMS.txt`, README release truth, English copy, docs test count,
+  docs note, changelog heading, agent interface, memory validity, a real
+  quick test slice, dependency signals and the last CI run when `gh` is
+  available. Commands: `run [--dry-run] [--json]`, `status [--json]` and
+  `reset-memory`. Every child process runs hidden.
+- The panel gets a **Repo agent** card in Info with one line
+  `agent: <last decision> · hit rate NN% (wins/tries) · N blocked` and a
+  source tag (`from main`, `local memory` or `no runs yet`). The browser
+  keeps the same schema in local storage and mirrors `.agent/memory.json`
+  from `main`, and the card follows the panel tokens in Paper (light) and
+  the dark themes.
+- Docs: `docs/research/round-1.157.0.md`, this section, the test count row,
+  `docs/PANEL.md`, `README.md` and `docs/VERIFY.md`.
+- `tests/unit/round158.test.js` (12 tests) and the round 158 browser check
+  cover the core, the learning loop, blocking and clearing, persistence, the
+  dry run, memory validation, the browser helpers, the panel line, the CLI
+  commands and real fix cycles on a repo copy, with the renders
+  `agent-1440x900.png`, `agent-1920x1080.png` and `agent-light-1440x900.png`.

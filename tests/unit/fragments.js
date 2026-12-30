@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const SRC = path.join(__dirname, '..', '..', 'src');
-const PANEL_FRAGMENTS = ['80-panel-css.js', '81-panel-html.js', '82-panel.js'];
+const PANEL_FRAGMENTS = ['agent.js', '80-panel-css.js', '81-panel-html.js', '82-panel.js'];
 const BOOT_FRAGMENTS = [
   '90-boot.js', '91-update.js', '92-rematch.js', '93-status.js', '94-auto.js',
   '95-play.js', '96-scan.js', '97-copy.js', '98-boot.js'

@@ -19,6 +19,11 @@ logs/
 coverage/
 .nyc_output/
 
+# Repo agent scratch files (.agent/memory.json is committed)
+.agent/last-observation.json
+.agent/memory.archive-*.json
+.agent/*.tmp-*
+
 # Launcher build inputs and output
 launcher/assets/userscript.js
 launcher/build/

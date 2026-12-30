@@ -82,6 +82,7 @@ function registerButler() {
     autoSavePgn,
     copyArchive,
     refresh: () => refreshPanel(),
+    agent: ChessWraithAgent,
     resumeAuto,
     unload() {
       clearAutoTimer();

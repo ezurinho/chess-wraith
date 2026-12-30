@@ -8403,6 +8403,169 @@ check('round 157: the Worst moves, Eval swings and Stamina cards read the stored
   await page.resetViewport();
 });
 
+check('round 158: the Repo agent card shows the memory line in dark and light themes', async (page) => {
+  await page.evaluate(`(() => {
+    for (const key of Object.keys(localStorage)) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key));
+        if (value && typeof value === 'object' && 'panelTab' in value && 'theme' in value) {
+          value.panelW = null;
+          value.panelH = null;
+          value.panelX = null;
+          value.panelY = null;
+          localStorage.setItem(key, JSON.stringify(value));
+        }
+      } catch (error) { /* not the settings */ }
+    }
+    return true;
+  })()`);
+  await page.navigate();
+  await page.viewport(1440, 900);
+  const memory = {
+    version: 1,
+    stats: {
+      fix_docs_index: { wins: 3, losses: 1, tries: 4, last: '2026-12-29T19:00:00Z' },
+      rebuild_bundle: { wins: 1, losses: 1, tries: 2, last: '2026-12-29T18:00:00Z' }
+    },
+    blocked: [{ kind: 'repair_memory', context: '.agent/memory.json', failures: 2, since: '2026-12-29T17:00:00Z' }],
+    history: [
+      { ts: '2026-12-29T18:00:00Z', kind: 'rebuild_bundle', context: 'chess-wraith.user.js', score: 0.575, ok: true, detail: 'rebuilt' },
+      { ts: '2026-12-29T19:00:00Z', kind: 'fix_docs_index', context: 'docs/research.md', score: 0.4375, ok: true, detail: 'updated' }
+    ]
+  };
+  const seeded = JSON.stringify(JSON.stringify(memory));
+  const first = await page.evaluate(`(() => {
+    localStorage.setItem('chess-wraith-agent-repo-memory-v1', ${seeded});
+    localStorage.setItem('chess-wraith-agent-repo-memory-v1-at', '2026-12-29T19:30:00Z');
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('info', false);
+    ChessWraith.config.theme = 'carbon';
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.refresh();
+    const el = p.el;
+    const card = el.agentLine.closest('.card');
+    const views = el.agentLine.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    return {
+      exposed: typeof window.ChessWraithAgent === 'object' && typeof window.ChessWraithAgent.run_cycle === 'function',
+      same: ChessWraith.agent === window.ChessWraithAgent,
+      line: el.agentLine.textContent,
+      meta: el.agentMeta.textContent,
+      state: el.agentLine.dataset.state,
+      title: el.agentLine.title,
+      theme: p.panel.dataset.theme,
+      tab: p.panel.dataset.tab,
+      cardVisible: card.getBoundingClientRect().height > 0,
+      fits: el.agentLine.scrollWidth <= el.agentLine.clientWidth + 1,
+      report: window.ChessWraithAgent.reportLine(${seeded})
+    };
+  })()`);
+  assert.equal(first.exposed, true, 'window.ChessWraithAgent is exposed');
+  assert.equal(first.same, true, 'the debug API and window carry the same agent');
+  assert.equal(first.line, 'agent: update the docs test count · hit rate 67% (4/6) · 1 blocked');
+  assert.equal(first.meta, 'from main');
+  assert.equal(first.state, 'warn');
+  assert.match(first.title, /Repo agent memory synced 2026-12-29T19:30:00Z/);
+  assert.equal(first.theme, 'carbon');
+  assert.equal(first.tab, 'info');
+  assert.equal(first.cardVisible, true);
+  assert.equal(first.fits, true);
+  assert.equal(first.report, first.line);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'agent-1440x900.png'));
+  }
+
+  if (SHOTS) {
+    await page.viewport(1920, 1080);
+    await page.evaluate(`(() => {
+      const p = ChessWraith.panel;
+      const el = p.el;
+      const card = el.agentLine.closest('.card');
+      const views = el.agentLine.closest('.views');
+      if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+      return true;
+    })()`);
+    await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'agent-1920x1080.png'));
+  }
+
+  await page.viewport(1440, 900);
+  const light = await page.evaluate(`(() => {
+    const p = ChessWraith.panel;
+    ChessWraith.config.theme = 'paper';
+    ChessWraith.refresh();
+    const el = p.el;
+    const card = el.agentLine.closest('.card');
+    const views = el.agentLine.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    const style = getComputedStyle(el.agentLine);
+    return {
+      theme: p.panel.dataset.theme,
+      line: el.agentLine.textContent,
+      meta: el.agentMeta.textContent,
+      state: el.agentLine.dataset.state,
+      background: style.backgroundColor,
+      color: style.color,
+      fits: el.agentLine.scrollWidth <= el.agentLine.clientWidth + 1
+    };
+  })()`);
+  assert.equal(light.theme, 'paper');
+  assert.equal(light.line, 'agent: update the docs test count · hit rate 67% (4/6) · 1 blocked');
+  assert.equal(light.meta, 'from main');
+  assert.equal(light.state, 'warn');
+  assert.equal(light.background, 'rgb(245, 240, 228)', 'the light theme paints the warm inset surface');
+  assert.equal(light.color, 'rgb(59, 70, 63)', 'dark ink on the light surface');
+  assert.equal(light.fits, true);
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
+  if (SHOTS) {
+    await page.screenshot(path.join(ROOT, 'docs', 'renders', 'agent-light-1440x900.png'));
+  }
+  await page.evaluate(`(() => { ChessWraith.config.theme = 'carbon'; ChessWraith.panel.setTheme('carbon'); return true; })()`);
+
+  await page.viewport(360, 800);
+  const size = await page.seedPanelSize(328, 700);
+  assert.ok(size > 0, 'the panel size was seeded for the narrow check');
+  await page.navigate();
+  await page.evaluate('new Promise((resolve) => setTimeout(resolve, 600))');
+  const narrow = await page.evaluate(`(() => {
+    localStorage.setItem('chess-wraith-agent-repo-memory-v1', ${seeded});
+    localStorage.setItem('chess-wraith-agent-repo-memory-v1-at', '2026-12-29T19:30:00Z');
+    const p = ChessWraith.panel;
+    p.setMode('advanced', false);
+    p.setTab('info', false);
+    ChessWraith.config.theme = 'paper';
+    ChessWraith.state.autoPlay = false;
+    ChessWraith.state.thinking = true;
+    ChessWraith.refresh();
+    const el = p.el;
+    const card = el.agentLine.closest('.card');
+    const views = el.agentLine.closest('.views');
+    if (views && card) views.scrollTop += card.getBoundingClientRect().top - views.getBoundingClientRect().top - 6;
+    const panel = p.panel.getBoundingClientRect();
+    const box = card.getBoundingClientRect();
+    return {
+      vw: window.innerWidth,
+      line: el.agentLine.textContent,
+      meta: el.agentMeta.textContent,
+      theme: p.panel.dataset.theme,
+      inside: box.left >= panel.left - 0.5 && box.right <= panel.right + 0.5,
+      fits: el.agentLine.scrollWidth <= el.agentLine.clientWidth + 1,
+      overflow: views.scrollWidth - views.clientWidth
+    };
+  })()`);
+  assert.equal(narrow.vw, 360, 'the screen is really 360 px');
+  assert.equal(narrow.line, 'agent: update the docs test count · hit rate 67% (4/6) · 1 blocked');
+  assert.equal(narrow.meta, 'from main');
+  assert.equal(narrow.theme, 'paper');
+  assert.equal(narrow.inside, true, 'the agent card stays inside the panel');
+  assert.equal(narrow.fits, true, 'the agent line fits 328 px');
+  assert.ok(narrow.overflow <= 1, `no horizontal overflow at 360: ${narrow.overflow}`);
+  await page.resetViewport();
+});
+
 async function main() {
   if (process.argv.includes('--dry-run')) {
     const binary = findBrowser();

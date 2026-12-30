@@ -318,6 +318,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,[r
 .theme-toggle:active{transform:scale(.97)}
 .panel[data-theme="paper"] .theme-toggle{background:#fbf8f1;border-color:var(--line-strong);color:var(--ink)}
 .upd-note{margin:6px 0 0;color:var(--dim);font:10px/1.4 var(--font-ui);border-left:2px solid var(--acc);padding-left:7px}.upd[hidden]{display:none}
+.agent-card{border-color:var(--line-strong)}
+.agent-line{display:flex;align-items:baseline;gap:7px;padding:7px 9px 7px 10px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--line);font:600 10.5px/1.45 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2);overflow-wrap:anywhere}
+.agent-line::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--dim-2);transform:translateY(-1px)}
+.agent-line[data-state="ok"]::before{background:var(--acc);animation:nt-pulse 1.9s ease-in-out infinite}
+.agent-line[data-state="warn"]::before{background:var(--warn)}
+.agent-card .card-s[data-state="ok"]{color:var(--acc)}
+.panel[data-theme="paper"] .agent-line{background:#f5f0e4;border-color:var(--line-strong)}
 @keyframes nt-pulse{0%,100%{opacity:1}55%{opacity:.45}}
 .card-actions{display:flex;gap:6px;padding:7px 0 0}
 .card-actions .act{flex:1;padding:5px 8px;border-radius:7px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink-2);font:700 8px/1 var(--font-ui);letter-spacing:.1em;text-transform:lowercase;text-align:center;cursor:pointer;text-decoration:none}

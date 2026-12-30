@@ -3,23 +3,21 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.156.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.156.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.156.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.157.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.157.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.157.0) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.156.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.156.0) · 2026-12-29**
+**[1.157.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.157.0) · 2026-12-29**
 
-- Worst moves card in Stats, right after Move quality: reads the costliest move of your own side in each reviewed game: N reviewed, the average worst move (avg -91 cp), rows Worst move (4… Nf6 · -150 cp), Average worst (-91 cp), Over 100 cp (2 of 4), Clean worst (1 of 4) and Last worst (12. Nf3 · -90 cp), then the five costliest worst moves as rows (move, opening, result, label and -150 cp) that filter Stats by their opening when clicked; the stored worst move counts only when it belongs to your side, otherwise the costliest flagged move of your side is used, a game with no colour stays out, and with no reviewed move the card says from your reviews, no reviewed moves yet and –
-- reportWorstMoves(list, limit = 5) in src/62-report.js takes the worst move of your side per reviewed game, falls back to the costliest flagged row of your side when the rival made the stored worst move, and names the average loss, the games over 100 cp, the games whose worst move was still clean or good, the costliest move (a tie goes to the newer game) and the last worst move
-- Eval swings card in Stats, right after Worst moves: reads the stored eval curve of each reviewed game and names your biggest own-move drop: N curves, the average swing (avg 92 cp swing), rows Biggest swing (4… Nf6 · 150 cp), Average swing (92 cp), Games 300+ (0 of 3), Calm games (1 of 3) and Deepest hole (-4.4 · 4… Nf6); the sign flips for a black game, the loss is read from before and after when it is missing, and with no curve the card says eval curves and –
-- reportSwings(list) in src/62-report.js walks every stored eval curve, takes the largest loss on your own moves, flips White's centipawns for a black game to find the deepest hole, and counts games at 300 cp or more and calm games under 100 cp; a tie goes to the newer game
-- Stamina card in Stats, right after Eval swings: mean accuracy by game length with the same three bands as the Length card: N reviewed, the gap (long -20.0% vs short, colored good or bad), rows Under 20, 20–39, 40+ (accuracy and games), Long vs short and Best band (20–39 · 80%); a game needs a positive move count and a real accuracy, and with no reviewed game the card says reviewed games and –
-- reportStamina(list) in src/62-report.js groups reviewed games by full moves (under 20, 20–39, 40+ from the stored plies), averages the accuracy per band, compares long games with short ones and names the best band (a tie goes to the band with more games, then the fixed order)
-- Accuracy bounds fix: reportWorstGames, reportBestGames, reportSideRows, reportRecentReviews, reviewCsv and the stats JSON rows now use accuracyValue, so a stored accuracy outside 0..100 is dropped everywhere instead of winning a best mark or showing in an export
-- Stats JSON export: copy json now carries accuracy_edge, accuracy_by_result, composure, move_quality, worst_moves, swings, stamina, first_mistake, tricky, mistake_squares, move_bands and book_exit next to the older reads
-- Docs: research note round 1.156.0, research.md section and test count (109 files, 801 tests), PANEL.md, README, VERIFY
-- Tests: round157.test.js (7 checks) and the round 157 browser check pass, with renders worstmove-1440x900.png, worstmove-1920x1080.png, swings-1440x900.png, swings-1920x1080.png, stamina-1440x900.png and stamina-1920x1080.png; lint, build check, English check, README check and release check pass; all 109 unit test files pass (801 tests) and browser 80/80 pass
+- Repo agent: the repo gets one autonomous self-learning agent with the shared pattern (OBSERVE, DECIDE, ACT, LEARN). No LLM, not a chatbot: a small rule engine with memory that runs the repo's own checks and fixes cheap drift
+- `src/agent.js`: pure core built into the userscript and exposed as `window.ChessWraithAgent`, with `observe`, `decide`, `act`, `learn`, `run_cycle` (also `runCycle`) and `status`. OBSERVE returns version, quick tests, checks, CI state, up to ten errors, dependency signals and an ISO UTC timestamp; DECIDE ranks candidates `{id, kind, context, title, reason, base, score, expected}` with `score = base * (0.25 + 0.75 * rate(kind))` and the Laplace rate `(wins + 1) / (wins + losses + 2)`
+- Learning: every outcome is saved to `.agent/memory.json` (newest 200 history records, `stats` per kind with wins, losses, tries and last time, `blocked` list). A success moves the rate up, a failure moves it down, two failures in a row for the same kind and context block that action (it is skipped and left alone), and a later success clears the block. `hit_rate` is wins over tries
+- Real safe actions: `sync_version_markers` (align twelve version markers to `package.json` and rebuild), `rebuild_bundle`, `refresh_update_manifest`, `refresh_checksums`, `sync_readme_release`, `fix_docs_index`, `repair_memory`, `rerun_tests`, plus the low-priority keep-alive `record_observation` so the agent never sits idle when every check passes. `--dry-run` computes what would change without writing or learning
+- `tools/agent-cli.mjs`: imports the same core and adds the real probes: version consistency, build freshness, `update.json`, `SHA256SUMS.txt`, README release truth, English copy, docs test count, docs note, changelog heading, agent interface, memory validity, a real quick test slice (`node --test` on the docs, README, integrity and README contract tests), dependency signals and the last CI state when `gh` is available. Commands: `run [--dry-run] [--json]`, `status [--json]` and `reset-memory` (archives the old memory to `.agent/memory.archive-<stamp>.json`). Every child process runs hidden
+- Repo agent card in Info: one line `agent: <last decision> · hit rate NN% (wins/tries) · N blocked` (for example `agent: update the docs test count · hit rate 67% (4/6) · 1 blocked`) with a source tag (`from main`, `local memory` or `no runs yet`). The browser keeps the same memory schema in local storage and mirrors `.agent/memory.json` from `main` (raw GitHub first, jsDelivr second); the card follows the panel tokens in Paper (light) and in every dark theme
+- Docs: research note round 1.157.0, `docs/research.md` section and test count (110 files, 813 tests), `docs/PANEL.md`, README "Repo agent" section with the loop, CLI commands, memory path and report line, and `docs/VERIFY.md` steps
+- Tests: `tests/unit/round158.test.js` (12 tests) covers the core contract, the 0.5 prior and score formula, learned rates changing the chosen action, blocking after two failures, clearing a block on success, persistence across runs, the 200 record history cap, the dry run, memory validation, the browser helpers, the browser cycle and repo memory sync, the panel line in the built script, the CLI commands and real fix cycles on a repo copy; the round 158 browser check checks the card, the line, Paper (light) theme, the 360 px fit and the renders `agent-1440x900.png`, `agent-1920x1080.png` and `agent-light-1440x900.png`; all 110 unit test files pass (813 tests) and browser 81/81 pass
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->
@@ -63,6 +61,28 @@ npm run test:coverage   # unit tests with the coverage thresholds from package.j
 ```
 
 `npm run build` writes `chess-wraith.user.js`. `npm run check` runs the English gate, the build check, lint, the unit tests, the README check and the release check; on CI the unit tests run once, in the coverage step, so `npm run check` skips the duplicate run there. `npm run test:browser` runs the browser harness and needs a local Chrome or Chromium.
+
+## Repo agent
+
+The repo has one autonomous agent, with the same pattern as the other ezurinho repos. It is not an LLM and not a chatbot: it is a small rule engine with memory. It runs one loop:
+
+- **OBSERVE**: read the real repo checks: version consistency, build freshness, `update.json`, `SHA256SUMS.txt`, README release truth, docs test count, docs note, changelog, English copy, quick tests, agent interface, memory validity, dependency signals and the last CI state.
+- **DECIDE**: rules turn each failing check into a ranked action. Every action has a base priority and a learned success rate: `score = base * (0.25 + 0.75 * rate(kind))`.
+- **ACT**: run the best safe action for real: align version markers, rebuild the bundle, refresh `update.json` or `SHA256SUMS.txt`, sync the README release block, update the docs test count, repair the memory file, rerun the quick tests, or record the health check when every check passes. `--dry-run` computes what would change without writing.
+- **LEARN**: every outcome is saved to `.agent/memory.json`. A success moves the rate up, a failure moves it down, two failures in a row for the same kind and context block that action (it is skipped and left alone), and a later success clears the block. The hit rate is wins over tries.
+
+The memory file is `.agent/memory.json` (schema `version: 1` with `stats`, `blocked` and `history`, newest 200 records). The panel keeps the same schema in browser storage and mirrors the repo memory from `main`, so the Info view shows one line: `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`, for example `agent: update the docs test count · hit rate 67% (4/6) · 1 blocked`. The userscript exposes the same core as `window.ChessWraithAgent`.
+
+```bash
+node tools/agent-cli.mjs run              # one cycle: observe, decide, act, learn
+node tools/agent-cli.mjs run --dry-run    # observe and decide, write nothing
+node tools/agent-cli.mjs run --json       # the full report as JSON
+node tools/agent-cli.mjs status           # hit rate, per-kind stats, blocked list, last record
+node tools/agent-cli.mjs status --json
+node tools/agent-cli.mjs reset-memory     # archive memory and start fresh
+```
+
+The agent only takes safe, idempotent actions. It never deletes user data, never force-pushes, never publishes a release and never touches secrets. All child processes run hidden, so nothing opens on the screen. Tests for the core, the learning loop, the CLI actions and the panel line live in `tests/unit/round158.test.js`.
 
 ## Features
 
