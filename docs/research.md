@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 110 files | 813 tests in 110 files (most of them boot the whole script) |
+| Tests | 111 files | 824 tests in 111 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1933,3 +1933,45 @@ cheap drift or remembered what worked.
   dry run, memory validation, the browser helpers, the panel line, the CLI
   commands and real fix cycles on a repo copy, with the renders
   `agent-1440x900.png`, `agent-1920x1080.png` and `agent-light-1440x900.png`.
+
+## Repo agent learning (2026-12-30)
+
+A fresh web search is still under the shared daily limit, so this round uses
+the shared repo agent spec (Esteban 2026-12-29 20:28Z), the 1.157.0 agent and
+the repo's own checks. The 1.157.0 agent learned one Laplace rate per kind,
+which is slow to react and blind to context, and it had no rule for the
+`docs_note` check.
+
+1.158.0 adds:
+
+- **Context-aware rates**: `stats[kind].contexts` keeps wins, losses, tries,
+  last and streak for each exact context. The ranking rate blends the kind rate
+  with the context rate (weight `min(1, tries / 4)`), so a fix proven for
+  `docs/research.md` scores higher there and a failing context drops on its own.
+- **Recency blend**: `stats[kind].recent` keeps the newest 8 outcomes. The
+  effective rate is `0.5 * laplace + 0.5 * recent_laplace`, so a recent slide
+  lowers the score at once. With no recent or context data it equals the plain
+  Laplace rate `(wins + 1) / (wins + losses + 2)`.
+- **Failure streak**: `stats[kind].streak` and the per-context streak count
+  consecutive failures and reset to 0 on success; status shows the streak.
+- **Cooldown and retry probe**: a blocked kind and context stays skipped for a
+  6 hour cooldown (`AGENT_COOLDOWN_MS`). After the cooldown the candidate
+  returns with a 0.6 score penalty and a `retry after cooldown` reason; a
+  failed retry restarts the cooldown and a success clears the block.
+- **Exploration**: when the top candidate is blocked, the next open candidate
+  runs; the cycle report names `skipped` and `explored`.
+- **Confidence in status**: `confidence = tries / (tries + 4)`, per kind and
+  overall, shown next to the Laplace rate, effective rate, streak and the
+  blocked retry time.
+- **New real action `write_docs_note`**: the `docs_note` check now maps to a
+  safe, idempotent executor that creates `docs/research/round-<version>.md`
+  when the round note is missing. The `agent_interface` check now also proves
+  the README shows the run, status and reset-memory commands and the report
+  line format, and memory validation requires `tries === wins + losses`.
+- **Faster observation**: the quick test slice result is cached in
+  `.agent/test-cache.json` (gitignored) under a hash of the files it reads,
+  reused for 10 minutes when nothing changed, never written on `--dry-run`,
+  and skipped with `--no-cache` or when the agent reruns the tests itself.
+- **Tests**: `tests/unit/round159.test.js` (11 tests) proves the new learning
+  and the new action, the CLI status output, the cache and the real repo
+  checks; the 12 shared contract tests in `tests/unit/round158.test.js` stay.

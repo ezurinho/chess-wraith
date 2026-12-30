@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.157.0
+// @version      1.158.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.157.0';
+const VERSION = '1.158.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -189,7 +189,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.157.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.158.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -11835,6 +11835,12 @@ async function executeMoveOnBoard(boardEl, uciMove, flipped, turnColor, options 
 const AGENT_VERSION = 1;
 const AGENT_HISTORY_CAP = 200;
 const AGENT_BLOCK_AT = 2;
+const AGENT_RECENT_WINDOW = 8;
+const AGENT_RECENT_WEIGHT = 0.5;
+const AGENT_CONTEXT_FULL_TRIES = 4;
+const AGENT_CONFIDENCE_PRIOR = 4;
+const AGENT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const AGENT_RETRY_PENALTY = 0.6;
 const AGENT_MEMORY_PATH = '.agent/memory.json';
 const AGENT_STORAGE_KEY = 'chess-wraith-agent-memory-v1';
 const AGENT_REPO_STORAGE_KEY = 'chess-wraith-agent-repo-memory-v1';
@@ -11851,6 +11857,7 @@ const AGENT_KIND_TITLES = {
   refresh_checksums: 'refresh SHA256SUMS.txt',
   sync_readme_release: 'sync the README release block',
   fix_docs_index: 'update the docs test count',
+  write_docs_note: 'write the round note',
   repair_memory: 'repair the agent memory',
   rerun_tests: 'rerun the quick tests',
   record_observation: 'record the health check',
@@ -11911,6 +11918,13 @@ const AGENT_RULES = [
     expected: 'the docs test count matches the files and tests in tests/unit'
   },
   {
+    check: 'docs_note',
+    kind: 'write_docs_note',
+    context: 'docs/research',
+    base: 0.68,
+    expected: 'the round note docs/research/round-<version>.md exists'
+  },
+  {
     check: 'tests_quick',
     kind: 'rerun_tests',
     context: 'tests/unit',
@@ -11945,6 +11959,48 @@ function agentRate(memory, kind) {
   return (wins + 1) / (wins + losses + 2);
 }
 
+function agentRecentRate(stat) {
+  const recent = stat && Array.isArray(stat.recent) ? stat.recent : [];
+  if (!recent.length) return null;
+  const wins = recent.reduce((total, item) => total + (item ? 1 : 0), 0);
+  return (wins + 1) / (recent.length + 2);
+}
+
+function agentContextRate(stat, context) {
+  const table = stat && stat.contexts && typeof stat.contexts === 'object' ? stat.contexts : null;
+  if (!table || typeof context !== 'string' || !Object.prototype.hasOwnProperty.call(table, context)) return null;
+  const entry = table[context];
+  if (!entry || typeof entry !== 'object') return null;
+  const wins = Number(entry.wins) || 0;
+  const losses = Number(entry.losses) || 0;
+  if (wins + losses === 0) return null;
+  const tries = Number.isFinite(Number(entry.tries)) ? Number(entry.tries) : wins + losses;
+  return { rate: (wins + 1) / (wins + losses + 2), tries };
+}
+
+// Effective rate used for ranking: the Laplace kind rate, blended with the
+// newest outcomes when they exist and with the rate for this exact context.
+// With no recent or context data it equals the plain Laplace rate.
+function agentEffectiveRate(memory, kind, context) {
+  const stat = memory && memory.stats && memory.stats[kind];
+  let rate = agentRate(memory, kind);
+  const recent = agentRecentRate(stat);
+  if (recent !== null) rate = (1 - AGENT_RECENT_WEIGHT) * rate + AGENT_RECENT_WEIGHT * recent;
+  const ctx = agentContextRate(stat, context);
+  if (ctx) {
+    const weight = Math.min(1, ctx.tries / AGENT_CONTEXT_FULL_TRIES);
+    rate = (1 - weight) * rate + weight * ctx.rate;
+  }
+  return rate;
+}
+
+// Confidence grows with the number of tries: 0 at the start, 20% after one
+// try, 50% after four, 67% after eight.
+function agentConfidence(tries) {
+  const count = Math.max(0, Number(tries) || 0);
+  return count / (count + AGENT_CONFIDENCE_PRIOR);
+}
+
 function agentTotals(memory) {
   let wins = 0;
   let losses = 0;
@@ -11977,7 +12033,40 @@ function agentValidateMemory(value) {
       if (!Number.isFinite(stat.wins) || stat.wins < 0) errors.push(`stats.${kind}.wins must be a number`);
       if (!Number.isFinite(stat.losses) || stat.losses < 0) errors.push(`stats.${kind}.losses must be a number`);
       if (!Number.isFinite(stat.tries) || stat.tries < 0) errors.push(`stats.${kind}.tries must be a number`);
+      if (Number.isFinite(stat.wins) && Number.isFinite(stat.losses) && Number.isFinite(stat.tries) && stat.tries !== stat.wins + stat.losses) {
+        errors.push(`stats.${kind}.tries must equal wins + losses`);
+      }
       if (typeof stat.last !== 'string') errors.push(`stats.${kind}.last must be a string`);
+      if (stat.streak !== undefined && (!Number.isFinite(stat.streak) || stat.streak < 0)) {
+        errors.push(`stats.${kind}.streak must be a number`);
+      }
+      if (stat.recent !== undefined) {
+        if (!Array.isArray(stat.recent) || stat.recent.length > AGENT_RECENT_WINDOW || stat.recent.some((item) => typeof item !== 'boolean')) {
+          errors.push(`stats.${kind}.recent must be up to ${AGENT_RECENT_WINDOW} booleans`);
+        }
+      }
+      if (stat.contexts !== undefined) {
+        if (!stat.contexts || typeof stat.contexts !== 'object' || Array.isArray(stat.contexts)) {
+          errors.push(`stats.${kind}.contexts must be an object`);
+        } else {
+          for (const context of Object.keys(stat.contexts)) {
+            const entry = stat.contexts[context];
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+              errors.push(`stats.${kind}.contexts.${context} must be an object`);
+              continue;
+            }
+            if (!Number.isFinite(entry.wins) || entry.wins < 0) errors.push(`stats.${kind}.contexts.${context}.wins must be a number`);
+            if (!Number.isFinite(entry.losses) || entry.losses < 0) errors.push(`stats.${kind}.contexts.${context}.losses must be a number`);
+            if (!Number.isFinite(entry.tries) || entry.tries < 0) errors.push(`stats.${kind}.contexts.${context}.tries must be a number`);
+            if (Number.isFinite(entry.wins) && Number.isFinite(entry.losses) && Number.isFinite(entry.tries) && entry.tries !== entry.wins + entry.losses) {
+              errors.push(`stats.${kind}.contexts.${context}.tries must equal wins + losses`);
+            }
+            if (entry.streak !== undefined && (!Number.isFinite(entry.streak) || entry.streak < 0)) {
+              errors.push(`stats.${kind}.contexts.${context}.streak must be a number`);
+            }
+          }
+        }
+      }
     }
   }
   if (!Array.isArray(value.blocked)) {
@@ -12042,12 +12131,16 @@ function agentSummary(memory) {
   const perKind = {};
   for (const kind of Object.keys(safe.stats)) {
     const stat = safe.stats[kind];
+    const tries = Number(stat.tries) || 0;
     perKind[kind] = {
       wins: Number(stat.wins) || 0,
       losses: Number(stat.losses) || 0,
-      tries: Number(stat.tries) || 0,
+      tries,
       last: stat.last,
-      rate: agentRound(agentRate(safe, kind), 3)
+      rate: agentRound(agentRate(safe, kind), 3),
+      effective_rate: agentRound(agentEffectiveRate(safe, kind), 3),
+      confidence: agentRound(agentConfidence(tries), 3),
+      streak: Number(stat.streak) || 0
     };
   }
   const blocked = safe.blocked
@@ -12059,15 +12152,31 @@ function agentSummary(memory) {
     wins: totals.wins,
     losses: totals.losses,
     tries: totals.tries,
+    confidence: agentRound(agentConfidence(totals.tries), 3),
     per_kind: perKind,
     blocked,
+    cooldown_ms: AGENT_COOLDOWN_MS,
     last
   };
 }
 
-function agentIsBlocked(memory, kind, context) {
-  if (!memory || !Array.isArray(memory.blocked)) return false;
-  return memory.blocked.some((entry) => entry.kind === kind && entry.context === context && entry.failures >= AGENT_BLOCK_AT);
+// A blocked pair stays skipped until its cooldown passes. After that it is a
+// retry probe: the candidate comes back with a score penalty, so a fresh
+// action still wins when both are available.
+function agentBlockState(memory, kind, context, now) {
+  if (!memory || !Array.isArray(memory.blocked)) return { blocked: false, retry: false, since: '' };
+  const entry = memory.blocked.find((item) => item.kind === kind && item.context === context && item.failures >= AGENT_BLOCK_AT);
+  if (!entry) return { blocked: false, retry: false, since: '' };
+  const sinceMs = Date.parse(entry.since);
+  const nowMs = now === undefined || now === null ? NaN : Date.parse(now);
+  if (Number.isFinite(sinceMs) && Number.isFinite(nowMs) && nowMs - sinceMs >= AGENT_COOLDOWN_MS) {
+    return { blocked: false, retry: true, since: entry.since };
+  }
+  return { blocked: true, retry: false, since: entry.since };
+}
+
+function agentIsBlocked(memory, kind, context, now) {
+  return agentBlockState(memory, kind, context, now).blocked;
 }
 
 function agentStorageGet(key) {
@@ -12198,18 +12307,20 @@ function observe(signals) {
   return { version, tests, checks, ci, errors, deps, timestamp };
 }
 
-function agentCandidate(rule, observation, memory, detail) {
+function agentCandidate(rule, observation, memory, detail, now) {
   const base = rule.base;
-  const rate = agentRate(memory, rule.kind);
-  const score = agentRound(base * (0.25 + 0.75 * rate), 4);
+  const rate = agentEffectiveRate(memory, rule.kind, rule.context);
+  const state = agentBlockState(memory, rule.kind, rule.context, now);
+  let score = base * (0.25 + 0.75 * rate);
+  if (state.retry) score *= AGENT_RETRY_PENALTY;
   return {
     id: `${rule.kind}::${rule.context}`,
     kind: rule.kind,
     context: rule.context,
     title: rule.title || AGENT_KIND_TITLES[rule.kind] || rule.kind,
-    reason: detail,
+    reason: state.retry ? `${detail} (retry after cooldown)` : detail,
     base,
-    score,
+    score: agentRound(score, 4),
     expected: rule.expected || ''
   };
 }
@@ -12219,6 +12330,9 @@ function decide(observation, memory, options = {}) {
   const obs = observation && typeof observation === 'object' ? observation : observe({});
   const opts = options && typeof options === 'object' ? options : {};
   const mem = memory === undefined ? agentLoadMemory(opts) : memory;
+  const now = typeof opts.now === 'string' && opts.now
+    ? opts.now
+    : (typeof obs.timestamp === 'string' ? obs.timestamp : '');
   const checks = Array.isArray(obs.checks) ? obs.checks : [];
   const failing = new Map();
   for (const check of checks) {
@@ -12230,7 +12344,7 @@ function decide(observation, memory, options = {}) {
     const check = failing.get(rule.check);
     if (!check) continue;
     const detail = check.detail ? `${rule.check}: ${check.detail}` : `${rule.check} failed`;
-    candidates.push(agentCandidate(rule, obs, mem, detail));
+    candidates.push(agentCandidate(rule, obs, mem, detail, now));
     seen.add(rule.id || `${rule.kind}::${rule.context}`);
   }
   const tests = obs.tests || {};
@@ -12241,7 +12355,7 @@ function decide(observation, memory, options = {}) {
       base: 0.55,
       expected: 'the quick test slice passes'
     };
-    candidates.push(agentCandidate(rule, obs, mem, `tests: ${tests.failed} failed of ${tests.total}`));
+    candidates.push(agentCandidate(rule, obs, mem, `tests: ${tests.failed} failed of ${tests.total}`, now));
   }
   // Keep-alive: when every check passes (or every fix is blocked) the agent
   // still records the health check, so the loop never sits idle.
@@ -12260,7 +12374,7 @@ function decide(observation, memory, options = {}) {
       base: Number.isFinite(Number(keepAlive.base)) ? Number(keepAlive.base) : 0.2,
       expected: keepAlive.expected || '',
       title: keepAlive.title
-    }, obs, mem, `keep-alive: ${keepAlive.reason || 'no failing check needs a fix'}`));
+    }, obs, mem, `keep-alive: ${keepAlive.reason || 'no failing check needs a fix'}`, now));
   }
   candidates.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
@@ -12327,11 +12441,28 @@ function agentLearnMemory(candidate, result, options = {}) {
   next.history.push({ ts, kind, context, score, ok, detail });
   if (next.history.length > AGENT_HISTORY_CAP) next.history = next.history.slice(-AGENT_HISTORY_CAP);
   const prev = next.stats[kind] || { wins: 0, losses: 0, tries: 0, last: ts };
+  const prevStreak = Number(prev.streak) || 0;
+  const recent = Array.isArray(prev.recent) ? prev.recent.filter((item) => typeof item === 'boolean') : [];
+  recent.push(ok);
+  const contexts = prev.contexts && typeof prev.contexts === 'object' && !Array.isArray(prev.contexts)
+    ? Object.assign({}, prev.contexts)
+    : {};
+  const prevCtx = contexts[context] && typeof contexts[context] === 'object' ? contexts[context] : { wins: 0, losses: 0, tries: 0, last: ts, streak: 0 };
+  contexts[context] = {
+    wins: (Number(prevCtx.wins) || 0) + (ok ? 1 : 0),
+    losses: (Number(prevCtx.losses) || 0) + (ok ? 0 : 1),
+    tries: (Number(prevCtx.tries) || 0) + 1,
+    last: ts,
+    streak: ok ? 0 : (Number(prevCtx.streak) || 0) + 1
+  };
   next.stats[kind] = {
     wins: (Number(prev.wins) || 0) + (ok ? 1 : 0),
     losses: (Number(prev.losses) || 0) + (ok ? 0 : 1),
     tries: (Number(prev.tries) || 0) + 1,
-    last: ts
+    last: ts,
+    streak: ok ? 0 : prevStreak + 1,
+    recent: recent.slice(-AGENT_RECENT_WINDOW),
+    contexts
   };
   if (ok) {
     next.blocked = next.blocked.filter((entry) => !(entry.kind === kind && entry.context === context));
@@ -12347,8 +12478,12 @@ function agentLearnMemory(candidate, result, options = {}) {
     }
     if (failures >= AGENT_BLOCK_AT) {
       const existing = next.blocked.find((entry) => entry.kind === kind && entry.context === context);
-      if (existing) existing.failures = failures;
-      else next.blocked.push({ kind, context, failures, since });
+      if (existing) {
+        existing.failures = failures;
+        existing.since = ts;
+      } else {
+        next.blocked.push({ kind, context, failures, since });
+      }
     }
   }
   agentSaveMemory(next, opts);
@@ -12382,9 +12517,14 @@ function run_cycle(options = {}) {
   const observation = observe(signals);
   const loaded = agentReadMemory(opts);
   const memory = loaded.valid ? loaded.memory : agentEmptyMemory();
+  const now = typeof opts.now === 'string' && opts.now
+    ? opts.now
+    : (typeof observation.timestamp === 'string' ? observation.timestamp : '');
   const candidates = decide(observation, memory, opts);
-  const open = candidates.filter((candidate) => !agentIsBlocked(memory, candidate.kind, candidate.context));
+  const skipped = candidates.filter((candidate) => agentIsBlocked(memory, candidate.kind, candidate.context, now));
+  const open = candidates.filter((candidate) => !agentIsBlocked(memory, candidate.kind, candidate.context, now));
   const chosen = open.length ? open[0] : null;
+  const explored = Boolean(chosen && skipped.length && candidates.length && candidates[0].id !== chosen.id);
   const finish = (result, nextMemory) => {
     const summary = agentSummary(nextMemory);
     const reportLine = `agent: ${chosen ? chosen.title : 'nothing to do'} · hit rate ${Math.round(summary.hit_rate * 100)}% (${summary.wins}/${summary.tries}) · ${summary.blocked.length} blocked`;
@@ -12392,12 +12532,15 @@ function run_cycle(options = {}) {
       observation,
       candidates,
       chosen,
+      skipped: skipped.map((item) => item.id),
+      explored,
       result,
       memory: {
         hit_rate: summary.hit_rate,
         wins: summary.wins,
         losses: summary.losses,
         tries: summary.tries,
+        confidence: summary.confidence,
         per_kind: summary.per_kind,
         blocked: summary.blocked,
         last: summary.last
@@ -12412,15 +12555,19 @@ function run_cycle(options = {}) {
   }
   const actOptions = Object.assign({}, opts, { observation });
   const result = act(chosen, actOptions);
+  const learnOptions = Object.assign({}, opts, {
+    memory,
+    timestamp: typeof opts.timestamp === 'string' && opts.timestamp ? opts.timestamp : observation.timestamp
+  });
   if (result && typeof result.then === 'function') {
     return result.then((resolved) => {
       if (dryRun) return finish(resolved, memory);
-      const learned = agentLearnMemory(chosen, resolved, Object.assign({}, opts, { memory }));
+      const learned = agentLearnMemory(chosen, resolved, learnOptions);
       return finish(resolved, learned.memory);
     });
   }
   if (dryRun) return finish(result, memory);
-  const learned = agentLearnMemory(chosen, result, Object.assign({}, opts, { memory }));
+  const learned = agentLearnMemory(chosen, result, learnOptions);
   return finish(result, learned.memory);
 }
 
@@ -12628,9 +12775,15 @@ const ChessWraithAgent = {
   REPO_MEMORY_FALLBACK_URL: AGENT_REPO_MEMORY_FALLBACK_URL,
   HISTORY_CAP: AGENT_HISTORY_CAP,
   BLOCK_AT: AGENT_BLOCK_AT,
+  COOLDOWN_MS: AGENT_COOLDOWN_MS,
+  RECENT_WINDOW: AGENT_RECENT_WINDOW,
+  RETRY_PENALTY: AGENT_RETRY_PENALTY,
   KIND_TITLES: AGENT_KIND_TITLES,
   emptyMemory: agentEmptyMemory,
   rate: agentRate,
+  effectiveRate: agentEffectiveRate,
+  confidence: agentConfidence,
+  blockState: agentBlockState,
   totals: agentTotals,
   validateMemory: agentValidateMemory,
   parseMemory: agentParseMemory,

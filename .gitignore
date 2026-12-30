@@ -22,6 +22,7 @@ coverage/
 # Repo agent scratch files (.agent/memory.json is committed)
 .agent/last-observation.json
 .agent/memory.archive-*.json
+.agent/test-cache.json
 .agent/*.tmp-*
 
 # Launcher build inputs and output

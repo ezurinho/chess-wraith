@@ -27,15 +27,31 @@ const QUICK_TESTS = [
   'tests/unit/integrity.test.js',
   'tests/unit/readme-contract.test.js'
 ];
+const TEST_CACHE_RELATIVE = '.agent/test-cache.json';
+const TEST_CACHE_TTL_MS = 10 * 60 * 1000;
+const QUICK_CACHE_FILES = [
+  'package.json',
+  'package-lock.json',
+  'README.md',
+  'CHANGELOG.md',
+  'update.json',
+  'SHA256SUMS.txt',
+  'chess-wraith.user.js',
+  'chess-wraith.meta.js',
+  'docs/research.md',
+  'docs/LIMITS.md'
+];
+const QUICK_CACHE_DIRS = ['src', 'tools', 'tests/unit', '.github/workflows'];
 
 function parseArgs(argv) {
-  const args = { command: 'run', dryRun: false, json: false, offline: process.env.AGENT_OFFLINE === '1', root: DEFAULT_ROOT, help: false };
+  const args = { command: 'run', dryRun: false, json: false, offline: process.env.AGENT_OFFLINE === '1', noCache: process.env.AGENT_NO_CACHE === '1', root: DEFAULT_ROOT, help: false };
   const rest = [];
   for (let i = 0; i < argv.length; i += 1) {
     const item = argv[i];
     if (item === '--dry-run') args.dryRun = true;
     else if (item === '--json') args.json = true;
     else if (item === '--offline') args.offline = true;
+    else if (item === '--no-cache') args.noCache = true;
     else if (item === '--help' || item === '-h') args.help = true;
     else if (item === '--root') {
       i += 1;
@@ -288,12 +304,16 @@ function checkAgentInterface(root) {
   const missing = [];
   if (!readme.includes('## Repo agent')) missing.push('README.md has no Repo agent section');
   if (!readme.includes('tools/agent-cli.mjs')) missing.push('README.md does not name tools/agent-cli.mjs');
+  if (!readme.includes('node tools/agent-cli.mjs run')) missing.push('README.md does not show the run command');
+  if (!readme.includes('node tools/agent-cli.mjs status')) missing.push('README.md does not show the status command');
+  if (!readme.includes('node tools/agent-cli.mjs reset-memory')) missing.push('README.md does not show the reset-memory command');
   if (!readme.includes('.agent/memory.json')) missing.push('README.md does not name .agent/memory.json');
+  if (!readme.includes('agent: <last decision> · hit rate NN% (wins/tries) · N blocked')) missing.push('README.md does not show the report line format');
   if (!panel.includes('data-el="agentLine"')) missing.push('the panel has no agent line');
   return {
     name: 'agent_interface',
     ok: missing.length === 0,
-    detail: missing.length ? missing.join('; ') : 'README Repo agent section, CLI path and panel line are present'
+    detail: missing.length ? missing.join('; ') : 'README Repo agent section, CLI commands, report line and panel line are present'
   };
 }
 
@@ -314,7 +334,69 @@ function checkMemoryValid(root) {
   return { name: 'memory_valid', ok: false, detail: parsed.errors[0] || 'memory is not valid' };
 }
 
-function runQuickTests(root) {
+function quickCacheFiles(root) {
+  const files = [];
+  for (const relative of QUICK_CACHE_FILES) {
+    const full = path.join(root, relative);
+    if (fs.existsSync(full) && fs.statSync(full).isFile()) files.push(relative);
+  }
+  const walk = (relative) => {
+    const dir = path.join(root, relative);
+    if (!fs.existsSync(dir)) return;
+    for (const name of fs.readdirSync(dir).sort()) {
+      const child = `${relative}/${name}`;
+      const full = path.join(dir, name);
+      const stat = fs.statSync(full);
+      if (stat.isDirectory()) walk(child);
+      else if (stat.isFile()) files.push(child);
+    }
+  };
+  for (const relative of QUICK_CACHE_DIRS) walk(relative);
+  return files;
+}
+
+function quickCacheKey(root) {
+  const hash = crypto.createHash('sha256');
+  for (const relative of quickCacheFiles(root)) {
+    hash.update(relative);
+    hash.update('\0');
+    hash.update(fs.readFileSync(path.join(root, relative)));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+function readQuickCache(root, key) {
+  const file = path.join(root, TEST_CACHE_RELATIVE);
+  if (!fs.existsSync(file)) return null;
+  try {
+    const cached = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!cached || cached.key !== key) return null;
+    if (!Number.isFinite(cached.saved_at) || Date.now() - cached.saved_at > TEST_CACHE_TTL_MS) return null;
+    if (!cached.tests || typeof cached.ok !== 'boolean') return null;
+    return cached;
+  } catch {
+    return null;
+  }
+}
+
+function writeQuickCache(root, key, payload) {
+  try {
+    writeAtomic(path.join(root, TEST_CACHE_RELATIVE), `${JSON.stringify({
+      key,
+      saved_at: Date.now(),
+      tests: payload.tests,
+      ok: payload.ok,
+      detail: payload.detail
+    }, null, 2)}\n`);
+  } catch {
+    /* a cache miss is harmless */
+  }
+}
+
+function runQuickTests(root, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const useCache = opts.useCache !== false && process.env.AGENT_NO_CACHE !== '1';
   const existing = QUICK_TESTS.filter((relative) => fs.existsSync(path.join(root, relative)));
   const command = `node --test --test-concurrency=1 ${existing.join(' ')}`;
   if (!existing.length) {
@@ -323,6 +405,19 @@ function runQuickTests(root) {
       ok: false,
       detail: 'quick test files are missing'
     };
+  }
+  const key = useCache ? quickCacheKey(root) : '';
+  if (useCache) {
+    const cached = readQuickCache(root, key);
+    if (cached) {
+      return {
+        tests: Object.assign({}, cached.tests, { command }),
+        ok: cached.ok,
+        detail: cached.ok
+          ? `${cached.tests.passed}/${cached.tests.total} quick tests passed (cached)`
+          : `${cached.detail} (cached)`
+      };
+    }
   }
   const result = runNode(root, ['--test', '--test-reporter=tap', '--test-concurrency=1', ...existing], 60000);
   const output = `${result.stdout}\n${result.stderr}`;
@@ -335,13 +430,15 @@ function runQuickTests(root) {
   const failed = number('fail') + (result.error ? 1 : 0);
   const skipped = number('skipped');
   const ok = !result.error && result.status === 0 && failed === 0 && total > 0;
-  return {
+  const payload = {
     tests: { total, passed, failed, skipped, command },
     ok,
     detail: ok
       ? `${passed}/${total} quick tests passed`
       : `quick tests failed: ${passed}/${total} passed, ${failed} failed${result.error ? ` (${result.error})` : ''}`
   };
+  if (useCache && opts.writeCache !== false) writeQuickCache(root, key, payload);
+  return payload;
 }
 
 function checkDeps(root) {
@@ -408,7 +505,7 @@ function checkCi(root, offline) {
 function buildSignals(root, options = {}) {
   const pkg = readJson(root, 'package.json') || {};
   const version = String(pkg.version || '0.0.0');
-  const quick = runQuickTests(root);
+  const quick = runQuickTests(root, { useCache: !options.noCache, writeCache: !options.dryRun });
   const checks = [
     checkVersionConsistency(root),
     checkBuildFreshness(root),
@@ -606,6 +703,21 @@ function execFixDocsIndex(candidate, options) {
   return { ok: true, changed: true, detail: `updated the docs test count to ${census.files} files and ${census.tests} tests` };
 }
 
+function execWriteDocsNote(candidate, options) {
+  const root = options.root;
+  const pkg = readJson(root, 'package.json');
+  const version = pkg && /^\d+\.\d+\.\d+$/.test(String(pkg.version || '')) ? String(pkg.version) : '';
+  if (!version) return { ok: false, changed: false, detail: 'package.json has no plain semver version' };
+  const relative = `docs/research/round-${version}.md`;
+  const file = path.join(root, relative);
+  if (fs.existsSync(file)) return { ok: true, changed: false, detail: `${relative} already exists` };
+  if (options.dryRun) return { ok: true, changed: true, detail: `would create ${relative}` };
+  const date = new Date().toISOString().slice(0, 10);
+  const text = `# Round ${version} research\n\nDate: ${date}.\n\nAdded by the repo agent because the round note for ${version} was missing.\n`;
+  writeAtomic(file, text);
+  return { ok: true, changed: true, detail: `created ${relative}` };
+}
+
 function execRepairMemory(candidate, options) {
   const root = options.root;
   const file = path.join(root, '.agent', 'memory.json');
@@ -622,7 +734,7 @@ function execRepairMemory(candidate, options) {
 }
 
 function execRerunTests(candidate, options) {
-  const quick = runQuickTests(options.root);
+  const quick = runQuickTests(options.root, { useCache: false });
   return { ok: quick.ok, changed: false, detail: quick.detail };
 }
 
@@ -642,6 +754,7 @@ function makeExecutors() {
     refresh_checksums: execRefreshChecksums,
     sync_readme_release: execSyncReadme,
     fix_docs_index: execFixDocsIndex,
+    write_docs_note: execWriteDocsNote,
     repair_memory: execRepairMemory,
     rerun_tests: execRerunTests,
     record_observation: execRecordObservation
@@ -672,6 +785,9 @@ function runSummary(report) {
   } else {
     lines.push('chosen nothing');
   }
+  if (report.skipped && report.skipped.length) {
+    lines.push(`skipped ${report.skipped.length} blocked candidate(s): ${report.skipped.join(', ')}${report.explored ? ' · exploring the next open action' : ''}`);
+  }
   if (report.result) {
     lines.push(`result ok=${report.result.ok} changed=${report.result.changed} · ${report.result.detail}`);
   }
@@ -681,14 +797,20 @@ function runSummary(report) {
 
 function statusText(summary) {
   const lines = [summary.report_line];
-  lines.push(`memory valid=${summary.valid} · hit rate ${Math.round(summary.hit_rate * 100)}% (${summary.wins}/${summary.tries}) · ${summary.blocked.length} blocked`);
+  const confidence = Math.round((Number.isFinite(summary.confidence) ? summary.confidence : 0) * 100);
+  lines.push(`memory valid=${summary.valid} · hit rate ${Math.round(summary.hit_rate * 100)}% (${summary.wins}/${summary.tries}) · confidence ${confidence}% · ${summary.blocked.length} blocked`);
   const kinds = Object.keys(summary.per_kind).sort();
   for (const kind of kinds) {
     const stat = summary.per_kind[kind];
-    lines.push(`  ${kind}: ${stat.wins}W ${stat.losses}L · tries ${stat.tries} · rate ${Math.round(stat.rate * 100)}% · last ${stat.last}`);
+    const effective = Number.isFinite(stat.effective_rate) ? stat.effective_rate : stat.rate;
+    const kindConfidence = Math.round((Number.isFinite(stat.confidence) ? stat.confidence : 0) * 100);
+    lines.push(`  ${kind}: ${stat.wins}W ${stat.losses}L · tries ${stat.tries} · rate ${Math.round(stat.rate * 100)}% · effective ${Math.round(effective * 100)}% · confidence ${kindConfidence}% · streak ${stat.streak || 0} · last ${stat.last}`);
   }
+  const cooldown = Number.isFinite(summary.cooldown_ms) ? summary.cooldown_ms : agent.COOLDOWN_MS;
   for (const entry of summary.blocked) {
-    lines.push(`  blocked: ${entry.kind} (${entry.context}) after ${entry.failures} failures since ${entry.since}`);
+    const sinceMs = Date.parse(entry.since);
+    const retryAt = Number.isFinite(sinceMs) && Number.isFinite(cooldown) ? new Date(sinceMs + cooldown).toISOString() : 'unknown';
+    lines.push(`  blocked: ${entry.kind} (${entry.context}) after ${entry.failures} failures since ${entry.since} · retry after ${retryAt}`);
   }
   if (summary.last) {
     lines.push(`  last: ${summary.last.ts} · ${summary.last.kind} (${summary.last.context}) · ${summary.last.ok ? 'ok' : 'failed'} · ${summary.last.detail}`);
@@ -699,14 +821,14 @@ function statusText(summary) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('usage: node tools/agent-cli.mjs run [--dry-run] [--json] [--offline] [--root DIR]');
+    console.log('usage: node tools/agent-cli.mjs run [--dry-run] [--json] [--offline] [--no-cache] [--root DIR]');
     console.log('       node tools/agent-cli.mjs status [--json] [--root DIR]');
     console.log('       node tools/agent-cli.mjs reset-memory [--json] [--root DIR]');
     return 0;
   }
   const root = args.root;
   if (args.command === 'run') {
-    const signals = buildSignals(root, { offline: args.offline });
+    const signals = buildSignals(root, { offline: args.offline, dryRun: args.dryRun, noCache: args.noCache });
     const report = await agent.run_cycle({
       signals,
       executors: makeExecutors(),

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.158.0 - 2026-12-30
+
+- Repo agent learning upgrade: context-aware rates, a recency blend, a failure streak that resets on success, a cooldown with a retry probe, exploration of the next open action when the top one is blocked, per-kind confidence in status and a faster observation with a quick test cache
+- `src/agent.js`: `score = base * (0.25 + 0.75 * effectiveRate)`; the effective rate keeps the Laplace kind rate `(wins + 1) / (wins + losses + 2)` and blends it with the newest 8 outcomes (recency weight 0.5) and the exact kind + context rate (full weight after 4 tries). `rate()` stays the plain Laplace rate; `effectiveRate()` is the new ranking read
+- Learning: `stats[kind]` now also stores `streak` (consecutive failures, reset to 0 on success), `recent` (last 8 outcomes) and `contexts` (per-context wins, losses, tries, last and streak); memory validation now also requires `tries` to equal `wins + losses`. Two failures in a row for the same kind and context still block the pair, and the block now holds for a 6 hour cooldown (`AGENT_COOLDOWN_MS`); after the cooldown the action returns as a retry probe with a 0.6 score penalty, a failed retry restarts the cooldown and a success clears the block. When the top action is blocked the agent explores the next open action and the report names `skipped` and `explored`
+- `status` and `status --json`: per-kind confidence (`tries / (tries + 4)`), effective rate, failure streak, overall confidence and the blocked retry time; the one-line report stays `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`
+- New real action `write_docs_note`: the `docs_note` check now has a rule and a safe idempotent executor that creates `docs/research/round-<version>.md` when the round note is missing. The `agent_interface` check now also proves the README shows the run, status and reset-memory commands and the report line format
+- Faster observation: the quick test slice result is cached in `.agent/test-cache.json` (gitignored), keyed by the hash of the files it reads, reused for 10 minutes when nothing changed, never written on `--dry-run`, and skipped with `--no-cache` or when the agent reruns the tests itself
+- Docs: research note round 1.158.0, `docs/research.md` section and test count (111 files, 824 tests), README "Repo agent" section, `docs/VERIFY.md` steps
+- Tests: `tests/unit/round159.test.js` (11 tests) covers context-aware rates, the recency blend and window cap, the failure streak and confidence, the cooldown and retry probe, exploration of the next open action, the `write_docs_note` action, memory validation for the new fields, CLI status output, the quick test cache and its invalidation, the panel line and the real repo checks; `tests/unit/round158.test.js` keeps the 12 shared-contract tests; all 111 unit test files pass (824 tests)
+
 ## 1.157.0 - 2026-12-29
 
 - Repo agent: the repo gets one autonomous self-learning agent with the shared pattern (OBSERVE, DECIDE, ACT, LEARN). No LLM, not a chatbot: a small rule engine with memory that runs the repo's own checks and fixes cheap drift

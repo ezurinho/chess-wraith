@@ -149,7 +149,7 @@ test('two failures of the same kind and context block the action and a success c
   const memory = s.read();
   assert.equal(core.rate(memory, 'fix_docs_index'), 1 / 4);
 
-  const dry = core.run_cycle({ signals: { version: '1.2.3', checks: [failing('docs_index', 'stale row')] }, memory, dryRun: true });
+  const dry = core.run_cycle({ signals: { version: '1.2.3', timestamp: '2026-12-29T19:02:00Z', checks: [failing('docs_index', 'stale row')] }, memory, dryRun: true });
   assert.equal(dry.chosen.kind, 'record_observation', 'the blocked action is skipped and the keep-alive runs');
   assert.ok(dry.candidates.some((item) => item.kind === 'fix_docs_index'), 'the blocked action stays in the ranked list');
   assert.equal(dry.memory.blocked.length, 1);
