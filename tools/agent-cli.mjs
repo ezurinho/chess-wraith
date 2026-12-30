@@ -308,6 +308,33 @@ function checkAgentScratch(root) {
   return { name: 'agent_scratch', ok: false, detail: `leftover temp files: ${files.join(', ')}` };
 }
 
+function checkObservationFresh(root, version) {
+  const file = path.join(root, '.agent', 'last-observation.json');
+  if (!fs.existsSync(file)) {
+    return { name: 'observation_fresh', ok: true, detail: 'no saved observation yet; the next run records one' };
+  }
+  let saved;
+  try {
+    saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return { name: 'observation_fresh', ok: false, detail: '.agent/last-observation.json is not valid JSON' };
+  }
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+    return { name: 'observation_fresh', ok: false, detail: '.agent/last-observation.json is not an object' };
+  }
+  const problems = [];
+  if (saved.version !== version) problems.push(`version=${saved.version || 'missing'} (package ${version})`);
+  if (typeof saved.timestamp !== 'string' || !saved.timestamp) problems.push('timestamp is missing');
+  if (!Array.isArray(saved.checks) || !saved.checks.length) problems.push('checks are missing');
+  return {
+    name: 'observation_fresh',
+    ok: problems.length === 0,
+    detail: problems.length
+      ? `saved observation is stale: ${problems.join(', ')}`
+      : `saved observation matches ${version} with ${saved.checks.length} checks`
+  };
+}
+
 function checkChangelog(root, version) {
   const changelog = readText(root, 'CHANGELOG.md');
   if (changelog === null) return { name: 'changelog', ok: false, detail: 'CHANGELOG.md is missing' };
@@ -532,6 +559,7 @@ function buildSignals(root, options = {}) {
     checkUpdateJson(root),
     checkChecksums(root),
     checkMemoryValid(root),
+    checkObservationFresh(root, version),
     checkTool(root, 'readme_release', ['tools/readme.js', 'check'], 'README.md is in sync'),
     checkTool(root, 'english_copy', ['tools/check-english.js'], 'English copy check clean'),
     checkDocsIndex(root),
@@ -902,6 +930,14 @@ function statusText(summary) {
     const trend = Number.isFinite(stat.trend) ? stat.trend : 0;
     const trendText = trend === 0 ? '0%' : `${trend > 0 ? '+' : ''}${Math.round(trend * 100)}%`;
     lines.push(`  ${kind}: ${stat.wins}W ${stat.losses}L · tries ${stat.tries} · rate ${Math.round(stat.rate * 100)}% · effective ${Math.round(effective * 100)}% · confidence ${kindConfidence}% · streak ${stat.streak || 0} · trend ${trendText} · last ${stat.last}`);
+    const contexts = stat.contexts && typeof stat.contexts === 'object' ? stat.contexts : {};
+    for (const ctxName of Object.keys(contexts).sort()) {
+      const ctx = contexts[ctxName];
+      if (!ctx || typeof ctx !== 'object') continue;
+      const ctxConfidence = Math.round((Number.isFinite(ctx.confidence) ? ctx.confidence : 0) * 100);
+      const ctxBand = ctx.confidence_label || 'low';
+      lines.push(`    ${ctxName}: ${ctx.wins}W ${ctx.losses}L · tries ${ctx.tries} · rate ${Math.round(ctx.rate * 100)}% · confidence ${ctxConfidence}% (${ctxBand}) · streak ${ctx.streak || 0} · last ${ctx.last}`);
+    }
   }
   for (const entry of summary.blocked) {
     const sinceMs = Date.parse(entry.since);

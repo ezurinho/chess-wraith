@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.161.0 - 2026-12-30
+
+- Repo agent learning upgrade: context recency (each context keeps its own recent outcomes and the effective rate blends them with the 3 day half-life once the context has four tries), a new real check `observation_fresh` that maps to the existing `record_observation` action, and per-context confidence bands in status
+- `src/agent.js`: `learn` now stores `recent` and `recent_ts` inside `stats[kind].contexts[context]` (up to 8 outcomes); `contextRate(stat, context, now)` blends the Laplace context rate with the time-aware recent context rate once the context has 4 tries, so a fresh miss in a proven context lowers the score and old outcomes fade. Older memory without context recent data stays valid and keeps the plain context rate
+- New real check `observation_fresh`: checks `.agent/last-observation.json` when it exists (valid JSON, current version, timestamp and checks). A missing file is fine on a fresh checkout; a stale or broken file fails and maps to `record_observation` (base 0.42, above the 0.2 keep-alive), so the agent records a fresh observation and shares the learning with the health record
+- `status` and `status --json`: each kind carries `contexts` with wins, losses, tries, rate, confidence, confidence_label, streak and last; the CLI status prints one indented line per context with its rate, confidence band and streak
+- Docs: research note round 1.161.0, `docs/research.md` section and test count (114 files, 847 tests), README "Repo agent" section, `docs/VERIFY.md` steps
+- Tests: `tests/unit/round162.test.js` (7 tests) covers the observation_fresh check and fix, context recency and fade, context recent storage and validation, per-context confidence in status, the rule ranking and shared learning, the panel line and the real repo checks; all 114 unit test files pass (847 tests)
+
 ## 1.160.0 - 2026-12-30
 
 - Repo agent learning upgrade: exponential backoff on the blocked action cooldown, a real rule and action for the changelog check (`sync_changelog_heading`), and a confidence band (`low`, `medium`, `high`) in status

@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 113 files | 840 tests in 113 files (most of them boot the whole script) |
+| Tests | 114 files | 847 tests in 114 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2030,3 +2030,29 @@ or action, and status showed a confidence number with no plain band.
 - **Tests**: `tests/unit/round161.test.js` (7 tests) plus the updated
   failed-retry timestamps in `tests/unit/round159.test.js`; all 113 unit test
   files pass (840 tests by the repo's census).
+
+## Repo agent context recency and observation freshness (2026-12-30)
+
+This round uses the shared repo agent spec (Esteban 2026-12-29 20:28Z), the
+1.160.0 agent and the repo's own checks. The 1.160.0 agent blended a context
+rate into the effective rate, but the context kept only total wins and losses,
+the saved observation was written but never checked, and status showed
+confidence per kind only.
+
+1.161.0 adds:
+
+- **Context recency**: `learn` stores `recent` and `recent_ts` inside
+  `stats[kind].contexts[context]` (up to 8 outcomes); `contextRate(stat,
+  context, now)` blends the Laplace context rate with the context's own
+  time-aware recent rate once the context has 4 tries, so a fresh miss in a
+  proven context lowers the score and old outcomes fade. Older memory without
+  context recent data stays valid.
+- **New real check `observation_fresh`**: checks `.agent/last-observation.json`
+  when it exists (valid JSON, current version, timestamp and checks); a
+  missing file is fine on a fresh checkout, and a stale or broken file maps to
+  `record_observation` (base 0.42), which records a fresh observation.
+- **Per-context confidence in status**: each kind carries `contexts` with
+  wins, losses, tries, rate, confidence, confidence_label, streak and last,
+  and the CLI status prints one indented line per context.
+- **Tests**: `tests/unit/round162.test.js` (7 tests); all 114 unit test files
+  pass (847 tests by the repo's census).

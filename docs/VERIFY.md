@@ -314,3 +314,13 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 5. Delete `CHANGELOG.md` on a copy and run: the agent chooses `add the changelog heading` and reports `CHANGELOG.md is missing` with `ok=false`, learns a loss and does not fake a fix.
 6. `node --test tests/unit/round159.test.js tests/unit/round161.test.js` covers the shared learning behavior and the new round: backoff and cap, status retry time, confidence bands, changelog heading add and move, ranking, honest failure, the panel line and the real repo checks.
 7. Not checked on a live chess.com page: the panel line is unchanged and reads the richer memory schema from `main`.
+
+## Repo agent context recency and observation freshness (1.161.0)
+
+1. Run `node tools/agent-cli.mjs status`: each kind row is followed by one indented line per context, for example `    SHA256SUMS.txt: 3W 1L · tries 4 · rate 67% · confidence 50% (medium) · streak 0 · last 2026-12-29T19:00:00Z`. `status --json` carries `per_kind[kind].contexts` with rate, confidence and confidence_label.
+2. Check context recency in a unit test or on a copy: a context with 4 or more tries and a fresh miss (`recent` ending in `false`, old wins in `recent_ts`) scores lower than the same record with fresh wins, and old wins fade with the 3 day half-life. A context with fewer than 4 tries, or older memory without context `recent`, keeps the plain context rate.
+3. Write a stale observation to `.agent/last-observation.json` (for example `{"version":"1.2.3","timestamp":"2026-12-29T19:00:00Z","checks":[]}`) on a copy and run `node tools/agent-cli.mjs run --dry-run`: the `observation_fresh` check fails and the agent chooses `record the health check` (`record_observation`, base 0.42). The real run writes a fresh observation with the current version; the next run reports the check ok and the keep-alive base 0.2 runs.
+4. Delete `.agent/last-observation.json` on a copy and run: `observation_fresh` stays ok with `no saved observation yet; the next run records one`.
+5. Write broken JSON to `.agent/last-observation.json`: `observation_fresh` fails with `.agent/last-observation.json is not valid JSON` and the agent records a fresh one.
+6. `node --test tests/unit/round159.test.js tests/unit/round162.test.js` covers the shared learning behavior and the new round: context recency and fade, context recent storage and validation, per-context confidence in status, observation freshness, the rule ranking, the panel line and the real repo checks.
+7. Not checked on a live chess.com page: the panel line is unchanged and reads the richer memory schema from `main` (older memory without context recent fields stays valid).

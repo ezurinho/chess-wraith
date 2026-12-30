@@ -116,6 +116,13 @@ const AGENT_RULES = [
     expected: 'no leftover .agent temp files'
   },
   {
+    check: 'observation_fresh',
+    kind: 'record_observation',
+    context: '.agent/last-observation.json',
+    base: 0.42,
+    expected: 'the saved observation matches the current version'
+  },
+  {
     check: 'tests_quick',
     kind: 'rerun_tests',
     context: 'tests/unit',
@@ -176,7 +183,10 @@ function agentRecentRate(stat, now) {
   return (wins + 1) / (recent.length + 2);
 }
 
-function agentContextRate(stat, context) {
+// Context rate: the Laplace rate for this exact context. Once the context has
+// four tries it also blends its own newest outcomes (time-aware when the
+// timestamps exist), so a fresh miss in a proven context lowers the score.
+function agentContextRate(stat, context, now) {
   const table = stat && stat.contexts && typeof stat.contexts === 'object' ? stat.contexts : null;
   if (!table || typeof context !== 'string' || !Object.prototype.hasOwnProperty.call(table, context)) return null;
   const entry = table[context];
@@ -185,7 +195,34 @@ function agentContextRate(stat, context) {
   const losses = Number(entry.losses) || 0;
   if (wins + losses === 0) return null;
   const tries = Number.isFinite(Number(entry.tries)) ? Number(entry.tries) : wins + losses;
-  return { rate: (wins + 1) / (wins + losses + 2), tries };
+  let rate = (wins + 1) / (wins + losses + 2);
+  if (tries >= AGENT_CONTEXT_FULL_TRIES) {
+    const recent = agentRecentRate(entry, now);
+    if (recent !== null) rate = (1 - AGENT_RECENT_WEIGHT) * rate + AGENT_RECENT_WEIGHT * recent;
+  }
+  return { rate, tries };
+}
+
+function agentContextSummary(entry) {
+  const wins = Number(entry.wins) || 0;
+  const losses = Number(entry.losses) || 0;
+  const tries = Number.isFinite(Number(entry.tries)) ? Number(entry.tries) : wins + losses;
+  let rate = (wins + 1) / (wins + losses + 2);
+  if (tries >= AGENT_CONTEXT_FULL_TRIES) {
+    const recent = agentRecentRate(entry);
+    if (recent !== null) rate = (1 - AGENT_RECENT_WEIGHT) * rate + AGENT_RECENT_WEIGHT * recent;
+  }
+  const confidence = agentConfidence(tries);
+  return {
+    wins,
+    losses,
+    tries,
+    last: entry.last,
+    rate: agentRound(rate, 3),
+    confidence: agentRound(confidence, 3),
+    confidence_label: agentConfidenceLabel(confidence),
+    streak: Number(entry.streak) || 0
+  };
 }
 
 // Effective rate used for ranking: the Laplace kind rate, blended with the
@@ -196,7 +233,7 @@ function agentEffectiveRate(memory, kind, context, now) {
   let rate = agentRate(memory, kind);
   const recent = agentRecentRate(stat, now);
   if (recent !== null) rate = (1 - AGENT_RECENT_WEIGHT) * rate + AGENT_RECENT_WEIGHT * recent;
-  const ctx = agentContextRate(stat, context);
+  const ctx = agentContextRate(stat, context, now);
   if (ctx) {
     const weight = Math.min(1, ctx.tries / AGENT_CONTEXT_FULL_TRIES);
     rate = (1 - weight) * rate + weight * ctx.rate;
@@ -299,6 +336,18 @@ function agentValidateMemory(value) {
             if (entry.streak !== undefined && (!Number.isFinite(entry.streak) || entry.streak < 0)) {
               errors.push(`stats.${kind}.contexts.${context}.streak must be a number`);
             }
+            if (entry.recent !== undefined) {
+              if (!Array.isArray(entry.recent) || entry.recent.length > AGENT_RECENT_WINDOW || entry.recent.some((item) => typeof item !== 'boolean')) {
+                errors.push(`stats.${kind}.contexts.${context}.recent must be up to ${AGENT_RECENT_WINDOW} booleans`);
+              }
+            }
+            if (entry.recent_ts !== undefined) {
+              if (!Array.isArray(entry.recent_ts) || entry.recent_ts.length > AGENT_RECENT_WINDOW || entry.recent_ts.some((item) => typeof item !== 'string')) {
+                errors.push(`stats.${kind}.contexts.${context}.recent_ts must be up to ${AGENT_RECENT_WINDOW} ISO strings`);
+              } else if (!Array.isArray(entry.recent) || entry.recent_ts.length !== entry.recent.length) {
+                errors.push(`stats.${kind}.contexts.${context}.recent_ts must match recent`);
+              }
+            }
           }
         }
       }
@@ -368,6 +417,12 @@ function agentSummary(memory) {
     const stat = safe.stats[kind];
     const tries = Number(stat.tries) || 0;
     const effective = agentEffectiveRate(safe, kind);
+    const contexts = {};
+    const table = stat.contexts && typeof stat.contexts === 'object' && !Array.isArray(stat.contexts) ? stat.contexts : {};
+    for (const ctx of Object.keys(table).sort()) {
+      const entry = table[ctx];
+      if (entry && typeof entry === 'object' && !Array.isArray(entry)) contexts[ctx] = agentContextSummary(entry);
+    }
     perKind[kind] = {
       wins: Number(stat.wins) || 0,
       losses: Number(stat.losses) || 0,
@@ -378,7 +433,8 @@ function agentSummary(memory) {
       trend: agentRound(effective - agentRate(safe, kind), 3),
       confidence: agentRound(agentConfidence(tries), 3),
       confidence_label: agentConfidenceLabel(agentConfidence(tries)),
-      streak: Number(stat.streak) || 0
+      streak: Number(stat.streak) || 0,
+      contexts
     };
   }
   const blocked = safe.blocked
@@ -699,12 +755,20 @@ function agentLearnMemory(candidate, result, options = {}) {
     ? Object.assign({}, prev.contexts)
     : {};
   const prevCtx = contexts[context] && typeof contexts[context] === 'object' ? contexts[context] : { wins: 0, losses: 0, tries: 0, last: ts, streak: 0 };
+  const prevCtxRecent = Array.isArray(prevCtx.recent) ? prevCtx.recent.filter((item) => typeof item === 'boolean') : [];
+  const prevCtxRecentTs = Array.isArray(prevCtx.recent_ts) && prevCtx.recent_ts.length === prevCtxRecent.length
+    ? prevCtx.recent_ts.map((item) => String(item))
+    : prevCtxRecent.map(() => (typeof prevCtx.last === 'string' && prevCtx.last ? prevCtx.last : ts));
+  prevCtxRecent.push(ok);
+  prevCtxRecentTs.push(ts);
   contexts[context] = {
     wins: (Number(prevCtx.wins) || 0) + (ok ? 1 : 0),
     losses: (Number(prevCtx.losses) || 0) + (ok ? 0 : 1),
     tries: (Number(prevCtx.tries) || 0) + 1,
     last: ts,
-    streak: ok ? 0 : (Number(prevCtx.streak) || 0) + 1
+    streak: ok ? 0 : (Number(prevCtx.streak) || 0) + 1,
+    recent: prevCtxRecent.slice(-AGENT_RECENT_WINDOW),
+    recent_ts: prevCtxRecentTs.slice(-AGENT_RECENT_WINDOW)
   };
   next.stats[kind] = {
     wins: (Number(prev.wins) || 0) + (ok ? 1 : 0),
@@ -1037,6 +1101,7 @@ const ChessWraithAgent = {
   emptyMemory: agentEmptyMemory,
   rate: agentRate,
   effectiveRate: agentEffectiveRate,
+  contextRate: agentContextRate,
   exploreBonus: agentExploreBonus,
   confidence: agentConfidence,
   confidenceLabel: agentConfidenceLabel,

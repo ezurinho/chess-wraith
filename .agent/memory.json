@@ -20,12 +20,13 @@
       "last": "2026-12-29T23:10:44.353Z"
     },
     "record_observation": {
-      "wins": 4,
+      "wins": 5,
       "losses": 0,
-      "tries": 4,
-      "last": "2026-12-30T16:10:23.369Z",
+      "tries": 5,
+      "last": "2026-12-30T17:51:23.135Z",
       "streak": 0,
       "recent": [
+        true,
         true,
         true,
         true
@@ -33,15 +34,22 @@
       "recent_ts": [
         "2026-12-30T02:35:53.747Z",
         "2026-12-30T13:17:45.562Z",
-        "2026-12-30T16:10:23.369Z"
+        "2026-12-30T16:10:23.369Z",
+        "2026-12-30T17:51:23.135Z"
       ],
       "contexts": {
         ".agent/last-observation.json": {
-          "wins": 3,
+          "wins": 4,
           "losses": 0,
-          "tries": 3,
-          "last": "2026-12-30T16:10:23.369Z",
-          "streak": 0
+          "tries": 4,
+          "last": "2026-12-30T17:51:23.135Z",
+          "streak": 0,
+          "recent": [
+            true
+          ],
+          "recent_ts": [
+            "2026-12-30T17:51:23.135Z"
+          ]
         }
       }
     }
@@ -101,6 +109,14 @@
       "kind": "record_observation",
       "context": ".agent/last-observation.json",
       "score": 0.164,
+      "ok": true,
+      "detail": "saved the latest observation"
+    },
+    {
+      "ts": "2026-12-30T17:51:23.135Z",
+      "kind": "record_observation",
+      "context": ".agent/last-observation.json",
+      "score": 0.358,
       "ok": true,
       "detail": "saved the latest observation"
     }
