@@ -13,6 +13,8 @@ const AGENT_CONTEXT_FULL_TRIES = 4;
 const AGENT_CONFIDENCE_PRIOR = 4;
 const AGENT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const AGENT_RETRY_PENALTY = 0.6;
+const AGENT_RECENCY_HALF_LIFE_MS = 3 * 24 * 60 * 60 * 1000;
+const AGENT_EXPLORE_C = 0.05;
 const AGENT_MEMORY_PATH = '.agent/memory.json';
 const AGENT_STORAGE_KEY = 'chess-wraith-agent-memory-v1';
 const AGENT_REPO_STORAGE_KEY = 'chess-wraith-agent-repo-memory-v1';
@@ -30,6 +32,7 @@ const AGENT_KIND_TITLES = {
   sync_readme_release: 'sync the README release block',
   fix_docs_index: 'update the docs test count',
   write_docs_note: 'write the round note',
+  clean_agent_scratch: 'clean the agent scratch files',
   repair_memory: 'repair the agent memory',
   rerun_tests: 'rerun the quick tests',
   record_observation: 'record the health check',
@@ -97,6 +100,13 @@ const AGENT_RULES = [
     expected: 'the round note docs/research/round-<version>.md exists'
   },
   {
+    check: 'agent_scratch',
+    kind: 'clean_agent_scratch',
+    context: '.agent',
+    base: 0.5,
+    expected: 'no leftover .agent temp files'
+  },
+  {
     check: 'tests_quick',
     kind: 'rerun_tests',
     context: 'tests/unit',
@@ -131,9 +141,28 @@ function agentRate(memory, kind) {
   return (wins + 1) / (wins + losses + 2);
 }
 
-function agentRecentRate(stat) {
+// Time-aware recent rate: when the outcomes carry timestamps, each one is
+// weighted by a 3 day half-life, so an old win or loss fades while a fresh one
+// still moves the rate. Old memory without recent_ts uses the plain window.
+function agentRecentRate(stat, now) {
   const recent = stat && Array.isArray(stat.recent) ? stat.recent : [];
   if (!recent.length) return null;
+  const stamps = stat && Array.isArray(stat.recent_ts) ? stat.recent_ts : null;
+  const nowMs = now === undefined || now === null ? NaN : Date.parse(now);
+  if (stamps && stamps.length === recent.length && Number.isFinite(nowMs)) {
+    let wins = 0;
+    let total = 0;
+    for (let i = 0; i < recent.length; i += 1) {
+      const stamp = Date.parse(stamps[i]);
+      let weight = 1;
+      if (Number.isFinite(stamp) && nowMs > stamp) {
+        weight = 0.5 ** ((nowMs - stamp) / AGENT_RECENCY_HALF_LIFE_MS);
+      }
+      total += weight;
+      if (recent[i]) wins += weight;
+    }
+    if (total > 0) return (wins + 1) / (total + 2);
+  }
   const wins = recent.reduce((total, item) => total + (item ? 1 : 0), 0);
   return (wins + 1) / (recent.length + 2);
 }
@@ -153,10 +182,10 @@ function agentContextRate(stat, context) {
 // Effective rate used for ranking: the Laplace kind rate, blended with the
 // newest outcomes when they exist and with the rate for this exact context.
 // With no recent or context data it equals the plain Laplace rate.
-function agentEffectiveRate(memory, kind, context) {
+function agentEffectiveRate(memory, kind, context, now) {
   const stat = memory && memory.stats && memory.stats[kind];
   let rate = agentRate(memory, kind);
-  const recent = agentRecentRate(stat);
+  const recent = agentRecentRate(stat, now);
   if (recent !== null) rate = (1 - AGENT_RECENT_WEIGHT) * rate + AGENT_RECENT_WEIGHT * recent;
   const ctx = agentContextRate(stat, context);
   if (ctx) {
@@ -164,6 +193,17 @@ function agentEffectiveRate(memory, kind, context) {
     rate = (1 - weight) * rate + weight * ctx.rate;
   }
   return rate;
+}
+
+// Optimism for untried actions: once the agent has tries on the books, an
+// action kind it has never tried gets a small UCB bonus so it can be explored.
+function agentExploreBonus(memory, kind, base) {
+  const stat = memory && memory.stats && memory.stats[kind];
+  const tries = stat ? Number(stat.tries) || 0 : 0;
+  if (tries > 0) return 0;
+  const total = agentTotals(memory).tries;
+  if (total <= 0) return 0;
+  return AGENT_EXPLORE_C * base * Math.sqrt(Math.log(total + 1));
 }
 
 // Confidence grows with the number of tries: 0 at the start, 20% after one
@@ -215,6 +255,13 @@ function agentValidateMemory(value) {
       if (stat.recent !== undefined) {
         if (!Array.isArray(stat.recent) || stat.recent.length > AGENT_RECENT_WINDOW || stat.recent.some((item) => typeof item !== 'boolean')) {
           errors.push(`stats.${kind}.recent must be up to ${AGENT_RECENT_WINDOW} booleans`);
+        }
+      }
+      if (stat.recent_ts !== undefined) {
+        if (!Array.isArray(stat.recent_ts) || stat.recent_ts.length > AGENT_RECENT_WINDOW || stat.recent_ts.some((item) => typeof item !== 'string')) {
+          errors.push(`stats.${kind}.recent_ts must be up to ${AGENT_RECENT_WINDOW} ISO strings`);
+        } else if (!Array.isArray(stat.recent) || stat.recent_ts.length !== stat.recent.length) {
+          errors.push(`stats.${kind}.recent_ts must match recent`);
         }
       }
       if (stat.contexts !== undefined) {
@@ -304,13 +351,15 @@ function agentSummary(memory) {
   for (const kind of Object.keys(safe.stats)) {
     const stat = safe.stats[kind];
     const tries = Number(stat.tries) || 0;
+    const effective = agentEffectiveRate(safe, kind);
     perKind[kind] = {
       wins: Number(stat.wins) || 0,
       losses: Number(stat.losses) || 0,
       tries,
       last: stat.last,
       rate: agentRound(agentRate(safe, kind), 3),
-      effective_rate: agentRound(agentEffectiveRate(safe, kind), 3),
+      effective_rate: agentRound(effective, 3),
+      trend: agentRound(effective - agentRate(safe, kind), 3),
       confidence: agentRound(agentConfidence(tries), 3),
       streak: Number(stat.streak) || 0
     };
@@ -481,9 +530,9 @@ function observe(signals) {
 
 function agentCandidate(rule, observation, memory, detail, now) {
   const base = rule.base;
-  const rate = agentEffectiveRate(memory, rule.kind, rule.context);
+  const rate = agentEffectiveRate(memory, rule.kind, rule.context, now);
   const state = agentBlockState(memory, rule.kind, rule.context, now);
-  let score = base * (0.25 + 0.75 * rate);
+  let score = base * (0.25 + 0.75 * rate) + agentExploreBonus(memory, rule.kind, base);
   if (state.retry) score *= AGENT_RETRY_PENALTY;
   return {
     id: `${rule.kind}::${rule.context}`,
@@ -615,7 +664,11 @@ function agentLearnMemory(candidate, result, options = {}) {
   const prev = next.stats[kind] || { wins: 0, losses: 0, tries: 0, last: ts };
   const prevStreak = Number(prev.streak) || 0;
   const recent = Array.isArray(prev.recent) ? prev.recent.filter((item) => typeof item === 'boolean') : [];
+  const recentTs = Array.isArray(prev.recent_ts) && prev.recent_ts.length === recent.length
+    ? prev.recent_ts.map((item) => String(item))
+    : recent.map(() => (typeof prev.last === 'string' && prev.last ? prev.last : ts));
   recent.push(ok);
+  recentTs.push(ts);
   const contexts = prev.contexts && typeof prev.contexts === 'object' && !Array.isArray(prev.contexts)
     ? Object.assign({}, prev.contexts)
     : {};
@@ -634,6 +687,7 @@ function agentLearnMemory(candidate, result, options = {}) {
     last: ts,
     streak: ok ? 0 : prevStreak + 1,
     recent: recent.slice(-AGENT_RECENT_WINDOW),
+    recent_ts: recentTs.slice(-AGENT_RECENT_WINDOW),
     contexts
   };
   if (ok) {
@@ -950,10 +1004,13 @@ const ChessWraithAgent = {
   COOLDOWN_MS: AGENT_COOLDOWN_MS,
   RECENT_WINDOW: AGENT_RECENT_WINDOW,
   RETRY_PENALTY: AGENT_RETRY_PENALTY,
+  RECENCY_HALF_LIFE_MS: AGENT_RECENCY_HALF_LIFE_MS,
+  EXPLORE_C: AGENT_EXPLORE_C,
   KIND_TITLES: AGENT_KIND_TITLES,
   emptyMemory: agentEmptyMemory,
   rate: agentRate,
   effectiveRate: agentEffectiveRate,
+  exploreBonus: agentExploreBonus,
   confidence: agentConfidence,
   blockState: agentBlockState,
   totals: agentTotals,

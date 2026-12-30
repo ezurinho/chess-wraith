@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.159.0 - 2026-12-30
+
+- Repo agent learning upgrade: time-aware recency with a 3 day half-life, a small UCB exploration bonus for untried actions once the agent has tries, a trend read in status, a new real check and action for leftover `.agent` temp files and a sharper round note check that also catches an empty note
+- `src/agent.js`: `recent_ts` stores one ISO timestamp per recent outcome; `effectiveRate(memory, kind, context, now)` weights each recent outcome by `0.5 ** (age / 3 days)`, so old wins and losses fade while fresh ones still move the score. Old memory without `recent_ts` keeps the plain 8 outcome window. `exploreBonus(memory, kind, base)` adds `0.05 * base * sqrt(ln(total tries + 1))` to an untried kind once the agent has tries, so new actions get explored; tried kinds keep the exact contract score. `learn` stamps `recent_ts` (seeding old outcomes with the old `last` time) and validation enforces `recent_ts` matches `recent`
+- `status` and `status --json`: per-kind `trend` (effective rate minus Laplace rate) beside confidence, effective rate and streak; the CLI status row prints `trend +25%` / `trend -25%` / `trend 0%`
+- New real check and action `agent_scratch` -> `clean_agent_scratch`: observation now scans `.agent/` for leftover `*.tmp-*` files from interrupted atomic writes and fails `agent_scratch`; the safe idempotent executor removes only those temp files (dry-run aware). `docs_note` now also fails when `docs/research/round-<version>.md` is empty, and `write_docs_note` rewrites an empty note
+- Docs: research note round 1.159.0, `docs/research.md` section and test count (112 files, 833 tests), README "Repo agent" section, `docs/VERIFY.md` steps
+- Tests: `tests/unit/round160.test.js` (9 tests) covers time-aware recency and the legacy window, `recent_ts` persistence and validation, the UCB bonus for untried actions, the trend read in status and CLI output, the `clean_agent_scratch` action, the empty round note rewrite, a full cycle with the time-aware fields, the panel line and the real repo checks; `tests/unit/round159.test.js` updates two exact scores for the time-aware rate; all 112 unit test files pass (833 tests)
+
 ## 1.158.0 - 2026-12-30
 
 - Repo agent learning upgrade: context-aware rates, a recency blend, a failure streak that resets on success, a cooldown with a retry probe, exploration of the next open action when the top one is blocked, per-kind confidence in status and a faster observation with a quick test cache

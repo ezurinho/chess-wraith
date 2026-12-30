@@ -282,10 +282,30 @@ function checkDocsIndex(root) {
 
 function checkDocsNote(root, version) {
   const relative = `docs/research/round-${version}.md`;
-  if (!fs.existsSync(path.join(root, relative))) {
+  const file = path.join(root, relative);
+  if (!fs.existsSync(file)) {
     return { name: 'docs_note', ok: false, detail: `${relative} is missing` };
   }
+  const text = fs.readFileSync(file, 'utf8');
+  if (!text.trim()) {
+    return { name: 'docs_note', ok: false, detail: `${relative} is empty` };
+  }
   return { name: 'docs_note', ok: true, detail: `${relative} exists` };
+}
+
+function scratchFiles(root) {
+  const dir = path.join(root, '.agent');
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((name) => name.includes('.tmp-'))
+    .sort()
+    .map((name) => `.agent/${name}`);
+}
+
+function checkAgentScratch(root) {
+  const files = scratchFiles(root);
+  if (!files.length) return { name: 'agent_scratch', ok: true, detail: 'no leftover .agent temp files' };
+  return { name: 'agent_scratch', ok: false, detail: `leftover temp files: ${files.join(', ')}` };
 }
 
 function checkChangelog(root, version) {
@@ -518,6 +538,7 @@ function buildSignals(root, options = {}) {
     checkDocsNote(root, version),
     checkChangelog(root, version),
     checkAgentInterface(root),
+    checkAgentScratch(root),
     { name: 'tests_quick', ok: quick.ok, detail: quick.detail }
   ];
   const dep = checkDeps(root);
@@ -710,12 +731,35 @@ function execWriteDocsNote(candidate, options) {
   if (!version) return { ok: false, changed: false, detail: 'package.json has no plain semver version' };
   const relative = `docs/research/round-${version}.md`;
   const file = path.join(root, relative);
-  if (fs.existsSync(file)) return { ok: true, changed: false, detail: `${relative} already exists` };
-  if (options.dryRun) return { ok: true, changed: true, detail: `would create ${relative}` };
+  const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  if (existing !== null && existing.trim()) return { ok: true, changed: false, detail: `${relative} already exists` };
+  if (options.dryRun) return { ok: true, changed: true, detail: `would ${existing === null ? 'create' : 'rewrite'} ${relative}` };
   const date = new Date().toISOString().slice(0, 10);
   const text = `# Round ${version} research\n\nDate: ${date}.\n\nAdded by the repo agent because the round note for ${version} was missing.\n`;
   writeAtomic(file, text);
-  return { ok: true, changed: true, detail: `created ${relative}` };
+  return {
+    ok: true,
+    changed: true,
+    detail: existing === null ? `created ${relative}` : `wrote the empty round note ${relative}`
+  };
+}
+
+function execCleanAgentScratch(candidate, options) {
+  const root = options.root;
+  const files = scratchFiles(root);
+  if (!files.length) return { ok: true, changed: false, detail: 'no agent scratch files to clean' };
+  if (options.dryRun) {
+    return { ok: true, changed: true, detail: `would remove ${files.length} agent scratch file(s): ${files.join(', ')}` };
+  }
+  let removed = 0;
+  for (const relative of files) {
+    try {
+      fs.rmSync(path.join(root, relative), { force: true });
+      removed += 1;
+    } catch { /* a locked temp file is tried again next cycle */ }
+  }
+  if (!removed) return { ok: false, changed: false, detail: 'could not remove the agent scratch files' };
+  return { ok: true, changed: true, detail: `removed ${removed} agent scratch file(s): ${files.join(', ')}` };
 }
 
 function execRepairMemory(candidate, options) {
@@ -755,6 +799,7 @@ function makeExecutors() {
     sync_readme_release: execSyncReadme,
     fix_docs_index: execFixDocsIndex,
     write_docs_note: execWriteDocsNote,
+    clean_agent_scratch: execCleanAgentScratch,
     repair_memory: execRepairMemory,
     rerun_tests: execRerunTests,
     record_observation: execRecordObservation
@@ -804,7 +849,9 @@ function statusText(summary) {
     const stat = summary.per_kind[kind];
     const effective = Number.isFinite(stat.effective_rate) ? stat.effective_rate : stat.rate;
     const kindConfidence = Math.round((Number.isFinite(stat.confidence) ? stat.confidence : 0) * 100);
-    lines.push(`  ${kind}: ${stat.wins}W ${stat.losses}L · tries ${stat.tries} · rate ${Math.round(stat.rate * 100)}% · effective ${Math.round(effective * 100)}% · confidence ${kindConfidence}% · streak ${stat.streak || 0} · last ${stat.last}`);
+    const trend = Number.isFinite(stat.trend) ? stat.trend : 0;
+    const trendText = trend === 0 ? '0%' : `${trend > 0 ? '+' : ''}${Math.round(trend * 100)}%`;
+    lines.push(`  ${kind}: ${stat.wins}W ${stat.losses}L · tries ${stat.tries} · rate ${Math.round(stat.rate * 100)}% · effective ${Math.round(effective * 100)}% · confidence ${kindConfidence}% · streak ${stat.streak || 0} · trend ${trendText} · last ${stat.last}`);
   }
   const cooldown = Number.isFinite(summary.cooldown_ms) ? summary.cooldown_ms : agent.COOLDOWN_MS;
   for (const entry of summary.blocked) {

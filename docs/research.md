@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 111 files | 824 tests in 111 files (most of them boot the whole script) |
+| Tests | 112 files | 833 tests in 112 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -1975,3 +1975,31 @@ which is slow to react and blind to context, and it had no rule for the
 - **Tests**: `tests/unit/round159.test.js` (11 tests) proves the new learning
   and the new action, the CLI status output, the cache and the real repo
   checks; the 12 shared contract tests in `tests/unit/round158.test.js` stay.
+
+## Repo agent time and optimism (2026-12-30)
+
+This round uses the shared repo agent spec (Esteban 2026-12-29 20:28Z), the
+1.158.0 agent and the repo's own checks. The 1.158.0 agent weighted the newest
+8 outcomes equally and never gave untried kinds a chance to prove themselves,
+and nothing checked leftover `.agent` temp files or an empty round note.
+
+1.159.0 adds:
+
+- **Time-aware recency**: `stats[kind].recent_ts` stores one ISO timestamp per
+  recent outcome; the recent rate weights each outcome by
+  `0.5 ** (age / 3 days)` (`AGENT_RECENCY_HALF_LIFE_MS`), so old outcomes fade
+  while fresh ones still move the score. Memory without `recent_ts` keeps the
+  plain 8 outcome window. `learn` stamps the new outcome and seeds old ones
+  with the old `last` time; validation requires `recent_ts` to match `recent`.
+- **UCB exploration bonus**: once the agent has tries, an untried kind gets
+  `0.05 * base * sqrt(ln(total tries + 1))` (`AGENT_EXPLORE_C`); tried kinds
+  keep the exact contract score and a fresh memory adds no bonus.
+- **Trend in status**: `per_kind[kind].trend = effective_rate - rate` and the
+  CLI prints `trend +25%`, `trend -25%` or `trend 0%`.
+- **New real check and action**: `agent_scratch` finds leftover `.agent`
+  `*.tmp-*` files and `clean_agent_scratch` removes only those temp files.
+- **Sharper `docs_note` check**: an empty round note fails with `is empty` and
+  `write_docs_note` rewrites it.
+- **Tests**: `tests/unit/round160.test.js` (9 tests) plus the updated exact
+  scores in `tests/unit/round159.test.js`; all 112 unit test files pass (833
+  tests by the repo's census).

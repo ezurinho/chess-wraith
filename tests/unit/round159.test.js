@@ -192,7 +192,7 @@ test('a cooldown holds a blocked action back and then lets it retry with a penal
 
   const early = core.decide(core.observe({ version: '1.2.3', timestamp: '2026-12-29T19:02:00Z', checks: [failing('docs_index', 'stale row')] }), blocked);
   const held = early.find((item) => item.kind === 'fix_docs_index');
-  assert.equal(held.score, round4(0.7 * 0.4375), 'inside the cooldown the score is not penalised');
+  assert.equal(held.score, 0.3063, 'inside the cooldown the score is not penalised');
   const dryEarly = core.run_cycle({ signals: { version: '1.2.3', timestamp: '2026-12-29T19:02:00Z', checks: [failing('docs_index', 'stale row')] }, memory: blocked, dryRun: true });
   assert.equal(dryEarly.chosen.kind, 'record_observation', 'the blocked action is skipped inside the cooldown');
   assert.deepEqual(dryEarly.skipped, ['fix_docs_index::docs/research.md']);
@@ -201,8 +201,7 @@ test('a cooldown holds a blocked action back and then lets it retry with a penal
 
   const late = core.decide(core.observe({ version: '1.2.3', timestamp: '2026-12-30T01:05:00Z', checks: [failing('docs_index', 'stale row')] }), blocked);
   const probe = late.find((item) => item.kind === 'fix_docs_index');
-  assert.equal(probe.score, round4(0.7 * 0.4375 * 0.6), 'the retry probe carries the 0.6 penalty');
-  assert.equal(probe.score, 0.1837);
+  assert.equal(probe.score, 0.1843, 'the retry probe carries the 0.6 penalty and the time-aware recent rate');
   assert.match(probe.reason, /\(retry after cooldown\)$/);
 
   const executors = { fix_docs_index: (item, options) => (options.dryRun ? { ok: true, changed: true, detail: 'would update the docs test count' } : { ok: false, changed: false, detail: 'still stale' }) };
