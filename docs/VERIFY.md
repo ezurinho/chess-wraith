@@ -304,3 +304,13 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 6. Check the UCB bonus: on a memory with tries on the books, an untried action kind scores `base * (0.25 + 0.75 * 0.5) + 0.05 * base * sqrt(ln(total tries + 1))`; a tried kind keeps the exact contract score.
 7. `node --test tests/unit/round159.test.js tests/unit/round160.test.js` covers the shared learning behavior and the new round: time-aware recency, `recent_ts` validation, the UCB bonus, the trend read, `clean_agent_scratch`, the empty note rewrite, a full cycle, the panel line and the real repo checks.
 8. Not checked on a live chess.com page: the panel line is unchanged and reads the richer memory schema from `main` (older memory without `recent_ts` stays valid).
+
+## Repo agent backoff and changelog heading (1.160.0)
+
+1. Run `node tools/agent-cli.mjs status`: the header prints `confidence NN% (low|medium|high)` and a blocked row shows the retry time from the backoff. `status --json` carries `confidence_label`, `per_kind[kind].confidence_label` and `max_cooldown_ms`.
+2. Check the backoff in a blocked entry: 2 failures wait 6 hours, 3 failures 12 hours, 4 failures 24 hours, 5 failures 48 hours, 6 failures 96 hours, then 7 days at most. A failed retry restarts the longer wait and a success clears the block.
+3. Break the changelog heading on a copy of the repo (remove the `## <version> ` section) and run `node tools/agent-cli.mjs run --dry-run`: the `changelog` and `readme_release` checks fail and the agent chooses `add the changelog heading` (`sync_changelog_heading`). The real run adds a short `## <version> - <date>` heading; the next run chooses `sync the README release block` and the run after reports all checks ok.
+4. Move the current version section below an older section on a copy and run `node tools/agent-cli.mjs run`: the agent chooses `add the changelog heading` and reports `moved the <version> section to the top of CHANGELOG.md`; the older sections stay in place.
+5. Delete `CHANGELOG.md` on a copy and run: the agent chooses `add the changelog heading` and reports `CHANGELOG.md is missing` with `ok=false`, learns a loss and does not fake a fix.
+6. `node --test tests/unit/round159.test.js tests/unit/round161.test.js` covers the shared learning behavior and the new round: backoff and cap, status retry time, confidence bands, changelog heading add and move, ranking, honest failure, the panel line and the real repo checks.
+7. Not checked on a live chess.com page: the panel line is unchanged and reads the richer memory schema from `main`.

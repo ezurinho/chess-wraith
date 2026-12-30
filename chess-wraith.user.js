@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.159.0
+// @version      1.160.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.159.0';
+const VERSION = '1.160.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -189,7 +189,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.159.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.160.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -11840,6 +11840,7 @@ const AGENT_RECENT_WEIGHT = 0.5;
 const AGENT_CONTEXT_FULL_TRIES = 4;
 const AGENT_CONFIDENCE_PRIOR = 4;
 const AGENT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const AGENT_MAX_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 const AGENT_RETRY_PENALTY = 0.6;
 const AGENT_RECENCY_HALF_LIFE_MS = 3 * 24 * 60 * 60 * 1000;
 const AGENT_EXPLORE_C = 0.05;
@@ -11858,6 +11859,7 @@ const AGENT_KIND_TITLES = {
   refresh_update_manifest: 'refresh update.json',
   refresh_checksums: 'refresh SHA256SUMS.txt',
   sync_readme_release: 'sync the README release block',
+  sync_changelog_heading: 'add the changelog heading',
   fix_docs_index: 'update the docs test count',
   write_docs_note: 'write the round note',
   clean_agent_scratch: 'clean the agent scratch files',
@@ -11905,6 +11907,13 @@ const AGENT_RULES = [
     context: AGENT_MEMORY_PATH,
     base: 0.84,
     expected: 'the agent memory file is valid JSON with the shared schema'
+  },
+  {
+    check: 'changelog',
+    kind: 'sync_changelog_heading',
+    context: 'CHANGELOG.md',
+    base: 0.82,
+    expected: 'CHANGELOG.md opens with the current version heading'
   },
   {
     check: 'readme_release',
@@ -12039,6 +12048,13 @@ function agentExploreBonus(memory, kind, base) {
 function agentConfidence(tries) {
   const count = Math.max(0, Number(tries) || 0);
   return count / (count + AGENT_CONFIDENCE_PRIOR);
+}
+
+function agentConfidenceLabel(value) {
+  const score = Number(value);
+  if (!Number.isFinite(score) || score < 0.4) return 'low';
+  if (score < 0.7) return 'medium';
+  return 'high';
 }
 
 function agentTotals(memory) {
@@ -12189,6 +12205,7 @@ function agentSummary(memory) {
       effective_rate: agentRound(effective, 3),
       trend: agentRound(effective - agentRate(safe, kind), 3),
       confidence: agentRound(agentConfidence(tries), 3),
+      confidence_label: agentConfidenceLabel(agentConfidence(tries)),
       streak: Number(stat.streak) || 0
     };
   }
@@ -12202,11 +12219,20 @@ function agentSummary(memory) {
     losses: totals.losses,
     tries: totals.tries,
     confidence: agentRound(agentConfidence(totals.tries), 3),
+    confidence_label: agentConfidenceLabel(agentConfidence(totals.tries)),
     per_kind: perKind,
     blocked,
     cooldown_ms: AGENT_COOLDOWN_MS,
+    max_cooldown_ms: AGENT_MAX_COOLDOWN_MS,
     last
   };
+}
+
+// A blocked pair waits 6 hours after the second failure. Every failed retry
+// doubles the wait, up to 7 days, so a broken action is retried less and less.
+function agentCooldownFor(failures) {
+  const count = Math.max(0, (Number(failures) || 0) - AGENT_BLOCK_AT);
+  return Math.min(AGENT_MAX_COOLDOWN_MS, AGENT_COOLDOWN_MS * (2 ** count));
 }
 
 // A blocked pair stays skipped until its cooldown passes. After that it is a
@@ -12218,7 +12244,7 @@ function agentBlockState(memory, kind, context, now) {
   if (!entry) return { blocked: false, retry: false, since: '' };
   const sinceMs = Date.parse(entry.since);
   const nowMs = now === undefined || now === null ? NaN : Date.parse(now);
-  if (Number.isFinite(sinceMs) && Number.isFinite(nowMs) && nowMs - sinceMs >= AGENT_COOLDOWN_MS) {
+  if (Number.isFinite(sinceMs) && Number.isFinite(nowMs) && nowMs - sinceMs >= agentCooldownFor(entry.failures)) {
     return { blocked: false, retry: true, since: entry.since };
   }
   return { blocked: true, retry: false, since: entry.since };
@@ -12830,6 +12856,7 @@ const ChessWraithAgent = {
   HISTORY_CAP: AGENT_HISTORY_CAP,
   BLOCK_AT: AGENT_BLOCK_AT,
   COOLDOWN_MS: AGENT_COOLDOWN_MS,
+  MAX_COOLDOWN_MS: AGENT_MAX_COOLDOWN_MS,
   RECENT_WINDOW: AGENT_RECENT_WINDOW,
   RETRY_PENALTY: AGENT_RETRY_PENALTY,
   RECENCY_HALF_LIFE_MS: AGENT_RECENCY_HALF_LIFE_MS,
@@ -12840,6 +12867,8 @@ const ChessWraithAgent = {
   effectiveRate: agentEffectiveRate,
   exploreBonus: agentExploreBonus,
   confidence: agentConfidence,
+  confidenceLabel: agentConfidenceLabel,
+  cooldownFor: agentCooldownFor,
   blockState: agentBlockState,
   totals: agentTotals,
   validateMemory: agentValidateMemory,

@@ -762,6 +762,54 @@ function execCleanAgentScratch(candidate, options) {
   return { ok: true, changed: true, detail: `removed ${removed} agent scratch file(s): ${files.join(', ')}` };
 }
 
+function execSyncChangelog(candidate, options) {
+  const root = options.root;
+  const pkg = readJson(root, 'package.json');
+  const version = pkg && /^\d+\.\d+\.\d+$/.test(String(pkg.version || '')) ? String(pkg.version) : '';
+  if (!version) return { ok: false, changed: false, detail: 'package.json has no plain semver version' };
+  const file = path.join(root, 'CHANGELOG.md');
+  if (!fs.existsSync(file)) return { ok: false, changed: false, detail: 'CHANGELOG.md is missing' };
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const firstHeading = lines.find((line) => /^## /.test(line)) || '';
+  if (firstHeading.startsWith(`## ${version} `)) {
+    return { ok: true, changed: false, detail: `CHANGELOG.md already opens with ${version}` };
+  }
+  const headingIndex = lines.findIndex((line) => line.startsWith(`## ${version} `));
+  if (headingIndex >= 0) {
+    if (options.dryRun) return { ok: true, changed: true, detail: `would move the ${version} section to the top of CHANGELOG.md` };
+    let end = headingIndex + 1;
+    while (end < lines.length && !/^## /.test(lines[end])) end += 1;
+    const section = lines.slice(headingIndex, end);
+    while (section.length && section[section.length - 1].trim() === '') section.pop();
+    const rest = lines.slice(0, headingIndex).concat(lines.slice(end));
+    const titleIndex = rest.findIndex((line) => /^# /.test(line));
+    const insertAt = titleIndex >= 0 ? titleIndex + 1 : 0;
+    const head = rest.slice(0, insertAt);
+    while (head.length && head[head.length - 1].trim() === '') head.pop();
+    const tail = rest.slice(insertAt);
+    while (tail.length && tail[0].trim() === '') tail.shift();
+    const next = `${[...head, '', ...section, '', ...tail].join('\n').trimEnd()}\n`;
+    fs.writeFileSync(file, next);
+    return { ok: true, changed: true, detail: `moved the ${version} section to the top of CHANGELOG.md` };
+  }
+  if (options.dryRun) return { ok: true, changed: true, detail: `would add a ${version} heading to CHANGELOG.md` };
+  const date = new Date().toISOString().slice(0, 10);
+  const entry = `## ${version} - ${date}\n\n- Repo agent: added this changelog heading because the release notes for ${version} were missing.`;
+  const titleIndex = lines.findIndex((line) => /^# /.test(line));
+  let next;
+  if (titleIndex >= 0) {
+    const head = lines.slice(0, titleIndex + 1);
+    const tail = lines.slice(titleIndex + 1);
+    while (tail.length && tail[0].trim() === '') tail.shift();
+    next = `${head.join('\n')}\n\n${entry}\n\n${tail.join('\n')}`;
+  } else {
+    next = `${entry}\n\n${text}`;
+  }
+  fs.writeFileSync(file, `${next.trimEnd()}\n`);
+  return { ok: true, changed: true, detail: `added a ${version} heading to CHANGELOG.md` };
+}
+
 function execRepairMemory(candidate, options) {
   const root = options.root;
   const file = path.join(root, '.agent', 'memory.json');
@@ -797,6 +845,7 @@ function makeExecutors() {
     refresh_update_manifest: execRefreshManifest,
     refresh_checksums: execRefreshChecksums,
     sync_readme_release: execSyncReadme,
+    sync_changelog_heading: execSyncChangelog,
     fix_docs_index: execFixDocsIndex,
     write_docs_note: execWriteDocsNote,
     clean_agent_scratch: execCleanAgentScratch,
@@ -843,7 +892,8 @@ function runSummary(report) {
 function statusText(summary) {
   const lines = [summary.report_line];
   const confidence = Math.round((Number.isFinite(summary.confidence) ? summary.confidence : 0) * 100);
-  lines.push(`memory valid=${summary.valid} · hit rate ${Math.round(summary.hit_rate * 100)}% (${summary.wins}/${summary.tries}) · confidence ${confidence}% · ${summary.blocked.length} blocked`);
+  const band = summary.confidence_label || 'low';
+  lines.push(`memory valid=${summary.valid} · hit rate ${Math.round(summary.hit_rate * 100)}% (${summary.wins}/${summary.tries}) · confidence ${confidence}% (${band}) · ${summary.blocked.length} blocked`);
   const kinds = Object.keys(summary.per_kind).sort();
   for (const kind of kinds) {
     const stat = summary.per_kind[kind];
@@ -853,9 +903,9 @@ function statusText(summary) {
     const trendText = trend === 0 ? '0%' : `${trend > 0 ? '+' : ''}${Math.round(trend * 100)}%`;
     lines.push(`  ${kind}: ${stat.wins}W ${stat.losses}L · tries ${stat.tries} · rate ${Math.round(stat.rate * 100)}% · effective ${Math.round(effective * 100)}% · confidence ${kindConfidence}% · streak ${stat.streak || 0} · trend ${trendText} · last ${stat.last}`);
   }
-  const cooldown = Number.isFinite(summary.cooldown_ms) ? summary.cooldown_ms : agent.COOLDOWN_MS;
   for (const entry of summary.blocked) {
     const sinceMs = Date.parse(entry.since);
+    const cooldown = typeof agent.cooldownFor === 'function' ? agent.cooldownFor(entry.failures) : summary.cooldown_ms;
     const retryAt = Number.isFinite(sinceMs) && Number.isFinite(cooldown) ? new Date(sinceMs + cooldown).toISOString() : 'unknown';
     lines.push(`  blocked: ${entry.kind} (${entry.context}) after ${entry.failures} failures since ${entry.since} · retry after ${retryAt}`);
   }

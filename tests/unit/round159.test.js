@@ -214,11 +214,12 @@ test('a cooldown holds a blocked action back and then lets it retry with a penal
   const afterFail = s.read();
   assert.deepEqual(afterFail.blocked[0], { kind: 'fix_docs_index', context: 'docs/research.md', failures: 3, since: '2026-12-30T01:05:00Z' });
   assert.equal(core.blockState(afterFail, 'fix_docs_index', 'docs/research.md', '2026-12-30T01:06:00Z').blocked, true, 'a failed retry restarts the cooldown');
-  assert.equal(core.blockState(afterFail, 'fix_docs_index', 'docs/research.md', '2026-12-30T07:05:00Z').retry, true);
+  assert.equal(core.blockState(afterFail, 'fix_docs_index', 'docs/research.md', '2026-12-30T07:05:00Z').blocked, true, 'the third failure doubles the cooldown to 12 hours');
+  assert.equal(core.blockState(afterFail, 'fix_docs_index', 'docs/research.md', '2026-12-30T13:05:00Z').retry, true);
   assert.equal(afterFail.stats.fix_docs_index.streak, 3);
 
   const fixed = core.run_cycle({
-    signals: { version: '1.2.3', timestamp: '2026-12-30T07:05:00Z', checks: [failing('docs_index', 'stale row')] },
+    signals: { version: '1.2.3', timestamp: '2026-12-30T13:05:00Z', checks: [failing('docs_index', 'stale row')] },
     memory: afterFail,
     executors: { fix_docs_index: () => ({ ok: true, changed: true, detail: 'updated the docs test count' }) },
     ...s

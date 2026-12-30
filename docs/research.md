@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 112 files | 833 tests in 112 files (most of them boot the whole script) |
+| Tests | 113 files | 840 tests in 113 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2003,3 +2003,30 @@ and nothing checked leftover `.agent` temp files or an empty round note.
 - **Tests**: `tests/unit/round160.test.js` (9 tests) plus the updated exact
   scores in `tests/unit/round159.test.js`; all 112 unit test files pass (833
   tests by the repo's census).
+
+## Repo agent backoff and changelog heading (2026-12-30)
+
+This round uses the shared repo agent spec (Esteban 2026-12-29 20:28Z), the
+1.159.0 agent and the repo's own checks. The 1.159.0 agent retried a blocked
+action after the same 6 hour wait every time, the `changelog` check had no rule
+or action, and status showed a confidence number with no plain band.
+
+1.160.0 adds:
+
+- **Exponential backoff cooldown**: `cooldownFor(failures)` waits 6 hours after
+  the second failure and doubles on every failed retry (12h, 24h, 48h, 96h),
+  capped at 7 days (`AGENT_MAX_COOLDOWN_MS`). A failed retry restarts the
+  longer wait, a success clears the block, and the CLI status line prints the
+  real backoff retry time.
+- **New real rule and action `sync_changelog_heading`**: adds a short honest
+  `## <version> - <date>` heading when the changelog has no section for the
+  current version, or moves an out-of-order version section to the top of
+  `CHANGELOG.md`; a missing file fails honestly. The rule base is 0.82, above
+  `sync_readme_release` at 0.8.
+- **Confidence band**: `confidenceLabel` maps confidence to `low` (under 40%),
+  `medium` (under 70%) or `high` (70% and up); `summary` carries
+  `confidence_label` overall and per kind and the CLI status header prints
+  `confidence NN% (band)`.
+- **Tests**: `tests/unit/round161.test.js` (7 tests) plus the updated
+  failed-retry timestamps in `tests/unit/round159.test.js`; all 113 unit test
+  files pass (840 tests by the repo's census).

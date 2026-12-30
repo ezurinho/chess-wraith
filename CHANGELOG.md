@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.160.0 - 2026-12-30
+
+- Repo agent learning upgrade: exponential backoff on the blocked action cooldown, a real rule and action for the changelog check (`sync_changelog_heading`), and a confidence band (`low`, `medium`, `high`) in status
+- `src/agent.js`: `cooldownFor(failures)` waits 6 hours after the second failure and doubles the wait on every failed retry (12h, 24h, 48h, 96h, then capped at 7 days, `AGENT_MAX_COOLDOWN_MS`). A failed retry restarts the longer cooldown, a success clears the block, and the CLI status line prints the real backoff retry time
+- New real rule and action `sync_changelog_heading`: the `changelog` check had no rule before. It now maps to a safe, idempotent executor that adds a short honest `## <version> - <date>` heading when the changelog has no section for the current version, or moves an out-of-order version section to the top of `CHANGELOG.md`; it fails honestly when the file is missing. The rule ranks above `sync_readme_release` (base 0.82 vs 0.8), so the changelog is fixed before the README block syncs
+- `status` and `status --json`: `confidence_label` (`low` under 40%, `medium` under 70%, `high` from 70%) beside confidence, and the CLI header prints `confidence NN% (band)`; `max_cooldown_ms` joins the summary
+- Docs: research note round 1.160.0, `docs/research.md` section and test count (113 files, 840 tests), README "Repo agent" section, `docs/VERIFY.md` steps
+- Tests: `tests/unit/round161.test.js` (7 tests) covers the cooldown backoff and cap, the status retry time, the confidence bands, the changelog rule and heading add, the out-of-order section move, the ranking over the README sync, the honest missing-file failure, the panel line and the real repo checks; `tests/unit/round159.test.js` updates the failed-retry timestamps for the 12 hour backoff; all 113 unit test files pass (840 tests)
+
 ## 1.159.0 - 2026-12-30
 
 - Repo agent learning upgrade: time-aware recency with a 3 day half-life, a small UCB exploration bonus for untried actions once the agent has tries, a trend read in status, a new real check and action for leftover `.agent` temp files and a sharper round note check that also catches an empty note
