@@ -335,3 +335,8 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 6. Check context exploration in a unit test or on a copy: a kind with tries in `docs/PANEL.md` but none in `docs/research.md` gets `0.05 * base * sqrt(ln(total tries + 1))` for the new context, while a tried context and an empty or missing context table keep the exact contract score.
 7. `node --test tests/unit/round159.test.js tests/unit/round163.test.js` covers the shared learning behavior and the new round: changelog notes, the honest missing-file failure, the round note version check, context exploration, ranking, the panel line and the real repo checks.
 8. Not checked on a live chess.com page: the panel line is unchanged and reads the memory schema from `main` (older memory without context recent fields stays valid).
+
+## Progress paint throttle hotfix (1.162.1)
+
+1. `node --test tests/unit/round140.test.js` passes: four engine progress lines inside the 150 ms window paint once, the trailing paint covers the burst and the final result paints at once.
+2. No UI or agent change in this hotfix: the 1.162.0 agent checks, status lines and panel line stay the same.

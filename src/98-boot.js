@@ -135,8 +135,8 @@ let progressPaintTimer = null;
 
 function paintProgress() {
   progressPaintTimer = null;
-  progressPaintAt = Date.now();
   refreshPanel();
+  progressPaintAt = Date.now();
 }
 
 engine.onProgress = (result) => {

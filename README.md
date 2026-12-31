@@ -3,19 +3,15 @@
 CHESS WRAITH is a Tampermonkey userscript that reads the chess.com board and runs Stockfish in the browser tab.
 It shows the evaluation, the best move and the candidate lines, and it can play with human timing.
 
-[![Download the latest release](https://img.shields.io/badge/Download-v1.162.0-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.162.0-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.162.0) · [Changelog](CHANGELOG.md)
+[![Download the latest release](https://img.shields.io/badge/Download-v1.162.1-2ea44f?style=for-the-badge&logo=github)](https://github.com/ezurinho/chess-wraith/releases/latest) · [![version](https://img.shields.io/badge/version-1.162.1-5CF2A0?style=flat-square)](https://github.com/ezurinho/chess-wraith/releases/tag/v1.162.1) · [Changelog](CHANGELOG.md)
 
 <!-- release:start -->
 ## Current release
 
-**[1.162.0](https://github.com/ezurinho/chess-wraith/releases/tag/v1.162.0) · 2026-12-31**
+**[1.162.1](https://github.com/ezurinho/chess-wraith/releases/tag/v1.162.1) · 2026-12-31**
 
-- Repo agent learning upgrade: a real check and action for an empty changelog section (`changelog_notes` -> `write_changelog_note`), a sharper round note check that also catches a note without the version and a `write_docs_note` fix, and context exploration (a kind tried in one context gets the small UCB bonus in a new context)
-- `src/agent.js`: `exploreBonus(memory, kind, base, context)` keeps the untried-kind bonus and now also returns it when the kind has tries in other contexts but none in this one, so a proven action is explored in a new context; a tried context keeps the exact contract score
-- New real check and action `changelog_notes` -> `write_changelog_note` (base 0.81, below the heading fix at 0.82 and above the README sync at 0.8): the check fails when the current version section of `CHANGELOG.md` has no bullet, and the safe idempotent executor adds an honest bullet right after the heading, keeps the rest of the section and the older sections, is dry-run aware and fails honestly when `CHANGELOG.md` or the version section is missing
-- Sharper `docs_note` and `write_docs_note`: the check now also fails when `docs/research/round-<version>.md` exists and is not empty but does not name the current version; the executor appends one honest version line instead of rewriting the note
-- Docs: research note round 1.162.0, `docs/research.md` section and test count (115 files, 854 tests), README "Repo agent" section, `docs/VERIFY.md` steps
-- Tests: `tests/unit/round163.test.js` (7 tests) covers the changelog note check and fix, the honest missing-file failure, the round note version check and fix, the context exploration bonus, the rule ranking, the panel line and the real repo checks; all 115 unit test files pass (854 tests)
+- Hotfix for the engine progress throttle: `paintProgress` now starts the 150 ms paint window after the panel paint finishes, so a slow paint (for example under coverage) does not repaint the panel on every progress line; the progress repaint test stays stable in the coverage job
+- Docs: short round note `docs/research/round-1.162.1.md`; the 1.162.0 repo agent changes are unchanged
 
 [Full changelog](CHANGELOG.md)
 <!-- release:end -->

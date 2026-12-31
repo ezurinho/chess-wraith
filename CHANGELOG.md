@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.162.1 - 2026-12-31
+
+- Hotfix for the engine progress throttle: `paintProgress` now starts the 150 ms paint window after the panel paint finishes, so a slow paint (for example under coverage) does not repaint the panel on every progress line; the progress repaint test stays stable in the coverage job
+- Docs: short round note `docs/research/round-1.162.1.md`; the 1.162.0 repo agent changes are unchanged
+
 ## 1.162.0 - 2026-12-31
 
 - Repo agent learning upgrade: a real check and action for an empty changelog section (`changelog_notes` -> `write_changelog_note`), a sharper round note check that also catches a note without the version and a `write_docs_note` fix, and context exploration (a kind tried in one context gets the small UCB bonus in a new context)

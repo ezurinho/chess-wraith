@@ -2081,3 +2081,14 @@ named the version, and the UCB bonus only covered a kind with zero tries.
   score.
 - **Tests**: `tests/unit/round163.test.js` (7 tests); all 115 unit test files
   pass (854 tests by the repo's census).
+
+## Progress paint throttle hotfix (2026-12-31)
+
+The 1.162.0 agent round passed its normal test step, the browser job and the
+action-pins job, but the coverage job failed the same progress repaint timing
+test four times: under coverage the panel paint takes longer than the 150 ms
+paint window, and `paintProgress` stamped the window at the start of the
+paint, so every next progress line painted immediately. 1.162.1 stamps the
+window after `refreshPanel()` returns, so a slow paint coalesces the next
+progress lines into one trailing paint. The 1.162.0 agent changes are
+unchanged; all 115 unit test files pass (854 tests).
