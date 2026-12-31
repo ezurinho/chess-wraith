@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.162.1
+// @version      1.163.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.162.1';
+const VERSION = '1.163.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -189,7 +189,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.162.1/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.163.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -11864,6 +11864,7 @@ const AGENT_KIND_TITLES = {
   fix_docs_index: 'update the docs test count',
   write_docs_note: 'write the round note',
   clean_agent_scratch: 'clean the agent scratch files',
+  fix_agent_gitignore: 'fix the agent gitignore',
   repair_memory: 'repair the agent memory',
   rerun_tests: 'rerun the quick tests',
   record_observation: 'record the health check',
@@ -11950,6 +11951,13 @@ const AGENT_RULES = [
     context: '.agent',
     base: 0.5,
     expected: 'no leftover .agent temp files'
+  },
+  {
+    check: 'agent_gitignore',
+    kind: 'fix_agent_gitignore',
+    context: '.gitignore',
+    base: 0.45,
+    expected: 'the agent scratch files stay ignored by git'
   },
   {
     check: 'observation_fresh',
@@ -12211,6 +12219,20 @@ function agentValidateMemory(value) {
       if (typeof entry.since !== 'string') errors.push(`blocked[${index}].since must be a string`);
     });
   }
+  if (value.exploration !== undefined) {
+    const exp = value.exploration;
+    if (!exp || typeof exp !== 'object' || Array.isArray(exp)) {
+      errors.push('exploration must be an object');
+    } else {
+      if (!Number.isFinite(exp.wins) || exp.wins < 0) errors.push('exploration.wins must be a number');
+      if (!Number.isFinite(exp.losses) || exp.losses < 0) errors.push('exploration.losses must be a number');
+      if (!Number.isFinite(exp.tries) || exp.tries < 0) errors.push('exploration.tries must be a number');
+      if (Number.isFinite(exp.wins) && Number.isFinite(exp.losses) && Number.isFinite(exp.tries) && exp.tries !== exp.wins + exp.losses) {
+        errors.push('exploration.tries must equal wins + losses');
+      }
+      if (exp.last !== undefined && typeof exp.last !== 'string') errors.push('exploration.last must be a string');
+    }
+  }
   if (!Array.isArray(value.history)) {
     errors.push('history must be an array');
   } else {
@@ -12283,6 +12305,20 @@ function agentSummary(memory) {
     .filter((entry) => entry.failures >= AGENT_BLOCK_AT)
     .map((entry) => ({ kind: entry.kind, context: entry.context, failures: entry.failures, since: entry.since }));
   const last = safe.history.length ? Object.assign({}, safe.history[safe.history.length - 1]) : null;
+  const rawExploration = safe.exploration && typeof safe.exploration === 'object' ? safe.exploration : {};
+  const expWins = Number(rawExploration.wins) || 0;
+  const expLosses = Number(rawExploration.losses) || 0;
+  const expTries = Number.isFinite(Number(rawExploration.tries)) ? Number(rawExploration.tries) : expWins + expLosses;
+  const expConfidence = agentConfidence(expTries);
+  const exploration = {
+    wins: expWins,
+    losses: expLosses,
+    tries: expTries,
+    rate: expTries > 0 ? agentRound(expWins / expTries, 3) : 0,
+    confidence: agentRound(expConfidence, 3),
+    confidence_label: agentConfidenceLabel(expConfidence),
+    last: typeof rawExploration.last === 'string' ? rawExploration.last : ''
+  };
   return {
     hit_rate: totals.tries > 0 ? totals.wins / totals.tries : 0,
     wins: totals.wins,
@@ -12292,6 +12328,7 @@ function agentSummary(memory) {
     confidence_label: agentConfidenceLabel(agentConfidence(totals.tries)),
     per_kind: perKind,
     blocked,
+    exploration,
     cooldown_ms: AGENT_COOLDOWN_MS,
     max_cooldown_ms: AGENT_MAX_COOLDOWN_MS,
     last
@@ -12583,8 +12620,20 @@ function agentLearnMemory(candidate, result, options = {}) {
   const context = String(candidate && candidate.context ? candidate.context : '');
   const score = Number.isFinite(candidate && candidate.score) ? agentRound(candidate.score, 4) : 0;
   const detail = String(result && result.detail ? result.detail : '').slice(0, 240);
-  next.history.push({ ts, kind, context, score, ok, detail });
+  const explored = Boolean(opts.explored);
+  const historyEntry = { ts, kind, context, score, ok, detail };
+  if (explored) historyEntry.explored = true;
+  next.history.push(historyEntry);
   if (next.history.length > AGENT_HISTORY_CAP) next.history = next.history.slice(-AGENT_HISTORY_CAP);
+  if (explored) {
+    const prevExp = next.exploration && typeof next.exploration === 'object' ? next.exploration : { wins: 0, losses: 0, tries: 0, last: '' };
+    next.exploration = {
+      wins: (Number(prevExp.wins) || 0) + (ok ? 1 : 0),
+      losses: (Number(prevExp.losses) || 0) + (ok ? 0 : 1),
+      tries: (Number(prevExp.tries) || 0) + 1,
+      last: ts
+    };
+  }
   const prev = next.stats[kind] || { wins: 0, losses: 0, tries: 0, last: ts };
   const prevStreak = Number(prev.streak) || 0;
   const recent = Array.isArray(prev.recent) ? prev.recent.filter((item) => typeof item === 'boolean') : [];
@@ -12701,6 +12750,7 @@ function run_cycle(options = {}) {
         confidence: summary.confidence,
         per_kind: summary.per_kind,
         blocked: summary.blocked,
+        exploration: summary.exploration,
         last: summary.last
       },
       report_line: reportLine,
@@ -12715,6 +12765,7 @@ function run_cycle(options = {}) {
   const result = act(chosen, actOptions);
   const learnOptions = Object.assign({}, opts, {
     memory,
+    explored,
     timestamp: typeof opts.timestamp === 'string' && opts.timestamp ? opts.timestamp : observation.timestamp
   });
   if (result && typeof result.then === 'function') {

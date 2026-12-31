@@ -311,6 +311,22 @@ function checkAgentScratch(root) {
   return { name: 'agent_scratch', ok: false, detail: `leftover temp files: ${files.join(', ')}` };
 }
 
+const AGENT_IGNORE_RULES = [
+  '.agent/last-observation.json',
+  '.agent/memory.archive-*.json',
+  '.agent/test-cache.json',
+  '.agent/*.tmp-*'
+];
+
+function checkAgentGitignore(root) {
+  const file = path.join(root, '.gitignore');
+  if (!fs.existsSync(file)) return { name: 'agent_gitignore', ok: false, detail: '.gitignore is missing' };
+  const lines = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim());
+  const missing = AGENT_IGNORE_RULES.filter((rule) => !lines.includes(rule));
+  if (!missing.length) return { name: 'agent_gitignore', ok: true, detail: 'the agent scratch files are ignored by git' };
+  return { name: 'agent_gitignore', ok: false, detail: `missing ignore rules: ${missing.join(', ')}` };
+}
+
 function checkObservationFresh(root, version) {
   const file = path.join(root, '.agent', 'last-observation.json');
   if (!fs.existsSync(file)) {
@@ -595,6 +611,7 @@ function buildSignals(root, options = {}) {
     checkChangelogNotes(root, version),
     checkAgentInterface(root),
     checkAgentScratch(root),
+    checkAgentGitignore(root),
     { name: 'tests_quick', ok: quick.ok, detail: quick.detail }
   ];
   const dep = checkDeps(root);
@@ -824,6 +841,25 @@ function execCleanAgentScratch(candidate, options) {
   return { ok: true, changed: true, detail: `removed ${removed} agent scratch file(s): ${files.join(', ')}` };
 }
 
+function execFixAgentGitignore(candidate, options) {
+  const root = options.root;
+  const file = path.join(root, '.gitignore');
+  if (!fs.existsSync(file)) {
+    if (options.dryRun) return { ok: true, changed: true, detail: `would create .gitignore with ${AGENT_IGNORE_RULES.length} agent ignore rules` };
+    const text = `# Repo agent scratch files (.agent/memory.json is committed)\n${AGENT_IGNORE_RULES.join('\n')}\n`;
+    writeAtomic(file, text);
+    return { ok: true, changed: true, detail: `created .gitignore with ${AGENT_IGNORE_RULES.length} agent ignore rules` };
+  }
+  const before = fs.readFileSync(file, 'utf8').replace(/\r\n?/g, '\n');
+  const lines = before.split('\n').map((line) => line.trim());
+  const missing = AGENT_IGNORE_RULES.filter((rule) => !lines.includes(rule));
+  if (!missing.length) return { ok: true, changed: false, detail: 'the agent scratch files are already ignored' };
+  if (options.dryRun) return { ok: true, changed: true, detail: `would add ${missing.length} ignore rule(s) to .gitignore: ${missing.join(', ')}` };
+  const base = before === '' || before.endsWith('\n') ? before : `${before}\n`;
+  fs.writeFileSync(file, `${base}${missing.join('\n')}\n`);
+  return { ok: true, changed: true, detail: `added ${missing.length} ignore rule(s) to .gitignore: ${missing.join(', ')}` };
+}
+
 function execSyncChangelog(candidate, options) {
   const root = options.root;
   const pkg = readJson(root, 'package.json');
@@ -937,6 +973,7 @@ function makeExecutors() {
     fix_docs_index: execFixDocsIndex,
     write_docs_note: execWriteDocsNote,
     clean_agent_scratch: execCleanAgentScratch,
+    fix_agent_gitignore: execFixAgentGitignore,
     repair_memory: execRepairMemory,
     rerun_tests: execRerunTests,
     record_observation: execRecordObservation
@@ -998,6 +1035,12 @@ function statusText(summary) {
       const ctxBand = ctx.confidence_label || 'low';
       lines.push(`    ${ctxName}: ${ctx.wins}W ${ctx.losses}L · tries ${ctx.tries} · rate ${Math.round(ctx.rate * 100)}% · confidence ${ctxConfidence}% (${ctxBand}) · streak ${ctx.streak || 0} · last ${ctx.last}`);
     }
+  }
+  const exploration = summary.exploration && typeof summary.exploration === 'object' ? summary.exploration : null;
+  if (exploration && exploration.tries > 0) {
+    const expConfidence = Math.round((Number.isFinite(exploration.confidence) ? exploration.confidence : 0) * 100);
+    const expBand = exploration.confidence_label || 'low';
+    lines.push(`  explored: ${exploration.wins}W ${exploration.losses}L · tries ${exploration.tries} · rate ${Math.round(exploration.rate * 100)}% · confidence ${expConfidence}% (${expBand}) · last ${exploration.last}`);
   }
   for (const entry of summary.blocked) {
     const sinceMs = Date.parse(entry.since);

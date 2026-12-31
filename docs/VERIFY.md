@@ -340,3 +340,12 @@ If the panel does not appear, check that Tampermonkey allows scripts on `chess.c
 
 1. `node --test tests/unit/round140.test.js` passes: four engine progress lines inside the 150 ms window paint once, the trailing paint covers the burst and the final result paints at once.
 2. No UI or agent change in this hotfix: the 1.162.0 agent checks, status lines and panel line stay the same.
+
+## Repo agent gitignore guard and exploration tracking (1.163.0)
+
+1. Run `node tools/agent-cli.mjs run --dry-run --json` and read the checks: `agent_gitignore` reports `the agent scratch files are ignored by git`.
+2. Remove `.agent/test-cache.json` from `.gitignore` on a copy and run `node tools/agent-cli.mjs run --dry-run`: `agent_gitignore` fails with `missing ignore rules: .agent/test-cache.json` and the agent chooses `fix the agent gitignore` (`fix_agent_gitignore`, base 0.45). The real run appends the rule; the next run reports the check ok.
+3. Delete `.gitignore` on a copy and run: the agent creates `.gitignore` with the four agent ignore rules (`.agent/last-observation.json`, `.agent/memory.archive-*.json`, `.agent/test-cache.json`, `.agent/*.tmp-*`), dry-run aware.
+4. Check exploration tracking: when the top candidate is blocked and the agent runs the next open action, `memory.exploration` counts the win or loss and the history entry carries `explored: true`; a normal run does not change the count. `status --json` carries `exploration` and the text prints `explored: 2W 1L · tries 3 · rate 67% · confidence 43% (medium) · last ...`.
+5. `node --test tests/unit/round159.test.js tests/unit/round164.test.js` covers the shared learning behavior and the new round: the gitignore check and fix, ranking, exploration tracking and validation, status output, the panel line and the real repo checks.
+6. Not checked on a live chess.com page: the panel line is unchanged and reads the memory schema from `main` (older memory without `exploration` stays valid).

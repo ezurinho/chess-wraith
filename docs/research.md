@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 115 files | 854 tests in 115 files (most of them boot the whole script) |
+| Tests | 116 files | 860 tests in 116 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2092,3 +2092,25 @@ paint, so every next progress line painted immediately. 1.162.1 stamps the
 window after `refreshPanel()` returns, so a slow paint coalesces the next
 progress lines into one trailing paint. The 1.162.0 agent changes are
 unchanged; all 115 unit test files pass (854 tests).
+
+## Repo agent gitignore guard and exploration tracking (2026-12-31)
+
+This round uses the shared repo agent spec (Esteban 2026-12-29 20:28Z), the
+1.162.1 agent and the repo's own checks. Nothing checked that `.gitignore`
+kept the agent scratch files out of git, and the agent did not learn whether
+exploring a lower-ranked action after skipping a blocked top candidate works.
+
+1.163.0 adds:
+
+- **New real check and action `agent_gitignore` -> `fix_agent_gitignore`**
+  (base 0.45): the check fails when `.gitignore` is missing or does not ignore
+  `.agent/last-observation.json`, `.agent/memory.archive-*.json`,
+  `.agent/test-cache.json` and `.agent/*.tmp-*`; the safe idempotent executor
+  appends the missing rules or creates `.gitignore` with the four rules.
+- **Exploration tracking**: `learn` accepts `explored`, updates
+  `memory.exploration` (`wins`, `losses`, `tries`, `last`) and marks the
+  history entry; validation checks the optional block, `summary` exposes
+  `exploration` with rate, confidence and band, `run_cycle` passes `explored`
+  and includes it in the report memory, and status prints the `explored:` line.
+- **Tests**: `tests/unit/round164.test.js` (6 tests); all 116 unit test files
+  pass (860 tests by the repo's census).

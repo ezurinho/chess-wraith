@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.163.0 - 2026-12-31
+
+- Repo agent learning upgrade: a real check and action that keeps the agent scratch files out of git (`agent_gitignore` -> `fix_agent_gitignore`), and exploration tracking (memory counts how often an explored action, chosen after skipping a blocked top candidate, works; summary and status show it)
+- `src/agent.js`: `learn` accepts `explored` and updates `memory.exploration` (`wins`, `losses`, `tries`, `last`), history entries carry `explored: true` when the run was an exploration, validation checks the optional `exploration` block, `summary` exposes `exploration` with rate, confidence and band, and `run_cycle` passes `explored` and includes it in the report memory
+- New real check and action `agent_gitignore` -> `fix_agent_gitignore` (base 0.45): the check fails when `.gitignore` is missing or does not ignore `.agent/last-observation.json`, `.agent/memory.archive-*.json`, `.agent/test-cache.json` and `.agent/*.tmp-*`; the safe idempotent executor appends the missing rules (or creates `.gitignore` with the four rules), is dry-run aware and fails honestly
+- `status` and `status --json`: the summary carries `exploration`; the CLI prints `explored: 2W 1L · tries 3 · rate 67% · confidence 43% (medium) · last ...` once an explored action has run
+- Docs: research note round 1.163.0, `docs/research.md` section and test count (116 files, 860 tests), README "Repo agent" section, `docs/VERIFY.md` steps
+- Tests: `tests/unit/round164.test.js` (6 tests) covers the agent gitignore check and fix, the rule ranking, exploration tracking in memory and validation, status output, the panel line and the real repo checks; all 116 unit test files pass (860 tests)
+
 ## 1.162.1 - 2026-12-31
 
 - Hotfix for the engine progress throttle: `paintProgress` now starts the 150 ms paint window after the panel paint finishes, so a slow paint (for example under coverage) does not repaint the panel on every progress line; the progress repaint test stays stable in the coverage job
