@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.161.0
+// @version      1.162.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.161.0';
+const VERSION = '1.162.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // The panel checks this on boot and every six hours; both answers are public
@@ -189,7 +189,7 @@ const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.161.0/vendor';
+const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.162.0/vendor';
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -11860,6 +11860,7 @@ const AGENT_KIND_TITLES = {
   refresh_checksums: 'refresh SHA256SUMS.txt',
   sync_readme_release: 'sync the README release block',
   sync_changelog_heading: 'add the changelog heading',
+  write_changelog_note: 'write the changelog note',
   fix_docs_index: 'update the docs test count',
   write_docs_note: 'write the round note',
   clean_agent_scratch: 'clean the agent scratch files',
@@ -11914,6 +11915,13 @@ const AGENT_RULES = [
     context: 'CHANGELOG.md',
     base: 0.82,
     expected: 'CHANGELOG.md opens with the current version heading'
+  },
+  {
+    check: 'changelog_notes',
+    kind: 'write_changelog_note',
+    context: 'CHANGELOG.md',
+    base: 0.81,
+    expected: 'the current changelog section has at least one bullet'
   },
   {
     check: 'readme_release',
@@ -12071,13 +12079,19 @@ function agentEffectiveRate(memory, kind, context, now) {
 
 // Optimism for untried actions: once the agent has tries on the books, an
 // action kind it has never tried gets a small UCB bonus so it can be explored.
-function agentExploreBonus(memory, kind, base) {
+// A kind that was tried in other contexts but never in this one also gets the
+// bonus, so a proven action is explored in a new context.
+function agentExploreBonus(memory, kind, base, context) {
   const stat = memory && memory.stats && memory.stats[kind];
   const tries = stat ? Number(stat.tries) || 0 : 0;
-  if (tries > 0) return 0;
   const total = agentTotals(memory).tries;
   if (total <= 0) return 0;
-  return AGENT_EXPLORE_C * base * Math.sqrt(Math.log(total + 1));
+  const bonus = AGENT_EXPLORE_C * base * Math.sqrt(Math.log(total + 1));
+  if (tries === 0) return bonus;
+  const table = stat.contexts && typeof stat.contexts === 'object' && !Array.isArray(stat.contexts) ? stat.contexts : null;
+  if (!table || typeof context !== 'string' || !context) return 0;
+  if (!Object.keys(table).length || Object.prototype.hasOwnProperty.call(table, context)) return 0;
+  return bonus;
 }
 
 // Confidence grows with the number of tries: 0 at the start, 20% after one
@@ -12442,7 +12456,7 @@ function agentCandidate(rule, observation, memory, detail, now) {
   const base = rule.base;
   const rate = agentEffectiveRate(memory, rule.kind, rule.context, now);
   const state = agentBlockState(memory, rule.kind, rule.context, now);
-  let score = base * (0.25 + 0.75 * rate) + agentExploreBonus(memory, rule.kind, base);
+  let score = base * (0.25 + 0.75 * rate) + agentExploreBonus(memory, rule.kind, base, rule.context);
   if (state.retry) score *= AGENT_RETRY_PENALTY;
   return {
     id: `${rule.kind}::${rule.context}`,

@@ -290,7 +290,10 @@ function checkDocsNote(root, version) {
   if (!text.trim()) {
     return { name: 'docs_note', ok: false, detail: `${relative} is empty` };
   }
-  return { name: 'docs_note', ok: true, detail: `${relative} exists` };
+  if (!text.includes(version)) {
+    return { name: 'docs_note', ok: false, detail: `${relative} does not name ${version}` };
+  }
+  return { name: 'docs_note', ok: true, detail: `${relative} exists and names ${version}` };
 }
 
 function scratchFiles(root) {
@@ -343,6 +346,30 @@ function checkChangelog(root, version) {
     return { name: 'changelog', ok: true, detail: `CHANGELOG.md opens with ${version}` };
   }
   return { name: 'changelog', ok: false, detail: `CHANGELOG.md opens with "${first.trim() || 'no heading'}", expected ${version}` };
+}
+
+function changelogSection(root, version) {
+  const changelog = readText(root, 'CHANGELOG.md');
+  if (changelog === null) return { ok: false, reason: 'missing' };
+  const lines = changelog.replace(/\r\n?/g, '\n').split('\n');
+  const headingIndex = lines.findIndex((line) => line.startsWith(`## ${version} `));
+  if (headingIndex < 0) return { ok: false, reason: 'noheading' };
+  let end = headingIndex + 1;
+  while (end < lines.length && !/^## /.test(lines[end])) end += 1;
+  return { ok: true, lines, headingIndex, end, section: lines.slice(headingIndex + 1, end) };
+}
+
+function checkChangelogNotes(root, version) {
+  const found = changelogSection(root, version);
+  if (!found.ok) {
+    if (found.reason === 'missing') return { name: 'changelog_notes', ok: false, detail: 'CHANGELOG.md is missing' };
+    return { name: 'changelog_notes', ok: false, detail: `CHANGELOG.md has no section for ${version}` };
+  }
+  const bullets = found.section.filter((line) => /^- \S/.test(line.trim()));
+  if (bullets.length) {
+    return { name: 'changelog_notes', ok: true, detail: `CHANGELOG.md ${version} section has ${bullets.length} bullet(s)` };
+  }
+  return { name: 'changelog_notes', ok: false, detail: `CHANGELOG.md ${version} section has no bullets` };
 }
 
 function checkAgentInterface(root) {
@@ -565,6 +592,7 @@ function buildSignals(root, options = {}) {
     checkDocsIndex(root),
     checkDocsNote(root, version),
     checkChangelog(root, version),
+    checkChangelogNotes(root, version),
     checkAgentInterface(root),
     checkAgentScratch(root),
     { name: 'tests_quick', ok: quick.ok, detail: quick.detail }
@@ -760,7 +788,13 @@ function execWriteDocsNote(candidate, options) {
   const relative = `docs/research/round-${version}.md`;
   const file = path.join(root, relative);
   const existing = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-  if (existing !== null && existing.trim()) return { ok: true, changed: false, detail: `${relative} already exists` };
+  if (existing !== null && existing.trim()) {
+    if (existing.includes(version)) return { ok: true, changed: false, detail: `${relative} already exists` };
+    if (options.dryRun) return { ok: true, changed: true, detail: `would add the version line to ${relative}` };
+    const line = `Round ${version}: the repo agent added this line because the note did not name the version.`;
+    writeAtomic(file, `${existing.trimEnd()}\n\n${line}\n`);
+    return { ok: true, changed: true, detail: `added the version line to ${relative}` };
+  }
   if (options.dryRun) return { ok: true, changed: true, detail: `would ${existing === null ? 'create' : 'rewrite'} ${relative}` };
   const date = new Date().toISOString().slice(0, 10);
   const text = `# Round ${version} research\n\nDate: ${date}.\n\nAdded by the repo agent because the round note for ${version} was missing.\n`;
@@ -838,6 +872,31 @@ function execSyncChangelog(candidate, options) {
   return { ok: true, changed: true, detail: `added a ${version} heading to CHANGELOG.md` };
 }
 
+function execWriteChangelogNote(candidate, options) {
+  const root = options.root;
+  const pkg = readJson(root, 'package.json');
+  const version = pkg && /^\d+\.\d+\.\d+$/.test(String(pkg.version || '')) ? String(pkg.version) : '';
+  if (!version) return { ok: false, changed: false, detail: 'package.json has no plain semver version' };
+  const file = path.join(root, 'CHANGELOG.md');
+  if (!fs.existsSync(file)) return { ok: false, changed: false, detail: 'CHANGELOG.md is missing' };
+  const found = changelogSection(root, version);
+  if (!found.ok) {
+    if (found.reason === 'missing') return { ok: false, changed: false, detail: 'CHANGELOG.md is missing' };
+    return { ok: false, changed: false, detail: `CHANGELOG.md has no section for ${version}` };
+  }
+  if (found.section.some((line) => /^- \S/.test(line.trim()))) {
+    return { ok: true, changed: false, detail: `CHANGELOG.md already has a note for ${version}` };
+  }
+  if (options.dryRun) return { ok: true, changed: true, detail: `would add a changelog note for ${version}` };
+  const bullet = `- Repo agent: added this changelog note because the ${version} section had no bullets.`;
+  const head = found.lines.slice(0, found.headingIndex + 1);
+  const rest = found.lines.slice(found.headingIndex + 1);
+  while (rest.length && rest[0].trim() === '') rest.shift();
+  const next = [...head, '', bullet, ...(rest.length ? ['', ...rest] : [])].join('\n').trimEnd();
+  fs.writeFileSync(file, `${next}\n`);
+  return { ok: true, changed: true, detail: `added a changelog note for ${version}` };
+}
+
 function execRepairMemory(candidate, options) {
   const root = options.root;
   const file = path.join(root, '.agent', 'memory.json');
@@ -874,6 +933,7 @@ function makeExecutors() {
     refresh_checksums: execRefreshChecksums,
     sync_readme_release: execSyncReadme,
     sync_changelog_heading: execSyncChangelog,
+    write_changelog_note: execWriteChangelogNote,
     fix_docs_index: execFixDocsIndex,
     write_docs_note: execWriteDocsNote,
     clean_agent_scratch: execCleanAgentScratch,

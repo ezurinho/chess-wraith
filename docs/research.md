@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 114 files | 847 tests in 114 files (most of them boot the whole script) |
+| Tests | 115 files | 854 tests in 115 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2056,3 +2056,28 @@ confidence per kind only.
   and the CLI status prints one indented line per context.
 - **Tests**: `tests/unit/round162.test.js` (7 tests); all 114 unit test files
   pass (847 tests by the repo's census).
+
+## Repo agent changelog note and context exploration (2026-12-31)
+
+This round uses the shared repo agent spec (Esteban 2026-12-29 20:28Z), the
+1.161.0 agent and the repo's own checks. A changelog section with no bullets
+passed the `changelog` check, the round note check passed a note that never
+named the version, and the UCB bonus only covered a kind with zero tries.
+
+1.162.0 adds:
+
+- **New real check and action `changelog_notes` -> `write_changelog_note`**
+  (base 0.81, below the heading fix at 0.82 and above the README sync at 0.8):
+  the check fails when the current version section of `CHANGELOG.md` has no
+  bullet; the safe idempotent executor adds one honest bullet right after the
+  heading, keeps the rest of the section and the older sections, is dry-run
+  aware and fails honestly when the file or the section is missing.
+- **Sharper `docs_note` and `write_docs_note`**: the check now also fails when
+  `docs/research/round-<version>.md` exists and is not empty but does not name
+  the current version; the executor appends one honest version line.
+- **Context exploration**: `exploreBonus(memory, kind, base, context)` keeps
+  the untried-kind bonus and also returns it when the kind has tries in other
+  contexts but none in this one; a tried context keeps the exact contract
+  score.
+- **Tests**: `tests/unit/round163.test.js` (7 tests); all 115 unit test files
+  pass (854 tests by the repo's census).
