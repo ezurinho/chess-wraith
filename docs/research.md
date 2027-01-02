@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 117 files | 871 tests in 117 files (most of them boot the whole script) |
+| Tests | 118 files | 876 tests in 118 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2114,6 +2114,40 @@ exploring a lower-ranked action after skipping a blocked top candidate works.
   and includes it in the report memory, and status prints the `explored:` line.
 - **Tests**: `tests/unit/round164.test.js` (6 tests); all 116 unit test files
   pass (860 tests by the repo's census).
+
+## Clickable eval graph, time-class presets and move colours (2027-01-01)
+
+This round polished the Midnight Scoresheet panel: the eval graph and its
+key-moment ticks are clickable, the Moves card colours notation by grade,
+Tune gains the FIDE time-class presets and an Alt+Shift+P cycle, and a test
+pins contrast for every fixed theme. The sources and dates are in
+`docs/research/round-1.165.0.md` (RookSense review help, updated 2026-11-18;
+Chessiro review notes, 2026-08-05; C5 Chess review guide; Chess Analyzer
+changelog, 2026-12-05; Draftscreens Gambit analysis screen, 2026-10-10;
+ZappChess clock page; Chess12 clock tool, 2026-12-26; Webdesignhot Chess.com
+breakdown, 2026-08-03).
+
+1.165.0 adds:
+
+- **Clickable eval graph**: clicking the curve picks the nearest scored
+  position; a dashed brass cursor and a readout line show the move, grade and
+  cost (or the raw share), the graph aria label names the selection and the
+  readout is a polite live region; a new game or idle board clears it.
+- **Key-moment chips**: up to three buttons above the curve list the costliest
+  drops (50 cp or more) as `2. Qh5 · -120 cp` plus a `+N more` note; each chip
+  has `aria-pressed` and picks the same position as its tick.
+- **Move colours and focus**: graded rows carry ply, side and tone; SAN takes
+  the badge colour (good, inaccuracy, mistake/blunder) and the picked row
+  gets a brass edge.
+- **Nine presets**: new `bullet`, `rapid` and `classical` presets beside
+  `balanced`, `study`, `club`, `sharp`, `blitz` and `afk`; the Tune grid is
+  three columns on desktop and two at 380 px or narrower; Alt+Shift+P cycles
+  the presets in Tune order, saves and logs `preset · <id>`.
+- **Contrast and CSS pins**: all fixed themes keep 4.5:1 text, accent, warning
+  and danger ink and a readable eval bar; the 1.165 CSS stays on theme tokens
+  with no fixed hex, gradients, glow, text shadows or uppercase labels.
+- **Tests**: `tests/unit/round166.test.js` (5 tests); all 118 unit test files
+  pass (876 tests by the repo's census).
 
 ## Midnight Scoresheet redesign and presets (2027-01-01)
 

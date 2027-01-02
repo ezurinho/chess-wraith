@@ -2979,6 +2979,18 @@ class WraithPanel {
       const btn = event.target && event.target.closest ? event.target.closest('[data-preset-btn]') : null;
       if (btn) this.applyPreset(btn.dataset.presetBtn);
     });
+    on(this.el.egMoments, 'click', (event) => {
+      const btn = event.target && event.target.closest ? event.target.closest('[data-moment-ply]') : null;
+      if (btn) this.pickGraphPly(btn.dataset.momentPly);
+    });
+    on(this.el.egSvg, 'click', (event) => {
+      const n = Array.isArray(this.evalPlies) ? this.evalPlies.length : 0;
+      if (!n) return;
+      const rect = this.el.egSvg.getBoundingClientRect();
+      if (!rect || !rect.width) return;
+      const ratio = Math.max(0, Math.min(1, (Number(event.clientX) - rect.left) / rect.width));
+      this.pickGraphPly(this.evalPlies[Math.round(ratio * (n - 1))]);
+    });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
       const next = this.lastNext;
@@ -3558,7 +3570,9 @@ class WraithPanel {
   }
 
   // The graph keeps one point per scored position, oldest first, and the last
-  // point is the live score. A new game (ply 0) starts a new line.
+  // point is the live score. A new game (ply 0) starts a new line. Clicking
+  // the graph or a key-moment chip picks that scored position and marks its
+  // move row, the same "click the graph to go to that move" read as a review.
   #paintEvalGraph(read, view) {
     const box = this.el.evalGraph;
     if (!box) return;
@@ -3567,6 +3581,12 @@ class WraithPanel {
       box.dataset.state = 'idle';
       box.dataset.marks = '0';
       if (this.el.egMarks) this.el.egMarks.textContent = '';
+      if (this.el.egMoments) {
+        this.el.egMoments.textContent = '';
+        this.el.egMoments.hidden = true;
+      }
+      this.pickedPly = null;
+      this.#clearGraphPick();
       this.el.egNow.textContent = '–';
       box.setAttribute('aria-label', 'Winning chances over the game: waiting for a board');
       return;
@@ -3574,6 +3594,7 @@ class WraithPanel {
     if (Number(view && view.ply) === 0) {
       this.evalHistory = [];
       this.evalPlies = [];
+      this.pickedPly = null;
     }
     if (!Array.isArray(this.evalHistory)) this.evalHistory = [];
     if (!Array.isArray(this.evalPlies)) this.evalPlies = [];
@@ -3597,13 +3618,14 @@ class WraithPanel {
     this.el.egDot.style.transform = `translate(${x(n - 1).toFixed(1)}px, ${y(hist[n - 1]).toFixed(1)}px)`;
     this.el.egNow.textContent = `${Math.round(share)}%`;
     box.dataset.state = 'ready';
+    const log = Array.isArray(view && view.moveLog) ? view.moveLog : [];
+    this.lastGraphLog = log;
     // Key moments: a tick under the curve marks each graded mistake or
     // blunder (50 cp or more) at the scored position where it happened, the
     // same "click the steepest drops" read as a chess review graph.
     let marks = 0;
     if (this.el.egMarks) {
       this.el.egMarks.textContent = '';
-      const log = Array.isArray(view && view.moveLog) ? view.moveLog : [];
       for (const move of log) {
         const loss = Number(move && move.loss);
         if (!Number.isFinite(loss) || loss < 50) continue;
@@ -3622,6 +3644,116 @@ class WraithPanel {
     box.dataset.marks = String(marks);
     box.setAttribute('aria-label',
       `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}${marks ? `, ${marks} key moment${marks === 1 ? '' : 's'}` : ''}.`);
+    this.#paintGraphMoments(log);
+    if (this.pickedPly !== null && this.pickedPly !== undefined && this.evalPlies.includes(Number(this.pickedPly))) {
+      this.pickGraphPly(this.pickedPly);
+    } else {
+      this.#clearGraphPick();
+    }
+  }
+
+  #clearGraphPick() {
+    this.pickedPly = null;
+    const box = this.el.evalGraph;
+    if (box) {
+      delete box.dataset.pick;
+      const base = (box.getAttribute('aria-label') || '').replace(/ Selected .*$/, '');
+      box.setAttribute('aria-label', base);
+    }
+    if (this.el.egCursor) this.el.egCursor.classList.remove('on');
+    if (this.el.egPick) {
+      this.el.egPick.textContent = '';
+      this.el.egPick.hidden = true;
+      delete this.el.egPick.dataset.tone;
+    }
+    if (this.el.egMoments) {
+      for (const btn of this.el.egMoments.querySelectorAll('.eg-moment')) btn.setAttribute('aria-pressed', 'false');
+    }
+    this.#applyMomentFocus();
+  }
+
+  #applyMomentFocus() {
+    const box = this.el.moveLog;
+    if (!box) return;
+    for (const row of box.querySelectorAll('.mlrow')) {
+      const on = this.pickedPly !== null && this.pickedPly !== undefined && Number(row.dataset.ply) === Number(this.pickedPly);
+      row.classList.toggle('moment-focus', on);
+    }
+  }
+
+  #paintGraphMoments(log) {
+    const box = this.el.egMoments;
+    if (!box) return;
+    box.textContent = '';
+    const moments = (Array.isArray(log) ? log : [])
+      .filter((move) => move && Number.isFinite(Number(move.loss)) && Number(move.loss) >= 50
+        && this.evalPlies.includes(Number(move.ply)))
+      .sort((a, b) => Number(b.loss) - Number(a.loss) || Number(a.ply) - Number(b.ply));
+    const shown = moments.slice(0, 3);
+    for (const move of shown) {
+      const loss = Math.round(Number(move.loss));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `eg-moment ${loss >= 100 ? 'bad' : 'warn'}`;
+      btn.dataset.momentPly = String(move.ply);
+      btn.setAttribute('aria-pressed', String(this.pickedPly !== null && Number(this.pickedPly) === Number(move.ply)));
+      btn.textContent = `${moveNumberLabel(move.ply, move.side)} ${move.san || '–'} · -${loss} cp`;
+      btn.title = `Show this key moment: ${moveNumberLabel(move.ply, move.side)} ${move.san || ''} lost ${loss} cp`;
+      box.appendChild(btn);
+    }
+    if (moments.length > shown.length) {
+      const more = document.createElement('span');
+      more.className = 'eg-more';
+      more.textContent = `+${moments.length - shown.length} more`;
+      box.appendChild(more);
+    }
+    box.hidden = shown.length === 0;
+  }
+
+  pickGraphPly(ply) {
+    const wanted = Number(ply);
+    const at = Array.isArray(this.evalPlies) ? this.evalPlies.indexOf(wanted) : -1;
+    if (at < 0 || !Array.isArray(this.evalHistory) || !this.evalHistory.length) return false;
+    this.pickedPly = wanted;
+    const n = this.evalHistory.length;
+    const x = (n === 1 ? 200 : (at / (n - 1)) * 200).toFixed(1);
+    const box = this.el.evalGraph;
+    if (box) box.dataset.pick = String(wanted);
+    if (this.el.egCursor) {
+      this.el.egCursor.setAttribute('x1', x);
+      this.el.egCursor.setAttribute('x2', x);
+      this.el.egCursor.classList.add('on');
+    }
+    const log = Array.isArray(this.lastGraphLog) ? this.lastGraphLog : [];
+    const move = log.find((entry) => entry && Number(entry.ply) === wanted);
+    let text = `ply ${wanted} · ${Math.round(this.evalHistory[at])}%`;
+    let tone = 'point';
+    if (move && move.loss !== null && move.loss !== undefined && move.loss !== '' && Number.isFinite(Number(move.loss))) {
+      const loss = Math.round(Number(move.loss));
+      const quality = moveQuality(loss);
+      text = `${moveNumberLabel(move.ply, move.side)} ${move.san || '–'} · ${quality ? quality.label : 'unrated'} · ${loss ? `-${loss}` : '0'} cp`;
+      tone = quality ? quality.tone : 'point';
+    }
+    if (this.el.egPick) {
+      this.el.egPick.textContent = text;
+      this.el.egPick.dataset.tone = tone;
+      this.el.egPick.hidden = false;
+    }
+    if (box) {
+      const base = (box.getAttribute('aria-label') || '').replace(/ Selected .*$/, '').replace(/\.$/, '');
+      box.setAttribute('aria-label', `${base}. Selected ${text}.`);
+    }
+    for (const btn of this.el.egMoments ? this.el.egMoments.querySelectorAll('.eg-moment') : []) {
+      btn.setAttribute('aria-pressed', String(Number(btn.dataset.momentPly) === wanted));
+    }
+    this.#applyMomentFocus();
+    if (this.el.moveLog) {
+      const row = [...this.el.moveLog.querySelectorAll('.mlrow')].find((item) => Number(item.dataset.ply) === wanted);
+      if (row && typeof row.scrollIntoView === 'function') {
+        try { row.scrollIntoView({ block: 'nearest' }); } catch (error) { /* jsdom has no layout */ }
+      }
+    }
+    return true;
   }
 
   // One plain line under the verdict: what the best arrow does, in words.
@@ -3752,6 +3884,8 @@ class WraithPanel {
       const e = entries[i] || {};
       const row = document.createElement('div');
       row.className = 'mlrow';
+      row.dataset.ply = String(e.ply ?? '');
+      row.dataset.side = String(e.side || '');
       row.setAttribute('role', 'listitem');
       const num = document.createElement('b');
       num.textContent = moveNumberLabel(e.ply, e.side);
@@ -3766,6 +3900,7 @@ class WraithPanel {
       const chip = document.createElement('span');
       chip.className = `mq${q ? ` ${q.tone}` : ''}`;
       chip.textContent = q ? q.label : 'unrated';
+      row.dataset.tone = q ? q.tone : '';
       const cp = document.createElement('span');
       cp.className = 'mcp';
       const scored = e.loss !== null && e.loss !== undefined && Number.isFinite(Number(e.loss));
@@ -4189,6 +4324,7 @@ class WraithPanel {
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     if (this.el.bookMoves) this.el.bookMoves.textContent = v.bookMoves || '–';
     this.#paintMoveLog(v.moveLog);
+    this.#applyMomentFocus();
     if (this.el.pgnAuto) {
       const auto = String(v.pgnAuto || '');
       this.el.pgnAuto.textContent = auto || 'PGN auto-save on · saved in browser';

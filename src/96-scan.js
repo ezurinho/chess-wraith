@@ -355,6 +355,15 @@ function cycleTheme() {
   applyThemeShortcut(THEME_ORDER[(index + 1) % THEME_ORDER.length]);
 }
 
+// Alt+Shift+P cycles the presets in the Tune order, so a new time control is
+// one chord away without opening Tune.
+function cyclePreset() {
+  const ids = PRESETS.map((preset) => preset.id);
+  const index = ids.indexOf(cfg.preset);
+  const next = ids[(index + 1) % ids.length];
+  if (panel.applyPreset(next)) noteEvent(`preset · ${next}`);
+}
+
 function onKeyDown(event) {
   if (!event.altKey || event.ctrlKey || event.metaKey) return;
   if (!event.shiftKey) {
@@ -384,5 +393,8 @@ function onKeyDown(event) {
   } else if (key === 't') {
     event.preventDefault();
     cycleTheme();
+  } else if (key === 'p') {
+    event.preventDefault();
+    cyclePreset();
   }
 }

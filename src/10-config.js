@@ -1,4 +1,4 @@
-const VERSION = '1.164.0';
+const VERSION = '1.165.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // Project profile: the one place with the public project values. Nothing here
@@ -189,8 +189,9 @@ const PRESET_FEATURES = [
 
 // One-click presets. The values are the real settings, chosen for a chess
 // evening: study a game, play a balanced human game, slow down at club pace,
-// sharpen the search, finish a blitz game or leave the session running all
-// night. The `balanced` preset matches the CONFIG defaults.
+// sharpen the search, or pick the pace of a bullet, blitz, rapid or classical
+// game; `afk` leaves the session running all night. The `balanced` preset
+// matches the CONFIG defaults.
 const PRESETS = [
   {
     id: 'balanced',
@@ -245,6 +246,19 @@ const PRESETS = [
     }
   },
   {
+    id: 'bullet',
+    name: 'bullet',
+    blurb: 'the fastest search and delays for bullet',
+    settings: {
+      targetElo: 0, maxDepth: 10, moveTimeMs: 250, multiPv: 3, humanSlackCp: 70,
+      blunderShield: true, levelPlay: true, minThinkMs: 250, maxThinkMs: 600,
+      clockFloorSeconds: 4, showLines: 2, arrows: true, replyArrow: true,
+      candidateArrows: false, arrowScores: false, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
     id: 'blitz',
     name: 'blitz',
     blurb: 'fast search and short delays for blitz',
@@ -253,6 +267,32 @@ const PRESETS = [
       blunderShield: true, levelPlay: true, minThinkMs: 250, maxThinkMs: 900,
       clockFloorSeconds: 6, showLines: 2, arrows: true, replyArrow: true,
       candidateArrows: false, arrowScores: false, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'rapid',
+    name: 'rapid',
+    blurb: 'a steady search and normal delays for rapid',
+    settings: {
+      targetElo: 0, maxDepth: 16, moveTimeMs: 1500, multiPv: 6, humanSlackCp: 35,
+      blunderShield: true, levelPlay: true, minThinkMs: 900, maxThinkMs: 4500,
+      clockFloorSeconds: 15, showLines: 3, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'classical',
+    name: 'classical',
+    blurb: 'deep search and long delays for classical games',
+    settings: {
+      targetElo: 0, maxDepth: 20, moveTimeMs: 2500, multiPv: 8, humanSlackCp: 20,
+      blunderShield: true, levelPlay: true, minThinkMs: 1500, maxThinkMs: 6000,
+      clockFloorSeconds: 20, showLines: 4, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
       afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
       sessionMaxGames: 0
     }
@@ -274,7 +314,7 @@ const PRESETS = [
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.164.0/vendor`;
+const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.165.0/vendor`;
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

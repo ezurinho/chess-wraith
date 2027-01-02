@@ -1042,4 +1042,44 @@ button.drill-title[aria-current="true"]{color:var(--acc-2)}
 .panel[data-theme="paper"] .preset[aria-pressed="true"]{background:var(--acc-dim);border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .panel[data-theme="paper"] .preset[aria-pressed="true"] b{color:var(--acc)}
 .panel[data-theme="paper"] .preset span{color:var(--dim)}
+
+/* 1.165: clickable eval graph, key-moment chips and the nine-preset grid.
+   A click on the graph or a chip picks a scored position; the picked move
+   row lights up in the Moves card and its notation takes the badge colour. */
+.eg-svg{cursor:pointer;touch-action:manipulation}
+.eg-cursor{stroke:var(--acc);stroke-width:1;stroke-dasharray:2 2;opacity:0;pointer-events:none}
+.eg-cursor.on{opacity:.9}
+.eg-pick{margin:5px 0 0;font:600 10.5px/1.3 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.eg-pick[data-tone="good"]{color:var(--acc-2)}
+.eg-pick[data-tone="warn"]{color:var(--ink-warn)}
+.eg-pick[data-tone="bad"]{color:var(--ink-bad)}
+.eg-moments{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px}
+.eg-moment{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font:600 10px/1 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2);cursor:pointer;transition:border-color .15s,background .15s}
+.eg-moment::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.eg-moment.bad::before{background:var(--bad)}
+.eg-moment.bad{border-color:color-mix(in srgb,var(--bad) 42%,var(--line))}
+.eg-moment.warn{border-color:color-mix(in srgb,var(--warn) 42%,var(--line))}
+.eg-moment:hover{border-color:var(--acc);background:var(--acc-dim);color:var(--ink)}
+.eg-moment:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.eg-moment[aria-pressed="true"]{background:var(--acc-dim);border-color:var(--acc);color:var(--ink)}
+.eg-more{font:600 10px/1 var(--font-ui);color:var(--dim)}
+.mlrow[data-tone="good"] .msan{color:var(--acc-2)}
+.mlrow[data-tone="warn"] .msan{color:var(--ink-warn)}
+.mlrow[data-tone="bad"] .msan{color:var(--ink-bad)}
+.mlrow.moment-focus{background:var(--acc-dim);border-radius:6px;box-shadow:inset 2px 0 0 var(--acc)}
+.mlrow.moment-focus b{color:var(--acc-2)}
+.presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.preset{min-height:44px;padding:7px 9px}
+.preset b{font-size:12.5px}
+.preset span{font-size:10px;line-height:1.3}
+.panel[data-theme="paper"] .eg-moment{background:var(--surface-2);border-color:var(--line);color:var(--ink-2)}
+.panel[data-theme="paper"] .eg-moment:hover{background:var(--acc-dim);border-color:var(--acc);color:var(--ink)}
+.panel[data-theme="paper"] .eg-moment[aria-pressed="true"]{background:var(--acc-dim);border-color:var(--acc)}
+.panel[data-theme="paper"] .mlrow.moment-focus b{color:var(--acc)}
+@media (max-width:380px){
+  .presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .preset{min-height:46px;padding:8px 10px}
+  .preset b{font-size:13px}
+  .preset span{font-size:10.5px}
+}
 `;

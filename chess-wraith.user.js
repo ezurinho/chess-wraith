@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.164.0
+// @version      1.165.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.164.0';
+const VERSION = '1.165.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // Project profile: the one place with the public project values. Nothing here
@@ -234,8 +234,9 @@ const PRESET_FEATURES = [
 
 // One-click presets. The values are the real settings, chosen for a chess
 // evening: study a game, play a balanced human game, slow down at club pace,
-// sharpen the search, finish a blitz game or leave the session running all
-// night. The `balanced` preset matches the CONFIG defaults.
+// sharpen the search, or pick the pace of a bullet, blitz, rapid or classical
+// game; `afk` leaves the session running all night. The `balanced` preset
+// matches the CONFIG defaults.
 const PRESETS = [
   {
     id: 'balanced',
@@ -290,6 +291,19 @@ const PRESETS = [
     }
   },
   {
+    id: 'bullet',
+    name: 'bullet',
+    blurb: 'the fastest search and delays for bullet',
+    settings: {
+      targetElo: 0, maxDepth: 10, moveTimeMs: 250, multiPv: 3, humanSlackCp: 70,
+      blunderShield: true, levelPlay: true, minThinkMs: 250, maxThinkMs: 600,
+      clockFloorSeconds: 4, showLines: 2, arrows: true, replyArrow: true,
+      candidateArrows: false, arrowScores: false, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
     id: 'blitz',
     name: 'blitz',
     blurb: 'fast search and short delays for blitz',
@@ -298,6 +312,32 @@ const PRESETS = [
       blunderShield: true, levelPlay: true, minThinkMs: 250, maxThinkMs: 900,
       clockFloorSeconds: 6, showLines: 2, arrows: true, replyArrow: true,
       candidateArrows: false, arrowScores: false, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'rapid',
+    name: 'rapid',
+    blurb: 'a steady search and normal delays for rapid',
+    settings: {
+      targetElo: 0, maxDepth: 16, moveTimeMs: 1500, multiPv: 6, humanSlackCp: 35,
+      blunderShield: true, levelPlay: true, minThinkMs: 900, maxThinkMs: 4500,
+      clockFloorSeconds: 15, showLines: 3, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'classical',
+    name: 'classical',
+    blurb: 'deep search and long delays for classical games',
+    settings: {
+      targetElo: 0, maxDepth: 20, moveTimeMs: 2500, multiPv: 8, humanSlackCp: 20,
+      blunderShield: true, levelPlay: true, minThinkMs: 1500, maxThinkMs: 6000,
+      clockFloorSeconds: 20, showLines: 4, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
       afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
       sessionMaxGames: 0
     }
@@ -319,7 +359,7 @@ const PRESETS = [
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.164.0/vendor`;
+const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.165.0/vendor`;
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -14322,6 +14362,46 @@ button.drill-title[aria-current="true"]{color:var(--acc-2)}
 .panel[data-theme="paper"] .preset[aria-pressed="true"]{background:var(--acc-dim);border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .panel[data-theme="paper"] .preset[aria-pressed="true"] b{color:var(--acc)}
 .panel[data-theme="paper"] .preset span{color:var(--dim)}
+
+/* 1.165: clickable eval graph, key-moment chips and the nine-preset grid.
+   A click on the graph or a chip picks a scored position; the picked move
+   row lights up in the Moves card and its notation takes the badge colour. */
+.eg-svg{cursor:pointer;touch-action:manipulation}
+.eg-cursor{stroke:var(--acc);stroke-width:1;stroke-dasharray:2 2;opacity:0;pointer-events:none}
+.eg-cursor.on{opacity:.9}
+.eg-pick{margin:5px 0 0;font:600 10.5px/1.3 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.eg-pick[data-tone="good"]{color:var(--acc-2)}
+.eg-pick[data-tone="warn"]{color:var(--ink-warn)}
+.eg-pick[data-tone="bad"]{color:var(--ink-bad)}
+.eg-moments{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px}
+.eg-moment{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font:600 10px/1 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--ink-2);cursor:pointer;transition:border-color .15s,background .15s}
+.eg-moment::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--warn)}
+.eg-moment.bad::before{background:var(--bad)}
+.eg-moment.bad{border-color:color-mix(in srgb,var(--bad) 42%,var(--line))}
+.eg-moment.warn{border-color:color-mix(in srgb,var(--warn) 42%,var(--line))}
+.eg-moment:hover{border-color:var(--acc);background:var(--acc-dim);color:var(--ink)}
+.eg-moment:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.eg-moment[aria-pressed="true"]{background:var(--acc-dim);border-color:var(--acc);color:var(--ink)}
+.eg-more{font:600 10px/1 var(--font-ui);color:var(--dim)}
+.mlrow[data-tone="good"] .msan{color:var(--acc-2)}
+.mlrow[data-tone="warn"] .msan{color:var(--ink-warn)}
+.mlrow[data-tone="bad"] .msan{color:var(--ink-bad)}
+.mlrow.moment-focus{background:var(--acc-dim);border-radius:6px;box-shadow:inset 2px 0 0 var(--acc)}
+.mlrow.moment-focus b{color:var(--acc-2)}
+.presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.preset{min-height:44px;padding:7px 9px}
+.preset b{font-size:12.5px}
+.preset span{font-size:10px;line-height:1.3}
+.panel[data-theme="paper"] .eg-moment{background:var(--surface-2);border-color:var(--line);color:var(--ink-2)}
+.panel[data-theme="paper"] .eg-moment:hover{background:var(--acc-dim);border-color:var(--acc);color:var(--ink)}
+.panel[data-theme="paper"] .eg-moment[aria-pressed="true"]{background:var(--acc-dim);border-color:var(--acc)}
+.panel[data-theme="paper"] .mlrow.moment-focus b{color:var(--acc)}
+@media (max-width:380px){
+  .presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .preset{min-height:46px;padding:8px 10px}
+  .preset b{font-size:13px}
+  .preset span{font-size:10.5px}
+}
 `;
 
 const ICON = {
@@ -14381,15 +14461,18 @@ const PANEL_HTML = `
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span></div>
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
         </div>
-        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
-          <svg class="eg-svg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
+          <svg class="eg-svg" data-el="egSvg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
             <path class="eg-area" data-el="egArea" d=""></path>
             <polyline class="eg-line" data-el="egLine" points=""></polyline>
+            <line class="eg-cursor" data-el="egCursor" x1="0" y1="0" x2="0" y2="46"></line>
             <g class="eg-marks" data-el="egMarks" aria-hidden="true"></g>
             <circle class="eg-dot" data-el="egDot" r="2.4" cx="0" cy="0"></circle>
           </svg>
+          <div class="eg-pick" data-el="egPick" aria-live="polite" hidden></div>
+          <div class="eg-moments" data-el="egMoments" hidden></div>
         </div>
         <div class="hero">
           <div class="stat"><b data-el="eval">–</b><span>Eval</span></div>
@@ -14483,7 +14566,7 @@ const PANEL_HTML = `
         <div class="view-head"><span>Tune</span><b>changes save as you go</b></div>
         <div class="card presets-card" data-el="presetsCard">
           <div class="card-h"><span class="card-t">Presets</span><span class="card-s" data-el="presetState" role="status" aria-live="polite">balanced</span></div>
-          <p class="preset-hint" data-el="presetHint">One click sets the engine, pacing, board and session controls. You can still change any setting after.</p>
+          <p class="preset-hint" data-el="presetHint">One click sets the engine, pacing, board and session controls. You can still change any setting after; Alt+Shift+P cycles presets.</p>
           <div class="presets" data-el="presets" role="group" aria-label="Ready-to-use presets"></div>
         </div>
         <div class="card">
@@ -18098,6 +18181,18 @@ class WraithPanel {
       const btn = event.target && event.target.closest ? event.target.closest('[data-preset-btn]') : null;
       if (btn) this.applyPreset(btn.dataset.presetBtn);
     });
+    on(this.el.egMoments, 'click', (event) => {
+      const btn = event.target && event.target.closest ? event.target.closest('[data-moment-ply]') : null;
+      if (btn) this.pickGraphPly(btn.dataset.momentPly);
+    });
+    on(this.el.egSvg, 'click', (event) => {
+      const n = Array.isArray(this.evalPlies) ? this.evalPlies.length : 0;
+      if (!n) return;
+      const rect = this.el.egSvg.getBoundingClientRect();
+      if (!rect || !rect.width) return;
+      const ratio = Math.max(0, Math.min(1, (Number(event.clientX) - rect.left) / rect.width));
+      this.pickGraphPly(this.evalPlies[Math.round(ratio * (n - 1))]);
+    });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
       const next = this.lastNext;
@@ -18677,7 +18772,9 @@ class WraithPanel {
   }
 
   // The graph keeps one point per scored position, oldest first, and the last
-  // point is the live score. A new game (ply 0) starts a new line.
+  // point is the live score. A new game (ply 0) starts a new line. Clicking
+  // the graph or a key-moment chip picks that scored position and marks its
+  // move row, the same "click the graph to go to that move" read as a review.
   #paintEvalGraph(read, view) {
     const box = this.el.evalGraph;
     if (!box) return;
@@ -18686,6 +18783,12 @@ class WraithPanel {
       box.dataset.state = 'idle';
       box.dataset.marks = '0';
       if (this.el.egMarks) this.el.egMarks.textContent = '';
+      if (this.el.egMoments) {
+        this.el.egMoments.textContent = '';
+        this.el.egMoments.hidden = true;
+      }
+      this.pickedPly = null;
+      this.#clearGraphPick();
       this.el.egNow.textContent = '–';
       box.setAttribute('aria-label', 'Winning chances over the game: waiting for a board');
       return;
@@ -18693,6 +18796,7 @@ class WraithPanel {
     if (Number(view && view.ply) === 0) {
       this.evalHistory = [];
       this.evalPlies = [];
+      this.pickedPly = null;
     }
     if (!Array.isArray(this.evalHistory)) this.evalHistory = [];
     if (!Array.isArray(this.evalPlies)) this.evalPlies = [];
@@ -18716,13 +18820,14 @@ class WraithPanel {
     this.el.egDot.style.transform = `translate(${x(n - 1).toFixed(1)}px, ${y(hist[n - 1]).toFixed(1)}px)`;
     this.el.egNow.textContent = `${Math.round(share)}%`;
     box.dataset.state = 'ready';
+    const log = Array.isArray(view && view.moveLog) ? view.moveLog : [];
+    this.lastGraphLog = log;
     // Key moments: a tick under the curve marks each graded mistake or
     // blunder (50 cp or more) at the scored position where it happened, the
     // same "click the steepest drops" read as a chess review graph.
     let marks = 0;
     if (this.el.egMarks) {
       this.el.egMarks.textContent = '';
-      const log = Array.isArray(view && view.moveLog) ? view.moveLog : [];
       for (const move of log) {
         const loss = Number(move && move.loss);
         if (!Number.isFinite(loss) || loss < 50) continue;
@@ -18741,6 +18846,116 @@ class WraithPanel {
     box.dataset.marks = String(marks);
     box.setAttribute('aria-label',
       `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}${marks ? `, ${marks} key moment${marks === 1 ? '' : 's'}` : ''}.`);
+    this.#paintGraphMoments(log);
+    if (this.pickedPly !== null && this.pickedPly !== undefined && this.evalPlies.includes(Number(this.pickedPly))) {
+      this.pickGraphPly(this.pickedPly);
+    } else {
+      this.#clearGraphPick();
+    }
+  }
+
+  #clearGraphPick() {
+    this.pickedPly = null;
+    const box = this.el.evalGraph;
+    if (box) {
+      delete box.dataset.pick;
+      const base = (box.getAttribute('aria-label') || '').replace(/ Selected .*$/, '');
+      box.setAttribute('aria-label', base);
+    }
+    if (this.el.egCursor) this.el.egCursor.classList.remove('on');
+    if (this.el.egPick) {
+      this.el.egPick.textContent = '';
+      this.el.egPick.hidden = true;
+      delete this.el.egPick.dataset.tone;
+    }
+    if (this.el.egMoments) {
+      for (const btn of this.el.egMoments.querySelectorAll('.eg-moment')) btn.setAttribute('aria-pressed', 'false');
+    }
+    this.#applyMomentFocus();
+  }
+
+  #applyMomentFocus() {
+    const box = this.el.moveLog;
+    if (!box) return;
+    for (const row of box.querySelectorAll('.mlrow')) {
+      const on = this.pickedPly !== null && this.pickedPly !== undefined && Number(row.dataset.ply) === Number(this.pickedPly);
+      row.classList.toggle('moment-focus', on);
+    }
+  }
+
+  #paintGraphMoments(log) {
+    const box = this.el.egMoments;
+    if (!box) return;
+    box.textContent = '';
+    const moments = (Array.isArray(log) ? log : [])
+      .filter((move) => move && Number.isFinite(Number(move.loss)) && Number(move.loss) >= 50
+        && this.evalPlies.includes(Number(move.ply)))
+      .sort((a, b) => Number(b.loss) - Number(a.loss) || Number(a.ply) - Number(b.ply));
+    const shown = moments.slice(0, 3);
+    for (const move of shown) {
+      const loss = Math.round(Number(move.loss));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `eg-moment ${loss >= 100 ? 'bad' : 'warn'}`;
+      btn.dataset.momentPly = String(move.ply);
+      btn.setAttribute('aria-pressed', String(this.pickedPly !== null && Number(this.pickedPly) === Number(move.ply)));
+      btn.textContent = `${moveNumberLabel(move.ply, move.side)} ${move.san || '–'} · -${loss} cp`;
+      btn.title = `Show this key moment: ${moveNumberLabel(move.ply, move.side)} ${move.san || ''} lost ${loss} cp`;
+      box.appendChild(btn);
+    }
+    if (moments.length > shown.length) {
+      const more = document.createElement('span');
+      more.className = 'eg-more';
+      more.textContent = `+${moments.length - shown.length} more`;
+      box.appendChild(more);
+    }
+    box.hidden = shown.length === 0;
+  }
+
+  pickGraphPly(ply) {
+    const wanted = Number(ply);
+    const at = Array.isArray(this.evalPlies) ? this.evalPlies.indexOf(wanted) : -1;
+    if (at < 0 || !Array.isArray(this.evalHistory) || !this.evalHistory.length) return false;
+    this.pickedPly = wanted;
+    const n = this.evalHistory.length;
+    const x = (n === 1 ? 200 : (at / (n - 1)) * 200).toFixed(1);
+    const box = this.el.evalGraph;
+    if (box) box.dataset.pick = String(wanted);
+    if (this.el.egCursor) {
+      this.el.egCursor.setAttribute('x1', x);
+      this.el.egCursor.setAttribute('x2', x);
+      this.el.egCursor.classList.add('on');
+    }
+    const log = Array.isArray(this.lastGraphLog) ? this.lastGraphLog : [];
+    const move = log.find((entry) => entry && Number(entry.ply) === wanted);
+    let text = `ply ${wanted} · ${Math.round(this.evalHistory[at])}%`;
+    let tone = 'point';
+    if (move && move.loss !== null && move.loss !== undefined && move.loss !== '' && Number.isFinite(Number(move.loss))) {
+      const loss = Math.round(Number(move.loss));
+      const quality = moveQuality(loss);
+      text = `${moveNumberLabel(move.ply, move.side)} ${move.san || '–'} · ${quality ? quality.label : 'unrated'} · ${loss ? `-${loss}` : '0'} cp`;
+      tone = quality ? quality.tone : 'point';
+    }
+    if (this.el.egPick) {
+      this.el.egPick.textContent = text;
+      this.el.egPick.dataset.tone = tone;
+      this.el.egPick.hidden = false;
+    }
+    if (box) {
+      const base = (box.getAttribute('aria-label') || '').replace(/ Selected .*$/, '').replace(/\.$/, '');
+      box.setAttribute('aria-label', `${base}. Selected ${text}.`);
+    }
+    for (const btn of this.el.egMoments ? this.el.egMoments.querySelectorAll('.eg-moment') : []) {
+      btn.setAttribute('aria-pressed', String(Number(btn.dataset.momentPly) === wanted));
+    }
+    this.#applyMomentFocus();
+    if (this.el.moveLog) {
+      const row = [...this.el.moveLog.querySelectorAll('.mlrow')].find((item) => Number(item.dataset.ply) === wanted);
+      if (row && typeof row.scrollIntoView === 'function') {
+        try { row.scrollIntoView({ block: 'nearest' }); } catch (error) { /* jsdom has no layout */ }
+      }
+    }
+    return true;
   }
 
   // One plain line under the verdict: what the best arrow does, in words.
@@ -18871,6 +19086,8 @@ class WraithPanel {
       const e = entries[i] || {};
       const row = document.createElement('div');
       row.className = 'mlrow';
+      row.dataset.ply = String(e.ply ?? '');
+      row.dataset.side = String(e.side || '');
       row.setAttribute('role', 'listitem');
       const num = document.createElement('b');
       num.textContent = moveNumberLabel(e.ply, e.side);
@@ -18885,6 +19102,7 @@ class WraithPanel {
       const chip = document.createElement('span');
       chip.className = `mq${q ? ` ${q.tone}` : ''}`;
       chip.textContent = q ? q.label : 'unrated';
+      row.dataset.tone = q ? q.tone : '';
       const cp = document.createElement('span');
       cp.className = 'mcp';
       const scored = e.loss !== null && e.loss !== undefined && Number.isFinite(Number(e.loss));
@@ -19308,6 +19526,7 @@ class WraithPanel {
     if (this.el.openingBook) this.el.openingBook.textContent = v.openingBook || '–';
     if (this.el.bookMoves) this.el.bookMoves.textContent = v.bookMoves || '–';
     this.#paintMoveLog(v.moveLog);
+    this.#applyMomentFocus();
     if (this.el.pgnAuto) {
       const auto = String(v.pgnAuto || '');
       this.el.pgnAuto.textContent = auto || 'PGN auto-save on · saved in browser';
@@ -23022,6 +23241,15 @@ function cycleTheme() {
   applyThemeShortcut(THEME_ORDER[(index + 1) % THEME_ORDER.length]);
 }
 
+// Alt+Shift+P cycles the presets in the Tune order, so a new time control is
+// one chord away without opening Tune.
+function cyclePreset() {
+  const ids = PRESETS.map((preset) => preset.id);
+  const index = ids.indexOf(cfg.preset);
+  const next = ids[(index + 1) % ids.length];
+  if (panel.applyPreset(next)) noteEvent(`preset · ${next}`);
+}
+
 function onKeyDown(event) {
   if (!event.altKey || event.ctrlKey || event.metaKey) return;
   if (!event.shiftKey) {
@@ -23051,6 +23279,9 @@ function onKeyDown(event) {
   } else if (key === 't') {
     event.preventDefault();
     cycleTheme();
+  } else if (key === 'p') {
+    event.preventDefault();
+    cyclePreset();
   }
 }
 

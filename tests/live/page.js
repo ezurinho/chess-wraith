@@ -166,6 +166,9 @@ function createPage(cdp, sessionId, origin, exception) {
           type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount
         }, sessionId);
       }
+      // Chrome queues dblclick as its own task after the second mouseup; give
+      // the page one turn to run its handler before the caller reads the DOM.
+      await new Promise((resolve) => setTimeout(resolve, 50));
     },
 
     // The panel has to fit the screen it is on, so the suite shrinks the real

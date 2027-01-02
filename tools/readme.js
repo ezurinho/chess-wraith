@@ -106,6 +106,7 @@ function sync() {
 
   var next = old.slice(0, start) + block + old.slice(end + END.length);
   next = next.replace(/version-\d+\.\d+\.\d+-/, 'version-' + version + '-');
+  next = next.replace(/(\/releases\/tag\/v)\d+\.\d+\.\d+/, '$1' + version);
 
   if (next !== old) {
     fs.writeFileSync(README, next);

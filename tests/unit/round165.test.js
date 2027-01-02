@@ -78,7 +78,7 @@ test('the preset feature list is the real settings list and every preset is vali
   assert.deepEqual(core.presetProblems(), [], 'the real presets and features have no problems');
   assert.equal(core.PRESET_FEATURES.length, 22);
   assert.deepEqual(core.PRESETS.map((preset) => preset.id),
-    ['balanced', 'study', 'club', 'sharp', 'blitz', 'afk']);
+    ['balanced', 'study', 'club', 'sharp', 'bullet', 'blitz', 'rapid', 'classical', 'afk']);
   for (const feature of core.PRESET_FEATURES) {
     const setting = core.presetFeatureSetting(feature);
     assert.ok(Object.prototype.hasOwnProperty.call(core.CONFIG, setting), `feature ${feature.key} maps to a real setting`);
@@ -194,22 +194,22 @@ test('the Tune view lists every preset and applying one updates the controls', (
     const box = panel.el.presets;
     const state = panel.el.presetState;
     const buttons = [...box.querySelectorAll('[data-preset-btn]')];
-    assert.deepEqual(buttons.map((btn) => btn.dataset.presetBtn),
-      ['balanced', 'study', 'club', 'sharp', 'blitz', 'afk']);
-    assert.deepEqual(buttons.map((btn) => btn.querySelector('b').textContent),
-      ['balanced', 'study', 'club', 'sharp', 'blitz', 'afk']);
+    const ids = ['balanced', 'study', 'club', 'sharp', 'bullet', 'blitz', 'rapid', 'classical', 'afk'];
+    assert.deepEqual(buttons.map((btn) => btn.dataset.presetBtn), ids);
+    assert.deepEqual(buttons.map((btn) => btn.querySelector('b').textContent), ids);
     for (const btn of buttons) {
       assert.equal(btn.title.includes('Sets the engine, pacing, board and session controls.'), true);
       assert.ok(btn.querySelector('span').textContent.length > 0, 'every preset shows its blurb');
     }
+    const btn = (id) => box.querySelector(`[data-preset-btn="${id}"]`);
     assert.equal(state.textContent, 'balanced');
     assert.equal(state.dataset.state, 'ok');
-    assert.equal(buttons[0].getAttribute('aria-pressed'), 'true');
-    assert.equal(buttons[4].getAttribute('aria-pressed'), 'false');
+    assert.equal(btn('balanced').getAttribute('aria-pressed'), 'true');
+    assert.equal(btn('blitz').getAttribute('aria-pressed'), 'false');
     const click = (node) => node.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     const toggle = (key) => panel.panel.querySelector(`[data-toggle="${key}"]`);
 
-    click(buttons[4]);
+    click(btn('blitz'));
     assert.equal(api.cfg.preset, 'blitz');
     assert.equal(api.cfg.maxDepth, 12);
     assert.equal(api.cfg.moveTimeMs, 350);
@@ -231,8 +231,8 @@ test('the Tune view lists every preset and applying one updates the controls', (
     assert.equal(state.textContent, 'blitz');
     assert.equal(state.dataset.state, 'ok');
     assert.match(state.title, /^Active preset: blitz/);
-    assert.equal(buttons[4].getAttribute('aria-pressed'), 'true');
-    assert.equal(buttons[0].getAttribute('aria-pressed'), 'false');
+    assert.equal(btn('blitz').getAttribute('aria-pressed'), 'true');
+    assert.equal(btn('balanced').getAttribute('aria-pressed'), 'false');
     assert.equal(JSON.parse(window.localStorage.getItem(KEY)).preset, 'blitz');
     assert.equal(JSON.parse(window.localStorage.getItem(KEY)).maxDepth, 12);
 
@@ -252,7 +252,7 @@ test('the Tune view lists every preset and applying one updates the controls', (
     for (const btn of buttons) assert.equal(btn.getAttribute('aria-pressed'), 'false');
     assert.equal(JSON.parse(window.localStorage.getItem(KEY)).preset, 'custom');
 
-    click(buttons[2]);
+    click(btn('club'));
     assert.equal(api.cfg.preset, 'club');
     assert.equal(api.cfg.maxDepth, 16);
     assert.equal(api.cfg.moveTimeMs, 1000);
@@ -261,7 +261,7 @@ test('the Tune view lists every preset and applying one updates the controls', (
     assert.equal(api.cfg.candidateArrows, false);
     assert.equal(panel.el.depthInput.value, '16');
     assert.equal(state.textContent, 'club');
-    assert.equal(buttons[2].getAttribute('aria-pressed'), 'true');
+    assert.equal(btn('club').getAttribute('aria-pressed'), 'true');
 
     click(toggle('playHidden'));
     assert.equal(api.cfg.pauseWhenHidden, true);
@@ -269,7 +269,7 @@ test('the Tune view lists every preset and applying one updates the controls', (
     assert.equal(api.cfg.preset, 'custom');
     assert.equal(state.textContent, 'custom');
 
-    click(buttons[1]);
+    click(btn('study'));
     assert.equal(api.cfg.preset, 'study');
     assert.equal(api.cfg.pauseWhenHidden, false);
     assert.equal(toggle('playHidden').getAttribute('aria-checked'), 'true');
@@ -358,11 +358,11 @@ test('the preset docs are generated from the code and the agent check reports th
   assert.deepEqual(presets.checkPresetDocs(ROOT), {
     name: 'preset_features',
     ok: true,
-    detail: '6 presets match the real settings and docs/PRESETS.md'
+    detail: '9 presets match the real settings and docs/PRESETS.md'
   });
   const docs = read('docs/PRESETS.md');
   assert.ok(docs.includes(presets.START) && docs.includes(presets.END), 'the docs carry the generated table markers');
-  for (const id of ['balanced', 'study', 'club', 'sharp', 'blitz', 'afk']) {
+  for (const id of ['balanced', 'study', 'club', 'sharp', 'bullet', 'blitz', 'rapid', 'classical', 'afk']) {
     assert.ok(docs.includes(`\`${id}\``), `docs/PRESETS.md names ${id}`);
   }
   for (const label of ['target Elo', 'blunder shield', 'play while hidden', 'auto-save PGN', 'tilt guard', 'game cap']) {
@@ -466,7 +466,7 @@ test('the repo agent syncs a stale preset table through sync_preset_docs', () =>
     const after = JSON.parse(cli(root, ['run', '--dry-run', '--json']));
     const afterCheck = after.observation.checks.find((item) => item.name === 'preset_features');
     assert.equal(afterCheck.ok, true);
-    assert.equal(afterCheck.detail, '6 presets match the real settings and docs/PRESETS.md');
+    assert.equal(afterCheck.detail, '9 presets match the real settings and docs/PRESETS.md');
     assert.deepEqual(after.observation.checks.filter((item) => !item.ok), []);
     assert.equal(after.chosen.kind, 'record_observation');
   } finally {
@@ -505,7 +505,7 @@ test('the real repo passes the preset checks and the round docs are in place', (
   assert.deepEqual(failing, [], `failing checks: ${failing.map((item) => `${item.name}: ${item.detail}`).join('; ')}`);
   const presetCheck = report.observation.checks.find((item) => item.name === 'preset_features');
   assert.equal(presetCheck.ok, true);
-  assert.equal(presetCheck.detail, '6 presets match the real settings and docs/PRESETS.md');
+  assert.equal(presetCheck.detail, '9 presets match the real settings and docs/PRESETS.md');
   assert.equal(report.observation.version, VERSION);
   assert.equal(report.chosen.kind, 'record_observation');
   const readme = read('README.md');

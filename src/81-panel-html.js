@@ -55,15 +55,18 @@ const PANEL_HTML = `
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span></div>
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
         </div>
-        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="img" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
-          <svg class="eg-svg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
+          <svg class="eg-svg" data-el="egSvg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
             <path class="eg-area" data-el="egArea" d=""></path>
             <polyline class="eg-line" data-el="egLine" points=""></polyline>
+            <line class="eg-cursor" data-el="egCursor" x1="0" y1="0" x2="0" y2="46"></line>
             <g class="eg-marks" data-el="egMarks" aria-hidden="true"></g>
             <circle class="eg-dot" data-el="egDot" r="2.4" cx="0" cy="0"></circle>
           </svg>
+          <div class="eg-pick" data-el="egPick" aria-live="polite" hidden></div>
+          <div class="eg-moments" data-el="egMoments" hidden></div>
         </div>
         <div class="hero">
           <div class="stat"><b data-el="eval">–</b><span>Eval</span></div>
@@ -157,7 +160,7 @@ const PANEL_HTML = `
         <div class="view-head"><span>Tune</span><b>changes save as you go</b></div>
         <div class="card presets-card" data-el="presetsCard">
           <div class="card-h"><span class="card-t">Presets</span><span class="card-s" data-el="presetState" role="status" aria-live="polite">balanced</span></div>
-          <p class="preset-hint" data-el="presetHint">One click sets the engine, pacing, board and session controls. You can still change any setting after.</p>
+          <p class="preset-hint" data-el="presetHint">One click sets the engine, pacing, board and session controls. You can still change any setting after; Alt+Shift+P cycles presets.</p>
           <div class="presets" data-el="presets" role="group" aria-label="Ready-to-use presets"></div>
         </div>
         <div class="card">
