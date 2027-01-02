@@ -56,7 +56,7 @@ const PANEL_HTML = `
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
           <div class="verdict-m" data-el="verdictMaterial">material · –</div>
         </div>
-        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" tabindex="0" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape J K N Shift+N Shift+ArrowLeft Shift+ArrowRight" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
           <svg class="eg-svg" data-el="egSvg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
@@ -126,7 +126,9 @@ const PANEL_HTML = `
             <div class="row"><span>left</span><b data-el="clockLeftCard">–</b></div>
             <div class="row"><span>move budget</span><b data-el="clockBudget">–</b></div>
             <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
+            <div class="row"><span>time class</span><b data-el="clockClass">–</b></div>
           </div>
+          <button class="clock-preset" type="button" data-el="clockPreset" hidden></button>
         </div>
         <div class="card adv-card" data-el="threatCard">
           <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>

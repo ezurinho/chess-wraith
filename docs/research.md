@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 119 files | 882 tests in 119 files (most of them boot the whole script) |
+| Tests | 120 files | 888 tests in 120 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2114,6 +2114,33 @@ exploring a lower-ranked action after skipping a blocked top candidate works.
   and includes it in the report memory, and status prints the `explored:` line.
 - **Tests**: `tests/unit/round164.test.js` (6 tests); all 116 unit test files
   pass (860 tests by the repo's census).
+
+## Key-moment jumps and clock time-class preset match (2027-01-02)
+
+This round added key-moment jumps on the graph and a time-class read with a
+one-click preset match in the clock card. The sources and dates are in
+`docs/research/round-1.167.0.md` (Chess Analyzer shortcut page v2.7.0,
+updated 2026-12-08; Chess12 clock, updated 2026-12-26; Tembrica clock,
+updated 2026-12-31; RookSense review help, updated 2026-11-18; Chessda review
+guide and Ironwood graph help, read 2027-01-02).
+
+1.167.0 adds:
+
+- **Clock time class and preset match**: `fideTimeClass(seconds)` maps the
+  clock to `bullet` (under 3 min), `blitz` (under 10), `rapid` (under 60) or
+  `classical` (60+); `statusView` carries `clockPeak`; the clock card adds a
+  `time class` row and a `use <class> preset` button when the active preset
+  differs, applying that preset through the normal preset path and hiding the
+  button once it matches.
+- **Key-moment jumps**: with the graph focused, `N` / `Shift+N` (or
+  `Shift+→` / `Shift+←`) jump to the next / previous key moment and wrap;
+  `J` / `K` step to the next / previous scored position beside the arrows;
+  `Home` / `End` and `Escape` keep working; `aria-keyshortcuts` lists the
+  keys.
+- **Presets**: the nine presets stay synced with the real feature list and
+  `docs/PRESETS.md`; a preset naming a missing feature fails validation.
+- **Tests**: `tests/unit/round168.test.js` (6 tests); all 120 unit test files
+  pass (888 tests by the repo's census).
 
 ## Material read, move rows that pick the graph and keyboard stepping (2027-01-01)
 

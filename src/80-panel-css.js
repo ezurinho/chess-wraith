@@ -1091,4 +1091,12 @@ button.drill-title[aria-current="true"]{color:var(--acc-2)}
 .mlrow{cursor:pointer;border-radius:6px;transition:background .15s}
 .mlrow:not(.moment-focus):hover{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .mlrow:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+
+/* 1.167: the clock time class and its one-click preset match. */
+.clock-preset{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;margin-top:8px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface-2);font:600 11px/1 var(--font-ui);color:var(--ink-2);cursor:pointer;transition:border-color .15s,background .15s}
+.clock-preset[hidden]{display:none}
+.clock-preset:hover{border-color:var(--acc);background:var(--acc-dim);color:var(--ink)}
+.clock-preset:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel[data-theme="paper"] .clock-preset{background:var(--surface-2);border-color:var(--line-strong);color:var(--ink-2)}
+.panel[data-theme="paper"] .clock-preset:hover{background:var(--acc-dim);border-color:var(--acc);color:var(--ink)}
 `;

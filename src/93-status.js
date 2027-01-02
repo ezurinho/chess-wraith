@@ -112,6 +112,7 @@ function statusView() {
       || (snap && snap.turnCertain === false ? 'turn not readable; not playing' : ''),
     events: state.events,
     clock: state.clockSeconds,
+    clockPeak: state.clockPeak,
     clockPlan: clockPlan(state.clockSeconds, cfg),
     opponent: state.opponentRating,
     boardRating: state.boardRating,

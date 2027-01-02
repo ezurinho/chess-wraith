@@ -20,10 +20,10 @@
       "last": "2026-12-29T23:10:44.353Z"
     },
     "record_observation": {
-      "wins": 15,
+      "wins": 17,
       "losses": 0,
-      "tries": 15,
-      "last": "2027-01-02T06:06:11.559Z",
+      "tries": 17,
+      "last": "2027-01-02T06:41:37.450Z",
       "streak": 0,
       "recent": [
         true,
@@ -36,21 +36,21 @@
         true
       ],
       "recent_ts": [
-        "2026-12-31T20:23:32.265Z",
-        "2027-01-02T04:09:25.459Z",
         "2027-01-02T05:01:57.113Z",
         "2027-01-02T05:27:05.816Z",
         "2027-01-02T05:30:31.485Z",
         "2027-01-02T05:37:41.362Z",
         "2027-01-02T05:40:18.172Z",
-        "2027-01-02T06:06:11.559Z"
+        "2027-01-02T06:06:11.559Z",
+        "2027-01-02T06:24:49.620Z",
+        "2027-01-02T06:41:37.450Z"
       ],
       "contexts": {
         ".agent/last-observation.json": {
-          "wins": 14,
+          "wins": 16,
           "losses": 0,
-          "tries": 14,
-          "last": "2027-01-02T06:06:11.559Z",
+          "tries": 16,
+          "last": "2027-01-02T06:41:37.450Z",
           "streak": 0,
           "recent": [
             true,
@@ -63,14 +63,14 @@
             true
           ],
           "recent_ts": [
-            "2026-12-31T20:23:32.265Z",
-            "2027-01-02T04:09:25.459Z",
             "2027-01-02T05:01:57.113Z",
             "2027-01-02T05:27:05.816Z",
             "2027-01-02T05:30:31.485Z",
             "2027-01-02T05:37:41.362Z",
             "2027-01-02T05:40:18.172Z",
-            "2027-01-02T06:06:11.559Z"
+            "2027-01-02T06:06:11.559Z",
+            "2027-01-02T06:24:49.620Z",
+            "2027-01-02T06:41:37.450Z"
           ]
         }
       }
@@ -219,6 +219,22 @@
       "kind": "record_observation",
       "context": ".agent/last-observation.json",
       "score": 0.1869,
+      "ok": true,
+      "detail": "saved the latest observation"
+    },
+    {
+      "ts": "2027-01-02T06:24:49.620Z",
+      "kind": "record_observation",
+      "context": ".agent/last-observation.json",
+      "score": 0.3938,
+      "ok": true,
+      "detail": "saved the latest observation"
+    },
+    {
+      "ts": "2027-01-02T06:41:37.450Z",
+      "kind": "record_observation",
+      "context": ".agent/last-observation.json",
+      "score": 0.188,
       "ok": true,
       "detail": "saved the latest observation"
     }

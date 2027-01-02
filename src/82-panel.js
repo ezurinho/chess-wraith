@@ -3013,15 +3013,40 @@ class WraithPanel {
         }
         return;
       }
-      if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+      const lower = key.length === 1 ? key.toLowerCase() : key;
+      const momentKey = lower === 'n' || ((lower === 'ArrowRight' || lower === 'ArrowLeft') && event.shiftKey);
+      if (momentKey) {
+        const moments = this.#keyMomentPlies();
+        if (!moments.length) return;
+        event.preventDefault();
+        const current = this.pickedPly === null || this.pickedPly === undefined ? null : Number(this.pickedPly);
+        const forward = lower === 'n' ? !event.shiftKey : lower === 'ArrowRight';
+        let next;
+        if (forward) next = moments.find((ply) => current === null || ply > current);
+        else {
+          for (let i = moments.length - 1; i >= 0; i -= 1) {
+            if (current === null || moments[i] < current) { next = moments[i]; break; }
+          }
+        }
+        if (next === undefined) next = forward ? moments[0] : moments[moments.length - 1];
+        this.pickGraphPly(next);
+        return;
+      }
+      const nextKey = lower === 'ArrowRight' || lower === 'j';
+      const prevKey = lower === 'ArrowLeft' || lower === 'k';
+      if (!nextKey && !prevKey && key !== 'Home' && key !== 'End') return;
       event.preventDefault();
       const at = this.pickedPly === null || this.pickedPly === undefined ? -1 : plies.indexOf(Number(this.pickedPly));
       let next;
       if (key === 'Home') next = 0;
       else if (key === 'End') next = plies.length - 1;
-      else if (key === 'ArrowLeft') next = at < 0 ? plies.length - 1 : Math.max(0, at - 1);
+      else if (prevKey) next = at < 0 ? plies.length - 1 : Math.max(0, at - 1);
       else next = at < 0 ? 0 : Math.min(plies.length - 1, at + 1);
       this.pickGraphPly(plies[next]);
+    });
+    on(this.el.clockPreset, 'click', () => {
+      const id = this.el.clockPreset.dataset.preset;
+      if (id) this.applyPreset(id);
     });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
@@ -3721,6 +3746,18 @@ class WraithPanel {
       row.classList.toggle('moment-focus', on);
       row.setAttribute('aria-current', on ? 'true' : 'false');
     }
+  }
+
+  #keyMomentPlies() {
+    const log = Array.isArray(this.lastGraphLog) ? this.lastGraphLog : [];
+    const plies = new Set();
+    for (const move of log) {
+      const loss = Number(move && move.loss);
+      if (!Number.isFinite(loss) || loss < 50) continue;
+      const ply = Number(move && move.ply);
+      if (this.evalPlies.includes(ply)) plies.add(ply);
+    }
+    return [...plies].sort((a, b) => a - b);
   }
 
   #paintGraphMoments(log) {
@@ -4550,6 +4587,18 @@ class WraithPanel {
     this.el.clockLeftCard.textContent = plan.active ? `${Math.round(plan.clock)}s` : '–';
     this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
     this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
+    const clockClass = typeof fideTimeClass === 'function'
+      ? fideTimeClass(Number(v.clockPeak) || Number(v.clock))
+      : '';
+    if (this.el.clockClass) this.el.clockClass.textContent = clockClass || '–';
+    if (this.el.clockPreset) {
+      const usePreset = clockClass && this.cfg.preset !== clockClass ? clockClass : '';
+      this.el.clockPreset.hidden = !usePreset;
+      this.el.clockPreset.disabled = !usePreset;
+      this.el.clockPreset.dataset.preset = usePreset;
+      this.el.clockPreset.textContent = usePreset ? `use ${usePreset} preset` : '';
+      this.el.clockPreset.title = usePreset ? `Apply the ${usePreset} preset for this clock` : '';
+    }
     this.paintThreats(v.threats);
     this.paintScout(v.scout);
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));

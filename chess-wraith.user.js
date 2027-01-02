@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.166.0
+// @version      1.167.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.166.0';
+const VERSION = '1.167.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // Project profile: the one place with the public project values. Nothing here
@@ -359,7 +359,7 @@ const PRESETS = [
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.166.0/vendor`;
+const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.167.0/vendor`;
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -1492,6 +1492,19 @@ function timeClassFromSeconds(seconds) {
   // is days per move, so only a clock of a full day or more belongs there.
   if (s < 86_400) return 'rapid';
   return 'daily';
+}
+
+// FIDE time classes used by the presets: bullet under 3 minutes, blitz under
+// 10, rapid under 60 and classical from 60 minutes on. A clock with no time
+// has no class. This is the class a preset match uses, not the Chess.com
+// rating bucket (which has no classical class).
+function fideTimeClass(seconds) {
+  const s = Number(seconds);
+  if (!Number.isFinite(s) || s <= 0) return '';
+  if (s < 180) return 'bullet';
+  if (s < 600) return 'blitz';
+  if (s < 3600) return 'rapid';
+  return 'classical';
 }
 
 // Glicko-2 starts a new rating at RD 350 and settles by about 1/sqrt(n) while the
@@ -14434,6 +14447,14 @@ button.drill-title[aria-current="true"]{color:var(--acc-2)}
 .mlrow{cursor:pointer;border-radius:6px;transition:background .15s}
 .mlrow:not(.moment-focus):hover{background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .mlrow:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+
+/* 1.167: the clock time class and its one-click preset match. */
+.clock-preset{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;margin-top:8px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface-2);font:600 11px/1 var(--font-ui);color:var(--ink-2);cursor:pointer;transition:border-color .15s,background .15s}
+.clock-preset[hidden]{display:none}
+.clock-preset:hover{border-color:var(--acc);background:var(--acc-dim);color:var(--ink)}
+.clock-preset:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel[data-theme="paper"] .clock-preset{background:var(--surface-2);border-color:var(--line-strong);color:var(--ink-2)}
+.panel[data-theme="paper"] .clock-preset:hover{background:var(--acc-dim);border-color:var(--acc);color:var(--ink)}
 `;
 
 const ICON = {
@@ -14494,7 +14515,7 @@ const PANEL_HTML = `
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
           <div class="verdict-m" data-el="verdictMaterial">material · –</div>
         </div>
-        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" tabindex="0" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape J K N Shift+N Shift+ArrowLeft Shift+ArrowRight" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
           <svg class="eg-svg" data-el="egSvg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
@@ -14564,7 +14585,9 @@ const PANEL_HTML = `
             <div class="row"><span>left</span><b data-el="clockLeftCard">–</b></div>
             <div class="row"><span>move budget</span><b data-el="clockBudget">–</b></div>
             <div class="row"><span>reserve</span><b data-el="clockReserve">–</b></div>
+            <div class="row"><span>time class</span><b data-el="clockClass">–</b></div>
           </div>
+          <button class="clock-preset" type="button" data-el="clockPreset" hidden></button>
         </div>
         <div class="card adv-card" data-el="threatCard">
           <div class="card-h"><span class="card-t">Threats</span><span class="card-s" data-el="threatState">no board</span></div>
@@ -18248,15 +18271,40 @@ class WraithPanel {
         }
         return;
       }
-      if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+      const lower = key.length === 1 ? key.toLowerCase() : key;
+      const momentKey = lower === 'n' || ((lower === 'ArrowRight' || lower === 'ArrowLeft') && event.shiftKey);
+      if (momentKey) {
+        const moments = this.#keyMomentPlies();
+        if (!moments.length) return;
+        event.preventDefault();
+        const current = this.pickedPly === null || this.pickedPly === undefined ? null : Number(this.pickedPly);
+        const forward = lower === 'n' ? !event.shiftKey : lower === 'ArrowRight';
+        let next;
+        if (forward) next = moments.find((ply) => current === null || ply > current);
+        else {
+          for (let i = moments.length - 1; i >= 0; i -= 1) {
+            if (current === null || moments[i] < current) { next = moments[i]; break; }
+          }
+        }
+        if (next === undefined) next = forward ? moments[0] : moments[moments.length - 1];
+        this.pickGraphPly(next);
+        return;
+      }
+      const nextKey = lower === 'ArrowRight' || lower === 'j';
+      const prevKey = lower === 'ArrowLeft' || lower === 'k';
+      if (!nextKey && !prevKey && key !== 'Home' && key !== 'End') return;
       event.preventDefault();
       const at = this.pickedPly === null || this.pickedPly === undefined ? -1 : plies.indexOf(Number(this.pickedPly));
       let next;
       if (key === 'Home') next = 0;
       else if (key === 'End') next = plies.length - 1;
-      else if (key === 'ArrowLeft') next = at < 0 ? plies.length - 1 : Math.max(0, at - 1);
+      else if (prevKey) next = at < 0 ? plies.length - 1 : Math.max(0, at - 1);
       else next = at < 0 ? 0 : Math.min(plies.length - 1, at + 1);
       this.pickGraphPly(plies[next]);
+    });
+    on(this.el.clockPreset, 'click', () => {
+      const id = this.el.clockPreset.dataset.preset;
+      if (id) this.applyPreset(id);
     });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
@@ -18956,6 +19004,18 @@ class WraithPanel {
       row.classList.toggle('moment-focus', on);
       row.setAttribute('aria-current', on ? 'true' : 'false');
     }
+  }
+
+  #keyMomentPlies() {
+    const log = Array.isArray(this.lastGraphLog) ? this.lastGraphLog : [];
+    const plies = new Set();
+    for (const move of log) {
+      const loss = Number(move && move.loss);
+      if (!Number.isFinite(loss) || loss < 50) continue;
+      const ply = Number(move && move.ply);
+      if (this.evalPlies.includes(ply)) plies.add(ply);
+    }
+    return [...plies].sort((a, b) => a - b);
   }
 
   #paintGraphMoments(log) {
@@ -19785,6 +19845,18 @@ class WraithPanel {
     this.el.clockLeftCard.textContent = plan.active ? `${Math.round(plan.clock)}s` : '–';
     this.el.clockBudget.textContent = plan.active ? `${plan.moveMs} ms` : '–';
     this.el.clockReserve.textContent = plan.active ? `${plan.reserve.toFixed(1)}s kept` : '–';
+    const clockClass = typeof fideTimeClass === 'function'
+      ? fideTimeClass(Number(v.clockPeak) || Number(v.clock))
+      : '';
+    if (this.el.clockClass) this.el.clockClass.textContent = clockClass || '–';
+    if (this.el.clockPreset) {
+      const usePreset = clockClass && this.cfg.preset !== clockClass ? clockClass : '';
+      this.el.clockPreset.hidden = !usePreset;
+      this.el.clockPreset.disabled = !usePreset;
+      this.el.clockPreset.dataset.preset = usePreset;
+      this.el.clockPreset.textContent = usePreset ? `use ${usePreset} preset` : '';
+      this.el.clockPreset.title = usePreset ? `Apply the ${usePreset} preset for this clock` : '';
+    }
     this.paintThreats(v.threats);
     this.paintScout(v.scout);
     this.el.fill.style.setProperty('--fill', String(clamp((v.ply || 0) / 80, 0, 1)));
@@ -21893,6 +21965,7 @@ function statusView() {
       || (snap && snap.turnCertain === false ? 'turn not readable; not playing' : ''),
     events: state.events,
     clock: state.clockSeconds,
+    clockPeak: state.clockPeak,
     clockPlan: clockPlan(state.clockSeconds, cfg),
     opponent: state.opponentRating,
     boardRating: state.boardRating,

@@ -1112,6 +1112,19 @@ function timeClassFromSeconds(seconds) {
   return 'daily';
 }
 
+// FIDE time classes used by the presets: bullet under 3 minutes, blitz under
+// 10, rapid under 60 and classical from 60 minutes on. A clock with no time
+// has no class. This is the class a preset match uses, not the Chess.com
+// rating bucket (which has no classical class).
+function fideTimeClass(seconds) {
+  const s = Number(seconds);
+  if (!Number.isFinite(s) || s <= 0) return '';
+  if (s < 180) return 'bullet';
+  if (s < 600) return 'blitz';
+  if (s < 3600) return 'rapid';
+  return 'classical';
+}
+
 // Glicko-2 starts a new rating at RD 350 and settles by about 1/sqrt(n) while the
 // opponents are close and the results even. A 2100 with two games behind it is not
 // a 2100, so the strength anchor weights the rating against a 1200 prior by how
