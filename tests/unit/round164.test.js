@@ -305,7 +305,7 @@ function makeFixture() {
   copyDir('vendor');
   copyDir('tests/unit');
   copyDir('.github/workflows');
-  copyDir('docs', (name) => name === 'research.md' || name === 'LIMITS.md');
+  copyDir('docs', (name) => name === 'research.md' || name === 'LIMITS.md' || name === 'PRESETS.md');
   copyDir('docs/research', (name) => name === `round-${VERSION}.md`);
   for (const file of ['package.json', 'package-lock.json', 'README.md', 'CHANGELOG.md', 'update.json', 'SHA256SUMS.txt', 'chess-wraith.user.js', 'chess-wraith.meta.js', '.gitignore']) {
     fs.cpSync(path.join(ROOT, file), path.join(dir, file));

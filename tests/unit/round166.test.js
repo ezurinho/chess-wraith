@@ -479,6 +479,10 @@ test('the real repo passes every agent check and the 1.165.0 docs are in place',
   for (const source of ['rooksense.com', 'chessiro.com', 'c5chess.com', 'zappchess.com', 'chess12.com', 'chessanalyzer.pro']) {
     assert.ok(note.includes(source), `the research note cites ${source}`);
   }
+  for (const name of ['round158', 'round159', 'round160', 'round161', 'round162', 'round163', 'round164']) {
+    assert.ok(read(`tests/unit/${name}.test.js`).includes("name === 'PRESETS.md'"),
+      `${name} fixture copies docs/PRESETS.md so the preset check passes there`);
+  }
   assert.ok(read('CHANGELOG.md').includes(`## ${VERSION} `), 'CHANGELOG opens with this version');
   const researchRow = (read('docs/research.md').match(/^\| Tests \|.*$/m) || [''])[0];
   const files = fs.readdirSync(path.join(ROOT, 'tests', 'unit')).filter((name) => name.endsWith('.test.js'));
