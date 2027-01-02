@@ -48,6 +48,7 @@ class WraithPanel {
     this.panel = panel;
     this.el = {};
     for (const node of panel.querySelectorAll('[data-el]')) this.el[node.dataset.el] = node;
+    this.#buildPresets();
 
     this.hidden = false;
     // Retry card state: the puzzle on screen, whether its answer is shown,
@@ -2892,8 +2893,92 @@ class WraithPanel {
     box.hidden = false;
   }
 
+  // Presets: the buttons come from PRESETS in 10-config.js, so the UI can only
+  // offer real presets. The active one is read from cfg.preset; editing any
+  // setting a preset covers turns the label to custom.
+  #buildPresets() {
+    const box = this.el.presets;
+    if (!box || presetProblems().length) return;
+    box.textContent = '';
+    for (const preset of PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset';
+      btn.dataset.presetBtn = preset.id;
+      btn.setAttribute('aria-pressed', 'false');
+      const engine = PRESET_FEATURES.filter((feature) => feature.group === 'engine')
+        .map((feature) => `${feature.label} ${presetValueText(feature, preset.settings[feature.key])}`).join(', ');
+      btn.title = `${preset.blurb}. Sets the engine, pacing, board and session controls. Engine: ${engine}.`;
+      const name = document.createElement('b');
+      name.textContent = preset.name;
+      const blurb = document.createElement('span');
+      blurb.textContent = preset.blurb;
+      btn.append(name, blurb);
+      box.appendChild(btn);
+    }
+    this.#paintPresets();
+  }
+
+  #paintPresets() {
+    const state = this.cfg && typeof this.cfg.preset === 'string' ? this.cfg.preset : 'custom';
+    const active = presetById(state);
+    if (this.el.presetState) {
+      this.el.presetState.textContent = active ? active.name : 'custom';
+      this.el.presetState.dataset.state = active ? 'ok' : 'custom';
+      this.el.presetState.title = active
+        ? `Active preset: ${active.name} — ${active.blurb}`
+        : 'Custom settings: no preset matches the current values';
+    }
+    if (!this.el.presets) return;
+    for (const btn of this.el.presets.querySelectorAll('[data-preset-btn]')) {
+      btn.setAttribute('aria-pressed', String(Boolean(active && btn.dataset.presetBtn === active.id)));
+    }
+  }
+
+  #markCustom(key) {
+    const covered = PRESET_FEATURES.some((feature) => presetFeatureSetting(feature) === key);
+    if (!covered || !this.cfg) return;
+    if (this.cfg.preset !== 'custom') {
+      this.cfg.preset = 'custom';
+      this.#paintPresets();
+    }
+  }
+
+  #syncControls() {
+    const set = (el, value) => { if (el) el.value = String(value); };
+    set(this.el.elo, this.cfg.targetElo);
+    set(this.el.depthInput, this.cfg.maxDepth);
+    set(this.el.movetime, this.cfg.moveTimeMs);
+    set(this.el.slack, this.cfg.humanSlackCp);
+    set(this.el.mint, this.cfg.minThinkMs);
+    set(this.el.maxt, this.cfg.maxThinkMs);
+    set(this.el.showLines, this.cfg.showLines);
+    set(this.el.stopLosses, this.cfg.stopAfterLosses);
+    set(this.el.sessionGames, this.cfg.sessionMaxGames);
+    for (const sw of this.panel.querySelectorAll('[data-toggle]')) {
+      const key = sw.dataset.toggle;
+      const on = key === 'playHidden' ? !this.cfg.pauseWhenHidden : Boolean(this.cfg[key]);
+      sw.setAttribute('aria-checked', String(on));
+    }
+    this.setTheme(this.cfg.theme || 'carbon');
+    this.setRgbSpeed(this.cfg.rgbSpeed);
+    this.#paintPresets();
+  }
+
+  applyPreset(id) {
+    if (!applyPreset(this.cfg, id)) return false;
+    this.#syncControls();
+    if (this.handlers.settingsChanged) this.handlers.settingsChanged(this.cfg);
+    else if (this.handlers.settingsApplied) this.handlers.settingsApplied(this.cfg);
+    return true;
+  }
+
   #wire() {
     const on = (el, type, fn) => el && el.addEventListener(type, fn);
+    on(this.el.presets, 'click', (event) => {
+      const btn = event.target && event.target.closest ? event.target.closest('[data-preset-btn]') : null;
+      if (btn) this.applyPreset(btn.dataset.presetBtn);
+    });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
       const next = this.lastNext;
@@ -3039,9 +3124,11 @@ class WraithPanel {
         if (key === 'playHidden') {
           this.cfg.pauseWhenHidden = !this.cfg.pauseWhenHidden;
           sw.setAttribute('aria-checked', String(!this.cfg.pauseWhenHidden));
+          this.#markCustom('pauseWhenHidden');
         } else {
           this.cfg[key] = !this.cfg[key];
           sw.setAttribute('aria-checked', String(Boolean(this.cfg[key])));
+          this.#markCustom(key);
         }
         this.handlers.settingsApplied(this.cfg);
         if (key === 'afkKeepAlive') this.handlers.toggleAfk(this.cfg);
@@ -3065,6 +3152,7 @@ class WraithPanel {
             if (this.el.mint) this.el.mint.value = String(this.cfg.minThinkMs);
           }
         }
+        this.#markCustom(key);
         if (affectsSearch) this.handlers.settingsChanged(this.cfg);
         else this.handlers.settingsApplied(this.cfg);
       });
@@ -3477,16 +3565,28 @@ class WraithPanel {
     const ready = read.state === 'ready';
     if (!ready) {
       box.dataset.state = 'idle';
+      box.dataset.marks = '0';
+      if (this.el.egMarks) this.el.egMarks.textContent = '';
       this.el.egNow.textContent = '–';
       box.setAttribute('aria-label', 'Winning chances over the game: waiting for a board');
       return;
     }
-    if (Number(view && view.ply) === 0) this.evalHistory = [];
+    if (Number(view && view.ply) === 0) {
+      this.evalHistory = [];
+      this.evalPlies = [];
+    }
     if (!Array.isArray(this.evalHistory)) this.evalHistory = [];
+    if (!Array.isArray(this.evalPlies)) this.evalPlies = [];
     const share = Math.max(0, Math.min(100, Number(read.share) || 50));
     const last = this.evalHistory[this.evalHistory.length - 1];
-    if (last === undefined || Math.abs(last - share) > 0.4) this.evalHistory.push(share);
-    if (this.evalHistory.length > 80) this.evalHistory.shift();
+    if (last === undefined || Math.abs(last - share) > 0.4) {
+      this.evalHistory.push(share);
+      this.evalPlies.push(Number(view && view.ply) || 0);
+    }
+    if (this.evalHistory.length > 80) {
+      this.evalHistory.shift();
+      this.evalPlies.shift();
+    }
     const hist = this.evalHistory;
     const n = hist.length;
     const x = (i) => (n === 1 ? 200 : (i / (n - 1)) * 200);
@@ -3497,8 +3597,31 @@ class WraithPanel {
     this.el.egDot.style.transform = `translate(${x(n - 1).toFixed(1)}px, ${y(hist[n - 1]).toFixed(1)}px)`;
     this.el.egNow.textContent = `${Math.round(share)}%`;
     box.dataset.state = 'ready';
+    // Key moments: a tick under the curve marks each graded mistake or
+    // blunder (50 cp or more) at the scored position where it happened, the
+    // same "click the steepest drops" read as a chess review graph.
+    let marks = 0;
+    if (this.el.egMarks) {
+      this.el.egMarks.textContent = '';
+      const log = Array.isArray(view && view.moveLog) ? view.moveLog : [];
+      for (const move of log) {
+        const loss = Number(move && move.loss);
+        if (!Number.isFinite(loss) || loss < 50) continue;
+        const at = this.evalPlies.indexOf(Number(move.ply));
+        if (at < 0) continue;
+        const tick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        tick.setAttribute('class', `eg-mark ${loss >= 100 ? 'bad' : 'warn'}`);
+        tick.setAttribute('x1', x(at).toFixed(1));
+        tick.setAttribute('x2', x(at).toFixed(1));
+        tick.setAttribute('y1', '40');
+        tick.setAttribute('y2', '46');
+        this.el.egMarks.appendChild(tick);
+        marks += 1;
+      }
+    }
+    box.dataset.marks = String(marks);
     box.setAttribute('aria-label',
-      `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}.`);
+      `Winning chances over the game: ${Math.round(share)}% for the better side, ${n} scored position${n === 1 ? '' : 's'}${marks ? `, ${marks} key moment${marks === 1 ? '' : 's'}` : ''}.`);
   }
 
   // One plain line under the verdict: what the best arrow does, in words.
@@ -4815,5 +4938,6 @@ class WraithPanel {
     if (this.el.stopLosses && document.activeElement !== this.el.stopLosses) this.el.stopLosses.value = String(this.cfg.stopAfterLosses);
     if (this.el.sessionGames && document.activeElement !== this.el.sessionGames) this.el.sessionGames.value = String(this.cfg.sessionMaxGames);
     this.setTheme(this.cfg.theme || 'carbon');
+    this.#paintPresets();
   }
 }

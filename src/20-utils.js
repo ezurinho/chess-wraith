@@ -1209,7 +1209,8 @@ function loadSettings(user) {
       }
     }
     const raw = JSON.parse(stored || '{}');
-    const merged = { ...CONFIG, ...raw };
+    const knownPreset = typeof raw.preset === 'string' && presetById(raw.preset) ? raw.preset : '';
+    const merged = { ...CONFIG, ...(knownPreset ? presetSettings(knownPreset) : {}), ...raw };
     // 1650 was this script's own default, not a choice. The first load after
     // 1.6.0 treats it as "no opinion" and lets the account's rating take over.
     if (!raw.anchorMigrated) {
@@ -1296,6 +1297,10 @@ function loadSettings(user) {
       ? clamp(merged.newGameLongChance, 0, 0.5)
       : CONFIG.newGameLongChance;
     if (merged.maxThinkMs < merged.minThinkMs) merged.maxThinkMs = merged.minThinkMs;
+    // The active preset is read back from the real values: a stored preset id
+    // applies its settings, an explicit edit wins, and a config that matches
+    // no preset is 'custom'. Old installs get the same auto-detection.
+    merged.preset = raw.preset === 'custom' ? 'custom' : presetMatch(merged);
     return merged;
   } catch {
     return { ...CONFIG };
@@ -1599,4 +1604,110 @@ function applyBackup(storage, text) {
     failed,
     error: restored > 0 ? '' : 'storage blocked'
   };
+}
+
+// Presets: one-click settings built from PRESET_FEATURES and PRESETS in
+// 10-config.js. A preset names only features that exist in the real settings;
+// any feature it leaves out keeps the CONFIG default, so a new setting appears
+// in every preset at its default without editing the presets. `presetProblems`
+// is the single validator used by the tests and the repo agent check.
+function presetById(id) {
+  return PRESETS.find((preset) => preset.id === id) || null;
+}
+
+function presetFeatureSetting(feature) {
+  return feature.setting || feature.key;
+}
+
+function presetFeatureShown(feature, value) {
+  return feature.invert ? !value : value;
+}
+
+function presetSettings(id) {
+  const preset = presetById(id);
+  const out = {};
+  for (const feature of PRESET_FEATURES) {
+    const setting = presetFeatureSetting(feature);
+    let value = CONFIG[setting];
+    if (preset && preset.settings && Object.prototype.hasOwnProperty.call(preset.settings, feature.key)) {
+      value = presetFeatureShown(feature, preset.settings[feature.key]);
+    }
+    out[setting] = value;
+  }
+  return out;
+}
+
+function presetMatch(cfg) {
+  const source = cfg && typeof cfg === 'object' ? cfg : {};
+  for (const preset of PRESETS) {
+    const values = presetSettings(preset.id);
+    const same = PRESET_FEATURES.every((feature) => {
+      const setting = presetFeatureSetting(feature);
+      const actual = Object.prototype.hasOwnProperty.call(source, setting) ? source[setting] : CONFIG[setting];
+      return actual === values[setting];
+    });
+    if (same) return preset.id;
+  }
+  return 'custom';
+}
+
+function presetProblems(config = CONFIG, presets = PRESETS, features = PRESET_FEATURES) {
+  const problems = [];
+  const keys = new Map();
+  for (const feature of features) {
+    if (!feature || typeof feature.key !== 'string' || !feature.key) {
+      problems.push('a feature has no key');
+      continue;
+    }
+    if (keys.has(feature.key)) problems.push(`feature listed twice: ${feature.key}`);
+    keys.set(feature.key, feature);
+    const setting = presetFeatureSetting(feature);
+    if (!Object.prototype.hasOwnProperty.call(config, setting)) {
+      problems.push(`feature ${feature.key} has no real setting: ${setting}`);
+    } else if (feature.kind === 'bool' && typeof config[setting] !== 'boolean') {
+      problems.push(`feature ${feature.key} is not a boolean setting`);
+    } else if (feature.kind === 'int' && !Number.isFinite(Number(config[setting]))) {
+      problems.push(`feature ${feature.key} is not a number setting`);
+    }
+    if (feature.kind === 'int' && (!Number.isFinite(feature.min) || !Number.isFinite(feature.max) || feature.min > feature.max)) {
+      problems.push(`feature ${feature.key} has a bad range`);
+    }
+  }
+  const ids = new Set();
+  for (const preset of presets) {
+    if (!preset || typeof preset.id !== 'string' || !preset.id) {
+      problems.push('a preset has no id');
+      continue;
+    }
+    if (ids.has(preset.id)) problems.push(`preset listed twice: ${preset.id}`);
+    ids.add(preset.id);
+    const settings = preset.settings && typeof preset.settings === 'object' ? preset.settings : {};
+    for (const key of Object.keys(settings)) {
+      const feature = keys.get(key);
+      if (!feature) {
+        problems.push(`preset ${preset.id} uses unknown feature: ${key}`);
+        continue;
+      }
+      const value = settings[key];
+      if (feature.kind === 'bool' && typeof value !== 'boolean') {
+        problems.push(`preset ${preset.id} feature ${key} must be a boolean`);
+      }
+      if (feature.kind === 'int' && (!Number.isInteger(value) || value < feature.min || value > feature.max)) {
+        problems.push(`preset ${preset.id} feature ${key} must be a whole number from ${feature.min} to ${feature.max}`);
+      }
+    }
+  }
+  return problems;
+}
+
+function presetValueText(feature, value) {
+  if (feature.kind === 'bool') return value ? 'on' : 'off';
+  return String(value);
+}
+
+function applyPreset(cfg, id) {
+  if (!cfg || typeof cfg !== 'object' || !presetById(id)) return false;
+  Object.assign(cfg, presetSettings(id));
+  cfg.preset = id;
+  return true;
 }

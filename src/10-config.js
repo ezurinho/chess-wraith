@@ -1,9 +1,19 @@
-const VERSION = '1.163.0';
+const VERSION = '1.164.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
+
+// Project profile: the one place with the public project values. Nothing here
+// belongs to a private account, a local folder or a personal login. A player
+// only installs the script and opens a game; the signed-in chess.com account
+// is detected from the page and its settings stay in this browser.
+const PROFILE = {
+  name: 'CHESS WRAITH',
+  repo: 'ezurinho/chess-wraith',
+  credit: 'made by players'
+};
 
 // The panel checks this on boot and every six hours; both answers are public
 // static files, so the request carries nothing about the account.
-const UPDATE_REPO = 'ezurinho/chess-wraith';
+const UPDATE_REPO = PROFILE.repo;
 // Version, size and SHA-256 of the release artifact. Raw main is the first
 // source: the release commit lands there at once, raw GitHub sends CORS and its
 // five minute cache is shorter than the CDN alias. jsDelivr @latest is the
@@ -110,6 +120,9 @@ const CONFIG = {
   // Simple is the default view: the eval, the best move, the lines and the
   // on/off chips. `advanced` opens the other tabs and every card.
   panelMode: 'simple',
+  // Active one-click preset from PRESETS. 'custom' means the player edited a
+  // setting by hand after the last preset.
+  preset: 'balanced',
   // Where the panel was left, in CSS pixels; null means the default corner.
   // Saved with the rest of the settings, so a reload keeps the panel where it
   // was instead of sending it back to the top-right.
@@ -137,14 +150,131 @@ const CONFIG = {
   levelPlay: true
 };
 
-// There is one way to play and it is the honest one: no GM/rage presets, no
-// "full engine" switch. The engine is capped to a rating a human at this table
-// could plausibly hold, and nothing here ever asks it to play its raw best.
+// There is one way to play and it is the honest one: every preset stays inside
+// the human band, with the blunder shield on and no "full engine" switch. The
+// engine is capped to a rating a human at this table could plausibly hold, and
+// nothing here ever asks it to play its raw best.
 const LEGIT = { elo: null, skill: 20, slack: 40, miss: 0, label: 'Legit' };
+
+// The real feature list the presets are built from. Each entry names a feature
+// the panel really has and the setting behind it. A preset may only set keys
+// from this list, and every key here must exist in CONFIG; tests and the repo
+// agent check both rules, so a new feature either joins this list or cannot be
+// used by a preset. `setting` maps a friendly feature key to its real CONFIG
+// key; `invert` flips a boolean that the panel shows as the opposite switch.
+const PRESET_FEATURES = [
+  { key: 'targetElo', label: 'target Elo', group: 'engine', kind: 'int', min: 0, max: 3190 },
+  { key: 'maxDepth', label: 'depth', group: 'engine', kind: 'int', min: 4, max: 20 },
+  { key: 'moveTimeMs', label: 'search ms', group: 'engine', kind: 'int', min: 150, max: 5000 },
+  { key: 'multiPv', label: 'lines searched', group: 'engine', kind: 'int', min: 1, max: 10 },
+  { key: 'humanSlackCp', label: 'slack cp', group: 'engine', kind: 'int', min: 0, max: 300 },
+  { key: 'blunderShield', label: 'blunder shield', group: 'engine', kind: 'bool' },
+  { key: 'levelPlay', label: 'level play', group: 'engine', kind: 'bool' },
+  { key: 'minThinkMs', label: 'min delay', group: 'pacing', kind: 'int', min: 250, max: 6000 },
+  { key: 'maxThinkMs', label: 'max delay', group: 'pacing', kind: 'int', min: 400, max: 15000 },
+  { key: 'clockFloorSeconds', label: 'clock floor', group: 'pacing', kind: 'int', min: 3, max: 120 },
+  { key: 'showLines', label: 'lines shown', group: 'board', kind: 'int', min: 1, max: 4 },
+  { key: 'arrows', label: 'board arrows', group: 'board', kind: 'bool' },
+  { key: 'replyArrow', label: 'reply arrow', group: 'board', kind: 'bool' },
+  { key: 'candidateArrows', label: 'candidate arrows', group: 'board', kind: 'bool' },
+  { key: 'arrowScores', label: 'arrow scores', group: 'board', kind: 'bool' },
+  { key: 'moveBadge', label: 'move badge', group: 'board', kind: 'bool' },
+  { key: 'threatMarks', label: 'threat marks', group: 'board', kind: 'bool' },
+  { key: 'afkKeepAlive', label: 'keep-alive', group: 'afk', kind: 'bool' },
+  { key: 'playHidden', label: 'play while hidden', group: 'afk', kind: 'bool', setting: 'pauseWhenHidden', invert: true },
+  { key: 'autoSavePgn', label: 'auto-save PGN', group: 'afk', kind: 'bool' },
+  { key: 'stopAfterLosses', label: 'tilt guard', group: 'session', kind: 'int', min: 0, max: 50 },
+  { key: 'sessionMaxGames', label: 'game cap', group: 'session', kind: 'int', min: 0, max: 200 }
+];
+
+// One-click presets. The values are the real settings, chosen for a chess
+// evening: study a game, play a balanced human game, slow down at club pace,
+// sharpen the search, finish a blitz game or leave the session running all
+// night. The `balanced` preset matches the CONFIG defaults.
+const PRESETS = [
+  {
+    id: 'balanced',
+    name: 'balanced',
+    blurb: 'the default human-paced play',
+    settings: {
+      targetElo: 0, maxDepth: 18, moveTimeMs: 1200, multiPv: 8, humanSlackCp: 40,
+      blunderShield: true, levelPlay: true, minThinkMs: 700, maxThinkMs: 4200,
+      clockFloorSeconds: 12, showLines: 3, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'study',
+    name: 'study',
+    blurb: 'more lines and arrows for review',
+    settings: {
+      targetElo: 0, maxDepth: 18, moveTimeMs: 1500, multiPv: 8, humanSlackCp: 25,
+      blunderShield: true, levelPlay: true, minThinkMs: 1200, maxThinkMs: 4200,
+      clockFloorSeconds: 12, showLines: 4, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'club',
+    name: 'club',
+    blurb: 'slower, looser moves like a club player',
+    settings: {
+      targetElo: 0, maxDepth: 16, moveTimeMs: 1000, multiPv: 6, humanSlackCp: 60,
+      blunderShield: true, levelPlay: true, minThinkMs: 900, maxThinkMs: 5200,
+      clockFloorSeconds: 15, showLines: 2, arrows: true, replyArrow: true,
+      candidateArrows: false, arrowScores: false, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'sharp',
+    name: 'sharp',
+    blurb: 'deeper search and tighter moves',
+    settings: {
+      targetElo: 0, maxDepth: 20, moveTimeMs: 2000, multiPv: 8, humanSlackCp: 15,
+      blunderShield: true, levelPlay: false, minThinkMs: 500, maxThinkMs: 2800,
+      clockFloorSeconds: 10, showLines: 4, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'blitz',
+    name: 'blitz',
+    blurb: 'fast search and short delays for blitz',
+    settings: {
+      targetElo: 0, maxDepth: 12, moveTimeMs: 350, multiPv: 4, humanSlackCp: 60,
+      blunderShield: true, levelPlay: true, minThinkMs: 250, maxThinkMs: 900,
+      clockFloorSeconds: 6, showLines: 2, arrows: true, replyArrow: true,
+      candidateArrows: false, arrowScores: false, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 3,
+      sessionMaxGames: 0
+    }
+  },
+  {
+    id: 'afk',
+    name: 'afk',
+    blurb: 'unattended night session with no stop caps',
+    settings: {
+      targetElo: 0, maxDepth: 18, moveTimeMs: 1200, multiPv: 8, humanSlackCp: 40,
+      blunderShield: true, levelPlay: true, minThinkMs: 900, maxThinkMs: 5200,
+      clockFloorSeconds: 12, showLines: 3, arrows: true, replyArrow: true,
+      candidateArrows: true, arrowScores: true, moveBadge: true, threatMarks: true,
+      afkKeepAlive: true, playHidden: true, autoSavePgn: true, stopAfterLosses: 0,
+      sessionMaxGames: 0
+    }
+  }
+];
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@v1.163.0/vendor';
+const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.164.0/vendor`;
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

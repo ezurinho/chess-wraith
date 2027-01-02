@@ -61,6 +61,7 @@ const PANEL_HTML = `
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
             <path class="eg-area" data-el="egArea" d=""></path>
             <polyline class="eg-line" data-el="egLine" points=""></polyline>
+            <g class="eg-marks" data-el="egMarks" aria-hidden="true"></g>
             <circle class="eg-dot" data-el="egDot" r="2.4" cx="0" cy="0"></circle>
           </svg>
         </div>
@@ -154,6 +155,11 @@ const PANEL_HTML = `
       </div>
       <div class="view v-tune">
         <div class="view-head"><span>Tune</span><b>changes save as you go</b></div>
+        <div class="card presets-card" data-el="presetsCard">
+          <div class="card-h"><span class="card-t">Presets</span><span class="card-s" data-el="presetState" role="status" aria-live="polite">balanced</span></div>
+          <p class="preset-hint" data-el="presetHint">One click sets the engine, pacing, board and session controls. You can still change any setting after.</p>
+          <div class="presets" data-el="presets" role="group" aria-label="Ready-to-use presets"></div>
+        </div>
         <div class="card">
           <div class="card-h"><span class="card-t">Engine</span><span class="card-s">local, no server</span></div>
           <div class="set"><span class="set-lbl">Target Elo<i>0 = your own rating</i></span><span class="set-val"><input class="num" type="number" data-el="elo" min="0" max="3190" step="10"></span></div>
@@ -779,7 +785,7 @@ const PANEL_HTML = `
     </div>
   </div>
   <div class="history" data-el="history" hidden></div>
-  <div class="foot"><span data-el="foot">waiting</span><span class="warnline" data-el="warn"></span><span class="made">made by ezur</span></div>
+  <div class="foot"><span data-el="foot">waiting</span><span class="warnline" data-el="warn"></span><span class="made">${PROFILE.credit}</span></div>
   <span class="size-hint" data-el="sizeHint" role="status" aria-live="polite" aria-label="Panel size while resizing" hidden></span>
   <div class="resize" data-el="resize" role="separator" aria-orientation="horizontal" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown" aria-label="Resize the panel. Drag the corner, use the arrow keys, or double-click to fit it again." title="Drag or use the arrow keys to resize. Home or double-click resets the size."></div>
 </div>

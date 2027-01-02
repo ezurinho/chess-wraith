@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 116 files | 860 tests in 116 files (most of them boot the whole script) |
+| Tests | 117 files | 871 tests in 117 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2114,3 +2114,41 @@ exploring a lower-ranked action after skipping a blocked top candidate works.
   and includes it in the report memory, and status prints the `explored:` line.
 - **Tests**: `tests/unit/round164.test.js` (6 tests); all 116 unit test files
   pass (860 tests by the repo's census).
+
+## Midnight Scoresheet redesign and presets (2027-01-01)
+
+This round redesigned the panel from scratch, added ready-to-use presets built
+from the real settings and made the repo neutral for any player. The sources
+and dates behind the design are in `docs/research/round-1.164.0.md`
+(chess.com support articles 8572705/8584089, 2026-12-15; Terkea Rematch design
+notes 0054/0051; Draftscreens Gambit; Sokosumi Chess.com design breakdown,
+2026-12-17; getappdesign Lichess notes, 2026-10-06; and the public chess
+analysis sites and GitHub overlay projects listed there).
+
+1.164.0 adds:
+
+- **Midnight Scoresheet look**: deep ink-blue ground, warm ivory ink, brass
+  accent, oxblood danger and verdigris info; serif display type for the brand,
+  verdict and hero numbers, humanist sans body and mono numbers; a brass ring
+  knight mark, brass header rule and top edge, brass active tab plate, folio
+  cards with a brass diamond before every title and box-shadow elevation only.
+  All seven themes are restyled; no gradients, no glow, no uppercase labels,
+  reduced motion respected.
+- **Presets from the real feature list**: `PRESET_FEATURES` (22 real
+  settings) and `PRESETS` (`balanced`, `study`, `club`,
+  `sharp`, `blitz`, `afk`) in `src/10-config.js`; validation and
+  apply helpers in `src/20-utils.js`; a Presets card at the top of Tune with
+  active label and `custom` detection; saved configs start from a preset and
+  explicit keys still win.
+- **Generated docs and repo agent check**: `tools/presets.js` writes
+  `docs/PRESETS.md`; the new `preset_features` check and
+  `sync_preset_docs` action (base 0.62, `sync the preset docs`) keep the
+  table in sync with the code.
+- **Eval graph key moments**: gold ticks for mistakes (50 cp or more) and red
+  ticks for blunders (100 cp or more) under the winning-chances curve, counted
+  in the graph label.
+- **Repo for everyone**: `PROFILE` holds name, repo slug and the neutral
+  credit `made by players`; update URLs, the engine mirror and the repo agent
+  derive from it; README gains a Setup for a new user section.
+- **Tests**: `tests/unit/round165.test.js` (11 tests); all 117 unit test
+  files pass (871 tests by the repo's census).

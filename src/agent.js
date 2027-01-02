@@ -20,8 +20,9 @@ const AGENT_MEMORY_PATH = '.agent/memory.json';
 const AGENT_STORAGE_KEY = 'chess-wraith-agent-memory-v1';
 const AGENT_REPO_STORAGE_KEY = 'chess-wraith-agent-repo-memory-v1';
 const AGENT_OBSERVATION_KEY = 'chess-wraith-agent-observation-v1';
-const AGENT_REPO_MEMORY_URL = 'https://raw.githubusercontent.com/ezurinho/chess-wraith/main/.agent/memory.json';
-const AGENT_REPO_MEMORY_FALLBACK_URL = 'https://cdn.jsdelivr.net/gh/ezurinho/chess-wraith@main/.agent/memory.json';
+const AGENT_REPO = (typeof PROFILE !== 'undefined' && PROFILE && PROFILE.repo) ? PROFILE.repo : 'ezurinho/chess-wraith';
+const AGENT_REPO_MEMORY_URL = `https://raw.githubusercontent.com/${AGENT_REPO}/main/.agent/memory.json`;
+const AGENT_REPO_MEMORY_FALLBACK_URL = `https://cdn.jsdelivr.net/gh/${AGENT_REPO}@main/.agent/memory.json`;
 
 // One short title per action kind. The panel line and the CLI report both use
 // the same words.
@@ -35,6 +36,7 @@ const AGENT_KIND_TITLES = {
   write_changelog_note: 'write the changelog note',
   fix_docs_index: 'update the docs test count',
   write_docs_note: 'write the round note',
+  sync_preset_docs: 'sync the preset docs',
   clean_agent_scratch: 'clean the agent scratch files',
   fix_agent_gitignore: 'fix the agent gitignore',
   repair_memory: 'repair the agent memory',
@@ -116,6 +118,13 @@ const AGENT_RULES = [
     context: 'docs/research',
     base: 0.68,
     expected: 'the round note docs/research/round-<version>.md exists'
+  },
+  {
+    check: 'preset_features',
+    kind: 'sync_preset_docs',
+    context: 'docs/PRESETS.md',
+    base: 0.62,
+    expected: 'the preset docs match the real settings and presets'
   },
   {
     check: 'agent_scratch',

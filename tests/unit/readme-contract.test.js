@@ -50,7 +50,9 @@ test('the README links the limits and ban risk page', () => {
 
 test('the panel credits the build', () => {
   const panel = read('src/81-panel-html.js');
-  assert.match(panel, /made by ezur/, 'the panel has no build credit');
+  const config = read('src/10-config.js');
+  assert.match(panel, /PROFILE.credit/, 'the panel takes its credit from the profile');
+  assert.match(config, /credit: 'made by players'/, 'the profile carries the public credit');
 });
 
 test('the documented panel corner matches the panel CSS', () => {

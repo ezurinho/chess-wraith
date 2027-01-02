@@ -37,7 +37,7 @@ function contrast(a, b) {
 
 function carbonTokens() {
   const source = read('80-panel-css.js');
-  const block = /\.panel,\.panel\[data-theme="carbon"\]\{\n  (--acc:#7fd48a;[\s\S]*?)\n\}/.exec(source);
+  const block = /\.panel,\.panel\[data-theme="carbon"\]\{\n  (--acc:#e2b25f;[\s\S]*?)\n\}/.exec(source);
   assert.ok(block, 'the carbon token block is missing');
   return (name) => {
     const match = new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})', 'i').exec(block[1]);
@@ -79,7 +79,7 @@ test('the panel carries the new HUD pieces in the source and the bundle', () => 
     '.foot .warnline{flex:1 1 100%;order:3',
     '.foot .warnline:empty{display:none}',
     '.history{padding:5px 14px 4px;border-top:1px solid var(--line);background:var(--surface-3)',
-    '.th-carbon i{background:#7fd48a}',
+    '.th-carbon i{background:#e2b25f}',
     '.mode-bar{display:flex;align-items:center;gap:10px;padding:0 14px 10px;border-bottom:1px solid var(--line)}',
     '.mode-toggle{display:inline-flex;align-items:center;gap:7px;height:28px',
     '.mode-track{position:relative;flex:none;width:28px;height:16px',
@@ -136,7 +136,7 @@ test('the footer keeps the credit clear of the resize handle and wraps the warni
     const foot = api.panel.panel.querySelector('.foot');
     const made = foot.querySelector('.made');
     const warn = foot.querySelector('.warnline');
-    assert.equal(made.textContent, 'made by ezur');
+    assert.equal(made.textContent, 'made by players');
     assert.equal(warn.textContent, '', 'no warning by default, so the row hides');
     api.panel.render({ autoPlay: false, status: 'idle', warn: 'tilt stop: 2 losses in a row' });
     assert.equal(warn.textContent, 'tilt stop: 2 losses in a row');

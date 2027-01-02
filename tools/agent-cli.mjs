@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const agent = require('../src/agent.js');
+const presets = require('./presets.js');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(HERE, '..');
@@ -39,6 +40,7 @@ const QUICK_CACHE_FILES = [
   'chess-wraith.user.js',
   'chess-wraith.meta.js',
   'docs/research.md',
+  'docs/PRESETS.md',
   'docs/LIMITS.md'
 ];
 const QUICK_CACHE_DIRS = ['src', 'tools', 'tests/unit', '.github/workflows'];
@@ -150,7 +152,7 @@ function versionMarkers(root) {
     meta: headerVersion(meta),
     sourceHeader: headerVersion(header),
     sourceConfig: (config.match(/const VERSION = '([^']+)'/) || [])[1] || '',
-    mirror: (config.match(/chess-wraith@v(\d+\.\d+\.\d+)\/vendor/) || [])[1] || '',
+    mirror: (config.match(/@v(\d+\.\d+\.\d+)\/vendor/) || [])[1] || '',
     manifest: String(manifest.version || ''),
     readmeBadge: (readme.match(/version-(\d+\.\d+\.\d+)-/) || [])[1] || '',
     readmeDownload: (readme.match(/Download-v(\d+\.\d+\.\d+)-/) || [])[1] || '',
@@ -607,6 +609,7 @@ function buildSignals(root, options = {}) {
     checkTool(root, 'english_copy', ['tools/check-english.js'], 'English copy check clean'),
     checkDocsIndex(root),
     checkDocsNote(root, version),
+    presets.checkPresetDocs(root),
     checkChangelog(root, version),
     checkChangelogNotes(root, version),
     checkAgentInterface(root),
@@ -661,7 +664,7 @@ function execSyncVersion(candidate, options) {
   edit('src/00-header.js', (text) => text.replace(/^\/\/ @version\s+\S+/m, `// @version      ${next}`));
   edit('src/10-config.js', (text) => text
     .replace(/const VERSION = '[^']+';/, `const VERSION = '${next}';`)
-    .replace(/chess-wraith@v\d+\.\d+\.\d+\/vendor/, `chess-wraith@v${next}/vendor`));
+    .replace(/@v\d+\.\d+\.\d+\/vendor/, `@v${next}/vendor`));
   const lockPath = path.join(root, 'package-lock.json');
   if (fs.existsSync(lockPath)) {
     try {
@@ -860,6 +863,11 @@ function execFixAgentGitignore(candidate, options) {
   return { ok: true, changed: true, detail: `added ${missing.length} ignore rule(s) to .gitignore: ${missing.join(', ')}` };
 }
 
+function execSyncPresetDocs(candidate, options) {
+  const result = presets.syncPresetDocs(options.root, { dryRun: Boolean(options.dryRun) });
+  return { ok: result.ok, changed: result.changed, detail: result.detail };
+}
+
 function execSyncChangelog(candidate, options) {
   const root = options.root;
   const pkg = readJson(root, 'package.json');
@@ -972,6 +980,7 @@ function makeExecutors() {
     write_changelog_note: execWriteChangelogNote,
     fix_docs_index: execFixDocsIndex,
     write_docs_note: execWriteDocsNote,
+    sync_preset_docs: execSyncPresetDocs,
     clean_agent_scratch: execCleanAgentScratch,
     fix_agent_gitignore: execFixAgentGitignore,
     repair_memory: execRepairMemory,

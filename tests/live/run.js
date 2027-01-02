@@ -543,11 +543,11 @@ check('the resize handle drags the panel in both directions and saves it', async
   // The panel can be nearly as tall as the window; give the drag enough room
   // to grow in both directions without touching the screen edge. The Tune
   // card grew with the Session controls, the threat marks switch, the header
-  // mode bar and the candidate arrow switches, so the window grows with it:
-  // the panel auto height is about 1725 px and the drag adds 80 px, which
-  // needs a viewport taller than 1880 (it clamped at vh - 32 and only moved
-  // 3 px).
-  await page.viewport(1600, 1880);
+  // mode bar, the candidate arrow switches and the Presets card, so the window
+  // grows with it: the panel auto height is about 2065 px and the drag adds
+  // 80 px, which needs a viewport taller than 2180 (it clamped at vh - 32 and
+  // only moved 7 px). 2400 also leaves room for the saved panel corner.
+  await page.viewport(1600, 2400);
   const start = await page.evaluate(`(() => {
     const panel = ChessWraith.panel;
     const handle = panel.el.resize.getBoundingClientRect();
@@ -585,7 +585,7 @@ check('the saved size comes back on reload and double-click fits it again', asyn
   // The saved height only fits a screen of the same size: reload at the tall
   // viewport the drag used, or the boot clamp correctly shrinks it to the
   // headless window and the style no longer matches the saved number.
-  await page.viewport(1600, 1880);
+  await page.viewport(1600, 2400);
   const savedBefore = await page.saved();
   assert.equal(Number.isInteger(savedBefore.panelW), true, 'the width was saved to restore');
   assert.equal(Number.isInteger(savedBefore.panelH), true, 'and the height');
@@ -3699,7 +3699,7 @@ check('the panel and the verdict hold 360 px without overlap', async (page) => {
   assert.ok(live.verdictWidth >= 240, `the verdict keeps a usable width: ${live.verdictWidth}`);
   assert.ok(live.verdictBottom <= live.heroTop + 0.5, 'the verdict does not overlap the hero');
   assert.ok(live.overflow <= 1, `no horizontal overflow inside the panel: ${live.overflow}`);
-  assert.equal(live.credit, 'made by ezur', 'the credit stays in the panel');
+  assert.equal(live.credit, 'made by players', 'the credit stays in the panel');
   assert.ok(live.side.length > 0, 'the verdict names its side');
   if (SHOTS) {
     await page.screenshot(path.join(ROOT, 'docs', 'screenshots', 'panel-360x800.png'), {
@@ -8517,7 +8517,7 @@ check('round 158: the Repo agent card shows the memory line in dark and light th
   assert.equal(light.meta, 'from main');
   assert.equal(light.state, 'warn');
   assert.equal(light.background, 'rgb(245, 240, 228)', 'the light theme paints the warm inset surface');
-  assert.equal(light.color, 'rgb(59, 70, 63)', 'dark ink on the light surface');
+  assert.equal(light.color, 'rgb(61, 51, 38)', 'dark ink on the light surface');
   assert.equal(light.fits, true);
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 220))');
   if (SHOTS) {

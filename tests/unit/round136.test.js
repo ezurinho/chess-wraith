@@ -37,7 +37,7 @@ function contrast(a, b) {
 
 test('the dark carbon palette keeps text and the accent at 4.5:1', () => {
   const source = read('80-panel-css.js');
-  const block = /\.panel,\.panel\[data-theme="carbon"\]\{\n  (--acc:#7fd48a;[\s\S]*?)\n\}/.exec(source);
+  const block = /\.panel,\.panel\[data-theme="carbon"\]\{\n  (--acc:#e2b25f;[\s\S]*?)\n\}/.exec(source);
   assert.ok(block, 'the carbon token block is missing');
   const token = (name) => {
     const match = new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})', 'i').exec(block[1]);
