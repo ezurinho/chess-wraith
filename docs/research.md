@@ -980,7 +980,7 @@ Sources: [move classifications](https://support.chess.com/en/articles/8572705-ho
 | Input | synthetic `KeyboardEvent` | synthetic `PointerEvent` |
 | Account model | per-account pace ceiling from the account's own top speed | published rating per time class + learned pace + opening memory + earned accuracy slack, all keyed by username |
 | Session model | queue with breaks, DQ streak handling | AUTO always on, rematch loop, optional hidden-tab keep-alive, hand-on-board stop |
-| Tests | 118 files | 876 tests in 118 files (most of them boot the whole script) |
+| Tests | 119 files | 882 tests in 119 files (most of them boot the whole script) |
 | Release | dispatch, gated by checks | same, plus a version/mirror gate |
 
 Verification differs in one place: nitro-wraith has a canary workflow against
@@ -2114,6 +2114,36 @@ exploring a lower-ranked action after skipping a blocked top candidate works.
   and includes it in the report memory, and status prints the `explored:` line.
 - **Tests**: `tests/unit/round164.test.js` (6 tests); all 116 unit test files
   pass (860 tests by the repo's census).
+
+## Material read, move rows that pick the graph and keyboard stepping (2027-01-01)
+
+This round added a material read under the verdict, made every Moves row pick
+its scored graph point, and gave the graph keyboard stepping. The sources and
+dates are in `docs/research/round-1.166.0.md` (Chessda review guide and
+Ironwood expanded graph help, read 2027-01-02; Chess Analyzer eval bar guide,
+read 2027-01-02; Chess.com help 8708638, 2025-03-27; Tembrica clock, updated
+2026-12-31; Chess12 clock, updated 2026-12-26; ZappChess clock; web-chess
+design notes; Lichess-style review issue 63, 2026-09-30).
+
+1.166.0 adds:
+
+- **Material read**: `materialBalance(fen)` counts the board (pawns 1,
+  knights and bishops 3, rooks 5, queens 9, kings 0, promotions as the new
+  piece) and returns totals, difference, side and text (`even`, `white +9`,
+  `black +5`, `no board`); `statusView` carries the board `fen`; the verdict
+  card shows `material · even`, `material · white +9` or `material · –` and
+  names the material in its aria label.
+- **Move rows pick the graph**: graded rows take focus, carry `aria-current`
+  when picked and pick their scored position on click or Enter / Space; rows
+  without a scored point leave the pick alone; hover and focus styles match
+  the flat theme-token look.
+- **Keyboard graph stepping**: the graph is focusable; ArrowLeft / ArrowRight
+  step through scored positions, Home / End jump to the ends, Escape clears
+  the pick, with a 2 px accent focus ring.
+- **Presets**: the nine presets stay synced with the real feature list and
+  `docs/PRESETS.md`; a preset naming a missing feature fails validation.
+- **Tests**: `tests/unit/round167.test.js` (6 tests); all 119 unit test files
+  pass (882 tests by the repo's census).
 
 ## Clickable eval graph, time-class presets and move colours (2027-01-01)
 

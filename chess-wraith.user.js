@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CHESS WRAITH
 // @namespace    chess.wraith
-// @version      1.165.0
+// @version      1.166.0
 // @updateURL    https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.meta.js
 // @downloadURL  https://github.com/ezurinho/chess-wraith/releases/latest/download/chess-wraith.user.js
 // @description  Human-paced Chess.com assistant: local Stockfish 19 NNUE, evaluation, candidate lines and auto-play that waits like a person and keeps playing, AFK, until you press Stop. One account, no passwords, no telemetry.
@@ -43,7 +43,7 @@ the board reader and the panel all run in this tab.
 (function () {
 'use strict';
 
-const VERSION = '1.165.0';
+const VERSION = '1.166.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // Project profile: the one place with the public project values. Nothing here
@@ -359,7 +359,7 @@ const PRESETS = [
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.165.0/vendor`;
+const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.166.0/vendor`;
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,
@@ -838,6 +838,29 @@ function gamePhaseFor(fen, ply) {
   const n = Math.max(0, Number(ply) || 0);
   if (n > 0 && n <= 16) return 'opening';
   return 'middle';
+}
+
+// Material on the board from the FEN: pawns 1, knights and bishops 3, rooks 5,
+// queens 9, kings 0. A promotion counts as the piece now on the board, the
+// same read as an eval bar's material count. A board with no kings or a
+// broken field is not a board.
+const MATERIAL_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+function materialBalance(fen) {
+  const field = String(fen || '').split(' ')[0];
+  if (!/^[rnbqkpRNBQKP1-8/]+$/.test(field) || !/[kK]/.test(field)) {
+    return { white: 0, black: 0, diff: 0, side: '', text: 'no board' };
+  }
+  let white = 0;
+  let black = 0;
+  for (const piece of field) {
+    const value = MATERIAL_VALUES[piece.toLowerCase()];
+    if (!value) continue;
+    if (piece === piece.toLowerCase()) black += value;
+    else white += value;
+  }
+  const diff = white - black;
+  const side = diff > 0 ? 'white' : diff < 0 ? 'black' : '';
+  return { white, black, diff, side, text: diff === 0 ? 'even' : `${side} +${Math.abs(diff)}` };
 }
 
 // Endgame types from the material on the board: the biggest piece left names
@@ -14402,6 +14425,15 @@ button.drill-title[aria-current="true"]{color:var(--acc-2)}
   .preset b{font-size:13px}
   .preset span{font-size:10.5px}
 }
+
+/* 1.166: the material read under the verdict, move rows that pick their
+   graph point, and keyboard stepping on the focusable graph. */
+.verdict-m{margin-top:5px;font:600 10.5px/1.3 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim)}
+.verdict-m[data-side="white"],.verdict-m[data-side="black"]{color:var(--ink-2)}
+.evalgraph:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mlrow{cursor:pointer;border-radius:6px;transition:background .15s}
+.mlrow:not(.moment-focus):hover{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.mlrow:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 `;
 
 const ICON = {
@@ -14460,8 +14492,9 @@ const PANEL_HTML = `
           <div class="verdict-ends" aria-hidden="true"><span>white</span><span>black</span></div>
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span></div>
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
+          <div class="verdict-m" data-el="verdictMaterial">material · –</div>
         </div>
-        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" tabindex="0" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
           <svg class="eg-svg" data-el="egSvg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>
@@ -18193,6 +18226,38 @@ class WraithPanel {
       const ratio = Math.max(0, Math.min(1, (Number(event.clientX) - rect.left) / rect.width));
       this.pickGraphPly(this.evalPlies[Math.round(ratio * (n - 1))]);
     });
+    on(this.el.moveLog, 'click', (event) => {
+      const row = event.target && event.target.closest ? event.target.closest('.mlrow') : null;
+      if (row) this.pickGraphPly(row.dataset.ply);
+    });
+    on(this.el.moveLog, 'keydown', (event) => {
+      const row = event.target && event.target.closest ? event.target.closest('.mlrow') : null;
+      if (!row) return;
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      this.pickGraphPly(row.dataset.ply);
+    });
+    on(this.el.evalGraph, 'keydown', (event) => {
+      const plies = Array.isArray(this.evalPlies) ? this.evalPlies : [];
+      if (!plies.length) return;
+      const key = event.key;
+      if (key === 'Escape') {
+        if (this.pickedPly !== null && this.pickedPly !== undefined) {
+          event.preventDefault();
+          this.#clearGraphPick();
+        }
+        return;
+      }
+      if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+      event.preventDefault();
+      const at = this.pickedPly === null || this.pickedPly === undefined ? -1 : plies.indexOf(Number(this.pickedPly));
+      let next;
+      if (key === 'Home') next = 0;
+      else if (key === 'End') next = plies.length - 1;
+      else if (key === 'ArrowLeft') next = at < 0 ? plies.length - 1 : Math.max(0, at - 1);
+      else next = at < 0 ? 0 : Math.min(plies.length - 1, at + 1);
+      this.pickGraphPly(plies[next]);
+    });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
       const next = this.lastNext;
@@ -18766,8 +18831,17 @@ class WraithPanel {
     this.el.verdictText.textContent = sentence;
     this.el.verdictCp.textContent = score;
     this.el.verdictFill.style.width = `${read.state === 'ready' ? read.share : 50}%`;
+    const material = typeof materialBalance === 'function'
+      ? materialBalance(view && view.fen)
+      : { side: '', text: 'no board' };
+    const materialText = material && material.text && material.text !== 'no board' ? material.text : '–';
+    if (this.el.verdictMaterial) {
+      this.el.verdictMaterial.textContent = `material · ${materialText}`;
+      this.el.verdictMaterial.dataset.side = material && material.side ? material.side : '';
+    }
+    const materialNote = materialText === '–' ? '' : ` Material ${materialText}.`;
     this.el.verdict.setAttribute('aria-label',
-      `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.`);
+      `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.${materialNote}`);
     this.#paintEvalGraph(read, view);
   }
 
@@ -18880,6 +18954,7 @@ class WraithPanel {
     for (const row of box.querySelectorAll('.mlrow')) {
       const on = this.pickedPly !== null && this.pickedPly !== undefined && Number(row.dataset.ply) === Number(this.pickedPly);
       row.classList.toggle('moment-focus', on);
+      row.setAttribute('aria-current', on ? 'true' : 'false');
     }
   }
 
@@ -19088,7 +19163,9 @@ class WraithPanel {
       row.className = 'mlrow';
       row.dataset.ply = String(e.ply ?? '');
       row.dataset.side = String(e.side || '');
+      row.tabIndex = 0;
       row.setAttribute('role', 'listitem');
+      row.setAttribute('aria-current', 'false');
       const num = document.createElement('b');
       num.textContent = moveNumberLabel(e.ply, e.side);
       const san = document.createElement('span');
@@ -21869,6 +21946,7 @@ function statusView() {
       if (!quality || quality.tone === 'good') return null;
       return { square: last.slice(2, 4), label: quality.label, tone: quality.tone, loss: Math.round(loss), mine };
     })(),
+    fen: snap ? String(snap.fen || '') : '',
     openingBook: statusOpeningBook(snap),
     bookMoves: statusBookMoves(snap),
     // Hanging pieces on the current board: ours first (what the opponent can

@@ -7298,6 +7298,7 @@ check('round 154: simple mode is calm, the verdict is a sentence and the stats j
         ]
       },
       ply: 5, autoPlay: true, status: 'idle', warn: '', turn: 'w', myTurn: true, turnCertain: true, clock: 300,
+      fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 3 3',
       explain: 'develops the knight to f3',
       events: [{ at: Date.now(), text: 'resumed: 1 games, 0 min' }]
     });
@@ -7310,6 +7311,7 @@ check('round 154: simple mode is calm, the verdict is a sentence and the stats j
       afk: vis(p.el.afk),
       actions: vis(p.el.copyFen.closest('.card-actions')),
       verdictText: p.el.verdictText.textContent,
+      material: p.el.verdictMaterial.textContent,
       overflow: views.scrollWidth - views.clientWidth,
       panelHeight: Math.round(p.panel.getBoundingClientRect().height)
     };
@@ -7320,6 +7322,7 @@ check('round 154: simple mode is calm, the verdict is a sentence and the stats j
   assert.equal(advanced.afk, true, 'the AFK chip is back in advanced');
   assert.equal(advanced.actions, true, 'the copy row is back in advanced');
   assert.equal(advanced.verdictText, 'White is clearly better');
+  assert.equal(advanced.material, 'material · even', 'the verdict card reads the material on the board');
   assert.ok(advanced.overflow <= 1, `no advanced overflow: ${advanced.overflow}`);
   assert.ok(advanced.panelHeight > simple.panelHeight, 'simple is shorter than advanced');
   await page.evaluate('new Promise((resolve) => setTimeout(resolve, 240))');

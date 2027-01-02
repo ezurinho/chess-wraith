@@ -1082,4 +1082,13 @@ button.drill-title[aria-current="true"]{color:var(--acc-2)}
   .preset b{font-size:13px}
   .preset span{font-size:10.5px}
 }
+
+/* 1.166: the material read under the verdict, move rows that pick their
+   graph point, and keyboard stepping on the focusable graph. */
+.verdict-m{margin-top:5px;font:600 10.5px/1.3 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--dim)}
+.verdict-m[data-side="white"],.verdict-m[data-side="black"]{color:var(--ink-2)}
+.evalgraph:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mlrow{cursor:pointer;border-radius:6px;transition:background .15s}
+.mlrow:not(.moment-focus):hover{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.mlrow:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 `;

@@ -1,4 +1,4 @@
-const VERSION = '1.165.0';
+const VERSION = '1.166.0';
 const STORAGE_KEY = 'chess-wraith-settings-v1';
 
 // Project profile: the one place with the public project values. Nothing here
@@ -314,7 +314,7 @@ const PRESETS = [
 
 // Pinned to the release tag, not @main: this file is executed inside chess.com,
 // so the bytes behind it must not change without a tag and a version bump.
-const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.165.0/vendor`;
+const ENGINE_MIRROR = `https://cdn.jsdelivr.net/gh/${PROFILE.repo}@v1.166.0/vendor`;
 const ENGINE_FILES = {
   nnueJs: `${ENGINE_MIRROR}/stockfish-19-lite-single.js`,
   nnueWasm: `${ENGINE_MIRROR}/stockfish-19-lite-single.wasm`,

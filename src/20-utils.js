@@ -458,6 +458,29 @@ function gamePhaseFor(fen, ply) {
   return 'middle';
 }
 
+// Material on the board from the FEN: pawns 1, knights and bishops 3, rooks 5,
+// queens 9, kings 0. A promotion counts as the piece now on the board, the
+// same read as an eval bar's material count. A board with no kings or a
+// broken field is not a board.
+const MATERIAL_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+function materialBalance(fen) {
+  const field = String(fen || '').split(' ')[0];
+  if (!/^[rnbqkpRNBQKP1-8/]+$/.test(field) || !/[kK]/.test(field)) {
+    return { white: 0, black: 0, diff: 0, side: '', text: 'no board' };
+  }
+  let white = 0;
+  let black = 0;
+  for (const piece of field) {
+    const value = MATERIAL_VALUES[piece.toLowerCase()];
+    if (!value) continue;
+    if (piece === piece.toLowerCase()) black += value;
+    else white += value;
+  }
+  const diff = white - black;
+  const side = diff > 0 ? 'white' : diff < 0 ? 'black' : '';
+  return { white, black, diff, side, text: diff === 0 ? 'even' : `${side} +${Math.abs(diff)}` };
+}
+
 // Endgame types from the material on the board: the biggest piece left names
 // the ending. A position with more than ten men is not an endgame yet, and a
 // board with no men is not a type.

@@ -54,8 +54,9 @@ const PANEL_HTML = `
           <div class="verdict-ends" aria-hidden="true"><span>white</span><span>black</span></div>
           <div class="verdict-f"><span data-el="verdictText">Open a game to read the position.</span></div>
           <div class="verdict-x" data-el="explain">open a game to read the move</div>
+          <div class="verdict-m" data-el="verdictMaterial">material · –</div>
         </div>
-        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" aria-label="Winning chances over the game: waiting for a board">
+        <div class="evalgraph adv-card" data-el="evalGraph" data-state="idle" role="group" tabindex="0" aria-label="Winning chances over the game: waiting for a board">
           <div class="eg-h"><span>winning chances</span><b data-el="egNow">–</b></div>
           <svg class="eg-svg" data-el="egSvg" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true">
             <line class="eg-mid" x1="0" y1="23" x2="200" y2="23"></line>

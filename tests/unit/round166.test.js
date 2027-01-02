@@ -474,11 +474,12 @@ test('the real repo passes every agent check and the 1.165.0 docs are in place',
     assert.ok(panelDocs.includes(word), `docs/PANEL.md should mention ${word}`);
   }
   assert.ok(read('docs/VERIFY.md').includes('(1.165.0)'), 'docs/VERIFY.md has a 1.165.0 section');
-  const note = read(`docs/research/round-${VERSION}.md`);
-  assert.ok(note.includes(VERSION), 'the round note names the version');
+  const note = read('docs/research/round-1.165.0.md');
+  assert.ok(note.includes('1.165.0'), 'the 1.165.0 round note names its version');
   for (const source of ['rooksense.com', 'chessiro.com', 'c5chess.com', 'zappchess.com', 'chess12.com', 'chessanalyzer.pro']) {
-    assert.ok(note.includes(source), `the research note cites ${source}`);
+    assert.ok(note.includes(source), `the 1.165.0 research note cites ${source}`);
   }
+  assert.ok(read(`docs/research/round-${VERSION}.md`).includes(VERSION), 'the current round note names the version');
   for (const name of ['round158', 'round159', 'round160', 'round161', 'round162', 'round163', 'round164']) {
     assert.ok(read(`tests/unit/${name}.test.js`).includes("name === 'PRESETS.md'"),
       `${name} fixture copies docs/PRESETS.md so the preset check passes there`);

@@ -165,6 +165,7 @@ function statusView() {
       if (!quality || quality.tone === 'good') return null;
       return { square: last.slice(2, 4), label: quality.label, tone: quality.tone, loss: Math.round(loss), mine };
     })(),
+    fen: snap ? String(snap.fen || '') : '',
     openingBook: statusOpeningBook(snap),
     bookMoves: statusBookMoves(snap),
     // Hanging pieces on the current board: ours first (what the opponent can

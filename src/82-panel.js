@@ -2991,6 +2991,38 @@ class WraithPanel {
       const ratio = Math.max(0, Math.min(1, (Number(event.clientX) - rect.left) / rect.width));
       this.pickGraphPly(this.evalPlies[Math.round(ratio * (n - 1))]);
     });
+    on(this.el.moveLog, 'click', (event) => {
+      const row = event.target && event.target.closest ? event.target.closest('.mlrow') : null;
+      if (row) this.pickGraphPly(row.dataset.ply);
+    });
+    on(this.el.moveLog, 'keydown', (event) => {
+      const row = event.target && event.target.closest ? event.target.closest('.mlrow') : null;
+      if (!row) return;
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      this.pickGraphPly(row.dataset.ply);
+    });
+    on(this.el.evalGraph, 'keydown', (event) => {
+      const plies = Array.isArray(this.evalPlies) ? this.evalPlies : [];
+      if (!plies.length) return;
+      const key = event.key;
+      if (key === 'Escape') {
+        if (this.pickedPly !== null && this.pickedPly !== undefined) {
+          event.preventDefault();
+          this.#clearGraphPick();
+        }
+        return;
+      }
+      if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+      event.preventDefault();
+      const at = this.pickedPly === null || this.pickedPly === undefined ? -1 : plies.indexOf(Number(this.pickedPly));
+      let next;
+      if (key === 'Home') next = 0;
+      else if (key === 'End') next = plies.length - 1;
+      else if (key === 'ArrowLeft') next = at < 0 ? plies.length - 1 : Math.max(0, at - 1);
+      else next = at < 0 ? 0 : Math.min(plies.length - 1, at + 1);
+      this.pickGraphPly(plies[next]);
+    });
     on(this.el.doctorBtn, 'click', () => this.paintDoctor());
     on(this.el.nextBtn, 'click', () => {
       const next = this.lastNext;
@@ -3564,8 +3596,17 @@ class WraithPanel {
     this.el.verdictText.textContent = sentence;
     this.el.verdictCp.textContent = score;
     this.el.verdictFill.style.width = `${read.state === 'ready' ? read.share : 50}%`;
+    const material = typeof materialBalance === 'function'
+      ? materialBalance(view && view.fen)
+      : { side: '', text: 'no board' };
+    const materialText = material && material.text && material.text !== 'no board' ? material.text : '–';
+    if (this.el.verdictMaterial) {
+      this.el.verdictMaterial.textContent = `material · ${materialText}`;
+      this.el.verdictMaterial.dataset.side = material && material.side ? material.side : '';
+    }
+    const materialNote = materialText === '–' ? '' : ` Material ${materialText}.`;
     this.el.verdict.setAttribute('aria-label',
-      `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.`);
+      `Position verdict: ${side}${phrase ? `, ${phrase}` : ''}${score !== '–' ? `, ${score}` : ''}.${materialNote}`);
     this.#paintEvalGraph(read, view);
   }
 
@@ -3678,6 +3719,7 @@ class WraithPanel {
     for (const row of box.querySelectorAll('.mlrow')) {
       const on = this.pickedPly !== null && this.pickedPly !== undefined && Number(row.dataset.ply) === Number(this.pickedPly);
       row.classList.toggle('moment-focus', on);
+      row.setAttribute('aria-current', on ? 'true' : 'false');
     }
   }
 
@@ -3886,7 +3928,9 @@ class WraithPanel {
       row.className = 'mlrow';
       row.dataset.ply = String(e.ply ?? '');
       row.dataset.side = String(e.side || '');
+      row.tabIndex = 0;
       row.setAttribute('role', 'listitem');
+      row.setAttribute('aria-current', 'false');
       const num = document.createElement('b');
       num.textContent = moveNumberLabel(e.ply, e.side);
       const san = document.createElement('span');
